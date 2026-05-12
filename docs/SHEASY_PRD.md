@@ -1,81 +1,244 @@
-# Sheasy PRD
+# SHEASY — Product Requirements Document (PRD)
+**Version 1.0.0 | May 2026 | Mobile App + Public Web | Azerbaijani Market**
 
-Status: draft.
+## 0. Product Decisions
 
-## Product Summary
+This document is the product source of truth. Implementation details live in:
 
-Sheasy helps self-employed beauty and service masters in Azerbaijan manage appointments, clients, services, finance, reminders, and public booking.
+- API: `specs/api.openapi.yaml`
+- Mobile: `docs/SHEASY_FLUTTER_SPEC.md`
+- Web: `docs/SHEASY_WEB_SPEC.md`
+- Execution plan: `docs/ROADMAP.md`
 
-## Target Users
+MVP includes a mobile app for masters, backend API, SEO website, and public booking pages. Multi-employee salon/B2B workflow remains out of scope for v1.0.0.
 
-- Barbers
-- Hair stylists
-- Manicure and pedicure masters
-- Lash and brow specialists
-- Other solo service professionals
+---
 
-## MVP Goals
+## 1. Product Overview
 
-- Master can register and sign in with phone/OTP.
-- Master can create services.
-- Master can create and manage appointments.
-- Master can manage clients.
-- Master can track income and basic finance.
-- Client can book through a public web page.
-- Product supports AZ, RU, and EN.
+**SHEASY** — мобильное приложение (iOS + Android) для самозанятых специалистов Азербайджана. Объединяет управление записями, финансами и клиентской базой в одном месте.
 
-## Non-Goals For MVP
+**Валюта:** AZN (Azərbaycan manatı)  
+**Платформа:** Mobile app (iOS 14+ / Android 8.0+) + публичный web (`sheasy.app`)  
+**Не входит в v1.0.0:** B2B/salon workflows, marketplace discovery, accounting integrations
 
-- Multi-employee salons.
-- Marketplace discovery.
-- Complex CRM automation.
-- Accounting integrations.
+### Целевая аудитория
+- Барберы и парикмахеры
+- Мастера маникюра / педикюра
+- Частные врачи и специалисты
+- Массажисты
+- Персональные тренеры
+- Любые самозанятые мастера принимающие клиентов по записи
 
-## Core Features
+### Ключевая ценность
+- Всё в одном: запись + финансы + CRM
+- Голосовая запись клиента (SHEASY feature — Pro)
+- Умные push уведомления — только нужной стороне
+- Публичная ссылка мастера для онлайн-записи клиентов
+- Мультиязычность: AZ (приоритет), RU, EN
 
-### F-01 Auth
+---
 
-Phone registration, OTP verification, login, refresh token, password reset.
+## 2. Бизнес-модель
 
-### F-02 Onboarding
+| Уровень | Цена | Что включено |
+|---------|------|--------------|
+| **Free** | 0 AZN / месяц | Календарь записей, базовая аналитика доходов и расходов, база клиентов, SHEASY (тап = форма, зажатие 2с = виджет без STT) |
+| **Pro** | 15 AZN / месяц или 100 AZN / год | Всё из Free + онлайн-запись клиентов, напоминания клиентам, расширенная аналитика, приоритетная поддержка, SHEASY с полноценным Speech-to-Text (az, ru, en) |
 
-Collect master profile, language, profession, and basic work settings.
+> Экономия при годовой подписке: 80 AZN (15 × 12 = 180 vs 100 AZN/год)
 
-### F-03 Services
+---
 
-Create, update, archive, and list services with duration and price.
+## 3. Авторизация и Регистрация
 
-### F-04 Appointments
+> **Только мобильный номер (+994) + пароль. Google / Apple / Email — не используются в v1.0.0.**
 
-Create, update, cancel, and list appointments by date.
+### 3.1 Флоу регистрации — новый пользователь
 
-### F-05 Clients
+| Шаг | Экран | Поля | Обязательно |
+|-----|-------|------|-------------|
+| 1 | Регистрация | Номер телефона (+994), Пароль, Повтор пароля | Да |
+| 2 | OTP подтверждение | 6-значный код из SMS | Да |
+| 3 (онбординг) | Имя мастера | Имя и фамилия | Нет — можно пропустить |
+| 4 (онбординг) | Специализация | Выбор из списка | Нет — можно пропустить |
+| 5 (онбординг) | Рабочие часы | Базовый график для календаря | Нет — можно пропустить |
+| 6 | Dashboard | Вход в приложение | — |
 
-Create, update, search, call, and WhatsApp clients.
+### 3.2 Флоу входа — существующий пользователь
+- Ввод номера (+994) + пароль → Dashboard
+- Забыл пароль: номер → OTP → новый пароль
 
-### F-06 Finance
+### 3.3 Технические детали
+- Auth: номер + пароль (bcrypt) + OTP подтверждение номера
+- JWT Access Token: 15 мин | Refresh Token: 30 дней (Secure Storage)
+- OTP: 6 цифр, действителен 5 мин, макс 3 попытки, блокировка 5 мин
+- Rate limiting: не более 3 SMS/час на один номер
+- Онбординг: все поля необязательны, кнопка «Пропустить» на каждом шаге. Возраст/дата рождения не собираются в MVP.
 
-Track completed appointment income and manual transactions.
+---
 
-### F-07 Public Booking
+## 4. Центральная кнопка — SHEASY
 
-Public master page renders services and accepts booking requests.
+Центральная кнопка в Bottom Navigation — главный элемент создания записи.
 
-### F-08 Pro
+| Действие | Free | Pro |
+|----------|------|-----|
+| **Один тап** | Открывает форму создания записи вручную | Открывает форму создания записи вручную |
+| **Зажать 2 секунды** | Виджет с эквалайзером открывается, но STT недоступен → показывает предложение перейти на Pro | Виджет с эквалайзером открывается, голос записывается, STT обрабатывает (az/ru/en), форма предзаполняется |
+| **Отпустить после записи** | — | Форма с предзаполненными полями на подтверждение |
 
-Subscription unlocks voice appointment creation, reminders, public booking customization, and expanded analytics.
+### 4.1 Виджет голосовой записи
+- Выезжает снизу экрана (bottom sheet) с анимацией
+- Центр: анимированный эквалайзер (волны) — визуальный фидбек записи
+- Кнопка отмены в углу
+- Длительность записи: 1–30 секунд
+- После записи: лоадер (STT обработка) → форма с предзаполненными полями
+- Языки STT: Azərbaycan dili, Русский, English (определяется по языку приложения)
+- Пример: «Sabah saat 14-də Anar, saç kəsimi» → клиент: Anar, услуга: стрижка, время: завтра 14:00
 
-## Local Requirements
+---
 
-- Default country: Azerbaijan.
-- Phone format: `+994`.
-- Currency: AZN.
-- Timezone: `Asia/Baku`.
-- Primary locale: Azerbaijani.
+## 5. Система уведомлений (Push)
 
-## Open Questions
+> **Логика:** push получает только та сторона, которая НЕ совершала действие.
 
-- Final acquiring provider.
-- Final SMS provider contract.
-- Final pricing and Pro limits.
+### Free тариф
+**Push уведомлений нет.** Мастер создаёт и отменяет записи вручную сам — push не нужен.
 
+### Pro тариф — умные push
+
+| Событие | Кто совершил | Push кому | Канал | Время |
+|---------|-------------|-----------|-------|-------|
+| Создание записи | Мастер | Клиенту | Push / SMS | Мгновенно |
+| Отмена записи | Мастер | Клиенту | Push / SMS | Мгновенно |
+| Изменение времени | Мастер | Клиенту | Push / SMS | Мгновенно |
+| Онлайн-запись | Клиент | Мастеру | Push | Мгновенно |
+| Отмена онлайн-записи | Клиент | Мастеру | Push | Мгновенно |
+| Напоминание о записи | Система (авто) | Клиенту | Push / SMS | За 24ч и 1ч |
+
+---
+
+## 6. Экраны приложения
+
+### 6.1 Auth / Онбординг экраны
+1. Splash Screen — лого SHEASY
+2. Регистрация — номер (+994) + пароль + повтор
+3. OTP подтверждение — 6 ячеек (pinput)
+4. Онбординг: Имя → Специализация → Рабочие часы (каждый с кнопкой «Пропустить»)
+5. Вход — номер + пароль + «Забыл пароль»
+
+### 6.2 Bottom Navigation (5 вкладок)
+- 🏠 **Home** — дашборд
+- 📅 **Calendar** — записи
+- **SHEASY** (центр) — тап = форма, зажать 2с = голос
+- 📄 **Finance** — финансы
+- ⚙️ **Settings** — настройки
+
+### 6.3 Home Screen (Dashboard)
+- Приветствие: имя мастера + аватар в хедере
+- Dark mode toggle + колокол уведомлений
+- Карточка недельной статистики: доход (AZN), % рост, кол-во клиентов, рабочие часы
+- Быстрые карточки: Финансы (сегодня, AZN) + Клиенты (сегодня)
+- Список предстоящих записей: фото, имя, услуга, время
+
+### 6.4 Calendar Screen
+- Горизонтальный недельный календарь с точками-индикаторами записей
+- Раскрываемый полный месяц
+- Шапка выбранного дня: кол-во записей + сумма (AZN)
+- Карточки записей: фото, имя, услуга, время (от–до), длительность, статус, сумма
+- Статусы: Предстоит / Завершено / Отменено / Не пришёл
+- Свайп на карточке: редактирование / отмена
+
+### 6.5 Finance Screen
+- Переключатель: Доходы / Расходы / Итого
+- График по дням / неделям / месяцам (AZN)
+- Список транзакций (Pro: с категориями)
+- Кнопка «Добавить расход»
+
+### 6.6 Clients Screen (CRM)
+- Список клиентов с поиском
+- Карточка: фото, имя, телефон, визиты, последний визит, сумма (AZN)
+- История записей клиента + заметки
+- Быстрый звонок / WhatsApp
+
+### 6.7 Settings Screen
+- Профиль: имя, фото, специализация, рабочие часы
+- Управление услугами и прайсом (AZN)
+- Язык: Azərbaycan dili / Русский / English
+- Настройки уведомлений (только Pro)
+- Подписка SHEASY Pro
+- Тема: светлая / тёмная
+
+---
+
+## 7. Функциональные требования
+
+### 7.1 Free Tier — MVP
+
+| # | Функция | Описание |
+|---|---------|----------|
+| F-01 | Регистрация | Номер +994 + пароль + OTP. Онбординг: имя / специализация / рабочие часы (пропускаемые) |
+| F-02 | Вход | Номер + пароль. Восстановление через OTP |
+| F-03 | Профиль мастера | Имя, фото, специализация, рабочие часы, услуги с ценами (AZN) |
+| F-04 | Календарь записей | Создание / редактирование / отмена. Неделя и месяц |
+| F-05 | SHEASY (тап) | Открывает форму создания записи вручную |
+| F-06 | SHEASY (зажать 2с) | Виджет с эквалайзером, STT недоступен → предложение Pro |
+| F-07 | База клиентов | Добавление, редактирование, поиск, история визитов |
+| F-08 | Базовая аналитика | Доход / расход за день / неделю / месяц (AZN) |
+| F-09 | Учёт расходов | Ручное добавление расходов с категориями |
+| F-10 | Без push | Free не отправляет push — мастер управляет всем сам |
+| F-11 | Dark Mode | Светлая / тёмная тема |
+| F-12 | Мультиязычность | Azərbaycan dili (по умолчанию), Русский, English |
+
+### 7.2 Pro Features (15 AZN/мес или 100 AZN/год)
+
+| # | Функция | Описание |
+|---|---------|----------|
+| P-01 | SHEASY STT | Зажать 2с → эквалайзер → голос → Whisper API (az/ru/en) → форма |
+| P-02 | Умные Push | Мастер действует → push клиенту. Клиент действует → push мастеру |
+| P-03 | Напоминания клиентам | Авто push/SMS за 24ч и 1ч до записи |
+| P-04 | Онлайн-запись | Публичная ссылка для самозаписи клиентов |
+| P-05 | Расширенная аналитика | Графики по периодам, топ услуг, средний чек |
+| P-06 | Приоритетная поддержка | Ответ в течение 2 часов |
+
+---
+
+## 8. Implementation References
+
+Detailed implementation is intentionally not duplicated in the PRD:
+
+| Topic | Source |
+|---|---|
+| Backend stack and ADRs | `docs/adr/` |
+| API endpoints and DTO contract | `specs/api.openapi.yaml` |
+| Database model | `specs/data-models.md` |
+| Mobile architecture and packages | `docs/SHEASY_FLUTTER_SPEC.md` |
+| Web routes and SEO | `docs/SHEASY_WEB_SPEC.md` |
+| Release plan | `docs/ROADMAP.md` and `docs/release-checklist.md` |
+
+Product-level constraints that must remain true:
+
+- Phone auth uses `+994`, password, and 6-digit OTP.
+- AZ is the primary locale; RU/EN are supported locales.
+- AZN is the only MVP currency.
+- Free flow must remain useful without Pro.
+- Pro features must never block core manual appointment management.
+- Public booking belongs to Pro, but public SEO/landing pages are part of the product launch.
+
+---
+
+## 9. Метрики успеха (KPIs)
+
+| Метрика | Цель (6 мес) | Цель (12 мес) |
+|---------|-------------|--------------|
+| Зарегистрированные мастера | 300 | 1 500 |
+| Активные пользователи (MAU) | 150 | 700 |
+| Конверсия Free → Pro | 5% | 12% |
+| MRR | 750 AZN | 5 000 AZN |
+| Оценка в сторах | 4.5+ | 4.7+ |
+| Churn rate | < 15%/мес | < 10%/мес |
+
+---
+
+*SHEASY — PRD v1.0.0 | Mobile App + Public Web | Azerbaijan Market | Confidential*

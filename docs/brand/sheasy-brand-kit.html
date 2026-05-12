@@ -1,0 +1,1162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>sheasy — Brand Kit v1.1</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  :root {
+    --blue: #1A56DB;
+    --blue-light: #3B82F6;
+    --blue-dark: #1E3A8A;
+    --ink: #0F172A;
+    --ink-2: #1E293B;
+    --muted: #64748B;
+    --soft: #94A3B8;
+    --line: #E2E8F0;
+    --line-2: #F1F5F9;
+    --bg: #F8FAFC;
+    --tint: #EBF0FF;
+  }
+
+  body {
+    font-family: 'Bricolage Grotesque', system-ui, sans-serif;
+    background: var(--bg);
+    color: var(--ink);
+    -webkit-font-smoothing: antialiased;
+    line-height: 1.4;
+  }
+
+  .page { max-width: 1080px; margin: 0 auto; padding: 64px 32px 96px; }
+
+  /* ===== HERO ===== */
+  .hero {
+    border-radius: 32px;
+    overflow: hidden;
+    margin-bottom: 80px;
+    background: 
+      radial-gradient(ellipse at 20% 0%, rgba(59,130,246,0.5) 0%, transparent 50%),
+      radial-gradient(ellipse at 80% 100%, rgba(26,86,219,0.7) 0%, transparent 55%),
+      linear-gradient(135deg, #0F172A 0%, #1E3A8A 100%);
+    border: 1px solid #1E3A8A;
+    position: relative;
+  }
+  .hero-grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(to right, rgba(255,255,255,0.04) 1px, transparent 1px),
+      linear-gradient(to bottom, rgba(255,255,255,0.04) 1px, transparent 1px);
+    background-size: 48px 48px;
+    pointer-events: none;
+  }
+  .hero-inner {
+    position: relative;
+    padding: 96px 64px 88px;
+  }
+  .hero-eyebrow {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.08);
+    border: 1px solid rgba(255,255,255,0.12);
+    color: rgba(255,255,255,0.9);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    margin-bottom: 40px;
+    font-family: 'JetBrains Mono', monospace;
+    backdrop-filter: blur(10px);
+  }
+  .hero-eyebrow::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: #60A5FA;
+    box-shadow: 0 0 12px #60A5FA;
+  }
+  .hero-mark {
+    display: flex;
+    align-items: center;
+    margin-bottom: 32px;
+  }
+  .hero-text {
+    font-family: 'Bricolage Grotesque', sans-serif;
+    font-size: 168px;
+    font-weight: 800;
+    letter-spacing: -8px;
+    color: #fff;
+    line-height: 0.9;
+    margin-left: 22px;
+  }
+  .hero-meta {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    margin-top: 56px;
+    padding-top: 32px;
+    border-top: 1px solid rgba(255,255,255,0.1);
+  }
+  .hero-meta-item {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .hero-meta-label {
+    font-size: 11px;
+    font-weight: 500;
+    color: rgba(255,255,255,0.5);
+    font-family: 'JetBrains Mono', monospace;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+  }
+  .hero-meta-value {
+    font-size: 14px;
+    font-weight: 600;
+    color: #fff;
+  }
+  .hero-meta-divider {
+    width: 1px;
+    height: 28px;
+    background: rgba(255,255,255,0.12);
+  }
+
+  /* ===== SECTION ===== */
+  .section { margin-bottom: 64px; }
+  .section-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    margin-bottom: 24px;
+    padding-bottom: 18px;
+    border-bottom: 1px solid var(--line);
+  }
+  .section-title {
+    font-size: 22px;
+    font-weight: 700;
+    letter-spacing: -0.6px;
+    color: var(--ink);
+  }
+  .section-sub {
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--muted);
+    font-family: 'JetBrains Mono', monospace;
+    letter-spacing: 0.04em;
+  }
+
+  /* ===== GRID ===== */
+  .grid { display: grid; gap: 16px; }
+  .grid-4 { grid-template-columns: repeat(4, 1fr); }
+  .grid-3 { grid-template-columns: repeat(3, 1fr); }
+  .grid-2 { grid-template-columns: repeat(2, 1fr); }
+
+  /* ===== APP ICON CARD ===== */
+  .icon-card {
+    border-radius: 20px;
+    overflow: hidden;
+    background: #fff;
+    border: 1px solid var(--line);
+  }
+  .icon-card-preview {
+    height: 200px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+  }
+  .icon-card-meta {
+    padding: 14px 16px 16px;
+    border-top: 1px solid var(--line);
+  }
+  .icon-card-name {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+    margin-bottom: 2px;
+  }
+  .icon-card-desc {
+    font-size: 11px;
+    color: var(--muted);
+    font-family: 'JetBrains Mono', monospace;
+  }
+  .icon-card.dark { background: #0B1220; border-color: #1E293B; }
+  .icon-card.dark .icon-card-meta { border-top-color: #1E293B; }
+  .icon-card.dark .icon-card-name { color: #F1F5F9; }
+  .icon-card.dark .icon-card-desc { color: #475569; }
+
+  .icon-card.gradient { 
+    background: linear-gradient(135deg, #1A56DB, #3B82F6);
+    border-color: transparent;
+  }
+  .icon-card.gradient .icon-card-meta { border-top-color: rgba(255,255,255,0.15); }
+  .icon-card.gradient .icon-card-name { color: rgba(255,255,255,0.95); }
+  .icon-card.gradient .icon-card-desc { color: rgba(255,255,255,0.55); }
+
+  /* ===== WORDMARK CARD ===== */
+  .wm-card {
+    border-radius: 24px;
+    overflow: hidden;
+  }
+  .wm-preview {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 64px 48px;
+  }
+  .wm-meta {
+    padding: 18px 28px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .wm-name {
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.2px;
+  }
+  .wm-desc {
+    font-size: 11px;
+    color: var(--muted);
+    margin-top: 3px;
+    font-family: 'JetBrains Mono', monospace;
+  }
+  .tag {
+    padding: 5px 11px;
+    border-radius: 999px;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    font-family: 'JetBrains Mono', monospace;
+    text-transform: uppercase;
+  }
+
+  .wm-card.light { background: #fff; border: 1px solid var(--line); }
+  .wm-card.light .wm-meta { border-top: 1px solid var(--line); }
+
+  .wm-card.tint { background: linear-gradient(135deg, #EBF0FF, #DBEAFE); border: 1px solid #C7D7F8; }
+  .wm-card.tint .wm-meta { border-top: 1px solid #C7D7F8; background: rgba(255,255,255,0.5); }
+
+  .wm-card.dark { background: #0B1220; border: 1px solid #1E293B; }
+  .wm-card.dark .wm-meta { border-top: 1px solid #1E293B; }
+  .wm-card.dark .wm-name { color: #F1F5F9; }
+  .wm-card.dark .wm-desc { color: #475569; }
+
+  .wm-card.hero {
+    background: 
+      radial-gradient(ellipse at top left, rgba(59,130,246,0.4) 0%, transparent 50%),
+      radial-gradient(ellipse at bottom right, rgba(26,86,219,0.6) 0%, transparent 50%),
+      linear-gradient(135deg, #0F172A 0%, #1E3A8A 100%);
+    border: 1px solid #1E3A8A;
+  }
+  .wm-card.hero .wm-meta { border-top: 1px solid rgba(255,255,255,0.12); background: rgba(0,0,0,0.2); }
+  .wm-card.hero .wm-name { color: rgba(255,255,255,0.95); }
+  .wm-card.hero .wm-desc { color: rgba(255,255,255,0.45); }
+
+  /* ===== WM RENDERED ===== */
+  .wm {
+    display: flex;
+    align-items: center;
+    line-height: 1;
+  }
+  .wm-text {
+    font-family: 'Bricolage Grotesque', sans-serif;
+    font-weight: 800;
+    line-height: 1;
+  }
+
+  /* ===== SIZE SCALE ===== */
+  .scale-card {
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    padding: 48px 56px;
+    display: flex;
+    flex-direction: column;
+    gap: 40px;
+  }
+  .scale-row {
+    display: flex;
+    align-items: center;
+    gap: 32px;
+  }
+  .scale-tag {
+    font-size: 11px;
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--soft);
+    width: 84px;
+    flex-shrink: 0;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    font-weight: 500;
+  }
+
+  /* ===== COLORS ===== */
+  .colors-card {
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    padding: 8px;
+  }
+  .colors-grid {
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    gap: 8px;
+  }
+  .color-tile {
+    border-radius: 16px;
+    overflow: hidden;
+    border: 1px solid var(--line);
+  }
+  .color-swatch {
+    height: 96px;
+    display: flex;
+    align-items: flex-end;
+    padding: 14px;
+  }
+  .color-swatch-label {
+    font-size: 10px;
+    font-family: 'JetBrains Mono', monospace;
+    font-weight: 600;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.18);
+    color: rgba(255,255,255,0.95);
+    backdrop-filter: blur(10px);
+  }
+  .color-swatch-label.dark {
+    background: rgba(15,23,42,0.06);
+    color: var(--ink);
+  }
+  .color-info {
+    padding: 12px 14px 14px;
+    background: var(--bg);
+  }
+  .color-name {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--ink);
+    margin-bottom: 3px;
+  }
+  .color-hex {
+    font-size: 11px;
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--muted);
+  }
+
+  /* ===== TYPE SPEC ===== */
+  .spec-card {
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    overflow: hidden;
+  }
+  .spec-display {
+    padding: 56px 48px 40px;
+    border-bottom: 1px solid var(--line);
+    background: linear-gradient(180deg, #fff, #FAFBFC);
+  }
+  .spec-display-text {
+    font-family: 'Bricolage Grotesque', sans-serif;
+    font-weight: 800;
+    font-size: 124px;
+    letter-spacing: -5.5px;
+    line-height: 0.95;
+    background: linear-gradient(180deg, #0F172A, #334155);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    margin-bottom: 16px;
+  }
+  .spec-display-meta {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 500;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .spec-rows {
+    padding: 8px 28px;
+  }
+  .spec-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 16px 0;
+    border-bottom: 1px solid var(--line-2);
+  }
+  .spec-row:last-child { border-bottom: none; }
+  .spec-key {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+  }
+  .spec-val {
+    font-size: 12px;
+    color: var(--muted);
+    font-family: 'JetBrains Mono', monospace;
+    letter-spacing: 0.02em;
+  }
+
+  /* ===== USAGE TABLE ===== */
+  .usage-table {
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    overflow: hidden;
+  }
+  .usage-header, .usage-row {
+    display: grid;
+    grid-template-columns: 1.4fr 1fr 1.6fr 0.6fr;
+    align-items: center;
+    padding: 14px 24px;
+    gap: 12px;
+  }
+  .usage-header {
+    background: var(--bg);
+    border-bottom: 1px solid var(--line);
+  }
+  .usage-header span {
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: var(--muted);
+    font-family: 'JetBrains Mono', monospace;
+  }
+  .usage-row {
+    border-bottom: 1px solid var(--line-2);
+  }
+  .usage-row:last-child { border-bottom: none; }
+  .usage-row .file-name {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--ink);
+    font-family: 'JetBrains Mono', monospace;
+  }
+  .usage-row .format {
+    font-size: 12px;
+    color: var(--muted);
+    font-family: 'JetBrains Mono', monospace;
+  }
+  .usage-row .case {
+    font-size: 13px;
+    color: var(--ink-2);
+  }
+
+  /* ===== DO/DONT ===== */
+  .rules-card {
+    background: #fff;
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    overflow: hidden;
+    height: 100%;
+  }
+  .rules-preview {
+    height: 200px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 32px;
+    border-bottom: 1px solid var(--line);
+    background: var(--bg);
+  }
+  .rules-meta {
+    padding: 14px 20px 16px;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .rules-icon {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #fff;
+    font-size: 13px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+  .rules-icon.do { background: #10B981; }
+  .rules-icon.dont { background: #EF4444; }
+  .rules-text {
+    font-size: 13px;
+    color: var(--ink);
+  }
+
+  /* ===== FOOTER ===== */
+  .footer {
+    margin-top: 48px;
+    text-align: center;
+    padding-top: 32px;
+    border-top: 1px solid var(--line);
+  }
+  .footer-text {
+    font-size: 12px;
+    color: var(--soft);
+    font-family: 'JetBrains Mono', monospace;
+    letter-spacing: 0.04em;
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <!-- ============ HERO ============ -->
+  <div class="hero">
+    <div class="hero-grid"></div>
+    <div class="hero-inner">
+      <div class="hero-eyebrow">BRAND KIT · v1.1 · MAY 2026</div>
+
+      <div class="hero-mark">
+        <svg width="148" height="148" viewBox="0 0 1024 1024">
+          <rect width="1024" height="1024" rx="225" fill="rgba(255,255,255,0.16)"/>
+          <path d="M 720 320 C 720 240, 280 240, 280 460 C 280 540, 720 540, 720 660 C 720 780, 280 780, 280 700"
+            fill="none" stroke="#fff" stroke-width="88" stroke-linecap="round" stroke-linejoin="round"/>
+          <circle cx="720" cy="320" r="68" fill="#fff"/>
+          <circle cx="280" cy="700" r="68" fill="#fff"/>
+        </svg>
+        <span class="hero-text">heasy</span>
+      </div>
+
+      <div class="hero-meta">
+        <div class="hero-meta-item">
+          <span class="hero-meta-label">Concept</span>
+          <span class="hero-meta-value">Two Anchors</span>
+        </div>
+        <div class="hero-meta-divider"></div>
+        <div class="hero-meta-item">
+          <span class="hero-meta-label">Typeface</span>
+          <span class="hero-meta-value">Bricolage Grotesque 800</span>
+        </div>
+        <div class="hero-meta-divider"></div>
+        <div class="hero-meta-item">
+          <span class="hero-meta-label">Primary</span>
+          <span class="hero-meta-value">#1A56DB</span>
+        </div>
+        <div class="hero-meta-divider"></div>
+        <div class="hero-meta-item">
+          <span class="hero-meta-label">Variants</span>
+          <span class="hero-meta-value">8 files</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ APP ICONS ============ -->
+  <div class="section">
+    <div class="section-head">
+      <h2 class="section-title">App Icons</h2>
+      <span class="section-sub">01 / 06 — Standalone Mark</span>
+    </div>
+
+    <div class="grid grid-4">
+
+      <div class="icon-card">
+        <div class="icon-card-preview">
+          <svg width="140" height="140" viewBox="0 0 1024 1024">
+            <defs><linearGradient id="ai1" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#1A56DB"/><stop offset="100%" stop-color="#3B82F6"/>
+            </linearGradient></defs>
+            <rect width="1024" height="1024" rx="225" fill="url(#ai1)"/>
+            <path d="M 720 320 C 720 240, 280 240, 280 460 C 280 540, 720 540, 720 660 C 720 780, 280 780, 280 700"
+              fill="none" stroke="#fff" stroke-width="88" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="720" cy="320" r="68" fill="#fff"/>
+            <circle cx="280" cy="700" r="68" fill="#fff"/>
+          </svg>
+        </div>
+        <div class="icon-card-meta">
+          <div class="icon-card-name">Gradient</div>
+          <div class="icon-card-desc">app store · primary</div>
+        </div>
+      </div>
+
+      <div class="icon-card">
+        <div class="icon-card-preview">
+          <svg width="140" height="140" viewBox="0 0 1024 1024">
+            <rect width="1024" height="1024" rx="225" fill="#1A56DB"/>
+            <path d="M 720 320 C 720 240, 280 240, 280 460 C 280 540, 720 540, 720 660 C 720 780, 280 780, 280 700"
+              fill="none" stroke="#fff" stroke-width="88" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="720" cy="320" r="68" fill="#fff"/>
+            <circle cx="280" cy="700" r="68" fill="#fff"/>
+          </svg>
+        </div>
+        <div class="icon-card-meta">
+          <div class="icon-card-name">Solid</div>
+          <div class="icon-card-desc">favicon · print</div>
+        </div>
+      </div>
+
+      <div class="icon-card dark">
+        <div class="icon-card-preview" style="background:#0B1220;">
+          <svg width="140" height="140" viewBox="0 0 1024 1024">
+            <rect width="1024" height="1024" rx="225" fill="#1E293B"/>
+            <path d="M 720 320 C 720 240, 280 240, 280 460 C 280 540, 720 540, 720 660 C 720 780, 280 780, 280 700"
+              fill="none" stroke="#fff" stroke-width="88" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="720" cy="320" r="68" fill="#fff"/>
+            <circle cx="280" cy="700" r="68" fill="#fff"/>
+          </svg>
+        </div>
+        <div class="icon-card-meta">
+          <div class="icon-card-name">Dark Surface</div>
+          <div class="icon-card-desc">night mode · ui</div>
+        </div>
+      </div>
+
+      <div class="icon-card gradient">
+        <div class="icon-card-preview">
+          <svg width="140" height="140" viewBox="0 0 1024 1024">
+            <rect width="1024" height="1024" rx="225" fill="rgba(255,255,255,0.16)"/>
+            <path d="M 720 320 C 720 240, 280 240, 280 460 C 280 540, 720 540, 720 660 C 720 780, 280 780, 280 700"
+              fill="none" stroke="#fff" stroke-width="88" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="720" cy="320" r="68" fill="#fff"/>
+            <circle cx="280" cy="700" r="68" fill="#fff"/>
+          </svg>
+        </div>
+        <div class="icon-card-meta">
+          <div class="icon-card-name">Glass on Blue</div>
+          <div class="icon-card-desc">marketing · promo</div>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ============ WORDMARK ============ -->
+  <div class="section">
+    <div class="section-head">
+      <h2 class="section-title">Integrated Wordmark</h2>
+      <span class="section-sub">02 / 06 — Logo + heasy</span>
+    </div>
+
+    <!-- Light (Primary) -->
+    <div class="wm-card light" style="margin-bottom: 16px;">
+      <div class="wm-preview" style="background:#fff;">
+        <div class="wm">
+          <svg width="124" height="124" viewBox="0 0 1024 1024" style="margin-right: 16px;">
+            <defs><linearGradient id="wm1" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#1A56DB"/><stop offset="100%" stop-color="#3B82F6"/>
+            </linearGradient></defs>
+            <rect width="1024" height="1024" rx="225" fill="url(#wm1)"/>
+            <path d="M 720 320 C 720 240, 280 240, 280 460 C 280 540, 720 540, 720 660 C 720 780, 280 780, 280 700"
+              fill="none" stroke="#fff" stroke-width="88" stroke-linecap="round"/>
+            <circle cx="720" cy="320" r="68" fill="#fff"/>
+            <circle cx="280" cy="700" r="68" fill="#fff"/>
+          </svg>
+          <span class="wm-text" style="font-size:96px;letter-spacing:-4.5px;background:linear-gradient(180deg,#0F172A,#1E293B);-webkit-background-clip:text;background-clip:text;color:transparent;">heasy</span>
+        </div>
+      </div>
+      <div class="wm-meta">
+        <div>
+          <div class="wm-name">Primary · Light</div>
+          <div class="wm-desc">website / docs / email signature / app store listing</div>
+        </div>
+        <span class="tag" style="background:var(--tint);color:var(--blue);">PRIMARY</span>
+      </div>
+    </div>
+
+    <div class="grid grid-2">
+
+      <!-- Tint -->
+      <div class="wm-card tint">
+        <div class="wm-preview">
+          <div class="wm">
+            <svg width="100" height="100" viewBox="0 0 1024 1024" style="margin-right: 12px;">
+              <defs><linearGradient id="wm2" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#1A56DB"/><stop offset="100%" stop-color="#3B82F6"/>
+              </linearGradient></defs>
+              <rect width="1024" height="1024" rx="225" fill="url(#wm2)"/>
+              <path d="M 720 320 C 720 240, 280 240, 280 460 C 280 540, 720 540, 720 660 C 720 780, 280 780, 280 700"
+                fill="none" stroke="#fff" stroke-width="88" stroke-linecap="round"/>
+              <circle cx="720" cy="320" r="68" fill="#fff"/>
+              <circle cx="280" cy="700" r="68" fill="#fff"/>
+            </svg>
+            <span class="wm-text" style="font-size:76px;letter-spacing:-3.5px;color:#1E3A8A;">heasy</span>
+          </div>
+        </div>
+        <div class="wm-meta">
+          <div>
+            <div class="wm-name">Tint</div>
+            <div class="wm-desc">splash / onboarding</div>
+          </div>
+          <span class="tag" style="background:var(--blue);color:#fff;">TINT</span>
+        </div>
+      </div>
+
+      <!-- Dark -->
+      <div class="wm-card dark">
+        <div class="wm-preview">
+          <div class="wm">
+            <svg width="100" height="100" viewBox="0 0 1024 1024" style="margin-right: 12px;">
+              <path d="M 720 320 C 720 240, 280 240, 280 460 C 280 540, 720 540, 720 660 C 720 780, 280 780, 280 700"
+                fill="none" stroke="#fff" stroke-width="88" stroke-linecap="round"/>
+              <circle cx="720" cy="320" r="68" fill="#fff"/>
+              <circle cx="280" cy="700" r="68" fill="#fff"/>
+            </svg>
+            <span class="wm-text" style="font-size:76px;letter-spacing:-3.5px;color:#F8FAFC;">heasy</span>
+          </div>
+        </div>
+        <div class="wm-meta">
+          <div>
+            <div class="wm-name">Inverse</div>
+            <div class="wm-desc">night mode / dark slides</div>
+          </div>
+          <span class="tag" style="background:#1E293B;color:#94A3B8;">DARK</span>
+        </div>
+      </div>
+
+    </div>
+
+    <!-- Hero -->
+    <div class="wm-card hero" style="margin-top: 16px;">
+      <div class="wm-preview" style="padding: 88px 48px;">
+        <div class="wm">
+          <svg width="156" height="156" viewBox="0 0 1024 1024" style="margin-right: 20px;">
+            <rect width="1024" height="1024" rx="225" fill="rgba(255,255,255,0.16)"/>
+            <path d="M 720 320 C 720 240, 280 240, 280 460 C 280 540, 720 540, 720 660 C 720 780, 280 780, 280 700"
+              fill="none" stroke="#fff" stroke-width="88" stroke-linecap="round"/>
+            <circle cx="720" cy="320" r="68" fill="#fff"/>
+            <circle cx="280" cy="700" r="68" fill="#fff"/>
+          </svg>
+          <span class="wm-text" style="font-size:128px;letter-spacing:-6px;color:#fff;">heasy</span>
+        </div>
+      </div>
+      <div class="wm-meta">
+        <div>
+          <div class="wm-name">Hero · Brand Gradient</div>
+          <div class="wm-desc">pitch deck cover / hero banner / launch ad</div>
+        </div>
+        <span class="tag" style="background:rgba(255,255,255,0.16);color:#fff;">HERO</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ SIZE SCALE ============ -->
+  <div class="section">
+    <div class="section-head">
+      <h2 class="section-title">Size Scale</h2>
+      <span class="section-sub">03 / 06 — Min 24px text height</span>
+    </div>
+
+    <div class="scale-card">
+
+      <div class="scale-row">
+        <span class="scale-tag">XS · 24</span>
+        <div class="wm">
+          <svg width="22" height="22" viewBox="0 0 1024 1024" style="margin-right:5px;">
+            <defs><linearGradient id="sz1" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#1A56DB"/><stop offset="100%" stop-color="#3B82F6"/>
+            </linearGradient></defs>
+            <rect width="1024" height="1024" rx="225" fill="url(#sz1)"/>
+            <path d="M 720 320 C 720 240, 280 240, 280 460 C 280 540, 720 540, 720 660 C 720 780, 280 780, 280 700"
+              fill="none" stroke="#fff" stroke-width="88" stroke-linecap="round"/>
+            <circle cx="720" cy="320" r="68" fill="#fff"/>
+            <circle cx="280" cy="700" r="68" fill="#fff"/>
+          </svg>
+          <span class="wm-text" style="font-size:20px;letter-spacing:-0.7px;color:#0F172A;">heasy</span>
+        </div>
+      </div>
+
+      <div class="scale-row">
+        <span class="scale-tag">SM · 40</span>
+        <div class="wm">
+          <svg width="38" height="38" viewBox="0 0 1024 1024" style="margin-right:8px;">
+            <defs><linearGradient id="sz2" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#1A56DB"/><stop offset="100%" stop-color="#3B82F6"/>
+            </linearGradient></defs>
+            <rect width="1024" height="1024" rx="225" fill="url(#sz2)"/>
+            <path d="M 720 320 C 720 240, 280 240, 280 460 C 280 540, 720 540, 720 660 C 720 780, 280 780, 280 700"
+              fill="none" stroke="#fff" stroke-width="88" stroke-linecap="round"/>
+            <circle cx="720" cy="320" r="68" fill="#fff"/>
+            <circle cx="280" cy="700" r="68" fill="#fff"/>
+          </svg>
+          <span class="wm-text" style="font-size:36px;letter-spacing:-1.5px;color:#0F172A;">heasy</span>
+        </div>
+      </div>
+
+      <div class="scale-row">
+        <span class="scale-tag">MD · 72</span>
+        <div class="wm">
+          <svg width="68" height="68" viewBox="0 0 1024 1024" style="margin-right:12px;">
+            <defs><linearGradient id="sz3" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#1A56DB"/><stop offset="100%" stop-color="#3B82F6"/>
+            </linearGradient></defs>
+            <rect width="1024" height="1024" rx="225" fill="url(#sz3)"/>
+            <path d="M 720 320 C 720 240, 280 240, 280 460 C 280 540, 720 540, 720 660 C 720 780, 280 780, 280 700"
+              fill="none" stroke="#fff" stroke-width="88" stroke-linecap="round"/>
+            <circle cx="720" cy="320" r="68" fill="#fff"/>
+            <circle cx="280" cy="700" r="68" fill="#fff"/>
+          </svg>
+          <span class="wm-text" style="font-size:64px;letter-spacing:-3px;color:#0F172A;">heasy</span>
+        </div>
+      </div>
+
+      <div class="scale-row">
+        <span class="scale-tag">LG · 128</span>
+        <div class="wm">
+          <svg width="120" height="120" viewBox="0 0 1024 1024" style="margin-right:16px;">
+            <defs><linearGradient id="sz4" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#1A56DB"/><stop offset="100%" stop-color="#3B82F6"/>
+            </linearGradient></defs>
+            <rect width="1024" height="1024" rx="225" fill="url(#sz4)"/>
+            <path d="M 720 320 C 720 240, 280 240, 280 460 C 280 540, 720 540, 720 660 C 720 780, 280 780, 280 700"
+              fill="none" stroke="#fff" stroke-width="88" stroke-linecap="round"/>
+            <circle cx="720" cy="320" r="68" fill="#fff"/>
+            <circle cx="280" cy="700" r="68" fill="#fff"/>
+          </svg>
+          <span class="wm-text" style="font-size:96px;letter-spacing:-4.5px;color:#0F172A;">heasy</span>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ============ COLORS ============ -->
+  <div class="section">
+    <div class="section-head">
+      <h2 class="section-title">Color Palette</h2>
+      <span class="section-sub">04 / 06 — 5 core colors</span>
+    </div>
+
+    <div class="colors-card">
+      <div class="colors-grid">
+
+        <div class="color-tile">
+          <div class="color-swatch" style="background:#1A56DB;">
+            <span class="color-swatch-label">PRIMARY</span>
+          </div>
+          <div class="color-info">
+            <div class="color-name">Primary Blue</div>
+            <div class="color-hex">#1A56DB</div>
+          </div>
+        </div>
+
+        <div class="color-tile">
+          <div class="color-swatch" style="background:#3B82F6;">
+            <span class="color-swatch-label">LIGHT</span>
+          </div>
+          <div class="color-info">
+            <div class="color-name">Blue Light</div>
+            <div class="color-hex">#3B82F6</div>
+          </div>
+        </div>
+
+        <div class="color-tile">
+          <div class="color-swatch" style="background:linear-gradient(135deg,#1A56DB,#3B82F6);">
+            <span class="color-swatch-label">GRAD</span>
+          </div>
+          <div class="color-info">
+            <div class="color-name">Brand Gradient</div>
+            <div class="color-hex">135° → #3B82F6</div>
+          </div>
+        </div>
+
+        <div class="color-tile">
+          <div class="color-swatch" style="background:#0F172A;">
+            <span class="color-swatch-label">INK</span>
+          </div>
+          <div class="color-info">
+            <div class="color-name">Ink</div>
+            <div class="color-hex">#0F172A</div>
+          </div>
+        </div>
+
+        <div class="color-tile">
+          <div class="color-swatch" style="background:#FFFFFF;border:1px solid var(--line);">
+            <span class="color-swatch-label dark">PAPER</span>
+          </div>
+          <div class="color-info">
+            <div class="color-name">Paper</div>
+            <div class="color-hex">#FFFFFF</div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ TYPOGRAPHY ============ -->
+  <div class="section">
+    <div class="section-head">
+      <h2 class="section-title">Typography</h2>
+      <span class="section-sub">05 / 06 — Bricolage Grotesque</span>
+    </div>
+
+    <div class="spec-card">
+      <div class="spec-display">
+        <div class="spec-display-text">Aa Bb Sheasy</div>
+        <div class="spec-display-meta">Bricolage Grotesque · 800 ExtraBold · 124px / -5.5</div>
+      </div>
+      <div class="spec-rows">
+        <div class="spec-row">
+          <span class="spec-key">Typeface</span>
+          <span class="spec-val">Bricolage Grotesque</span>
+        </div>
+        <div class="spec-row">
+          <span class="spec-key">Source</span>
+          <span class="spec-val">Google Fonts · Free / OFL</span>
+        </div>
+        <div class="spec-row">
+          <span class="spec-key">Weight</span>
+          <span class="spec-val">800 · ExtraBold</span>
+        </div>
+        <div class="spec-row">
+          <span class="spec-key">Tracking</span>
+          <span class="spec-val">−4.5em (tight)</span>
+        </div>
+        <div class="spec-row">
+          <span class="spec-key">Color · Light BG</span>
+          <span class="spec-val">#0F172A → #1E293B (vertical gradient)</span>
+        </div>
+        <div class="spec-row">
+          <span class="spec-key">Color · Tint BG</span>
+          <span class="spec-val">#1E3A8A</span>
+        </div>
+        <div class="spec-row">
+          <span class="spec-key">Color · Dark BG</span>
+          <span class="spec-val">#F8FAFC</span>
+        </div>
+        <div class="spec-row">
+          <span class="spec-key">Icon-to-text gap</span>
+          <span class="spec-val">~12% of cap-height</span>
+        </div>
+        <div class="spec-row">
+          <span class="spec-key">Min text height</span>
+          <span class="spec-val">20px</span>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ============ DO / DONT ============ -->
+  <div class="section">
+    <div class="section-head">
+      <h2 class="section-title">Do &amp; Don't</h2>
+      <span class="section-sub">06 / 06 — Brand integrity</span>
+    </div>
+
+    <div class="grid grid-3">
+
+      <div class="rules-card">
+        <div class="rules-preview">
+          <div class="wm">
+            <svg width="44" height="44" viewBox="0 0 1024 1024" style="margin-right:6px;">
+              <defs><linearGradient id="dd1" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#1A56DB"/><stop offset="100%" stop-color="#3B82F6"/>
+              </linearGradient></defs>
+              <rect width="1024" height="1024" rx="225" fill="url(#dd1)"/>
+              <path d="M 720 320 C 720 240, 280 240, 280 460 C 280 540, 720 540, 720 660 C 720 780, 280 780, 280 700"
+                fill="none" stroke="#fff" stroke-width="88" stroke-linecap="round"/>
+              <circle cx="720" cy="320" r="68" fill="#fff"/>
+              <circle cx="280" cy="700" r="68" fill="#fff"/>
+            </svg>
+            <span style="font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:42px;letter-spacing:-1.8px;color:#0F172A;">heasy</span>
+          </div>
+        </div>
+        <div class="rules-meta">
+          <span class="rules-icon do">✓</span>
+          <span class="rules-text">Use full integrated wordmark</span>
+        </div>
+      </div>
+
+      <div class="rules-card">
+        <div class="rules-preview">
+          <div class="wm">
+            <svg width="44" height="44" viewBox="0 0 1024 1024" style="margin-right:24px;opacity:0.5;">
+              <defs><linearGradient id="dd2" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#1A56DB"/><stop offset="100%" stop-color="#3B82F6"/>
+              </linearGradient></defs>
+              <rect width="1024" height="1024" rx="225" fill="url(#dd2)"/>
+              <path d="M 720 320 C 720 240, 280 240, 280 460 C 280 540, 720 540, 720 660 C 720 780, 280 780, 280 700"
+                fill="none" stroke="#fff" stroke-width="88" stroke-linecap="round"/>
+              <circle cx="720" cy="320" r="68" fill="#fff"/>
+              <circle cx="280" cy="700" r="68" fill="#fff"/>
+            </svg>
+            <span style="font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:42px;letter-spacing:-1.8px;color:#0F172A;">heasy</span>
+          </div>
+        </div>
+        <div class="rules-meta">
+          <span class="rules-icon dont">✕</span>
+          <span class="rules-text">Don't add gap between icon and text</span>
+        </div>
+      </div>
+
+      <div class="rules-card">
+        <div class="rules-preview" style="background:#1E3A8A;">
+          <div class="wm">
+            <svg width="44" height="44" viewBox="0 0 1024 1024" style="margin-right:6px;">
+              <defs><linearGradient id="dd3" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#1A56DB"/><stop offset="100%" stop-color="#3B82F6"/>
+              </linearGradient></defs>
+              <rect width="1024" height="1024" rx="225" fill="url(#dd3)"/>
+              <path d="M 720 320 C 720 240, 280 240, 280 460 C 280 540, 720 540, 720 660 C 720 780, 280 780, 280 700"
+                fill="none" stroke="#fff" stroke-width="88" stroke-linecap="round"/>
+              <circle cx="720" cy="320" r="68" fill="#fff"/>
+              <circle cx="280" cy="700" r="68" fill="#fff"/>
+            </svg>
+            <span style="font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:42px;letter-spacing:-1.8px;color:#1A56DB;">heasy</span>
+          </div>
+        </div>
+        <div class="rules-meta">
+          <span class="rules-icon dont">✕</span>
+          <span class="rules-text">Don't use blue-on-blue (low contrast)</span>
+        </div>
+      </div>
+
+      <div class="rules-card">
+        <div class="rules-preview">
+          <div class="wm">
+            <svg width="44" height="44" viewBox="0 0 1024 1024" style="margin-right:6px;">
+              <rect width="1024" height="1024" rx="225" fill="#1A56DB"/>
+              <path d="M 720 320 C 720 240, 280 240, 280 460 C 280 540, 720 540, 720 660 C 720 780, 280 780, 280 700"
+                fill="none" stroke="#fff" stroke-width="88" stroke-linecap="round"/>
+              <circle cx="720" cy="320" r="68" fill="#fff"/>
+              <circle cx="280" cy="700" r="68" fill="#fff"/>
+            </svg>
+            <span style="font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:42px;letter-spacing:-1.8px;color:#0F172A;">heasy</span>
+          </div>
+        </div>
+        <div class="rules-meta">
+          <span class="rules-icon do">✓</span>
+          <span class="rules-text">Solid blue icon also works</span>
+        </div>
+      </div>
+
+      <div class="rules-card">
+        <div class="rules-preview">
+          <div class="wm">
+            <svg width="44" height="44" viewBox="0 0 1024 1024" style="margin-right:6px;transform:skewX(-12deg);">
+              <defs><linearGradient id="dd4" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#1A56DB"/><stop offset="100%" stop-color="#3B82F6"/>
+              </linearGradient></defs>
+              <rect width="1024" height="1024" rx="225" fill="url(#dd4)"/>
+              <path d="M 720 320 C 720 240, 280 240, 280 460 C 280 540, 720 540, 720 660 C 720 780, 280 780, 280 700"
+                fill="none" stroke="#fff" stroke-width="88" stroke-linecap="round"/>
+              <circle cx="720" cy="320" r="68" fill="#fff"/>
+              <circle cx="280" cy="700" r="68" fill="#fff"/>
+            </svg>
+            <span style="font-family:'Times New Roman',serif;font-weight:800;font-size:42px;color:#0F172A;font-style:italic;">heasy</span>
+          </div>
+        </div>
+        <div class="rules-meta">
+          <span class="rules-icon dont">✕</span>
+          <span class="rules-text">Don't skew or change the typeface</span>
+        </div>
+      </div>
+
+      <div class="rules-card">
+        <div class="rules-preview" style="background:#0B1220;">
+          <div class="wm">
+            <svg width="44" height="44" viewBox="0 0 1024 1024" style="margin-right:6px;">
+              <path d="M 720 320 C 720 240, 280 240, 280 460 C 280 540, 720 540, 720 660 C 720 780, 280 780, 280 700"
+                fill="none" stroke="#fff" stroke-width="88" stroke-linecap="round"/>
+              <circle cx="720" cy="320" r="68" fill="#fff"/>
+              <circle cx="280" cy="700" r="68" fill="#fff"/>
+            </svg>
+            <span style="font-family:'Bricolage Grotesque',sans-serif;font-weight:800;font-size:42px;letter-spacing:-1.8px;color:#F8FAFC;">heasy</span>
+          </div>
+        </div>
+        <div class="rules-meta">
+          <span class="rules-icon do">✓</span>
+          <span class="rules-text">White outline icon for dark backgrounds</span>
+        </div>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ============ FILE INDEX ============ -->
+  <div class="section">
+    <div class="section-head">
+      <h2 class="section-title">File Index</h2>
+      <span class="section-sub">8 SVG files · vector / scalable</span>
+    </div>
+
+    <div class="usage-table">
+      <div class="usage-header">
+        <span>File</span>
+        <span>Format</span>
+        <span>Use Case</span>
+        <span>Tag</span>
+      </div>
+
+      <div class="usage-row">
+        <span class="file-name">sheasy-favicon.svg</span>
+        <span class="format">SVG · 16–32px</span>
+        <span class="case">Browser tab, bookmarks</span>
+        <span class="tag" style="background:var(--line-2);color:var(--ink-2);">FAV</span>
+      </div>
+
+      <div class="usage-row">
+        <span class="file-name">sheasy-icon-gradient-1024.svg</span>
+        <span class="format">SVG · 1024px</span>
+        <span class="case">App Store, Google Play</span>
+        <span class="tag" style="background:var(--tint);color:var(--blue);">ICON</span>
+      </div>
+
+      <div class="usage-row">
+        <span class="file-name">sheasy-icon-solid.svg</span>
+        <span class="format">SVG · any size</span>
+        <span class="case">Print, monochrome, fallback</span>
+        <span class="tag" style="background:var(--line-2);color:var(--ink-2);">ICON</span>
+      </div>
+
+      <div class="usage-row">
+        <span class="file-name">sheasy-icon-white.svg</span>
+        <span class="format">SVG · transparent</span>
+        <span class="case">Dark backgrounds, overlays</span>
+        <span class="tag" style="background:#1E293B;color:#94A3B8;">ICON</span>
+      </div>
+
+      <div class="usage-row">
+        <span class="file-name">sheasy-wordmark-dark.svg</span>
+        <span class="format">SVG · landscape</span>
+        <span class="case">Website header, presentations</span>
+        <span class="tag" style="background:var(--tint);color:var(--blue);">WM</span>
+      </div>
+
+      <div class="usage-row">
+        <span class="file-name">sheasy-wordmark-tint.svg</span>
+        <span class="format">SVG · landscape</span>
+        <span class="case">Splash, onboarding, brand panels</span>
+        <span class="tag" style="background:var(--blue);color:#fff;">WM</span>
+      </div>
+
+      <div class="usage-row">
+        <span class="file-name">sheasy-wordmark-white.svg</span>
+        <span class="format">SVG · transparent</span>
+        <span class="case">Dark slides, promo banners</span>
+        <span class="tag" style="background:#1E293B;color:#94A3B8;">WM</span>
+      </div>
+
+      <div class="usage-row">
+        <span class="file-name">sheasy-brand-kit.html</span>
+        <span class="format">HTML · interactive</span>
+        <span class="case">This document — share with team</span>
+        <span class="tag" style="background:#10B981;color:#fff;">DOC</span>
+      </div>
+
+    </div>
+  </div>
+
+  <!-- ============ FOOTER ============ -->
+  <div class="footer">
+    <div class="footer-text">SHEASY · BRAND KIT v1.1 · MAY 2026 · INTERNAL USE ONLY</div>
+  </div>
+
+</div>
+</body>
+</html>

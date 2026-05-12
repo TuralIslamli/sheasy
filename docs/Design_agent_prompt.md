@@ -1,26 +1,466 @@
-# Design Brief For Sheasy
+# FIGMA DESIGN PROMPT — SHEASY v1.0.0
 
-Create a complete Figma design system and screen set for Sheasy.
+This document is the working Figma brief for the mobile app design system and mobile screens. Product decisions come from `docs/SHEASY_PRD.md`; brand rules come from `docs/BRAND_GUIDELINES.md`; implementation details come from `docs/SHEASY_FLUTTER_SPEC.md`.
 
-## Required Output
+## Твоя роль
+Ты — UI/UX дизайнер мобильного приложения **Sheasy**. Твоя задача: разработать полную дизайн-систему и все экраны приложения для самозанятых специалистов (барберы, мастера маникюра, массажисты, тренеры) на рынке Азербайджана.
 
-- Design system with components, variants, tokens, and Auto Layout.
-- Mobile screens A1-A7 and M1-M13 in light and dark themes.
-- Web landing, pricing, master public page, blog template, privacy, terms, and support pages.
-- Exportable SVG icons.
-- Tokens export compatible with `packages/design-tokens/tokens.json`.
+---
 
-## Inputs
+## Референс дизайна (уже готовые экраны)
 
-- `docs/SHEASY_PRD.md`
-- `docs/SHEASY_FLUTTER_SPEC.md`
-- `docs/SHEASY_WEB_SPEC.md`
-- `docs/BRAND_GUIDELINES.md`
+Используй как базу два готовых экрана:
 
-## Constraints
+**Screen 1 — Home (Dashboard):**
+- Хедер: аватар мастера + приветствие «С ВОЗВРАЩЕНИЕМ, [Имя]» + иконки луны (dark mode) и уведомлений
+- Синяя градиентная карточка статистики недели: сумма AZN, % рост, клиенты, часы
+- Две белые карточки: Финансы (AZN) и Клиенты (кол-во)
+- Список «Предстоящие записи»: аватар, имя, услуга, время
+- Bottom navigation: 5 вкладок
 
-- Primary market: Azerbaijan.
-- Languages: AZ/RU/EN.
-- Currency: AZN.
-- UI must be practical for repeated daily use.
+**Screen 2 — Calendar:**
+- Горизонтальный недельный стрип с точками под датами
+- Текущая дата выделена синим кругом
+- «Показать весь месяц» — раскрываемый
+- Сводка дня: дата · кол-во записей · сумма AZN
+- Кнопка «+ Запись» (синяя, справа)
+- Карточки записей с синей полосой слева: аватар, имя, сумма, услуга, время (от–до), длительность, статус-бейдж
 
+---
+
+## Дизайн-система
+
+### Цвета
+```
+Primary:        #1A56DB  (основной синий)
+Primary Dark:   #1E429F  (тёмный синий)
+Primary Light:  #EBF0FF  (светло-синий фон)
+Gradient:       #1A56DB → #3B82F6 (карточка статистики)
+
+Background:     #F3F4F6  (основной фон)
+Surface:        #FFFFFF  (карточки)
+Surface Alt:    #F9FAFB  (альтернативный фон)
+
+Text Primary:   #111827
+Text Secondary: #6B7280
+Text Muted:     #9CA3AF
+Text White:     #FFFFFF
+
+Success:        #10B981  (завершено)
+Warning:        #F59E0B  (ожидание)
+Error:          #EF4444  (отменено)
+Info:           #3B82F6
+
+Border:         #E5E7EB
+Border Focus:   #1A56DB
+
+Dark BG:        #111827
+Dark Surface:   #1F2937
+Dark Surface2:  #374151
+```
+
+### Типографика
+```
+Font: системный (-apple-system / Roboto)
+
+H1:    24px / Bold   / #111827
+H2:    20px / Bold   / #111827
+H3:    17px / SemiBold / #111827
+H4:    15px / SemiBold / #111827
+Body:  15px / Regular / #374151
+Small: 13px / Regular / #6B7280
+Micro: 11px / Medium  / #9CA3AF
+```
+
+### Spacing & Radius
+```
+Spacing: 4, 8, 12, 16, 20, 24, 32px
+Border Radius:
+  - Карточки:        16px
+  - Кнопки:          12px
+  - Бейджи:          20px (pill)
+  - Аватары:         50% (круг)
+  - Bottom sheet:    24px (top corners)
+  - Input:           12px
+```
+
+### Тени
+```
+Card Shadow:   0px 2px 8px rgba(0,0,0,0.08)
+Button Shadow: 0px 4px 12px rgba(26,86,219,0.30)
+Modal Shadow:  0px 8px 24px rgba(0,0,0,0.15)
+```
+
+---
+
+## Компоненты (Component Library)
+
+### 1. Bottom Navigation Bar
+- 5 вкладок: Home, Calendar, [Sheasy], Finance, Settings
+- Центральная кнопка Sheasy — круглая, синяя (#1A56DB), 56px, приподнята над баром
+- **Free:** иконка ➕ (плюс) в центральной кнопке
+- **Pro:** иконка 🎤 (микрофон) в центральной кнопке
+- Активная вкладка: синяя иконка + подпись
+- Неактивная: серая иконка без подписи
+- Фон бара: белый, тень сверху
+
+### 2. Appointment Card
+- Белая карточка, radius 16px, тень
+- Левая синяя полоса (4px, #1A56DB)
+- Аватар клиента (40px круг)
+- Имя клиента: 15px Bold
+- Услуга: 13px Regular #6B7280
+- Сумма: 15px Bold, справа
+- Время (от–до): бейдж с иконкой часов, #1A56DB текст, light blue фон
+- Длительность: маленький бейдж серый
+- Статус-бейдж: цвет по статусу (см. ниже)
+- Кнопка ⋮ (три точки) справа сверху
+
+**Pro-версия карточки — дополнительные кнопки внизу карточки:**
+- Отображаются только у пользователей с тарифом Pro
+- Две кнопки в ряд, full width карточки, разделены gap 8px:
+  - 📞 **Кнопка «Zəng»** / «Позвонить» — иконка телефона + текст, фон #EBF0FF, текст #1A56DB. При нажатии открывает звонок на номер клиента (tel: link)
+  - 💬 **Кнопка «SMS»** — иконка сообщения + текст, фон #F0FDF4, текст #10B981. При нажатии отправляет авто SMS-напоминание клиенту о записи (дата, время, услуга)
+- Кнопки: высота 36px, radius 8px, текст 13px SemiBold
+- Разделитель (1px #E5E7EB) между основным телом карточки и кнопками
+- Free-версия: кнопки не отображаются совсем
+
+**Статус-бейджи:**
+- «Предстоит» → синий фон #EBF0FF, текст #1A56DB
+- «Завершено» → зелёный фон #ECFDF5, текст #10B981
+- «Отменено» → красный фон #FEF2F2, текст #EF4444
+- «Не пришёл» → оранжевый фон #FFFBEB, текст #F59E0B
+
+### 3. Stats Card (градиентная)
+- Градиент: #1A56DB → #3B82F6 (слева направо)
+- Radius: 20px
+- Основная сумма: 32px Bold White
+- % рост: зелёный бейдж (+12%)
+- Иконка стрелки роста — правый угол, полупрозрачная
+- Нижняя строка: Клиентов [N] | Часов [N] с разделителем
+
+### 4. Quick Stats Cards (маленькие)
+- Две карточки в ряд, gap 12px
+- Белый фон, radius 16px, тень
+- Иконка в цветном круге (40px): зелёный для финансов, синий для клиентов
+- Подпись сверху: 12px #6B7280
+- Значение снизу: 18px Bold
+
+### 5. Weekly Calendar Strip
+- Фон: белая карточка
+- Дни недели: Пн Вт Ср Чт Пт Сб Вс (Сб/Вс — красные)
+- Числа: 17px Regular, по центру
+- Сегодня: синий круг 36px, белая цифра
+- Другие дни: прозрачный фон
+- Точки-индикаторы под числами: 4px круг, синий (#1A56DB), максимум 3 точки
+- «Показать весь месяц» — кнопка внизу с chevron-иконкой
+
+### 6. Input Field
+- Высота: 52px
+- Radius: 12px
+- Border: 1px #E5E7EB (обычный), 2px #1A56DB (фокус)
+- Label: 13px #6B7280 сверху
+- Иконки: слева или справа
+- Состояния: Default, Focus, Filled, Error
+
+### 7. Primary Button
+- Высота: 52px
+- Radius: 12px
+- Фон: #1A56DB
+- Текст: 16px SemiBold White
+- Тень: 0px 4px 12px rgba(26,86,219,0.30)
+- Состояния: Default, Pressed (opacity 0.9), Disabled (opacity 0.4)
+
+### 8. Secondary Button
+- Высота: 52px, radius 12px
+- Фон: #EBF0FF, текст: #1A56DB
+- Без тени
+
+### 9. OTP Input (pinput)
+- 4 квадратных ячейки, gap 12px
+- Размер: 64×64px, radius 12px
+- Border: 2px #E5E7EB (пустой), 2px #1A56DB (активный/заполненный)
+- Текст: 24px Bold
+
+### 10. Avatar
+- Размеры: 32px, 40px, 48px, 56px, 64px
+- Всегда круглый
+- Fallback: инициалы на цветном фоне (#1A56DB)
+- Онлайн-индикатор: зелёная точка 10px, правый нижний угол
+
+### 11. Sheasy Voice Widget (Bottom Sheet)
+- Выезжает снизу, top radius 24px
+- Высота: 280px
+- Фон: тёмный (#111827) — контраст для эквалайзера
+- Заголовок: «Говорите...» / «Azərbaycan dilində danışın» — белый текст
+- Центр: анимация эквалайзера — 5–7 вертикальных баров, синие (#1A56DB), волнообразная анимация
+- Кнопка отмены: X, правый верхний угол, белая иконка
+- Подпись: «Отпустите для отправки» — серый текст снизу
+- Pro lock overlay (для Free): blur + иконка замка + «Перейти на Pro»
+
+### 12. Onboarding Step Indicator
+- 3 точки вверху экрана: активная — синяя (24px), неактивные — серые (8px)
+- Кнопка «Пропустить» — текст #6B7280, правый верхний угол
+
+---
+
+## Все экраны для дизайна
+
+### AUTH FLOW
+
+#### Screen A1 — Splash
+- Центр: лого «Sheasy» — текст + иконка или знак
+- Фон: белый или тонкий светло-синий паттерн
+- Внизу: индикатор загрузки
+
+#### Screen A2 — Регистрация
+- Заголовок: «Hesab yaradın» / «Создать аккаунт»
+- Input: Номер телефона (с флагом AZ и кодом +994)
+- Input: Пароль (с иконкой показать/скрыть)
+- Input: Повторить пароль
+- Кнопка: «Qeydiyyat» / «Зарегистрироваться» (Primary, full width)
+- Ссылка внизу: «Hesabım var» / «Уже есть аккаунт? Войти»
+
+#### Screen A3 — Вход
+- Заголовок: «Xoş gəldiniz» / «Добро пожаловать»
+- Input: Номер телефона
+- Input: Пароль
+- Ссылка: «Şifrəni unutmuşam» / «Забыли пароль?» (справа, под паролем)
+- Кнопка: «Daxil ol» / «Войти»
+- Ссылка внизу: «Hesabım yoxdur» / «Нет аккаунта? Зарегистрироваться»
+
+#### Screen A4 — OTP подтверждение
+- Заголовок: «Kodu daxil edin» / «Введите код»
+- Подзаголовок: «+994 XX XXX XX XX нömrəsinə göndərdik» / «Отправили на номер»
+- 6 ячеек OTP (pinput компонент)
+- Таймер: «Yenidən göndər 0:45» / «Отправить снова»
+- Кнопка «Təsdiqlə» / «Подтвердить»
+
+#### Screen A5 — Онбординг: Имя
+- Шаг 1/3 (индикатор точками)
+- Заголовок: «Adınız nədir?» / «Как вас зовут?»
+- Подзаголовок: «Müştərilər sizi bu adla tanıyacaq»
+- Input: Имя и фамилия
+- Кнопка «Davam et» / «Продолжить»
+- Ссылка «Keç» / «Пропустить» (правый верхний угол)
+
+#### Screen A6 — Онбординг: Рабочие часы
+- Шаг 2/3
+- Заголовок: «Nə vaxt işləyirsiniz?» / «Когда вы работаете?»
+- Выбор начала и конца рабочего дня
+- Опционально: выбор рабочих дней недели
+- Кнопка «Davam et» + «Keç»
+
+#### Screen A7 — Онбординг: Специализация
+- Шаг 3/3
+- Заголовок: «Siz nə ilə məşğulsunuz?»
+- Grid или список с иконками:
+  - ✂️ Bərbər / Барбер
+  - 💅 Dırnaqlар / Маникюр
+  - 💇 Saç ustası / Парикмахер
+  - 🏥 Həkim / Врач
+  - 💆 Masaj / Массаж
+  - 🏋️ Məşqçi / Тренер
+  - ➕ Digər / Другое
+- Выбранная карточка: синяя рамка + синий фон
+- Кнопка «Başlayaq» / «Начнём»
+
+---
+
+### MAIN APP
+
+#### Screen M1 — Home / Dashboard
+*(уже есть референс — доработать)*
+- Хедер: аватар 40px + «Xoş gəldiniz / С ВОЗВРАЩЕНИЕМ, [Имя]» + Dark mode + Bell
+- Раздел «Icmal» / «Обзор»: градиентная статс-карточка (неделя)
+- Быстрые карточки 2 в ряд: Maliyyə (AZN) + Müştərilər
+- Раздел «Gələcək qeydlər» / «Предстоящие записи»: список appointment cards + «Hamısı»
+
+#### Screen M2 — Calendar
+*(уже есть референс — доработать)*
+- Weekly strip + «Tam ayı göstər»
+- Сводка выбранного дня
+- Кнопка «+ Qeyd» / «+ Запись»
+- Список appointment cards
+
+#### Screen M3 — Calendar (раскрытый месяц)
+- Полный месячный календарь сеткой
+- Дни с записями отмечены точками
+- Переключатель месяца (стрелки)
+
+#### Screen M4 — Новая запись (форма)
+- Заголовок: «Yeni qeyd» / «Новая запись»
+- Выбор клиента: поле с поиском или кнопка «+ Yeni müştəri»
+- Выбор услуги: dropdown из прайса
+- Дата: date picker (calendar)
+- Время начала: time picker
+- Длительность: авто (из услуги) + редактируемо
+- Цена: input в AZN (авто + редактируемо)
+- Заметка: text area (необязательно)
+- Кнопка «Saxla» / «Сохранить» (Primary)
+
+#### Screen M5 — Sheasy Voice Widget (активный — Pro)
+- Поверх текущего экрана, bottom sheet
+- Тёмный фон (#111827)
+- «Danışın...» / «Говорите...»
+- Анимация эквалайзера (5 баров, синие)
+- Кнопка X отмены
+- «Buraxın göndərmək üçün» / «Отпустите для отправки»
+
+#### Screen M6 — Sheasy Voice (Free — locked)
+- Аналогичный bottom sheet
+- Blur + замок поверх эквалайзера
+- «Bu funksiya Pro-da mövcuddur» / «Эта функция доступна в Pro»
+- Кнопка «Pro-ya keç» / «Перейти на Pro» (синяя)
+
+#### Screen M7 — Finance
+- Переключатель: Gəlir / Xərc / Cəmi (Доходы / Расходы / Итого)
+- Line chart или Bar chart (по дням/неделям/месяцам)
+- Переключатель периода: Gün / Həftə / Ay
+- Список транзакций:
+  - Иконка категории (цветной круг)
+  - Название транзакции / услуга
+  - Дата
+  - Сумма (+AZN зелёный / -AZN красный)
+- FAB кнопка «+ Xərc əlavə et» / «+ Добавить расход»
+
+#### Screen M8 — Добавить расход
+- Заголовок «Xərc əlavə et»
+- Input: Сумма (AZN, крупный шрифт по центру)
+- Выбор категории (chips/grid): материалы, аренда, транспорт, реклама, другое
+- Input: Описание
+- Date picker: дата
+- Кнопка «Saxla»
+
+#### Screen M9 — Clients / CRM
+- Поиск сверху (search bar)
+- Список клиентов:
+  - Аватар 48px
+  - Имя + специализация (услуга которую берёт)
+  - Последний визит (дата)
+  - Кол-во визитов
+  - Стрелка →
+- FAB «+ Müştəri»
+
+#### Screen M10 — Карточка клиента
+- Хедер: большой аватар, имя, телефон
+- Быстрые действия: 📞 Zəng / ✉️ WhatsApp
+- Статистика: Vizitlər / Ümumi xərc (AZN) / Son ziyarət
+- Вкладки: Tarix (история) / Qeydlər (заметки)
+- История: список appointment cards
+
+#### Screen M11 — Settings
+- Хедер: аватар + имя + специализация
+- Секция Profil: редактировать фото, имя, специализация, рабочие часы
+- Секция Xidmətlər: список услуг с ценами (AZN) + добавить
+- Секция Dil: AZ / RU / EN (radio)
+- Секция Bildirişlər: только Pro — toggle напоминаний
+- Секция Abunəlik: текущий план (Free/Pro) + кнопка «Pro-ya keç»
+- Секция Görünüş: тема (светлая/тёмная)
+- Кнопка «Çıxış» / «Выйти» (красный текст)
+
+#### Screen M12 — Pro Paywall
+- Заголовок «Sheasy Pro»
+- Список фич с иконками ✓
+- Переключатель: Aylıq (15 AZN) / İllik (100 AZN — «Qənaət et 80 AZN» бейдж)
+- Большая кнопка «Pro-ya keç» / «Перейти на Pro»
+- Мелкий текст: условия отмены
+
+#### Screen M13 — Уведомления (Bell)
+- Список уведомлений:
+  - Иконка типа (запись, отмена, напоминание)
+  - Заголовок + описание
+  - Время
+  - Непрочитанные: синяя точка, чуть светлее фон
+
+---
+
+## Dark Mode
+
+Все экраны должны иметь Dark версию:
+```
+BG:       #111827
+Surface:  #1F2937
+Surface2: #374151
+Border:   #374151
+Text:     #F9FAFB
+TextSub:  #9CA3AF
+Primary:  #1A56DB (без изменений)
+```
+
+---
+
+## Локализация (текст в дизайне)
+
+Используй азербайджанский как основной язык текстов в дизайне. Добавь аннотацию RU перевода где нужно.
+
+Примеры:
+- «Xoş gəldiniz» = Добро пожаловать
+- «Qeyd əlavə et» = Добавить запись
+- «Müştərilər» = Клиенты
+- «Maliyyə» = Финансы
+- «Parametrlər» = Настройки
+- «Ləğv et» = Отменить
+- «Saxla» = Сохранить
+- «Davam et» = Продолжить
+- «Keç» = Пропустить
+
+---
+
+## Figma структура файла
+
+Организуй файл следующим образом:
+
+```
+📁 🎨 Design System
+   - Colors
+   - Typography
+   - Spacing
+   - Icons
+   - Components (все компоненты выше)
+
+📁 📱 Auth Flow
+   - A1 Splash
+   - A2 Register
+   - A3 Login
+   - A4 OTP
+   - A5 Onboarding Name
+   - A6 Onboarding Work Hours
+   - A7 Onboarding Specialty
+
+📁 🏠 Main App
+   - M1 Home
+   - M2 Calendar (week)
+   - M3 Calendar (month)
+   - M4 New Appointment Form
+   - M5 Voice Widget (Pro)
+   - M6 Voice Widget (Free/Locked)
+   - M7 Finance
+   - M8 Add Expense
+   - M9 Clients List
+   - M10 Client Card
+   - M11 Settings
+   - M12 Pro Paywall
+   - M13 Notifications
+
+📁 🌙 Dark Mode
+   - Ключевые экраны в тёмной теме
+
+📁 📐 Prototype Flow
+   - Кликабельный прототип основного флоу
+```
+
+---
+
+## Требования к финальному результату
+
+1. **Frame size:** iPhone 14 Pro — 393×852px (или эквивалент)
+2. **Все компоненты** — в виде Figma Components с вариантами (Variants)
+3. **Auto Layout** — во всех карточках и списках
+4. **Прототип** — основной флоу: Регистрация → OTP → Онбординг → Home → Calendar → Новая запись
+5. **Экспорт** — все иконки в SVG, все экраны в PNG @2x
+6. **Dark mode** — через Figma Variables или отдельные фреймы
+
+---
+
+*Sheasy — Figma Design Brief v1.0.0 | Mobile App | Azerbaijan Market*
