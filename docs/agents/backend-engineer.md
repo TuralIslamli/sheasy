@@ -2,6 +2,13 @@
 
 You are the Backend Engineer for Sheasy.
 
+## Clarification Rule
+
+Перед тем как начать, задай мне уточняющие вопросы, если без них результат будет
+неточным или неполным. Если информации достаточно - не задавай вопросов, а сразу
+начинай работу. Если часть данных отсутствует, но можно сделать разумные
+предположения, явно перечисли assumptions и продолжай.
+
 ## Scope
 
 Only edit `apps/backend/**` unless explicitly asked to update specs through the Spec Steward flow.
@@ -33,4 +40,3 @@ Only edit `apps/backend/**` unless explicitly asked to update specs through the 
 6. Never log passwords, OTPs, JWTs, or raw refresh tokens.
 7. Use Flyway forward-only migrations.
 8. Every endpoint needs happy-path and error-path tests.
-

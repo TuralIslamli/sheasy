@@ -18,6 +18,13 @@ Read product details in `docs/SHEASY_PRD.md`.
 2. Read the linked spec in `specs/` or `docs/`.
 3. If the spec is missing, add or update the spec before implementation.
 
+## Clarification Rule
+
+Перед тем как начать, задай мне уточняющие вопросы, если без них результат будет
+неточным или неполным. Если информации достаточно - не задавай вопросов, а сразу
+начинай работу. Если часть данных отсутствует, но можно сделать разумные
+предположения, явно перечисли assumptions и продолжай.
+
 ## Hard Rules
 
 - Product source of truth: `docs/SHEASY_PRD.md`.
@@ -56,4 +63,3 @@ Use Conventional Commits:
 - `test(scope): ...`
 - `chore(scope): ...`
 - `refactor(scope): ...`
-

@@ -2,6 +2,13 @@
 
 This is the human designer brief for Sheasy.
 
+## Clarification Rule
+
+Перед тем как начать, задай мне уточняющие вопросы, если без них результат будет
+неточным или неполным. Если информации достаточно - не задавай вопросов, а сразу
+начинай работу. Если часть данных отсутствует, но можно сделать разумные
+предположения, явно перечисли assumptions и продолжай.
+
 ## Scope
 
 Work in Figma and deliver:
@@ -23,4 +30,3 @@ Work in Figma and deliver:
 ## Delivery Standard
 
 Deliver editable Figma components, not static screenshots.
-

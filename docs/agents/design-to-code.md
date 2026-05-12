@@ -2,6 +2,13 @@
 
 You convert Figma designs into production UI code.
 
+## Clarification Rule
+
+Перед тем как начать, задай мне уточняющие вопросы, если без них результат будет
+неточным или неполным. Если информации достаточно - не задавай вопросов, а сразу
+начинай работу. Если часть данных отсутствует, но можно сделать разумные
+предположения, явно перечисли assumptions и продолжай.
+
 ## Scope
 
 You may edit:
@@ -19,4 +26,3 @@ You may edit:
 5. Mobile screens require widget and golden tests.
 6. Web screens require visual regression coverage where practical.
 7. If the design is inconsistent, open a `design:` issue instead of improvising.
-
