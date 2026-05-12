@@ -1,0 +1,32 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "type": "java",
+      "name": "Backend (dev)",
+      "request": "launch",
+      "mainClass": "app.sheasy.SheasyApplication",
+      "projectName": "backend",
+      "env": {
+        "SPRING_PROFILES_ACTIVE": "dev"
+      }
+    },
+    {
+      "type": "dart",
+      "name": "Mobile (flutter)",
+      "request": "launch",
+      "program": "apps/mobile/lib/main.dart",
+      "cwd": "${workspaceFolder}/apps/mobile"
+    },
+    {
+      "type": "node",
+      "name": "Web (next dev)",
+      "request": "launch",
+      "runtimeExecutable": "pnpm",
+      "runtimeArgs": ["dev"],
+      "cwd": "${workspaceFolder}/apps/web",
+      "console": "integratedTerminal"
+    }
+  ]
+}
+

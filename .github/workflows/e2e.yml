@@ -1,0 +1,11 @@
+name: E2E
+
+on:
+  workflow_dispatch:
+
+jobs:
+  placeholder:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "E2E suite will be enabled after app scaffolding."
+

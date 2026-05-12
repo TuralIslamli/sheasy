@@ -1,0 +1,47 @@
+name: Feature
+description: New feature from PRD/spec
+labels: ["feature"]
+body:
+  - type: input
+    id: prd-section
+    attributes:
+      label: PRD section
+      description: "Example: F-04"
+    validations:
+      required: true
+  - type: input
+    id: spec-link
+    attributes:
+      label: Spec link
+      description: Link to docs/specs section
+    validations:
+      required: true
+  - type: input
+    id: api-endpoint
+    attributes:
+      label: API endpoint
+      description: "Example: POST /v1/auth/register"
+  - type: input
+    id: figma-link
+    attributes:
+      label: Figma link
+  - type: textarea
+    id: acceptance-criteria
+    attributes:
+      label: Acceptance Criteria
+      value: |
+        - [ ]
+        - [ ]
+    validations:
+      required: true
+  - type: dropdown
+    id: agent
+    attributes:
+      label: Owner
+      options:
+        - backend-engineer
+        - flutter-engineer
+        - web-engineer
+        - design-to-code
+        - qa-engineer
+        - multiple

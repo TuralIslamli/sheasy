@@ -1,0 +1,11 @@
+name: Web CI
+
+on:
+  workflow_dispatch:
+
+jobs:
+  placeholder:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Web CI will be enabled after apps/web is scaffolded."
+

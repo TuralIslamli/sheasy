@@ -1,0 +1,11 @@
+name: Backend CI
+
+on:
+  workflow_dispatch:
+
+jobs:
+  placeholder:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Backend CI will be enabled after apps/backend is scaffolded."
+

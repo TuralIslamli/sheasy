@@ -1,0 +1,25 @@
+name: ADR
+description: Architecture decision record
+labels: ["adr"]
+body:
+  - type: textarea
+    id: decision
+    attributes:
+      label: Decision Needed
+    validations:
+      required: true
+  - type: textarea
+    id: context
+    attributes:
+      label: Context
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives
+  - type: input
+    id: owner
+    attributes:
+      label: Owner
+

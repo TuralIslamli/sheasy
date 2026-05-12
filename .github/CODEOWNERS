@@ -1,0 +1,14 @@
+# Specs and architecture
+/specs/ @you
+/docs/SHEASY_* @you
+/docs/adr/ @you
+
+# Security-sensitive areas
+/docs/SECURITY.md @you
+/apps/backend/src/main/java/app/sheasy/auth/ @you
+/apps/backend/src/main/java/app/sheasy/config/SecurityConfig.java @you
+
+# Release
+/release/ @you
+/.github/workflows/release-* @you
+

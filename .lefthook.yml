@@ -1,0 +1,14 @@
+pre-commit:
+  parallel: true
+  commands:
+    openapi-lint:
+      glob: "specs/api.openapi.yaml"
+      run: npx @redocly/cli lint specs/api.openapi.yaml
+    secret-scan:
+      run: gitleaks protect --staged --no-banner
+
+commit-msg:
+  commands:
+    conventional:
+      run: npx commitlint --edit {1}
+

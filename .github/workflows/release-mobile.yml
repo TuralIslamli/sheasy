@@ -1,0 +1,11 @@
+name: Release Mobile
+
+on:
+  workflow_dispatch:
+
+jobs:
+  placeholder:
+    runs-on: ubuntu-latest
+    steps:
+      - run: echo "Mobile release workflow will be enabled after signing is configured."
+
