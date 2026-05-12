@@ -1,14 +1,13 @@
 # Specs and architecture
-/specs/ @you
-/docs/SHEASY_* @you
-/docs/adr/ @you
+/specs/ @turalislamli
+/docs/SHEASY_* @turalislamli
+/docs/adr/ @turalislamli
 
 # Security-sensitive areas
-/docs/SECURITY.md @you
-/apps/backend/src/main/java/app/sheasy/auth/ @you
-/apps/backend/src/main/java/app/sheasy/config/SecurityConfig.java @you
+/docs/SECURITY.md @turalislamli
+/apps/backend/src/main/java/app/sheasy/auth/ @turalislamli
+/apps/backend/src/main/java/app/sheasy/config/SecurityConfig.java @turalislamli
 
 # Release
-/release/ @you
-/.github/workflows/release-* @you
-
+/release/ @turalislamli
+/.github/workflows/release-* @turalislamli
