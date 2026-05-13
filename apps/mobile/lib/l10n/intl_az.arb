@@ -1,0 +1,7 @@
+{
+  "@@locale": "az",
+  "appTitle": "Sheasy",
+  "@appTitle": {
+    "description": "Application title"
+  }
+}
