@@ -18,6 +18,12 @@ Read product details in `docs/SHEASY_PRD.md`.
 2. Read the linked spec in `specs/` or `docs/`.
 3. If the spec is missing, add or update the spec before implementation.
 
+### UI Tasks — Required Before Starting
+
+- **Trello card:** If no card URL or name is given, ask: "Какую Trello-карточку мне прочитать?"
+- **Figma frame:** If no frame is selected in Figma Desktop, ask: "Выбери фрейм в Figma Desktop — я прочитаю дизайн перед реализацией."
+- Never implement UI by guessing layout, colors, or spacing. Figma is the source of truth.
+
 ## Clarification Rule
 
 Перед тем как начать, задай мне уточняющие вопросы, если без них результат будет
@@ -109,3 +115,24 @@ Use Conventional Commits:
 - `chore(scope): ...`
 - `refactor(scope): ...`
 
+## MCP Integrations
+
+### Trello
+- Connected via Composio MCP.
+- Before starting any task, read the relevant Trello card for full context.
+- To reference a card: paste the card URL or name in the prompt.
+- Example: "Read Trello card 'F-04 Calendar Screen' and implement it."
+- After completing a task, ask me before moving the card or posting a comment.
+
+### Figma
+- Connected via Figma Desktop MCP (http://127.0.0.1:3845/mcp).
+- For any UI task: select the frame in Figma Desktop first, then prompt Claude Code.
+- Example: "Implement the selected Figma frame as a Flutter widget."
+- Figma is the source of truth for all visual decisions — never guess layout or colors.
+- Mobile UI spec: `docs/SHEASY_FLUTTER_SPEC.md` + Figma (both must match).
+
+### Workflow for UI Tasks
+1. Open the Trello card → read requirements.
+2. Select the corresponding frame in Figma Desktop.
+3. Prompt: "Read the Trello card '[name]' and implement the selected Figma frame."
+4. Claude Code reads both sources and implements.

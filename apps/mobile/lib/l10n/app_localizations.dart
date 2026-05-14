@@ -6,6 +6,8 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:intl/intl.dart' as intl;
 
 import 'app_localizations_az.dart';
+import 'app_localizations_en.dart';
+import 'app_localizations_ru.dart';
 
 // ignore_for_file: type=lint
 
@@ -92,13 +94,269 @@ abstract class AppLocalizations {
   ];
 
   /// A list of this localizations delegate's supported locales.
-  static const List<Locale> supportedLocales = <Locale>[Locale('az')];
+  static const List<Locale> supportedLocales = <Locale>[
+    Locale('az'),
+    Locale('en'),
+    Locale('ru')
+  ];
 
   /// Application title
   ///
   /// In az, this message translates to:
   /// **'Sheasy'**
   String get appTitle;
+
+  /// No description provided for @continue_btn.
+  ///
+  /// In az, this message translates to:
+  /// **'Davam et'**
+  String get continue_btn;
+
+  /// No description provided for @skip_btn.
+  ///
+  /// In az, this message translates to:
+  /// **'Keç →'**
+  String get skip_btn;
+
+  /// No description provided for @complete_registration_btn.
+  ///
+  /// In az, this message translates to:
+  /// **'Qeydiyyatı tamamla'**
+  String get complete_registration_btn;
+
+  /// No description provided for @reg_title_step1.
+  ///
+  /// In az, this message translates to:
+  /// **'Xoş gəldiniz!'**
+  String get reg_title_step1;
+
+  /// No description provided for @reg_subtitle_step1.
+  ///
+  /// In az, this message translates to:
+  /// **'Qeydiyyat üçün telefon nömrənizi daxil edin'**
+  String get reg_subtitle_step1;
+
+  /// No description provided for @reg_phone_label.
+  ///
+  /// In az, this message translates to:
+  /// **'Telefon nömrəsi'**
+  String get reg_phone_label;
+
+  /// No description provided for @phone_helper.
+  ///
+  /// In az, this message translates to:
+  /// **'Nömrənizə SMS kodu göndəriləcək'**
+  String get phone_helper;
+
+  /// No description provided for @already_have_account.
+  ///
+  /// In az, this message translates to:
+  /// **'Hesabınız var? Daxil olun'**
+  String get already_have_account;
+
+  /// No description provided for @reg_title_step2.
+  ///
+  /// In az, this message translates to:
+  /// **'Nömrəni təsdiq edin'**
+  String get reg_title_step2;
+
+  /// No description provided for @reg_subtitle_step2.
+  ///
+  /// In az, this message translates to:
+  /// **'SMS-dən 6 rəqəmli kodu daxil edin'**
+  String get reg_subtitle_step2;
+
+  /// No description provided for @sms_code_label.
+  ///
+  /// In az, this message translates to:
+  /// **'SMS kodu'**
+  String get sms_code_label;
+
+  /// No description provided for @resend_code.
+  ///
+  /// In az, this message translates to:
+  /// **'Yenidən göndər'**
+  String get resend_code;
+
+  /// No description provided for @reg_title_step3.
+  ///
+  /// In az, this message translates to:
+  /// **'Şifrə yaradın'**
+  String get reg_title_step3;
+
+  /// No description provided for @reg_subtitle_step3.
+  ///
+  /// In az, this message translates to:
+  /// **'Minimum 8 simvol — rəqəm və hərflər'**
+  String get reg_subtitle_step3;
+
+  /// No description provided for @password_label.
+  ///
+  /// In az, this message translates to:
+  /// **'Yeni şifrə'**
+  String get password_label;
+
+  /// No description provided for @confirm_password_label.
+  ///
+  /// In az, this message translates to:
+  /// **'Şifrəni təsdiqləyin'**
+  String get confirm_password_label;
+
+  /// No description provided for @strength_very_weak.
+  ///
+  /// In az, this message translates to:
+  /// **'Çox zəif'**
+  String get strength_very_weak;
+
+  /// No description provided for @strength_weak.
+  ///
+  /// In az, this message translates to:
+  /// **'Zəif'**
+  String get strength_weak;
+
+  /// No description provided for @strength_good.
+  ///
+  /// In az, this message translates to:
+  /// **'Yaxşı'**
+  String get strength_good;
+
+  /// No description provided for @strength_strong.
+  ///
+  /// In az, this message translates to:
+  /// **'Güclü'**
+  String get strength_strong;
+
+  /// No description provided for @reg_title_step4.
+  ///
+  /// In az, this message translates to:
+  /// **'İxtisasınız nədir?'**
+  String get reg_title_step4;
+
+  /// No description provided for @reg_subtitle_step4.
+  ///
+  /// In az, this message translates to:
+  /// **'Bir və ya bir neçə sahə seçin'**
+  String get reg_subtitle_step4;
+
+  /// No description provided for @reg_subtitle_step4_badge.
+  ///
+  /// In az, this message translates to:
+  /// **'✦ İstəyə bağlı — keçmək olar'**
+  String get reg_subtitle_step4_badge;
+
+  /// No description provided for @sector_manicure.
+  ///
+  /// In az, this message translates to:
+  /// **'Manikür / Pedikür'**
+  String get sector_manicure;
+
+  /// No description provided for @sector_hair_cut.
+  ///
+  /// In az, this message translates to:
+  /// **'Saç kəsmə / Düzəltmə'**
+  String get sector_hair_cut;
+
+  /// No description provided for @sector_hair_color.
+  ///
+  /// In az, this message translates to:
+  /// **'Saç boyama'**
+  String get sector_hair_color;
+
+  /// No description provided for @sector_eyelash.
+  ///
+  /// In az, this message translates to:
+  /// **'Kirpik / Qaş'**
+  String get sector_eyelash;
+
+  /// No description provided for @sector_cosmetology.
+  ///
+  /// In az, this message translates to:
+  /// **'Kosmetologiya'**
+  String get sector_cosmetology;
+
+  /// No description provided for @sector_massage.
+  ///
+  /// In az, this message translates to:
+  /// **'Masaj / SPA'**
+  String get sector_massage;
+
+  /// No description provided for @sector_makeup.
+  ///
+  /// In az, this message translates to:
+  /// **'Makiyaj / Vizaj'**
+  String get sector_makeup;
+
+  /// No description provided for @sector_barber.
+  ///
+  /// In az, this message translates to:
+  /// **'Bərbər'**
+  String get sector_barber;
+
+  /// No description provided for @sector_tattoo.
+  ///
+  /// In az, this message translates to:
+  /// **'Döymə / Piersinq'**
+  String get sector_tattoo;
+
+  /// No description provided for @sector_other.
+  ///
+  /// In az, this message translates to:
+  /// **'Digər'**
+  String get sector_other;
+
+  /// No description provided for @reg_title_step5.
+  ///
+  /// In az, this message translates to:
+  /// **'Xoş gəldiniz!'**
+  String get reg_title_step5;
+
+  /// No description provided for @reg_subtitle_step5.
+  ///
+  /// In az, this message translates to:
+  /// **'Hesab yaradıldı 🎉'**
+  String get reg_subtitle_step5;
+
+  /// No description provided for @login_subtitle_step1.
+  ///
+  /// In az, this message translates to:
+  /// **'Daxil olmaq üçün telefon nömrənizi daxil edin'**
+  String get login_subtitle_step1;
+
+  /// No description provided for @login_password_label.
+  ///
+  /// In az, this message translates to:
+  /// **'Şifrə'**
+  String get login_password_label;
+
+  /// No description provided for @login_btn.
+  ///
+  /// In az, this message translates to:
+  /// **'Daxil ol'**
+  String get login_btn;
+
+  /// No description provided for @login_forgot_password.
+  ///
+  /// In az, this message translates to:
+  /// **'Şifrəni unutmusunuz?'**
+  String get login_forgot_password;
+
+  /// No description provided for @login_no_account.
+  ///
+  /// In az, this message translates to:
+  /// **'Hesabınız yoxdur? Qeydiyyatdan keçin'**
+  String get login_no_account;
+
+  /// No description provided for @login_title_welcome.
+  ///
+  /// In az, this message translates to:
+  /// **'Xoş gəldiniz!'**
+  String get login_title_welcome;
+
+  /// No description provided for @login_subtitle_welcome.
+  ///
+  /// In az, this message translates to:
+  /// **'Uğurla daxil oldunuz'**
+  String get login_subtitle_welcome;
 }
 
 class _AppLocalizationsDelegate
@@ -112,7 +370,7 @@ class _AppLocalizationsDelegate
 
   @override
   bool isSupported(Locale locale) =>
-      <String>['az'].contains(locale.languageCode);
+      <String>['az', 'en', 'ru'].contains(locale.languageCode);
 
   @override
   bool shouldReload(_AppLocalizationsDelegate old) => false;
@@ -123,6 +381,10 @@ AppLocalizations lookupAppLocalizations(Locale locale) {
   switch (locale.languageCode) {
     case 'az':
       return AppLocalizationsAz();
+    case 'en':
+      return AppLocalizationsEn();
+    case 'ru':
+      return AppLocalizationsRu();
   }
 
   throw FlutterError(

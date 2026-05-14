@@ -10,4 +10,132 @@ class AppLocalizationsAz extends AppLocalizations {
 
   @override
   String get appTitle => 'Sheasy';
+
+  @override
+  String get continue_btn => 'Davam et';
+
+  @override
+  String get skip_btn => 'Keç →';
+
+  @override
+  String get complete_registration_btn => 'Qeydiyyatı tamamla';
+
+  @override
+  String get reg_title_step1 => 'Xoş gəldiniz!';
+
+  @override
+  String get reg_subtitle_step1 =>
+      'Qeydiyyat üçün telefon nömrənizi daxil edin';
+
+  @override
+  String get reg_phone_label => 'Telefon nömrəsi';
+
+  @override
+  String get phone_helper => 'Nömrənizə SMS kodu göndəriləcək';
+
+  @override
+  String get already_have_account => 'Hesabınız var? Daxil olun';
+
+  @override
+  String get reg_title_step2 => 'Nömrəni təsdiq edin';
+
+  @override
+  String get reg_subtitle_step2 => 'SMS-dən 6 rəqəmli kodu daxil edin';
+
+  @override
+  String get sms_code_label => 'SMS kodu';
+
+  @override
+  String get resend_code => 'Yenidən göndər';
+
+  @override
+  String get reg_title_step3 => 'Şifrə yaradın';
+
+  @override
+  String get reg_subtitle_step3 => 'Minimum 8 simvol — rəqəm və hərflər';
+
+  @override
+  String get password_label => 'Yeni şifrə';
+
+  @override
+  String get confirm_password_label => 'Şifrəni təsdiqləyin';
+
+  @override
+  String get strength_very_weak => 'Çox zəif';
+
+  @override
+  String get strength_weak => 'Zəif';
+
+  @override
+  String get strength_good => 'Yaxşı';
+
+  @override
+  String get strength_strong => 'Güclü';
+
+  @override
+  String get reg_title_step4 => 'İxtisasınız nədir?';
+
+  @override
+  String get reg_subtitle_step4 => 'Bir və ya bir neçə sahə seçin';
+
+  @override
+  String get reg_subtitle_step4_badge => '✦ İstəyə bağlı — keçmək olar';
+
+  @override
+  String get sector_manicure => 'Manikür / Pedikür';
+
+  @override
+  String get sector_hair_cut => 'Saç kəsmə / Düzəltmə';
+
+  @override
+  String get sector_hair_color => 'Saç boyama';
+
+  @override
+  String get sector_eyelash => 'Kirpik / Qaş';
+
+  @override
+  String get sector_cosmetology => 'Kosmetologiya';
+
+  @override
+  String get sector_massage => 'Masaj / SPA';
+
+  @override
+  String get sector_makeup => 'Makiyaj / Vizaj';
+
+  @override
+  String get sector_barber => 'Bərbər';
+
+  @override
+  String get sector_tattoo => 'Döymə / Piersinq';
+
+  @override
+  String get sector_other => 'Digər';
+
+  @override
+  String get reg_title_step5 => 'Xoş gəldiniz!';
+
+  @override
+  String get reg_subtitle_step5 => 'Hesab yaradıldı 🎉';
+
+  @override
+  String get login_subtitle_step1 =>
+      'Daxil olmaq üçün telefon nömrənizi daxil edin';
+
+  @override
+  String get login_password_label => 'Şifrə';
+
+  @override
+  String get login_btn => 'Daxil ol';
+
+  @override
+  String get login_forgot_password => 'Şifrəni unutmusunuz?';
+
+  @override
+  String get login_no_account => 'Hesabınız yoxdur? Qeydiyyatdan keçin';
+
+  @override
+  String get login_title_welcome => 'Xoş gəldiniz!';
+
+  @override
+  String get login_subtitle_welcome => 'Uğurla daxil oldunuz';
 }

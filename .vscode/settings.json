@@ -48,6 +48,6 @@
   },
   "dart.lineLength": 100,
   "java.configuration.updateBuildConfiguration": "automatic",
-  "spring-boot.ls.problem.application-properties.unknown-property": "warning"
+  "spring-boot.ls.problem.application-properties.unknown-property": "warning",
+  "snyk.advanced.autoSelectOrganization": true
 }
-
