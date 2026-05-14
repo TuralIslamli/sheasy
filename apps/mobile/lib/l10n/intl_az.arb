@@ -1,0 +1,55 @@
+{
+  "@@locale": "az",
+  "appTitle": "Sheasy",
+  "@appTitle": { "description": "Application title" },
+
+  "continue_btn": "Davam et",
+  "skip_btn": "Keç →",
+  "complete_registration_btn": "Qeydiyyatı tamamla",
+
+  "reg_title_step1": "Xoş gəldiniz!",
+  "reg_subtitle_step1": "Qeydiyyat üçün telefon nömrənizi daxil edin",
+  "reg_phone_label": "Telefon nömrəsi",
+  "phone_helper": "Nömrənizə SMS kodu göndəriləcək",
+  "already_have_account": "Hesabınız var? Daxil olun",
+
+  "reg_title_step2": "Nömrəni təsdiq edin",
+  "reg_subtitle_step2": "SMS-dən 6 rəqəmli kodu daxil edin",
+  "sms_code_label": "SMS kodu",
+  "resend_code": "Yenidən göndər",
+
+  "reg_title_step3": "Şifrə yaradın",
+  "reg_subtitle_step3": "Minimum 8 simvol — rəqəm və hərflər",
+  "password_label": "Yeni şifrə",
+  "confirm_password_label": "Şifrəni təsdiqləyin",
+  "strength_very_weak": "Çox zəif",
+  "strength_weak": "Zəif",
+  "strength_good": "Yaxşı",
+  "strength_strong": "Güclü",
+
+  "reg_title_step4": "İxtisasınız nədir?",
+  "reg_subtitle_step4": "Bir və ya bir neçə sahə seçin",
+  "reg_subtitle_step4_badge": "✦ İstəyə bağlı — keçmək olar",
+
+  "sector_manicure": "Manikür / Pedikür",
+  "sector_hair_cut": "Saç kəsmə / Düzəltmə",
+  "sector_hair_color": "Saç boyama",
+  "sector_eyelash": "Kirpik / Qaş",
+  "sector_cosmetology": "Kosmetologiya",
+  "sector_massage": "Masaj / SPA",
+  "sector_makeup": "Makiyaj / Vizaj",
+  "sector_barber": "Bərbər",
+  "sector_tattoo": "Döymə / Piersinq",
+  "sector_other": "Digər",
+
+  "reg_title_step5": "Xoş gəldiniz!",
+  "reg_subtitle_step5": "Hesab yaradıldı 🎉",
+
+  "login_subtitle_step1": "Daxil olmaq üçün telefon nömrənizi daxil edin",
+  "login_password_label": "Şifrə",
+  "login_btn": "Daxil ol",
+  "login_forgot_password": "Şifrəni unutmusunuz?",
+  "login_no_account": "Hesabınız yoxdur? Qeydiyyatdan keçin",
+  "login_title_welcome": "Xoş gəldiniz!",
+  "login_subtitle_welcome": "Uğurla daxil oldunuz"
+}

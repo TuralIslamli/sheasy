@@ -1,0 +1,395 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:intl/intl.dart' as intl;
+
+import 'app_localizations_az.dart';
+import 'app_localizations_en.dart';
+import 'app_localizations_ru.dart';
+
+// ignore_for_file: type=lint
+
+/// Callers can lookup localized strings with an instance of AppLocalizations
+/// returned by `AppLocalizations.of(context)`.
+///
+/// Applications need to include `AppLocalizations.delegate()` in their app's
+/// `localizationDelegates` list, and the locales they support in the app's
+/// `supportedLocales` list. For example:
+///
+/// ```dart
+/// import 'l10n/app_localizations.dart';
+///
+/// return MaterialApp(
+///   localizationsDelegates: AppLocalizations.localizationsDelegates,
+///   supportedLocales: AppLocalizations.supportedLocales,
+///   home: MyApplicationHome(),
+/// );
+/// ```
+///
+/// ## Update pubspec.yaml
+///
+/// Please make sure to update your pubspec.yaml to include the following
+/// packages:
+///
+/// ```yaml
+/// dependencies:
+///   # Internationalization support.
+///   flutter_localizations:
+///     sdk: flutter
+///   intl: any # Use the pinned version from flutter_localizations
+///
+///   # Rest of dependencies
+/// ```
+///
+/// ## iOS Applications
+///
+/// iOS applications define key application metadata, including supported
+/// locales, in an Info.plist file that is built into the application bundle.
+/// To configure the locales supported by your app, you’ll need to edit this
+/// file.
+///
+/// First, open your project’s ios/Runner.xcworkspace Xcode workspace file.
+/// Then, in the Project Navigator, open the Info.plist file under the Runner
+/// project’s Runner folder.
+///
+/// Next, select the Information Property List item, select Add Item from the
+/// Editor menu, then select Localizations from the pop-up menu.
+///
+/// Select and expand the newly-created Localizations item then, for each
+/// locale your application supports, add a new item and select the locale
+/// you wish to add from the pop-up menu in the Value field. This list should
+/// be consistent with the languages listed in the AppLocalizations.supportedLocales
+/// property.
+abstract class AppLocalizations {
+  AppLocalizations(String locale)
+      : localeName = intl.Intl.canonicalizedLocale(locale.toString());
+
+  final String localeName;
+
+  static AppLocalizations of(BuildContext context) {
+    return Localizations.of<AppLocalizations>(context, AppLocalizations)!;
+  }
+
+  static const LocalizationsDelegate<AppLocalizations> delegate =
+      _AppLocalizationsDelegate();
+
+  /// A list of this localizations delegate along with the default localizations
+  /// delegates.
+  ///
+  /// Returns a list of localizations delegates containing this delegate along with
+  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
+  /// and GlobalWidgetsLocalizations.delegate.
+  ///
+  /// Additional delegates can be added by appending to this list in
+  /// MaterialApp. This list does not have to be used at all if a custom list
+  /// of delegates is preferred or required.
+  static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
+      <LocalizationsDelegate<dynamic>>[
+    delegate,
+    GlobalMaterialLocalizations.delegate,
+    GlobalCupertinoLocalizations.delegate,
+    GlobalWidgetsLocalizations.delegate,
+  ];
+
+  /// A list of this localizations delegate's supported locales.
+  static const List<Locale> supportedLocales = <Locale>[
+    Locale('az'),
+    Locale('en'),
+    Locale('ru')
+  ];
+
+  /// Application title
+  ///
+  /// In az, this message translates to:
+  /// **'Sheasy'**
+  String get appTitle;
+
+  /// No description provided for @continue_btn.
+  ///
+  /// In az, this message translates to:
+  /// **'Davam et'**
+  String get continue_btn;
+
+  /// No description provided for @skip_btn.
+  ///
+  /// In az, this message translates to:
+  /// **'Keç →'**
+  String get skip_btn;
+
+  /// No description provided for @complete_registration_btn.
+  ///
+  /// In az, this message translates to:
+  /// **'Qeydiyyatı tamamla'**
+  String get complete_registration_btn;
+
+  /// No description provided for @reg_title_step1.
+  ///
+  /// In az, this message translates to:
+  /// **'Xoş gəldiniz!'**
+  String get reg_title_step1;
+
+  /// No description provided for @reg_subtitle_step1.
+  ///
+  /// In az, this message translates to:
+  /// **'Qeydiyyat üçün telefon nömrənizi daxil edin'**
+  String get reg_subtitle_step1;
+
+  /// No description provided for @reg_phone_label.
+  ///
+  /// In az, this message translates to:
+  /// **'Telefon nömrəsi'**
+  String get reg_phone_label;
+
+  /// No description provided for @phone_helper.
+  ///
+  /// In az, this message translates to:
+  /// **'Nömrənizə SMS kodu göndəriləcək'**
+  String get phone_helper;
+
+  /// No description provided for @already_have_account.
+  ///
+  /// In az, this message translates to:
+  /// **'Hesabınız var? Daxil olun'**
+  String get already_have_account;
+
+  /// No description provided for @reg_title_step2.
+  ///
+  /// In az, this message translates to:
+  /// **'Nömrəni təsdiq edin'**
+  String get reg_title_step2;
+
+  /// No description provided for @reg_subtitle_step2.
+  ///
+  /// In az, this message translates to:
+  /// **'SMS-dən 6 rəqəmli kodu daxil edin'**
+  String get reg_subtitle_step2;
+
+  /// No description provided for @sms_code_label.
+  ///
+  /// In az, this message translates to:
+  /// **'SMS kodu'**
+  String get sms_code_label;
+
+  /// No description provided for @resend_code.
+  ///
+  /// In az, this message translates to:
+  /// **'Yenidən göndər'**
+  String get resend_code;
+
+  /// No description provided for @reg_title_step3.
+  ///
+  /// In az, this message translates to:
+  /// **'Şifrə yaradın'**
+  String get reg_title_step3;
+
+  /// No description provided for @reg_subtitle_step3.
+  ///
+  /// In az, this message translates to:
+  /// **'Minimum 8 simvol — rəqəm və hərflər'**
+  String get reg_subtitle_step3;
+
+  /// No description provided for @password_label.
+  ///
+  /// In az, this message translates to:
+  /// **'Yeni şifrə'**
+  String get password_label;
+
+  /// No description provided for @confirm_password_label.
+  ///
+  /// In az, this message translates to:
+  /// **'Şifrəni təsdiqləyin'**
+  String get confirm_password_label;
+
+  /// No description provided for @strength_very_weak.
+  ///
+  /// In az, this message translates to:
+  /// **'Çox zəif'**
+  String get strength_very_weak;
+
+  /// No description provided for @strength_weak.
+  ///
+  /// In az, this message translates to:
+  /// **'Zəif'**
+  String get strength_weak;
+
+  /// No description provided for @strength_good.
+  ///
+  /// In az, this message translates to:
+  /// **'Yaxşı'**
+  String get strength_good;
+
+  /// No description provided for @strength_strong.
+  ///
+  /// In az, this message translates to:
+  /// **'Güclü'**
+  String get strength_strong;
+
+  /// No description provided for @reg_title_step4.
+  ///
+  /// In az, this message translates to:
+  /// **'İxtisasınız nədir?'**
+  String get reg_title_step4;
+
+  /// No description provided for @reg_subtitle_step4.
+  ///
+  /// In az, this message translates to:
+  /// **'Bir və ya bir neçə sahə seçin'**
+  String get reg_subtitle_step4;
+
+  /// No description provided for @reg_subtitle_step4_badge.
+  ///
+  /// In az, this message translates to:
+  /// **'✦ İstəyə bağlı — keçmək olar'**
+  String get reg_subtitle_step4_badge;
+
+  /// No description provided for @sector_manicure.
+  ///
+  /// In az, this message translates to:
+  /// **'Manikür / Pedikür'**
+  String get sector_manicure;
+
+  /// No description provided for @sector_hair_cut.
+  ///
+  /// In az, this message translates to:
+  /// **'Saç kəsmə / Düzəltmə'**
+  String get sector_hair_cut;
+
+  /// No description provided for @sector_hair_color.
+  ///
+  /// In az, this message translates to:
+  /// **'Saç boyama'**
+  String get sector_hair_color;
+
+  /// No description provided for @sector_eyelash.
+  ///
+  /// In az, this message translates to:
+  /// **'Kirpik / Qaş'**
+  String get sector_eyelash;
+
+  /// No description provided for @sector_cosmetology.
+  ///
+  /// In az, this message translates to:
+  /// **'Kosmetologiya'**
+  String get sector_cosmetology;
+
+  /// No description provided for @sector_massage.
+  ///
+  /// In az, this message translates to:
+  /// **'Masaj / SPA'**
+  String get sector_massage;
+
+  /// No description provided for @sector_makeup.
+  ///
+  /// In az, this message translates to:
+  /// **'Makiyaj / Vizaj'**
+  String get sector_makeup;
+
+  /// No description provided for @sector_barber.
+  ///
+  /// In az, this message translates to:
+  /// **'Bərbər'**
+  String get sector_barber;
+
+  /// No description provided for @sector_tattoo.
+  ///
+  /// In az, this message translates to:
+  /// **'Döymə / Piersinq'**
+  String get sector_tattoo;
+
+  /// No description provided for @sector_other.
+  ///
+  /// In az, this message translates to:
+  /// **'Digər'**
+  String get sector_other;
+
+  /// No description provided for @reg_title_step5.
+  ///
+  /// In az, this message translates to:
+  /// **'Xoş gəldiniz!'**
+  String get reg_title_step5;
+
+  /// No description provided for @reg_subtitle_step5.
+  ///
+  /// In az, this message translates to:
+  /// **'Hesab yaradıldı 🎉'**
+  String get reg_subtitle_step5;
+
+  /// No description provided for @login_subtitle_step1.
+  ///
+  /// In az, this message translates to:
+  /// **'Daxil olmaq üçün telefon nömrənizi daxil edin'**
+  String get login_subtitle_step1;
+
+  /// No description provided for @login_password_label.
+  ///
+  /// In az, this message translates to:
+  /// **'Şifrə'**
+  String get login_password_label;
+
+  /// No description provided for @login_btn.
+  ///
+  /// In az, this message translates to:
+  /// **'Daxil ol'**
+  String get login_btn;
+
+  /// No description provided for @login_forgot_password.
+  ///
+  /// In az, this message translates to:
+  /// **'Şifrəni unutmusunuz?'**
+  String get login_forgot_password;
+
+  /// No description provided for @login_no_account.
+  ///
+  /// In az, this message translates to:
+  /// **'Hesabınız yoxdur? Qeydiyyatdan keçin'**
+  String get login_no_account;
+
+  /// No description provided for @login_title_welcome.
+  ///
+  /// In az, this message translates to:
+  /// **'Xoş gəldiniz!'**
+  String get login_title_welcome;
+
+  /// No description provided for @login_subtitle_welcome.
+  ///
+  /// In az, this message translates to:
+  /// **'Uğurla daxil oldunuz'**
+  String get login_subtitle_welcome;
+}
+
+class _AppLocalizationsDelegate
+    extends LocalizationsDelegate<AppLocalizations> {
+  const _AppLocalizationsDelegate();
+
+  @override
+  Future<AppLocalizations> load(Locale locale) {
+    return SynchronousFuture<AppLocalizations>(lookupAppLocalizations(locale));
+  }
+
+  @override
+  bool isSupported(Locale locale) =>
+      <String>['az', 'en', 'ru'].contains(locale.languageCode);
+
+  @override
+  bool shouldReload(_AppLocalizationsDelegate old) => false;
+}
+
+AppLocalizations lookupAppLocalizations(Locale locale) {
+  // Lookup logic when only language code is specified.
+  switch (locale.languageCode) {
+    case 'az':
+      return AppLocalizationsAz();
+    case 'en':
+      return AppLocalizationsEn();
+    case 'ru':
+      return AppLocalizationsRu();
+  }
+
+  throw FlutterError(
+      'AppLocalizations.delegate failed to load unsupported locale "$locale". This is likely '
+      'an issue with the localizations generation tool. Please file an issue '
+      'on GitHub with a reproducible sample app and the gen-l10n configuration '
+      'that was used.');
+}
