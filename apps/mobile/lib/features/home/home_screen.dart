@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:google_fonts/google_fonts.dart';
 
@@ -6,9 +8,25 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Scaffold(
+    return Scaffold(
       backgroundColor: Colors.white,
-      body: Center(child: _SheasyWordmark()),
+      body: Center(
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final availableWidth = math.max(0.0, constraints.maxWidth - 64);
+            final wordmarkWidth = math.min(320.0, availableWidth);
+
+            return SizedBox(
+              width: wordmarkWidth,
+              child: const AspectRatio(
+                aspectRatio: _SheasyWordmarkPainter.width /
+                    _SheasyWordmarkPainter.height,
+                child: _SheasyWordmark(),
+              ),
+            );
+          },
+        ),
+      ),
     );
   }
 }
@@ -18,69 +36,83 @@ class _SheasyWordmark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const double iconSize = 72;
+    final textStyle = GoogleFonts.bricolageGrotesque(
+      fontSize: 158,
+      fontWeight: FontWeight.w800,
+      color: const Color(0xFF1E3A8A),
+      letterSpacing: -7,
+      height: 1,
+    );
 
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      crossAxisAlignment: CrossAxisAlignment.center,
-      children: [
-        CustomPaint(
-          size: const Size(iconSize, iconSize),
-          painter: _LogoPainter(),
-        ),
-        const SizedBox(width: 10),
-        Text(
-          'heasy',
-          style: GoogleFonts.bricolageGrotesque(
-            fontSize: 72,
-            fontWeight: FontWeight.w800,
-            color: const Color(0xFF1E3A8A),
-            letterSpacing: -3.2,
-            height: 1,
+    return Semantics(
+      image: true,
+      label: 'Sheasy',
+      child: FittedBox(
+        fit: BoxFit.contain,
+        child: SizedBox(
+          width: _SheasyWordmarkPainter.width,
+          height: _SheasyWordmarkPainter.height,
+          child: CustomPaint(
+            painter: _SheasyWordmarkPainter(textStyle: textStyle),
           ),
         ),
-      ],
+      ),
     );
   }
 }
 
-class _LogoPainter extends CustomPainter {
+class _SheasyWordmarkPainter extends CustomPainter {
+  static const double width = 610;
+  static const double height = 200;
+
+  const _SheasyWordmarkPainter({required this.textStyle});
+
+  final TextStyle textStyle;
+
   @override
   void paint(Canvas canvas, Size size) {
-    final double s = size.width / 1024;
-
     final rect = RRect.fromRectAndRadius(
-      Rect.fromLTWH(0, 0, size.width, size.height),
-      Radius.circular(225 * s),
+      const Rect.fromLTWH(0, 22, 156, 156),
+      const Radius.circular(35),
     );
     final bgPaint = Paint()
       ..shader = const LinearGradient(
         begin: Alignment.topLeft,
         end: Alignment.bottomRight,
         colors: [Color(0xFF1A56DB), Color(0xFF3B82F6)],
-      ).createShader(Rect.fromLTWH(0, 0, size.width, size.height));
+      ).createShader(const Rect.fromLTWH(0, 22, 156, 156));
     canvas.drawRRect(rect, bgPaint);
 
     final strokePaint = Paint()
       ..color = Colors.white
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 88 * s
+      ..strokeWidth = 13
       ..strokeCap = StrokeCap.round
       ..strokeJoin = StrokeJoin.round;
 
     final path = Path()
-      ..moveTo(720 * s, 320 * s)
-      ..cubicTo(720 * s, 240 * s, 280 * s, 240 * s, 280 * s, 460 * s)
-      ..cubicTo(280 * s, 540 * s, 720 * s, 540 * s, 720 * s, 660 * s)
-      ..cubicTo(720 * s, 780 * s, 280 * s, 780 * s, 280 * s, 700 * s);
+      ..moveTo(110, 67)
+      ..cubicTo(110, 53, 46, 53, 46, 84)
+      ..cubicTo(46, 97, 110, 97, 110, 117)
+      ..cubicTo(110, 137, 46, 137, 46, 127);
 
     canvas.drawPath(path, strokePaint);
 
     final dotPaint = Paint()..color = Colors.white;
-    canvas.drawCircle(Offset(720 * s, 320 * s), 68 * s, dotPaint);
-    canvas.drawCircle(Offset(280 * s, 700 * s), 68 * s, dotPaint);
+    canvas.drawCircle(const Offset(110, 67), 10.5, dotPaint);
+    canvas.drawCircle(const Offset(46, 127), 10.5, dotPaint);
+
+    final textPainter = TextPainter(
+      text: TextSpan(text: 'heasy', style: textStyle),
+      textDirection: TextDirection.ltr,
+      textScaler: TextScaler.noScaling,
+    )..layout();
+    final baseline =
+        textPainter.computeDistanceToActualBaseline(TextBaseline.alphabetic);
+    textPainter.paint(canvas, Offset(162, 160 - baseline));
   }
 
   @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+  bool shouldRepaint(covariant _SheasyWordmarkPainter oldDelegate) =>
+      oldDelegate.textStyle != textStyle;
 }
