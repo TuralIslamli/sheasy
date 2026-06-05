@@ -357,6 +357,132 @@ abstract class AppLocalizations {
   /// In az, this message translates to:
   /// **'Uğurla daxil oldunuz'**
   String get login_subtitle_welcome;
+
+  /// No description provided for @greeting_morning.
+  ///
+  /// In az, this message translates to:
+  /// **'Sabahınız xeyir,'**
+  String get greeting_morning;
+
+  /// No description provided for @greeting_afternoon.
+  ///
+  /// In az, this message translates to:
+  /// **'Günortanız xeyir,'**
+  String get greeting_afternoon;
+
+  /// No description provided for @greeting_evening.
+  ///
+  /// In az, this message translates to:
+  /// **'Axşamınız xeyir,'**
+  String get greeting_evening;
+
+  /// No description provided for @toggle_theme.
+  ///
+  /// In az, this message translates to:
+  /// **'Mövzunu dəyişdir'**
+  String get toggle_theme;
+
+  /// No description provided for @notifications.
+  ///
+  /// In az, this message translates to:
+  /// **'Bildirişlər'**
+  String get notifications;
+
+  /// No description provided for @weekly_label.
+  ///
+  /// In az, this message translates to:
+  /// **'Keçən həftə'**
+  String get weekly_label;
+
+  /// No description provided for @weekly_clients.
+  ///
+  /// In az, this message translates to:
+  /// **'Müştəri'**
+  String get weekly_clients;
+
+  /// No description provided for @weekly_hours.
+  ///
+  /// In az, this message translates to:
+  /// **'Saat'**
+  String get weekly_hours;
+
+  /// No description provided for @today_section_title.
+  ///
+  /// In az, this message translates to:
+  /// **'Bu gün'**
+  String get today_section_title;
+
+  /// No description provided for @today_finance.
+  ///
+  /// In az, this message translates to:
+  /// **'Maliyyə'**
+  String get today_finance;
+
+  /// No description provided for @today_clients.
+  ///
+  /// In az, this message translates to:
+  /// **'Müştərilər'**
+  String get today_clients;
+
+  /// No description provided for @upcoming_appointments_title.
+  ///
+  /// In az, this message translates to:
+  /// **'Gözləyən qeydlər'**
+  String get upcoming_appointments_title;
+
+  /// No description provided for @upcoming_empty_title.
+  ///
+  /// In az, this message translates to:
+  /// **'Bu gün qeyd yoxdur'**
+  String get upcoming_empty_title;
+
+  /// No description provided for @upcoming_empty_hint.
+  ///
+  /// In az, this message translates to:
+  /// **'Yeni müştəri əlavə etmək üçün + düyməsini basın'**
+  String get upcoming_empty_hint;
+
+  /// No description provided for @add_client_btn.
+  ///
+  /// In az, this message translates to:
+  /// **'Müştəri əlavə et'**
+  String get add_client_btn;
+
+  /// No description provided for @add_appointment_title.
+  ///
+  /// In az, this message translates to:
+  /// **'Yeni qeyd'**
+  String get add_appointment_title;
+
+  /// No description provided for @add_appointment_stub_hint.
+  ///
+  /// In az, this message translates to:
+  /// **'Bu ekran tezliklə hazır olacaq.'**
+  String get add_appointment_stub_hint;
+
+  /// No description provided for @nav_home.
+  ///
+  /// In az, this message translates to:
+  /// **'Əsas'**
+  String get nav_home;
+
+  /// No description provided for @nav_calendar.
+  ///
+  /// In az, this message translates to:
+  /// **'Təqvim'**
+  String get nav_calendar;
+
+  /// No description provided for @nav_finance.
+  ///
+  /// In az, this message translates to:
+  /// **'Maliyyə'**
+  String get nav_finance;
+
+  /// No description provided for @nav_settings.
+  ///
+  /// In az, this message translates to:
+  /// **'Ayarlar'**
+  String get nav_settings;
 }
 
 class _AppLocalizationsDelegate

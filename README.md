@@ -19,10 +19,23 @@ Sheasy is a mobile app, backend API, and SEO-first website for independent servi
 
 Phase 0: foundation. See [docs/ROADMAP.md](docs/ROADMAP.md).
 
+## Run Mobile iOS
+
+From the repository root:
+
+```bash
+./scripts/run-mobile-ios.sh
+```
+
+Optionally choose a simulator by name:
+
+```bash
+IOS_SIMULATOR="iPhone 15 Pro" ./scripts/run-mobile-ios.sh
+```
+
 ## Source Of Truth
 
 - Product: [docs/SHEASY_PRD.md](docs/SHEASY_PRD.md)
 - API: [specs/api.openapi.yaml](specs/api.openapi.yaml)
 - Mobile UI: [docs/SHEASY_FLUTTER_SPEC.md](docs/SHEASY_FLUTTER_SPEC.md)
 - Web UI and SEO: [docs/SHEASY_WEB_SPEC.md](docs/SHEASY_WEB_SPEC.md)
-

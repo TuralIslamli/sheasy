@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:sheasy/features/auth/login/step1_phone_screen.dart';
 import 'package:sheasy/features/auth/login/step2_password_screen.dart';
 import 'package:sheasy/features/auth/login/step3_welcome_screen.dart';
-import 'package:sheasy/features/home/home_screen.dart';
+import 'package:sheasy/core/navigation/main_shell.dart';
 
 class LoginFlow extends StatefulWidget {
   const LoginFlow({super.key});
@@ -28,7 +28,7 @@ class _LoginFlowState extends State<LoginFlow> {
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 400),
-        pageBuilder: (_, __, ___) => const HomeScreen(),
+        pageBuilder: (_, __, ___) => const MainShell(),
         transitionsBuilder: (_, anim, __, child) =>
             FadeTransition(opacity: anim, child: child),
       ),

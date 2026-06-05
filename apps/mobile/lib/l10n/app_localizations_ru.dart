@@ -136,4 +136,67 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get login_subtitle_welcome => 'Вы успешно вошли в аккаунт';
+
+  @override
+  String get greeting_morning => 'Доброе утро,';
+
+  @override
+  String get greeting_afternoon => 'Добрый день,';
+
+  @override
+  String get greeting_evening => 'Добрый вечер,';
+
+  @override
+  String get toggle_theme => 'Переключить тему';
+
+  @override
+  String get notifications => 'Уведомления';
+
+  @override
+  String get weekly_label => 'На прошлой неделе';
+
+  @override
+  String get weekly_clients => 'Клиенты';
+
+  @override
+  String get weekly_hours => 'Часы';
+
+  @override
+  String get today_section_title => 'Сегодня';
+
+  @override
+  String get today_finance => 'Финансы';
+
+  @override
+  String get today_clients => 'Клиенты';
+
+  @override
+  String get upcoming_appointments_title => 'Предстоящие записи';
+
+  @override
+  String get upcoming_empty_title => 'На сегодня записей нет';
+
+  @override
+  String get upcoming_empty_hint => 'Нажмите +, чтобы добавить нового клиента';
+
+  @override
+  String get add_client_btn => 'Добавить клиента';
+
+  @override
+  String get add_appointment_title => 'Новая запись';
+
+  @override
+  String get add_appointment_stub_hint => 'Этот экран скоро будет готов.';
+
+  @override
+  String get nav_home => 'Главная';
+
+  @override
+  String get nav_calendar => 'Календарь';
+
+  @override
+  String get nav_finance => 'Финансы';
+
+  @override
+  String get nav_settings => 'Настройки';
 }

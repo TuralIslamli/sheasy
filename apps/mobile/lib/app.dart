@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sheasy/core/navigation/main_shell.dart';
 import 'package:sheasy/core/providers/locale_provider.dart';
 import 'package:sheasy/core/providers/theme_provider.dart';
 import 'package:sheasy/core/theme/app_theme.dart';
-import 'package:sheasy/features/auth/registration/registration_flow.dart';
 import 'package:sheasy/features/splash/splash_screen.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
@@ -46,6 +46,6 @@ class _RootState extends State<_Root> {
         onComplete: () => setState(() => _splashDone = true),
       );
     }
-    return const RegistrationFlow();
+    return const MainShell();
   }
 }

@@ -4,7 +4,7 @@ import 'package:sheasy/features/auth/registration/step2_otp_screen.dart';
 import 'package:sheasy/features/auth/registration/step3_password_screen.dart';
 import 'package:sheasy/features/auth/registration/step4_sector_screen.dart';
 import 'package:sheasy/features/auth/registration/step5_welcome_screen.dart';
-import 'package:sheasy/features/home/home_screen.dart';
+import 'package:sheasy/core/navigation/main_shell.dart';
 
 class RegistrationFlow extends StatefulWidget {
   const RegistrationFlow({super.key});
@@ -23,7 +23,7 @@ class _RegistrationFlowState extends State<RegistrationFlow> {
     Navigator.of(context).pushReplacement(
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 400),
-        pageBuilder: (_, __, ___) => const HomeScreen(),
+        pageBuilder: (_, __, ___) => const MainShell(),
         transitionsBuilder: (_, anim, __, child) => FadeTransition(
           opacity: anim,
           child: child,

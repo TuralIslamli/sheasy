@@ -51,5 +51,27 @@
   "login_forgot_password": "Şifrəni unutmusunuz?",
   "login_no_account": "Hesabınız yoxdur? Qeydiyyatdan keçin",
   "login_title_welcome": "Xoş gəldiniz!",
-  "login_subtitle_welcome": "Uğurla daxil oldunuz"
+  "login_subtitle_welcome": "Uğurla daxil oldunuz",
+
+  "greeting_morning": "Sabahınız xeyir,",
+  "greeting_afternoon": "Günortanız xeyir,",
+  "greeting_evening": "Axşamınız xeyir,",
+  "toggle_theme": "Mövzunu dəyişdir",
+  "notifications": "Bildirişlər",
+  "weekly_label": "Keçən həftə",
+  "weekly_clients": "Müştəri",
+  "weekly_hours": "Saat",
+  "today_section_title": "Bu gün",
+  "today_finance": "Maliyyə",
+  "today_clients": "Müştərilər",
+  "upcoming_appointments_title": "Gözləyən qeydlər",
+  "upcoming_empty_title": "Bu gün qeyd yoxdur",
+  "upcoming_empty_hint": "Yeni müştəri əlavə etmək üçün + düyməsini basın",
+  "add_client_btn": "Müştəri əlavə et",
+  "add_appointment_title": "Yeni qeyd",
+  "add_appointment_stub_hint": "Bu ekran tezliklə hazır olacaq.",
+  "nav_home": "Əsas",
+  "nav_calendar": "Təqvim",
+  "nav_finance": "Maliyyə",
+  "nav_settings": "Ayarlar"
 }

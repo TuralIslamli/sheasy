@@ -138,4 +138,68 @@ class AppLocalizationsAz extends AppLocalizations {
 
   @override
   String get login_subtitle_welcome => 'Uğurla daxil oldunuz';
+
+  @override
+  String get greeting_morning => 'Sabahınız xeyir,';
+
+  @override
+  String get greeting_afternoon => 'Günortanız xeyir,';
+
+  @override
+  String get greeting_evening => 'Axşamınız xeyir,';
+
+  @override
+  String get toggle_theme => 'Mövzunu dəyişdir';
+
+  @override
+  String get notifications => 'Bildirişlər';
+
+  @override
+  String get weekly_label => 'Keçən həftə';
+
+  @override
+  String get weekly_clients => 'Müştəri';
+
+  @override
+  String get weekly_hours => 'Saat';
+
+  @override
+  String get today_section_title => 'Bu gün';
+
+  @override
+  String get today_finance => 'Maliyyə';
+
+  @override
+  String get today_clients => 'Müştərilər';
+
+  @override
+  String get upcoming_appointments_title => 'Gözləyən qeydlər';
+
+  @override
+  String get upcoming_empty_title => 'Bu gün qeyd yoxdur';
+
+  @override
+  String get upcoming_empty_hint =>
+      'Yeni müştəri əlavə etmək üçün + düyməsini basın';
+
+  @override
+  String get add_client_btn => 'Müştəri əlavə et';
+
+  @override
+  String get add_appointment_title => 'Yeni qeyd';
+
+  @override
+  String get add_appointment_stub_hint => 'Bu ekran tezliklə hazır olacaq.';
+
+  @override
+  String get nav_home => 'Əsas';
+
+  @override
+  String get nav_calendar => 'Təqvim';
+
+  @override
+  String get nav_finance => 'Maliyyə';
+
+  @override
+  String get nav_settings => 'Ayarlar';
 }

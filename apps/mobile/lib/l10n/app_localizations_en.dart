@@ -136,4 +136,67 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get login_subtitle_welcome => 'You have successfully signed in';
+
+  @override
+  String get greeting_morning => 'Good morning,';
+
+  @override
+  String get greeting_afternoon => 'Good afternoon,';
+
+  @override
+  String get greeting_evening => 'Good evening,';
+
+  @override
+  String get toggle_theme => 'Toggle theme';
+
+  @override
+  String get notifications => 'Notifications';
+
+  @override
+  String get weekly_label => 'Last week';
+
+  @override
+  String get weekly_clients => 'Clients';
+
+  @override
+  String get weekly_hours => 'Hours';
+
+  @override
+  String get today_section_title => 'Today';
+
+  @override
+  String get today_finance => 'Finance';
+
+  @override
+  String get today_clients => 'Clients';
+
+  @override
+  String get upcoming_appointments_title => 'Upcoming appointments';
+
+  @override
+  String get upcoming_empty_title => 'No appointments today';
+
+  @override
+  String get upcoming_empty_hint => 'Tap + to add a new client';
+
+  @override
+  String get add_client_btn => 'Add client';
+
+  @override
+  String get add_appointment_title => 'New appointment';
+
+  @override
+  String get add_appointment_stub_hint => 'This screen will be ready soon.';
+
+  @override
+  String get nav_home => 'Home';
+
+  @override
+  String get nav_calendar => 'Calendar';
+
+  @override
+  String get nav_finance => 'Finance';
+
+  @override
+  String get nav_settings => 'Settings';
 }

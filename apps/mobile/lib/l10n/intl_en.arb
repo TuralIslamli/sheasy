@@ -50,5 +50,27 @@
   "login_forgot_password": "Forgot password?",
   "login_no_account": "Don't have an account? Register",
   "login_title_welcome": "Welcome back!",
-  "login_subtitle_welcome": "You have successfully signed in"
+  "login_subtitle_welcome": "You have successfully signed in",
+
+  "greeting_morning": "Good morning,",
+  "greeting_afternoon": "Good afternoon,",
+  "greeting_evening": "Good evening,",
+  "toggle_theme": "Toggle theme",
+  "notifications": "Notifications",
+  "weekly_label": "Last week",
+  "weekly_clients": "Clients",
+  "weekly_hours": "Hours",
+  "today_section_title": "Today",
+  "today_finance": "Finance",
+  "today_clients": "Clients",
+  "upcoming_appointments_title": "Upcoming appointments",
+  "upcoming_empty_title": "No appointments today",
+  "upcoming_empty_hint": "Tap + to add a new client",
+  "add_client_btn": "Add client",
+  "add_appointment_title": "New appointment",
+  "add_appointment_stub_hint": "This screen will be ready soon.",
+  "nav_home": "Home",
+  "nav_calendar": "Calendar",
+  "nav_finance": "Finance",
+  "nav_settings": "Settings"
 }

@@ -50,5 +50,27 @@
   "login_forgot_password": "Забыли пароль?",
   "login_no_account": "Нет аккаунта? Зарегистрируйтесь",
   "login_title_welcome": "С возвращением!",
-  "login_subtitle_welcome": "Вы успешно вошли в аккаунт"
+  "login_subtitle_welcome": "Вы успешно вошли в аккаунт",
+
+  "greeting_morning": "Доброе утро,",
+  "greeting_afternoon": "Добрый день,",
+  "greeting_evening": "Добрый вечер,",
+  "toggle_theme": "Переключить тему",
+  "notifications": "Уведомления",
+  "weekly_label": "На прошлой неделе",
+  "weekly_clients": "Клиенты",
+  "weekly_hours": "Часы",
+  "today_section_title": "Сегодня",
+  "today_finance": "Финансы",
+  "today_clients": "Клиенты",
+  "upcoming_appointments_title": "Предстоящие записи",
+  "upcoming_empty_title": "На сегодня записей нет",
+  "upcoming_empty_hint": "Нажмите +, чтобы добавить нового клиента",
+  "add_client_btn": "Добавить клиента",
+  "add_appointment_title": "Новая запись",
+  "add_appointment_stub_hint": "Этот экран скоро будет готов.",
+  "nav_home": "Главная",
+  "nav_calendar": "Календарь",
+  "nav_finance": "Финансы",
+  "nav_settings": "Настройки"
 }
