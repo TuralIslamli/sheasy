@@ -72,5 +72,6 @@
   "nav_home": "Главная",
   "nav_calendar": "Календарь",
   "nav_finance": "Финансы",
-  "nav_settings": "Настройки"
+  "nav_settings": "Настройки",
+  "settings_logout": "Выйти"
 }

@@ -72,5 +72,6 @@
   "nav_home": "Home",
   "nav_calendar": "Calendar",
   "nav_finance": "Finance",
-  "nav_settings": "Settings"
+  "nav_settings": "Settings",
+  "settings_logout": "Log out"
 }

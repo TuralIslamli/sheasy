@@ -73,5 +73,6 @@
   "nav_home": "Əsas",
   "nav_calendar": "Təqvim",
   "nav_finance": "Maliyyə",
-  "nav_settings": "Ayarlar"
+  "nav_settings": "Ayarlar",
+  "settings_logout": "Çıxış"
 }

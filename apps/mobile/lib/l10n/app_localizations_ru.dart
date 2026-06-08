@@ -199,4 +199,7 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get nav_settings => 'Настройки';
+
+  @override
+  String get settings_logout => 'Выйти';
 }

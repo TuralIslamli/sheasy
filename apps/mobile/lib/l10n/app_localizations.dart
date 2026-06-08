@@ -483,6 +483,12 @@ abstract class AppLocalizations {
   /// In az, this message translates to:
   /// **'Ayarlar'**
   String get nav_settings;
+
+  /// No description provided for @settings_logout.
+  ///
+  /// In az, this message translates to:
+  /// **'Çıxış'**
+  String get settings_logout;
 }
 
 class _AppLocalizationsDelegate

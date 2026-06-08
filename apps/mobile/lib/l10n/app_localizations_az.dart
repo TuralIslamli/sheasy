@@ -202,4 +202,7 @@ class AppLocalizationsAz extends AppLocalizations {
 
   @override
   String get nav_settings => 'Ayarlar';
+
+  @override
+  String get settings_logout => 'Çıxış';
 }

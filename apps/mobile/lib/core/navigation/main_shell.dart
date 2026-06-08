@@ -5,6 +5,7 @@ import 'package:sheasy/core/navigation/bir_click_fab.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/features/home/presentation/home_screen.dart';
+import 'package:sheasy/features/settings/presentation/settings_screen.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 final mainTabIndexProvider = StateProvider<int>((_) => 0);
@@ -16,7 +17,7 @@ class MainShell extends ConsumerWidget {
     HomeScreen(),
     _PlaceholderScreen(labelKey: _Label.calendar),
     _PlaceholderScreen(labelKey: _Label.finance),
-    _PlaceholderScreen(labelKey: _Label.settings),
+    SettingsScreen(),
   ];
 
   @override
