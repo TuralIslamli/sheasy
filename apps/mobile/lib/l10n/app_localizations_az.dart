@@ -205,4 +205,53 @@ class AppLocalizationsAz extends AppLocalizations {
 
   @override
   String get settings_logout => 'Çıxış';
+
+  @override
+  String get cal_show_month => 'Ayı göstər';
+
+  @override
+  String get cal_collapse => 'Yığ';
+
+  @override
+  String get cal_today => 'Bu gün';
+
+  @override
+  String get cal_add => 'Qeyd';
+
+  @override
+  String get cal_count_unit => 'qeyd';
+
+  @override
+  String get cal_status_scheduled => 'Gözlənilir';
+
+  @override
+  String get cal_status_completed => 'Tamamlandı';
+
+  @override
+  String get cal_status_cancelled => 'Ləğv edildi';
+
+  @override
+  String get cal_status_no_show => 'Gəlmədi';
+
+  @override
+  String get cal_filter_all => 'Hamısı';
+
+  @override
+  String get cal_call => 'Zəng et';
+
+  @override
+  String get cal_sms => 'SMS göndər';
+
+  @override
+  String get cal_empty_title => 'Qeyd yoxdur';
+
+  @override
+  String get cal_empty_hint => '«+ Qeyd» düyməsinə basın';
+
+  @override
+  String get cal_weekday_short => 'Be,Ça,Çə,Ca,Cü,Şə,Ba';
+
+  @override
+  String get cal_month_names =>
+      'Yanvar,Fevral,Mart,Aprel,May,İyun,İyul,Avqust,Sentyabr,Oktyabr,Noyabr,Dekabr';
 }

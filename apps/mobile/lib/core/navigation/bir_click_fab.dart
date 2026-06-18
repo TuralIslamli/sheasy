@@ -18,7 +18,7 @@ class BirClickFab extends ConsumerWidget {
         isPro ? AppColors.amber500 : AppColors.blue500;
 
     return GestureDetector(
-      onTap: () => _openAddAppointmentSheet(context),
+      onTap: () => openAddAppointmentSheet(context),
       behavior: HitTestBehavior.opaque,
       child: Container(
         width: 56,
@@ -52,7 +52,7 @@ class BirClickFab extends ConsumerWidget {
   }
 }
 
-void _openAddAppointmentSheet(BuildContext context) {
+void openAddAppointmentSheet(BuildContext context) {
   showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,

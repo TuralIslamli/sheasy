@@ -73,5 +73,22 @@
   "nav_calendar": "Calendar",
   "nav_finance": "Finance",
   "nav_settings": "Settings",
-  "settings_logout": "Log out"
+  "settings_logout": "Log out",
+
+  "cal_show_month": "Show month",
+  "cal_collapse": "Collapse",
+  "cal_today": "Today",
+  "cal_add": "Add",
+  "cal_count_unit": "appt.",
+  "cal_status_scheduled": "Scheduled",
+  "cal_status_completed": "Completed",
+  "cal_status_cancelled": "Cancelled",
+  "cal_status_no_show": "No-show",
+  "cal_filter_all": "All",
+  "cal_call": "Call",
+  "cal_sms": "SMS",
+  "cal_empty_title": "No appointments",
+  "cal_empty_hint": "Tap the “+ Add” button",
+  "cal_weekday_short": "Mon,Tue,Wed,Thu,Fri,Sat,Sun",
+  "cal_month_names": "January,February,March,April,May,June,July,August,September,October,November,December"
 }

@@ -202,4 +202,53 @@ class AppLocalizationsRu extends AppLocalizations {
 
   @override
   String get settings_logout => 'Выйти';
+
+  @override
+  String get cal_show_month => 'Показать месяц';
+
+  @override
+  String get cal_collapse => 'Свернуть';
+
+  @override
+  String get cal_today => 'Сегодня';
+
+  @override
+  String get cal_add => 'Запись';
+
+  @override
+  String get cal_count_unit => 'записей';
+
+  @override
+  String get cal_status_scheduled => 'Ожидается';
+
+  @override
+  String get cal_status_completed => 'Завершено';
+
+  @override
+  String get cal_status_cancelled => 'Отменено';
+
+  @override
+  String get cal_status_no_show => 'Не пришёл';
+
+  @override
+  String get cal_filter_all => 'Все';
+
+  @override
+  String get cal_call => 'Позвонить';
+
+  @override
+  String get cal_sms => 'SMS';
+
+  @override
+  String get cal_empty_title => 'Записей нет';
+
+  @override
+  String get cal_empty_hint => 'Нажмите «+ Запись»';
+
+  @override
+  String get cal_weekday_short => 'Пн,Вт,Ср,Чт,Пт,Сб,Вс';
+
+  @override
+  String get cal_month_names =>
+      'Январь,Февраль,Март,Апрель,Май,Июнь,Июль,Август,Сентябрь,Октябрь,Ноябрь,Декабрь';
 }

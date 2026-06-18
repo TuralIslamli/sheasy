@@ -74,5 +74,22 @@
   "nav_calendar": "Təqvim",
   "nav_finance": "Maliyyə",
   "nav_settings": "Ayarlar",
-  "settings_logout": "Çıxış"
+  "settings_logout": "Çıxış",
+
+  "cal_show_month": "Ayı göstər",
+  "cal_collapse": "Yığ",
+  "cal_today": "Bu gün",
+  "cal_add": "Qeyd",
+  "cal_count_unit": "qeyd",
+  "cal_status_scheduled": "Gözlənilir",
+  "cal_status_completed": "Tamamlandı",
+  "cal_status_cancelled": "Ləğv edildi",
+  "cal_status_no_show": "Gəlmədi",
+  "cal_filter_all": "Hamısı",
+  "cal_call": "Zəng et",
+  "cal_sms": "SMS göndər",
+  "cal_empty_title": "Qeyd yoxdur",
+  "cal_empty_hint": "«+ Qeyd» düyməsinə basın",
+  "cal_weekday_short": "Be,Ça,Çə,Ca,Cü,Şə,Ba",
+  "cal_month_names": "Yanvar,Fevral,Mart,Aprel,May,İyun,İyul,Avqust,Sentyabr,Oktyabr,Noyabr,Dekabr"
 }

@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/navigation/bir_click_fab.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
+import 'package:sheasy/features/calendar/presentation/calendar_screen.dart';
 import 'package:sheasy/features/home/presentation/home_screen.dart';
 import 'package:sheasy/features/settings/presentation/settings_screen.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
@@ -15,7 +16,7 @@ class MainShell extends ConsumerWidget {
 
   static const tabs = <Widget>[
     HomeScreen(),
-    _PlaceholderScreen(labelKey: _Label.calendar),
+    CalendarScreen(),
     _PlaceholderScreen(labelKey: _Label.finance),
     SettingsScreen(),
   ];

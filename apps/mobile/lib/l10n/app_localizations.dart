@@ -489,6 +489,102 @@ abstract class AppLocalizations {
   /// In az, this message translates to:
   /// **'Çıxış'**
   String get settings_logout;
+
+  /// No description provided for @cal_show_month.
+  ///
+  /// In az, this message translates to:
+  /// **'Ayı göstər'**
+  String get cal_show_month;
+
+  /// No description provided for @cal_collapse.
+  ///
+  /// In az, this message translates to:
+  /// **'Yığ'**
+  String get cal_collapse;
+
+  /// No description provided for @cal_today.
+  ///
+  /// In az, this message translates to:
+  /// **'Bu gün'**
+  String get cal_today;
+
+  /// No description provided for @cal_add.
+  ///
+  /// In az, this message translates to:
+  /// **'Qeyd'**
+  String get cal_add;
+
+  /// No description provided for @cal_count_unit.
+  ///
+  /// In az, this message translates to:
+  /// **'qeyd'**
+  String get cal_count_unit;
+
+  /// No description provided for @cal_status_scheduled.
+  ///
+  /// In az, this message translates to:
+  /// **'Gözlənilir'**
+  String get cal_status_scheduled;
+
+  /// No description provided for @cal_status_completed.
+  ///
+  /// In az, this message translates to:
+  /// **'Tamamlandı'**
+  String get cal_status_completed;
+
+  /// No description provided for @cal_status_cancelled.
+  ///
+  /// In az, this message translates to:
+  /// **'Ləğv edildi'**
+  String get cal_status_cancelled;
+
+  /// No description provided for @cal_status_no_show.
+  ///
+  /// In az, this message translates to:
+  /// **'Gəlmədi'**
+  String get cal_status_no_show;
+
+  /// No description provided for @cal_filter_all.
+  ///
+  /// In az, this message translates to:
+  /// **'Hamısı'**
+  String get cal_filter_all;
+
+  /// No description provided for @cal_call.
+  ///
+  /// In az, this message translates to:
+  /// **'Zəng et'**
+  String get cal_call;
+
+  /// No description provided for @cal_sms.
+  ///
+  /// In az, this message translates to:
+  /// **'SMS göndər'**
+  String get cal_sms;
+
+  /// No description provided for @cal_empty_title.
+  ///
+  /// In az, this message translates to:
+  /// **'Qeyd yoxdur'**
+  String get cal_empty_title;
+
+  /// No description provided for @cal_empty_hint.
+  ///
+  /// In az, this message translates to:
+  /// **'«+ Qeyd» düyməsinə basın'**
+  String get cal_empty_hint;
+
+  /// No description provided for @cal_weekday_short.
+  ///
+  /// In az, this message translates to:
+  /// **'Be,Ça,Çə,Ca,Cü,Şə,Ba'**
+  String get cal_weekday_short;
+
+  /// No description provided for @cal_month_names.
+  ///
+  /// In az, this message translates to:
+  /// **'Yanvar,Fevral,Mart,Aprel,May,İyun,İyul,Avqust,Sentyabr,Oktyabr,Noyabr,Dekabr'**
+  String get cal_month_names;
 }
 
 class _AppLocalizationsDelegate

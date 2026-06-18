@@ -202,4 +202,53 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get settings_logout => 'Log out';
+
+  @override
+  String get cal_show_month => 'Show month';
+
+  @override
+  String get cal_collapse => 'Collapse';
+
+  @override
+  String get cal_today => 'Today';
+
+  @override
+  String get cal_add => 'Add';
+
+  @override
+  String get cal_count_unit => 'appt.';
+
+  @override
+  String get cal_status_scheduled => 'Scheduled';
+
+  @override
+  String get cal_status_completed => 'Completed';
+
+  @override
+  String get cal_status_cancelled => 'Cancelled';
+
+  @override
+  String get cal_status_no_show => 'No-show';
+
+  @override
+  String get cal_filter_all => 'All';
+
+  @override
+  String get cal_call => 'Call';
+
+  @override
+  String get cal_sms => 'SMS';
+
+  @override
+  String get cal_empty_title => 'No appointments';
+
+  @override
+  String get cal_empty_hint => 'Tap the “+ Add” button';
+
+  @override
+  String get cal_weekday_short => 'Mon,Tue,Wed,Thu,Fri,Sat,Sun';
+
+  @override
+  String get cal_month_names =>
+      'January,February,March,April,May,June,July,August,September,October,November,December';
 }

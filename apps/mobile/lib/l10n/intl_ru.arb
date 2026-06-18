@@ -73,5 +73,22 @@
   "nav_calendar": "Календарь",
   "nav_finance": "Финансы",
   "nav_settings": "Настройки",
-  "settings_logout": "Выйти"
+  "settings_logout": "Выйти",
+
+  "cal_show_month": "Показать месяц",
+  "cal_collapse": "Свернуть",
+  "cal_today": "Сегодня",
+  "cal_add": "Запись",
+  "cal_count_unit": "записей",
+  "cal_status_scheduled": "Ожидается",
+  "cal_status_completed": "Завершено",
+  "cal_status_cancelled": "Отменено",
+  "cal_status_no_show": "Не пришёл",
+  "cal_filter_all": "Все",
+  "cal_call": "Позвонить",
+  "cal_sms": "SMS",
+  "cal_empty_title": "Записей нет",
+  "cal_empty_hint": "Нажмите «+ Запись»",
+  "cal_weekday_short": "Пн,Вт,Ср,Чт,Пт,Сб,Вс",
+  "cal_month_names": "Январь,Февраль,Март,Апрель,Май,Июнь,Июль,Август,Сентябрь,Октябрь,Ноябрь,Декабрь"
 }

@@ -120,4 +120,79 @@ class AppTextStyles {
         fontWeight: FontWeight.w600,
         height: 20 / 14,
       );
+
+  // Calendar (UI-02)
+  static TextStyle calendarMonth() => GoogleFonts.inter(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        height: 20 / 14,
+        letterSpacing: -0.1504,
+      );
+
+  static TextStyle calendarWeekday() => GoogleFonts.inter(
+        fontSize: 11,
+        fontWeight: FontWeight.w500,
+        height: 16.5 / 11,
+        letterSpacing: 0.0645,
+      );
+
+  static TextStyle calendarDay() => GoogleFonts.inter(
+        fontSize: 14,
+        fontWeight: FontWeight.w500,
+        height: 1,
+        letterSpacing: -0.1504,
+      );
+
+  static TextStyle calendarToggle() => GoogleFonts.inter(
+        fontSize: 11,
+        fontWeight: FontWeight.w500,
+        height: 16.5 / 11,
+        letterSpacing: 0.0645,
+      );
+
+  static TextStyle summaryTitle() => GoogleFonts.inter(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        height: 20 / 14,
+        letterSpacing: -0.1504,
+      );
+
+  static TextStyle summaryMeta() => GoogleFonts.inter(
+        fontSize: 12,
+        fontWeight: FontWeight.w400,
+        height: 16 / 12,
+      );
+
+  static TextStyle pillBadge() => GoogleFonts.inter(
+        fontSize: 11,
+        fontWeight: FontWeight.w500,
+        height: 16.5 / 11,
+        letterSpacing: 0.0645,
+      );
+
+  static TextStyle pillBadgeRegular() => GoogleFonts.inter(
+        fontSize: 11,
+        fontWeight: FontWeight.w400,
+        height: 16.5 / 11,
+        letterSpacing: 0.0645,
+      );
+
+  static TextStyle priceLabel() => GoogleFonts.inter(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        height: 20 / 14,
+        letterSpacing: -0.1504,
+      );
+
+  static TextStyle smallButton() => GoogleFonts.inter(
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+        height: 18 / 12,
+      );
+
+  static TextStyle tabLabel() => GoogleFonts.inter(
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+        height: 16 / 12,
+      );
 }

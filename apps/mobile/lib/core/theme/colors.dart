@@ -40,6 +40,21 @@ class AppColors {
 
   static const avatarPlaceholder = Color(0xFFE5E7EB);
 
+  // Calendar (UI-02)
+  static const calendarSelectedBg = Color(0xFF155DFC);
+  static const weekdayLabel = Color(0xFF6A7282);
+  static const weekendText = Color(0xFFFF637E);
+  static const dayDot = blueGradientStart;
+  static const badgeBlueBg = Color(0x331C398E);
+  static const badgeBlueText = blue400;
+  static const durationBadgeBg = Color(0xFF1E2939);
+  static const todayPillBg = Color(0x4D1C398E);
+  static const callGreen = Color(0xFF00D492);
+  static const callGreenBg = Color(0x33004F3B);
+  static const statusRedBg = Color(0x33FB2C36);
+  static const statusGrayBar = Color(0xFF6A7282);
+  static const statusGrayBg = Color(0x33364153);
+
   static const weeklyGradient = LinearGradient(
     begin: Alignment(-0.4, -1.0),
     end: Alignment(0.4, 1.0),
