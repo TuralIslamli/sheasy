@@ -13,7 +13,7 @@
 | E0-02 | Перенести design handoff из старого аккаунта | PO | done |
 | E0-03 | Найти Flutter-проект и свести в `main` (Q-01): код был в ветке `develop`, слит 28.11.2026 | PO | done |
 | E0-04 | Аудит Flutter-кода: что сделано, соответствие спеке и решениям | flutter-dev + qa | todo |
-| E0-05 | Аудит Figma: статус экранов, маппинг Figma → экран → задача (Q-03) | ux-ui-designer | todo |
+| E0-05 | Аудит Figma: статус экранов, маппинг Figma → экран → задача (Q-03) — `docs/design/figma-audit.md` | Aleksandra | done |
 | E0-06 | Закрыть противоречия Q-04…Q-11 с Tural | PO + system-analyst | todo |
 | E0-07 | Обновить PRD, Flutter Spec, Design brief под решения D-05…D-09 | system-analyst | todo |
 | E0-08 | Заполнить дизайн-токены (Q-07…Q-09, Q-16) | ux-ui-designer | todo |
@@ -30,7 +30,11 @@
 | MOB-01 | Переименовать `BirClickFab` → `SheasyFab` (D-01, D-16) | Nigar | done |
 | CI-01 | Mobile CI: `flutter analyze` + тесты (без golden) на каждый PR | Nigar | done |
 | QA-01 | Golden-эталоны Home: сгенерировать на macOS и закоммитить (`flutter test --update-goldens`) | qa | todo |
-| MOB-02 | Settings: довести экран до спеки | flutter-dev | todo |
+| MOB-02 | Settings: довести экран до спеки | Ivan / Yuri | todo |
+| MOB-03 | Расхождения кода с Figma по аудиту: R-03 (точки прогресса входа), R-11 (список записей на Home), R-15 (длительность не локализована), R-17 (второй набор цветов в `AppTheme.dark`), R-21 (кнопки < 44 pt) | Ivan / Yuri | todo |
+| MOB-04 | Тексты UI по D-23 (`.arb`) | Yuri | todo |
+| MOB-05 | Онбординг: шаги имени и рабочих часов (D-20) | Sergei → Aleksandra → Yuri | todo |
+| SEC-01 | Ревью правил пароля (D-22) | Leyla | todo |
 | UI-04+ | Остальные экраны A1–A7, M1–M13 | — | todo, после E0-05 |
 
 ## E2 — Backend MVP (P1)
