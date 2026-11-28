@@ -69,14 +69,14 @@ Open decisions:
 | Role | Owner type | Main scope |
 |---|---|---|
 | Founder / Stakeholder (Tural) | Human | product decisions, accounts, legal, banking, final approvals |
-| Product Owner | AI (main Claude Code session) | talks to the founder, backlog, coordination, acceptance |
-| System Analyst | AI (`.claude/agents/system-analyst.md`) | specs, PRD, OpenAPI, data models, acceptance criteria |
-| UX/UI Designer | AI (`.claude/agents/ux-ui-designer.md`) | screens, states, design tokens, prototypes, Figma review |
-| Flutter Developer | AI (`.claude/agents/flutter-dev.md`) | `apps/mobile/**` |
-| Backend Developer | AI (`.claude/agents/backend-dev.md`) | `apps/backend/**` |
-| QA | AI (`.claude/agents/qa.md`) | tests, regression, acceptance verification |
+| Product Owner — Nigar | AI (main Claude Code session) | talks to the founder, backlog, coordination, acceptance |
+| System Analyst — Sergei | AI (`.claude/agents/system-analyst.md`) | specs, PRD, OpenAPI, data models, acceptance criteria |
+| UX/UI Designer — Aleksandra | AI (`.claude/agents/ux-ui-designer.md`) | screens, states, design tokens, prototypes, Figma review |
+| Flutter Senior — Ivan / Junior — Yuri | AI (`.claude/agents/flutter-senior.md`, `flutter-junior.md`) | `apps/mobile/**` |
+| Backend Senior — Rufat / Junior — Ilgar | AI (`.claude/agents/backend-senior.md`, `backend-junior.md`) | `apps/backend/**` |
+| QA — Idrak | AI (`.claude/agents/qa.md`) | tests, regression, acceptance verification |
 | DevOps | AI, reserve (`docs/agents/devops.md`) | CI/CD, Docker, environments, deploy |
-| Security Reviewer | AI, reserve (`docs/agents/security-reviewer.md`) | auth, PII, payments, release privacy review |
+| Security Reviewer — Leyla | AI (`.claude/agents/security-reviewer.md`) | auth, PII, payments, mobile storage, secrets, dependencies, release privacy review |
 | Release Manager | AI, reserve (`docs/agents/release-manager.md`) | store/web release artifacts |
 | Web Engineer | AI, reserve (`docs/agents/web-engineer.md`) | `apps/web/**` |
 

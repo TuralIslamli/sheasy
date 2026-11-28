@@ -9,7 +9,7 @@
 
 | ID | Задача | Владелец | Статус |
 |---|---|---|---|
-| E0-01 | Настроить команду агентов, CLAUDE.md, продуктовые файлы | PO | done |
+| E0-01 | Настроить команду агентов, CLAUDE.md, продуктовые файлы; имена и характеры агентов (D-18) | Nigar | done |
 | E0-02 | Перенести design handoff из старого аккаунта | PO | done |
 | E0-03 | Найти Flutter-проект и свести в `main` (Q-01): код был в ветке `develop`, слит 28.11.2026 | PO | done |
 | E0-04 | Аудит Flutter-кода: что сделано, соответствие спеке и решениям | flutter-dev + qa | todo |
@@ -27,8 +27,8 @@
 | UI-01 | Home + Bottom Navigation | flutter-dev | есть в коде, на моках — проверить в E0-04 |
 | UI-02 | Calendar | flutter-dev | есть в коде, на моках — проверить в E0-04 |
 | UI-03 | Analytics (вместо Finance), см. D-06 | flutter-dev | todo — в коде пока Finance-заглушка; спеку восстановить по D-06 |
-| MOB-01 | Переименовать `BirClickFab` → `SheasyFab` (D-01, D-16) | PO | review |
-| CI-01 | Mobile CI: `flutter analyze` + тесты (без golden) на каждый PR | PO | review |
+| MOB-01 | Переименовать `BirClickFab` → `SheasyFab` (D-01, D-16) | Nigar | done |
+| CI-01 | Mobile CI: `flutter analyze` + тесты (без golden) на каждый PR | Nigar | done |
 | QA-01 | Golden-эталоны Home: сгенерировать на macOS и закоммитить (`flutter test --update-goldens`) | qa | todo |
 | MOB-02 | Settings: довести экран до спеки | flutter-dev | todo |
 | UI-04+ | Остальные экраны A1–A7, M1–M13 | — | todo, после E0-05 |
