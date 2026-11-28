@@ -1,0 +1,34 @@
+<svg viewBox="0 0 610 200" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,800&amp;display=swap');
+      .wm { font-family: 'Bricolage Grotesque', 'SF Pro Display', -apple-system, system-ui, sans-serif; font-weight: 800; }
+    </style>
+    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#1A56DB"/>
+      <stop offset="100%" stop-color="#3B82F6"/>
+    </linearGradient>
+  </defs>
+
+  <rect x="0" y="22" width="156" height="156" rx="35" ry="35" fill="url(#bg)"/>
+  <path
+    d="M 110 67
+       C 110 53, 46 53, 46 84
+       C 46 97, 110 97, 110 117
+       C 110 137, 46 137, 46 127"
+    fill="none"
+    stroke="#FFFFFF"
+    stroke-width="13"
+    stroke-linecap="round"
+    stroke-linejoin="round"/>
+  <circle cx="110" cy="67" r="10.5" fill="#FFFFFF"/>
+  <circle cx="46" cy="127" r="10.5" fill="#FFFFFF"/>
+
+  <text
+    x="162"
+    y="160"
+    class="wm"
+    font-size="158"
+    letter-spacing="-7"
+    fill="#1E3A8A">heasy</text>
+</svg>

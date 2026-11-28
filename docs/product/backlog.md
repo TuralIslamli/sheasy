@@ -11,7 +11,7 @@
 |---|---|---|---|
 | E0-01 | Настроить команду агентов, CLAUDE.md, продуктовые файлы | PO | done |
 | E0-02 | Перенести design handoff из старого аккаунта | PO | done |
-| E0-03 | Найти Flutter-проект на компьютере, перенести в `apps/mobile` (Q-01) | PO + flutter-dev | blocked — нужна папка |
+| E0-03 | Найти Flutter-проект и свести в `main` (Q-01): код был в ветке `develop`, слит 28.11.2026 | PO | done |
 | E0-04 | Аудит Flutter-кода: что сделано, соответствие спеке и решениям | flutter-dev + qa | todo |
 | E0-05 | Аудит Figma: статус экранов, маппинг Figma → экран → задача (Q-03) | ux-ui-designer | todo |
 | E0-06 | Закрыть противоречия Q-04…Q-11 с Tural | PO + system-analyst | todo |
@@ -23,9 +23,12 @@
 
 | ID | Задача | Владелец | Статус |
 |---|---|---|---|
-| UI-01 | Home + Bottom Navigation | flutter-dev | ? — проверить в E0-04 |
-| UI-02 | Calendar | flutter-dev | ? — карточка была в Trello, текст утерян |
-| UI-03 | Analytics (вместо Finance), см. D-06 | flutter-dev | ? — карточка была в Trello, текст утерян |
+| AUTH-UI | Splash, регистрация (5 шагов), вход (3 шага) | flutter-dev | есть в коде, на моках — проверить в E0-04 |
+| UI-01 | Home + Bottom Navigation | flutter-dev | есть в коде, на моках — проверить в E0-04 |
+| UI-02 | Calendar | flutter-dev | есть в коде, на моках — проверить в E0-04 |
+| UI-03 | Analytics (вместо Finance), см. D-06 | flutter-dev | todo — в коде пока Finance-заглушка; спеку восстановить по D-06 |
+| MOB-01 | Переименовать `BirClickFab` / `bir_click_fab.dart` (нарушение D-01). Имя — после Q-17 | flutter-dev | todo |
+| MOB-02 | Settings: довести экран до спеки | flutter-dev | todo |
 | UI-04+ | Остальные экраны A1–A7, M1–M13 | — | todo, после E0-05 |
 
 ## E2 — Backend MVP (P1)

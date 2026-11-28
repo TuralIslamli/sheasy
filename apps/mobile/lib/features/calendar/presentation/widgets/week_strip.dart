@@ -1,0 +1,40 @@
+import 'package:flutter/material.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/day_cell.dart';
+
+/// Horizontal Mon–Sun strip for the week containing [selectedDay].
+class WeekStrip extends StatelessWidget {
+  final DateTime selectedDay;
+  final DateTime today;
+  final Map<DateTime, int> dotCounts;
+  final ValueChanged<DateTime> onSelect;
+
+  const WeekStrip({
+    super.key,
+    required this.selectedDay,
+    required this.today,
+    required this.dotCounts,
+    required this.onSelect,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final monday = selectedDay.subtract(Duration(days: selectedDay.weekday - 1));
+
+    return Row(
+      children: List.generate(7, (i) {
+        final day = DateTime(monday.year, monday.month, monday.day + i);
+        final weekday = i + 1; // 1 = Mon … 7 = Sun
+        return Expanded(
+          child: DayCell(
+            dayNumber: day.day,
+            isSelected: day == selectedDay,
+            isToday: day == today,
+            isWeekend: weekday >= 6,
+            dotCount: dotCounts[day] ?? 0,
+            onTap: () => onSelect(day),
+          ),
+        );
+      }),
+    );
+  }
+}
