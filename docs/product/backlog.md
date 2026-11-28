@@ -27,7 +27,9 @@
 | UI-01 | Home + Bottom Navigation | flutter-dev | есть в коде, на моках — проверить в E0-04 |
 | UI-02 | Calendar | flutter-dev | есть в коде, на моках — проверить в E0-04 |
 | UI-03 | Analytics (вместо Finance), см. D-06 | flutter-dev | todo — в коде пока Finance-заглушка; спеку восстановить по D-06 |
-| MOB-01 | Переименовать `BirClickFab` / `bir_click_fab.dart` (нарушение D-01). Имя — после Q-17 | flutter-dev | todo |
+| MOB-01 | Переименовать `BirClickFab` → `SheasyFab` (D-01, D-16) | PO | review |
+| CI-01 | Mobile CI: `flutter analyze` + тесты (без golden) на каждый PR | PO | review |
+| QA-01 | Golden-эталоны Home: сгенерировать на macOS и закоммитить (`flutter test --update-goldens`) | qa | todo |
 | MOB-02 | Settings: довести экран до спеки | flutter-dev | todo |
 | UI-04+ | Остальные экраны A1–A7, M1–M13 | — | todo, после E0-05 |
 

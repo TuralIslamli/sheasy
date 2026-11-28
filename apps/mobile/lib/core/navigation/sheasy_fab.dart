@@ -6,8 +6,8 @@ import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
-class BirClickFab extends ConsumerWidget {
-  const BirClickFab({super.key});
+class SheasyFab extends ConsumerWidget {
+  const SheasyFab({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {

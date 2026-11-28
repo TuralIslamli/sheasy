@@ -23,7 +23,7 @@
 | Settings | заготовка | частично |
 | Тесты | widget-тесты Home и Calendar, golden-тест Home | есть |
 
-Найдено: центральная кнопка называется `BirClickFab` (`core/navigation/bir_click_fab.dart`) — нарушает правило D-01, нужно переименовать (задача MOB-01).
+Центральная кнопка переименована `BirClickFab` → `SheasyFab` (MOB-01). Включён Mobile CI (CI-01): analyze + тесты на каждый PR. Golden-эталоны в репо отсутствуют — golden-тест пока запускается только локально (QA-01).
 
 ## Ждём от Tural
 

@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:sheasy/core/navigation/bir_click_fab.dart';
+import 'package:sheasy/core/navigation/sheasy_fab.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/features/calendar/presentation/calendar_screen.dart';
@@ -125,7 +125,7 @@ class _BottomNavBar extends ConsumerWidget {
             top: -16,
             left: 0,
             right: 0,
-            child: Center(child: BirClickFab()),
+            child: Center(child: SheasyFab()),
           ),
         ],
       ),
