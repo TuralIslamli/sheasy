@@ -25,6 +25,10 @@
 
 Центральная кнопка переименована `BirClickFab` → `SheasyFab` (MOB-01). Включён Mobile CI (CI-01): analyze + тесты на каждый PR. Golden-эталоны в репо отсутствуют — golden-тест пока запускается только локально (QA-01).
 
+## Аудит дизайна (28.11.2026)
+
+Figma экспортирована в `docs/design/figma-export/`, аудит Aleksandra — `docs/design/figma-audit.md`. В Figma только тёмная тема; нарисованы Home, Calendar (неделя/месяц), выбор сферы, частично регистрация, вход, OTP и Analytics (4 фрейма); нет 12 экранов (A1, A5, A6, M4–M6, M8–M13). Analytics в Figma расходится с D-06 (Q-18).
+
 ## Ждём от Tural
 
 1. Решения по Q-04…Q-11 (PO пройдёт их по одному).
