@@ -1,0 +1,41 @@
+# Бэклог Sheasy
+
+Ведёт PO. Приоритеты утверждает Tural.
+
+Статусы: `todo` · `analysis` · `design` · `in-progress` · `review` · `done` · `blocked`
+Приоритеты: **P0** — блокирует всё остальное · **P1** — MVP · **P2** — после MVP
+
+## E0 — Возобновление проекта (P0)
+
+| ID | Задача | Владелец | Статус |
+|---|---|---|---|
+| E0-01 | Настроить команду агентов, CLAUDE.md, продуктовые файлы | PO | done |
+| E0-02 | Перенести design handoff из старого аккаунта | PO | done |
+| E0-03 | Найти Flutter-проект на компьютере, перенести в `apps/mobile` (Q-01) | PO + flutter-dev | blocked — нужна папка |
+| E0-04 | Аудит Flutter-кода: что сделано, соответствие спеке и решениям | flutter-dev + qa | todo |
+| E0-05 | Аудит Figma: статус экранов, маппинг Figma → экран → задача (Q-03) | ux-ui-designer | todo |
+| E0-06 | Закрыть противоречия Q-04…Q-11 с Tural | PO + system-analyst | todo |
+| E0-07 | Обновить PRD, Flutter Spec, Design brief под решения D-05…D-09 | system-analyst | todo |
+| E0-08 | Заполнить дизайн-токены (Q-07…Q-09, Q-16) | ux-ui-designer | todo |
+| E0-09 | Перепланировать дорожную карту (Q-12) | PO | todo |
+
+## E1 — Mobile UI на моках (P1)
+
+| ID | Задача | Владелец | Статус |
+|---|---|---|---|
+| UI-01 | Home + Bottom Navigation | flutter-dev | ? — проверить в E0-04 |
+| UI-02 | Calendar | flutter-dev | ? — карточка была в Trello, текст утерян |
+| UI-03 | Analytics (вместо Finance), см. D-06 | flutter-dev | ? — карточка была в Trello, текст утерян |
+| UI-04+ | Остальные экраны A1–A7, M1–M13 | — | todo, после E0-05 |
+
+## E2 — Backend MVP (P1)
+
+Согласно `docs/ROADMAP.md`, Phase 1: auth (register, OTP, login, refresh, reset), profile, services, clients, appointments, finance. Задачи заводит system-analyst после E0-06.
+
+## E3 — Интеграция mobile ↔ backend (P1)
+
+После E1 и E2.
+
+## E4 — v1.1 (P2)
+
+- «Истории» в аналитике (D-15)

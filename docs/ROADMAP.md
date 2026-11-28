@@ -17,7 +17,7 @@ This roadmap describes execution only. Detailed requirements live in dedicated d
 | Web implementation | `docs/SHEASY_WEB_SPEC.md` |
 | Brand | `docs/BRAND_GUIDELINES.md` |
 | Figma brief | `docs/Design_agent_prompt.md` |
-| Agent rules | `docs/agents/*.md` |
+| Agent rules | `CLAUDE.md`, `.claude/agents/*.md` (active), `docs/agents/*.md` (reserve) |
 | Architecture decisions | `docs/adr/*.md` |
 | Security | `docs/SECURITY.md` |
 | Release checklist | `docs/release-checklist.md` |
@@ -68,24 +68,24 @@ Open decisions:
 
 | Role | Owner type | Main scope |
 |---|---|---|
-| Spec Steward | AI | specs, PRD, ADR, issue quality |
-| Backend Engineer | AI | `apps/backend/**` |
-| Flutter Engineer | AI | `apps/mobile/**` |
-| Web Engineer | AI | `apps/web/**` |
-| Designer | Human | Figma design system and screens |
-| Design-to-Code | AI | Flutter and web UI implementation from Figma |
-| QA Engineer | AI | tests, E2E, regression, Lighthouse |
-| DevOps | AI | CI/CD, Docker, environments, deploy |
-| Security Reviewer | AI | auth, PII, payments, release privacy review |
-| Release Manager | AI | store/web release artifacts |
-| Founder | Human | product decisions, accounts, legal, banking, final approvals |
+| Founder / Stakeholder (Tural) | Human | product decisions, accounts, legal, banking, final approvals |
+| Product Owner | AI (main Claude Code session) | talks to the founder, backlog, coordination, acceptance |
+| System Analyst | AI (`.claude/agents/system-analyst.md`) | specs, PRD, OpenAPI, data models, acceptance criteria |
+| UX/UI Designer | AI (`.claude/agents/ux-ui-designer.md`) | screens, states, design tokens, prototypes, Figma review |
+| Flutter Developer | AI (`.claude/agents/flutter-dev.md`) | `apps/mobile/**` |
+| Backend Developer | AI (`.claude/agents/backend-dev.md`) | `apps/backend/**` |
+| QA | AI (`.claude/agents/qa.md`) | tests, regression, acceptance verification |
+| DevOps | AI, reserve (`docs/agents/devops.md`) | CI/CD, Docker, environments, deploy |
+| Security Reviewer | AI, reserve (`docs/agents/security-reviewer.md`) | auth, PII, payments, release privacy review |
+| Release Manager | AI, reserve (`docs/agents/release-manager.md`) | store/web release artifacts |
+| Web Engineer | AI, reserve (`docs/agents/web-engineer.md`) | `apps/web/**` |
 
-Each role's operational prompt lives in `docs/agents/`.
+The process and when to activate reserve roles are defined in `CLAUDE.md`.
 
 ## 5. Workflow
 
-1. Spec Steward updates or confirms the relevant spec.
-2. Issue is created with spec link, acceptance criteria, and definition of done.
+1. Product Owner turns the founder request into a backlog item; System Analyst updates or confirms the relevant spec.
+2. Backlog item in `docs/product/backlog.md` gets a spec link, acceptance criteria, and definition of done.
 3. Engineer implements one bounded issue in one branch.
 4. QA adds or updates tests.
 5. Security review runs for auth, PII, payments, public booking, or release-sensitive changes.
