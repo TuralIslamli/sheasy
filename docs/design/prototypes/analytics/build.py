@@ -62,6 +62,8 @@ def root_vars():
 def type_classes():
     out = []
     for name, v in T["font"]["style"].items():
+        if name.startswith("$"):
+            continue
         s = v["$value"]
         fam = "var(--font-ui)"
         out.append(

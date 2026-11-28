@@ -1,4 +1,5 @@
 /* Shared styles for UI-03 prototypes. Only var(--token) values here; raw numbers are layout only. */
+[hidden] { display: none !important; }
 * { box-sizing: border-box; margin: 0; padding: 0; }
 button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
 body { font-family: var(--font-ui); background: #E5E7EB; color: #111827; min-height: 100vh;
@@ -53,7 +54,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 .hero .deco { position: absolute; right: 20px; top: 20px; width: 56px; height: 56px; opacity: .35; color: var(--brand-white); }
 .hero .deco svg { width: 56px; height: 56px; stroke-width: 1.5; }
 .hero .row { display: flex; gap: var(--space-6); margin-top: var(--space-4); padding-top: var(--space-3);
-  border-top: var(--size-borderWidth) solid #FFFFFF40; }
+  border-top: var(--size-borderWidth) solid var(--brand-whiteA25); }
 
 /* summary tiles (variant C) */
 .tiles { display: flex; gap: var(--space-3); margin-top: var(--space-4); }
@@ -61,7 +62,6 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 .tile.wide { flex: 1.7; }
 .ico { width: 40px; height: 40px; border-radius: var(--radius-md); display: grid; place-items: center;
   background: var(--bg-accentSubtle); color: var(--text-accent); margin-bottom: var(--space-3); }
-.ico.ok { background: var(--status-successSubtle); color: var(--status-success); }
 
 /* chart */
 .chart-head { display: flex; justify-content: space-between; align-items: flex-start; gap: var(--space-3); min-height: 40px; }
@@ -128,7 +128,7 @@ svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; 
 .nav { position: absolute; left: 0; right: 0; bottom: 0; height: calc(var(--size-navBarHeight) + 20px); padding-bottom: 20px;
   background: var(--bg-surface); border-top: var(--size-borderWidth) solid var(--border-default); display: flex; align-items: flex-end; z-index: 5; }
 .nav .item { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px;
-  height: 100%; padding-bottom: 10px; color: var(--text-secondary); min-width: var(--size-touchTargetMin); }
+  height: 100%; padding-bottom: 10px; color: var(--text-secondary); min-width: var(--size-touchTargetMin); text-decoration: none; }
 .nav .item svg { width: var(--size-icon-lg); height: var(--size-icon-lg); }
 .nav .item.active { color: var(--text-accent); }
 .nav .gap { width: 80px; flex: none; }
