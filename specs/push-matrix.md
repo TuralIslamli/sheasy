@@ -1,20 +1,71 @@
 # Push Matrix
 
-Status: draft.
+Status: R1 (Release 1) · Updated 2026-11-28 by Sergei
+Decisions: D-25 (Free only now), D-32 (master gets a push about a new online booking; no SMS to the client in R1). Closes Q-10 for R1.
+Channel: Firebase Cloud Messaging (FCM) for iOS and Android. Device registration: `POST /v1/devices` (`specs/api.openapi.yaml`).
 
-## Events
+## Principle
 
-| Event | Recipient | Timing | Channel | Notes |
-|---|---|---:|---|---|
-| Appointment created | Master | immediate | push | Public booking or manual creation |
-| Appointment reminder | Client | 24h before | push/SMS | Pro feature |
-| Appointment reminder | Client | 1h before | push/SMS | Pro feature |
-| Appointment cancelled | Master | immediate | push | Public booking flow |
-| Subscription activated | Master | immediate | push | Pro payment success |
+Push goes only to the side that did **not** perform the action (PRD §5). In R1 the client has no app and no channel, so the only push is: client books online → master.
+
+## R1 events
+
+| Event | Actor | Recipient | Channel | Timing | Tier | In R1 |
+|---|---|---|---|---|---|---|
+| `booking.created` — online booking created | Client (web) | Master, all registered devices | Push (FCM) | Immediately after DB commit; target p95 ≤ 60 s to device | Free | **Yes** |
+| Appointment created / edited / cancelled by master | Master | — | — | — | — | No push (actor is the master) |
+| Status change by master | Master | — | — | — | — | No push |
+
+## Deferred (not in R1)
+
+| Event | Recipient | Channel | Source | Reason deferred |
+|---|---|---|---|---|
+| Master created / cancelled / moved an appointment | Client | Push / SMS | PRD §5 (Pro) | D-32: no SMS to client in R1; client has no app |
+| Reminder 24 h and 1 h before | Client | Push / SMS | PRD P-03 | D-25, D-32 |
+| Client cancelled online booking | Master | Push | PRD §5 | Client self-cancel not in R1 (Q-35) |
+| Subscription activated | Master | Push | old draft | Pro deferred (D-25) |
+
+## `booking.created` payload
+
+FCM message (HTTP v1 API):
+
+| Field | Value |
+|---|---|
+| `notification.title` | by `users.locale`: AZ «Yeni online qeyd» · RU «Новая онлайн-запись» · EN «New online booking» |
+| `notification.body` | `{clientName} · {serviceName} · {date}, {time}` |
+| `data.type` | `booking.created` |
+| `data.appointmentId` | appointment UUID |
+| `android.priority` | `high` |
+| `android.ttl` | `86400s` |
+| `android.notification.channel_id` | `bookings` (name AZ «Online qeydlər» · RU «Онлайн-записи» · EN «Online bookings») |
+| `apns.headers.apns-priority` | `10` |
+| `apns.headers.apns-expiration` | now + 86 400 s |
+| `apns.payload.aps.sound` | `default` |
+
+Formatting:
+
+- `clientName` = name entered by the client, truncated to 30 chars + `…`.
+- `serviceName` truncated to 30 chars + `…`.
+- `date` in master locale, Asia/Baku: AZ `2 dekabr`, RU `2 декабря`, EN `2 December`; if the date is today — AZ «bu gün» · RU «сегодня» · EN «today»; tomorrow — «sabah» · «завтра» · «tomorrow».
+- `time` = `HH:mm` (24 h).
+- Example AZ: «Aysel · Manikür + Örtük · sabah, 14:30».
+
+Never included: client phone, notes, price, master data, any token. ⚠️ Assumption (needs confirmation, Leyla): client name on the lock screen is acceptable — Q-42.
 
 ## Rules
 
-- Do not send client reminders without master opt-in.
-- Do not include sensitive notes in push body.
-- Store device tokens per user/device.
+1. Send to every row in `devices` for the master's `user_id` (max 10).
+2. Sending is asynchronous and after commit; booking response never waits for FCM. A failed push never rolls back a booking.
+3. Retry on FCM 5xx / timeout / `UNAVAILABLE` / `INTERNAL`: 3 retries with delays 2 s, 10 s, 60 s; then drop and log `push_failed` (without token).
+4. FCM `UNREGISTERED` or `INVALID_ARGUMENT` (token) → delete the device row, no retry.
+5. Idempotency: one push per `appointmentId` per device (a replayed booking via `Idempotency-Key` does not push again).
+6. Logout (`POST /v1/auth/logout` with `deviceId`) and `DELETE /v1/devices/{id}` stop push to that device. Password reset and account deletion delete all devices of the user.
+7. No quiet hours in R1; the OS notification settings apply.
+8. Do not log FCM tokens, client names, or notification bodies. Log only `appointmentId`, device `id`, result code.
+9. Mobile on tap: opens appointment detail for `data.appointmentId` (after auth); if the appointment is not found (e.g. cancelled and the app is outdated) → opens Calendar on today.
+10. Mobile in foreground: shows an in-app banner with the same text and refreshes the calendar data.
 
+## Permission
+
+- Mobile requests notification permission the first time the master opens Settings → «Online qeyd» (and after successful registration-onboarding Welcome if the master taps «Linki paylaş»), with a pre-prompt: AZ «Yeni online qeydlər haqqında dərhal xəbər tutun» · RU «Сразу узнавайте о новых онлайн-записях» · EN «Get notified about new online bookings right away».
+- If denied: warning on «Online qeyd» screen with a button to system settings (release-1 US-M-09).

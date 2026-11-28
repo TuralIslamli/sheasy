@@ -1,27 +1,62 @@
 openapi: 3.0.3
 info:
   title: Sheasy API
-  version: 0.1.0
-  description: Source-of-truth API contract for Sheasy.
+  version: 0.2.0
+  description: |
+    Source-of-truth API contract for Sheasy. Version 0.2.0 = Release 1 (R1) scope, see `specs/release-1.md`.
+
+    Conventions:
+    - All paths are prefixed with `/v1`. Base URL: `https://{API_DOMAIN}/v1` (see server variables). Domains are not final (Tural decides between sheasy.az / sheasy.com — open question Q-48); `{API_DOMAIN}` and `{WEB_DOMAIN}` are placeholders.
+    - JSON, UTF-8, camelCase fields.
+    - Timestamps: RFC 3339. Requests accept any offset; responses use UTC (`Z`).
+    - Local dates (`YYYY-MM-DD`) and local times (`HH:mm`) are in the master timezone `Asia/Baku`.
+    - Money: decimal string with 2 decimals (e.g. `"30.00"`), currency always `AZN`.
+    - IDs: UUIDv4.
+    - Errors: `ErrorResponse` with a stable `code`. Clients map `code` to localized text; `message` is technical English.
+    - Rate limited responses (`429`) include `Retry-After` (seconds).
+    - Authenticated endpoints require `Authorization: Bearer <accessToken>` (JWT RS256, TTL 900 s).
+    - A resource that does not exist or belongs to another master returns `404 NOT_FOUND` (never `403`).
+
+    Changes vs 0.1.0 (draft, no consumers existed):
+    - Registration reordered to match mobile/Figma flow: `POST /v1/auth/otp/request` → `POST /v1/auth/verify-otp` → `POST /v1/auth/register`.
+      `RegisterRequest` now takes `verificationToken` instead of `phoneNumber`; `verify-otp` now returns `OtpVerificationResponse` instead of tokens. See open question Q-30.
+    - `ErrorResponse` gained `traceId` (Q-47).
 servers:
-  - url: https://api-dev.sheasy.app
-    description: Development
-  - url: https://api-stg.sheasy.app
-    description: Staging
-  - url: https://api.sheasy.app
-    description: Production
+  - url: https://{apiDomain}
+    description: Environment API host (production / staging / development). Paths already include `/v1`.
+    variables:
+      apiDomain:
+        default: api.example.invalid
+        description: "API_DOMAIN — final value pending Tural's domain decision (Q-48), e.g. api.<WEB_DOMAIN>, api-stg.<WEB_DOMAIN>, api-dev.<WEB_DOMAIN>."
+tags:
+  - name: Auth
+  - name: Profile
+  - name: WorkingHours
+  - name: Services
+  - name: Appointments
+  - name: Clients
+  - name: Devices
+  - name: PublicBooking
+security:
+  - bearerAuth: []
 paths:
-  /v1/auth/register:
+  # ───────────────────────────── Auth ─────────────────────────────
+  /v1/auth/otp/request:
     post:
       tags: [Auth]
-      summary: Register a master and send OTP
-      operationId: register
+      summary: Request an SMS OTP for registration or password reset
+      operationId: requestOtp
+      security: []
+      description: |
+        Rules: OTP 6 digits, TTL 300 s; resend not earlier than 60 s; max 3 SMS per phone per 60 min; max 10 requests per IP per 60 min.
+        `registration` for a registered phone → 409 PHONE_ALREADY_REGISTERED (no SMS).
+        `password_reset` for an unregistered phone → 202 with a challenge, but no SMS is sent.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/RegisterRequest"
+              $ref: "#/components/schemas/OtpRequest"
       responses:
         "202":
           description: OTP accepted for delivery
@@ -30,14 +65,35 @@ paths:
               schema:
                 $ref: "#/components/schemas/OtpChallengeResponse"
         "400":
-          $ref: "#/components/responses/BadRequest"
+          description: VALIDATION_ERROR | PHONE_NOT_ALLOWED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: PHONE_ALREADY_REGISTERED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "429":
-          $ref: "#/components/responses/RateLimited"
+          description: OTP_RESEND_TOO_EARLY | OTP_SEND_LIMIT | RATE_LIMITED
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /v1/auth/verify-otp:
     post:
       tags: [Auth]
-      summary: Verify OTP and create session
+      summary: Verify OTP and receive a one-time verification token
       operationId: verifyOtp
+      security: []
+      description: |
+        Max 3 wrong attempts per challenge; the 3rd wrong attempt deletes the challenge and locks verification for this phone + purpose for 300 s.
+        Returns `verificationToken` (TTL 900 s, single use) for `/auth/register` or `/auth/password/reset`.
       requestBody:
         required: true
         content:
@@ -46,18 +102,71 @@ paths:
               $ref: "#/components/schemas/VerifyOtpRequest"
       responses:
         "200":
-          description: Session created
+          description: Code is correct
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OtpVerificationResponse"
+        "400":
+          description: VALIDATION_ERROR | OTP_INVALID (details.attemptsLeft) | OTP_EXPIRED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: OTP_ATTEMPTS_EXCEEDED
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/auth/register:
+    post:
+      tags: [Auth]
+      summary: Create the master account (after OTP) and start a session
+      operationId: register
+      security: []
+      description: Creates user + master profile (slug `usta-xxxxxx`, `bookingEnabled=true`, `bufferMinutes=0`, `timezone=Asia/Baku`, `subscriptionTier=free`).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          description: Account created, session started
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/AuthTokensResponse"
         "400":
-          $ref: "#/components/responses/BadRequest"
+          description: VALIDATION_ERROR | PASSWORD_POLICY_VIOLATION
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: VERIFICATION_TOKEN_INVALID (missing, expired, used, or wrong purpose)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: PHONE_ALREADY_REGISTERED (registered between OTP and this call)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /v1/auth/login:
     post:
       tags: [Auth]
       summary: Login with phone and password
       operationId: login
+      security: []
+      description: 5 failed attempts per phone in 15 min → LOGIN_LOCKED for 15 min; 20 failed per IP in 15 min → RATE_LIMITED. Max 10 sessions per user (oldest revoked).
       requestBody:
         required: true
         content:
@@ -71,15 +180,34 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/AuthTokensResponse"
+        "400":
+          description: VALIDATION_ERROR
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          description: INVALID_CREDENTIALS (same for unknown phone and wrong password)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "429":
-          $ref: "#/components/responses/RateLimited"
+          description: LOGIN_LOCKED | RATE_LIMITED
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /v1/auth/refresh:
     post:
       tags: [Auth]
-      summary: Refresh access token
+      summary: Rotate refresh token and get a new access token
       operationId: refresh
+      security: []
+      description: The presented refresh token is invalidated. Reuse of a rotated token revokes all sessions of the user.
       requestBody:
         required: true
         content:
@@ -94,41 +222,987 @@ paths:
               schema:
                 $ref: "#/components/schemas/AuthTokensResponse"
         "401":
+          description: INVALID_REFRESH_TOKEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/auth/logout:
+    post:
+      tags: [Auth]
+      summary: Revoke the current session
+      operationId: logout
+      description: Revokes the given refresh token. If `deviceId` is given, that device registration is deleted too. Idempotent.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LogoutRequest"
+      responses:
+        "204":
+          description: Logged out
+        "401":
           $ref: "#/components/responses/Unauthorized"
+  /v1/auth/password/reset:
+    post:
+      tags: [Auth]
+      summary: Set a new password after OTP verification (purpose password_reset)
+      operationId: resetPassword
+      security: []
+      description: Revokes all existing sessions and device registrations of the user, then starts a new session.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PasswordResetRequest"
+      responses:
+        "200":
+          description: Password changed, new session
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthTokensResponse"
+        "400":
+          description: VALIDATION_ERROR | PASSWORD_POLICY_VIOLATION
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: VERIFICATION_TOKEN_INVALID
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ───────────────────────────── Profile ─────────────────────────────
+  /v1/me:
+    get:
+      tags: [Profile]
+      summary: Current master account, profile and booking readiness
+      operationId: getMe
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    patch:
+      tags: [Profile]
+      summary: Update account settings (language)
+      operationId: updateMe
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateMeRequest"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    delete:
+      tags: [Profile]
+      summary: Permanently delete the account and all its data
+      operationId: deleteMe
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/DeleteAccountRequest"
+      responses:
+        "204":
+          description: Deleted; all sessions revoked
+        "401":
+          description: UNAUTHORIZED | INVALID_CREDENTIALS (wrong password)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/me/profile:
+    patch:
+      tags: [Profile]
+      summary: Update master profile (onboarding and settings)
+      operationId: updateProfile
+      description: |
+        Partial update; absent fields are unchanged. `displayName: null` or empty string clears the name.
+        Setting `displayName` while the slug is still the random initial one regenerates the slug from the name.
+        `onboardingCompleted: true` sets `onboardingCompletedAt` once; `false` is rejected.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProfileRequest"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /v1/me/profile/slug:
+    put:
+      tags: [Profile]
+      summary: Change the public slug
+      operationId: changeSlug
+      description: Max 3 manual changes per rolling 30 days. Old slugs keep resolving (redirect) and are never given to anyone else.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangeSlugRequest"
+      responses:
+        "200":
+          description: Changed (or unchanged if equal to current)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeResponse"
+        "400":
+          description: VALIDATION_ERROR | SLUG_INVALID | SLUG_RESERVED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: SLUG_TAKEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: SLUG_CHANGE_LIMIT
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/me/profile/slug-availability:
+    get:
+      tags: [Profile]
+      summary: Check whether a slug can be taken by the current master
+      operationId: checkSlugAvailability
+      description: Rate limit 30 requests per minute per user. The current slug of the caller is reported as available.
+      parameters:
+        - name: slug
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 30
+      responses:
+        "200":
+          description: Result
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SlugAvailabilityResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+
+  # ───────────────────────────── Working hours ─────────────────────────────
+  /v1/me/working-hours:
+    get:
+      tags: [WorkingHours]
+      summary: Weekly working hours (always 7 weekdays)
+      operationId: getWorkingHours
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkingHours"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    put:
+      tags: [WorkingHours]
+      summary: Replace the whole weekly schedule atomically
+      operationId: replaceWorkingHours
+      description: Weekdays not present in `days` become days off. Each weekday at most once.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkingHours"
+      responses:
+        "200":
+          description: Saved; returns normalized schedule (7 weekdays, intervals sorted)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkingHours"
+        "400":
+          description: VALIDATION_ERROR | WORKING_HOURS_INVALID (details.weekday, details.reason = overlap | not_on_grid | start_not_before_end | too_many_intervals | duplicate_weekday)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  # ───────────────────────────── Services ─────────────────────────────
+  /v1/services:
+    get:
+      tags: [Services]
+      summary: List non-deleted services of the master (sorted by createdAt asc)
+      operationId: listServices
+      parameters:
+        - name: active
+          in: query
+          required: false
+          description: If `true`, only active services. Default — all non-deleted.
+          schema:
+            type: boolean
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Service"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [Services]
+      summary: Create a service
+      operationId: createService
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateServiceRequest"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Service"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: SERVICE_NAME_EXISTS
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: SERVICE_LIMIT_REACHED (50 non-deleted services)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/services/{serviceId}:
+    parameters:
+      - $ref: "#/components/parameters/ServiceId"
+    patch:
+      tags: [Services]
+      summary: Update a service (does not change existing appointments)
+      operationId: updateService
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateServiceRequest"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Service"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: SERVICE_NAME_EXISTS
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      tags: [Services]
+      summary: Soft-delete a service
+      operationId: deleteService
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  # ───────────────────────────── Appointments ─────────────────────────────
+  /v1/appointments:
+    get:
+      tags: [Appointments]
+      summary: List appointments in a local date range (inclusive), sorted by startsAt asc
+      operationId: listAppointments
+      parameters:
+        - name: from
+          in: query
+          required: true
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: true
+          description: Inclusive; `to - from` ≤ 62 days.
+          schema:
+            type: string
+            format: date
+        - name: status
+          in: query
+          required: false
+          description: Comma-separated filter, e.g. `scheduled,completed`.
+          schema:
+            type: string
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Appointment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [Appointments]
+      summary: Create an appointment manually (status scheduled, source manual)
+      operationId: createAppointment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateAppointmentRequest"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Appointment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          description: SERVICE_NOT_FOUND | CLIENT_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: APPOINTMENT_OVERLAP (details.conflicts[] = {id, startsAt, endsAt}); resend with allowOverlap=true to save anyway
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/appointments/{appointmentId}:
+    parameters:
+      - $ref: "#/components/parameters/AppointmentId"
+    get:
+      tags: [Appointments]
+      summary: Get one appointment
+      operationId: getAppointment
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Appointment"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Appointments]
+      summary: Edit a scheduled appointment
+      operationId: updateAppointment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateAppointmentRequest"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Appointment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: APPOINTMENT_NOT_EDITABLE | APPOINTMENT_OVERLAP
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/appointments/{appointmentId}/status:
+    parameters:
+      - $ref: "#/components/parameters/AppointmentId"
+    post:
+      tags: [Appointments]
+      summary: Change appointment status
+      operationId: changeAppointmentStatus
+      description: |
+        Allowed: scheduled→completed|no_show (only if startsAt ≤ now), scheduled→cancelled, completed↔no_show, completed|no_show→scheduled.
+        cancelled is terminal. Setting the current status again returns 200 without changes.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChangeStatusRequest"
+      responses:
+        "200":
+          description: Status changed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Appointment"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: INVALID_STATUS_TRANSITION (details.from, details.to)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
+  # ───────────────────────────── Clients ─────────────────────────────
+  /v1/clients:
+    get:
+      tags: [Clients]
+      summary: List clients (auto-created from appointments), sorted by lastActivityAt desc
+      operationId: listClients
+      parameters:
+        - name: query
+          in: query
+          required: false
+          description: 1–60 chars. Substring of name (case-insensitive); if it contains ≥ 3 digits, also substring of phone digits.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 60
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ClientPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /v1/clients/{clientId}:
+    parameters:
+      - $ref: "#/components/parameters/ClientId"
+    get:
+      tags: [Clients]
+      summary: Get one client
+      operationId: getClient
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Client"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+    patch:
+      tags: [Clients]
+      summary: Edit client name, phone, notes
+      operationId: updateClient
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateClientRequest"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Client"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: CLIENT_PHONE_EXISTS (details.clientId of the other client)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/clients/{clientId}/appointments:
+    parameters:
+      - $ref: "#/components/parameters/ClientId"
+    get:
+      tags: [Clients]
+      summary: Appointment history of a client, sorted by startsAt desc
+      operationId: listClientAppointments
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Size"
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AppointmentPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+
+  # ───────────────────────────── Devices (push) ─────────────────────────────
+  /v1/devices:
+    post:
+      tags: [Devices]
+      summary: Register or refresh an FCM token for the current user (upsert by fcmToken)
+      operationId: registerDevice
+      description: |
+        If the token exists for another user, it is moved to the current user. Max 10 devices per user; the least recently seen is removed.
+        Call after login, on every app start, and on FCM token refresh.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterDeviceRequest"
+      responses:
+        "200":
+          description: Registered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Device"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /v1/devices/{deviceId}:
+    parameters:
+      - name: deviceId
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      tags: [Devices]
+      summary: Unregister a device (stop push to it). Idempotent.
+      operationId: deleteDevice
+      responses:
+        "204":
+          description: Deleted (or did not exist)
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  # ───────────────────────────── Public booking ─────────────────────────────
+  /v1/public/masters/{slug}:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    get:
+      tags: [PublicBooking]
+      summary: Public master page data
+      operationId: getPublicMaster
+      security: []
+      description: |
+        `slug` may be a historical slug; the response `slug` is always the current one (web redirects with 308 if different).
+        Response is cacheable: `Cache-Control: public, max-age=60`. Rate limit 120 req/min per IP.
+        Never returns the master phone or any client data.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicMaster"
+        "404":
+          description: MASTER_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/public/masters/{slug}/slots:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    get:
+      tags: [PublicBooking]
+      summary: Free start times for a service in a local date range
+      operationId: getPublicSlots
+      security: []
+      description: |
+        Slot step 15 min; lead time 60 min; horizon today..today+30 (local Asia/Baku). Dates beyond the horizon return empty `slots`.
+        `Cache-Control: no-store`. Rate limit 120 req/min per IP.
+      parameters:
+        - name: serviceId
+          in: query
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: from
+          in: query
+          required: true
+          description: Local date ≥ today.
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: true
+          description: Local date, inclusive; `to - from` ≤ 6 days (max 7 dates per call).
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: One entry per date in range (also dates without slots)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicSlotsResponse"
+        "400":
+          description: VALIDATION_ERROR (past from, to < from, range > 7 dates)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: MASTER_NOT_FOUND | SERVICE_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: BOOKING_UNAVAILABLE
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/public/masters/{slug}/bookings:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    post:
+      tags: [PublicBooking]
+      summary: Create an online booking (auto-confirmed, no OTP)
+      operationId: createPublicBooking
+      security: []
+      description: |
+        Creates appointment (status scheduled, source online), finds or creates the client by phone, then (after commit) sends push to the master.
+        Limits: 2 active future online bookings per phone per master; 5 per phone / 24 h; 5 per X-Device-Id / 24 h; 10 POSTs per IP / 60 min and 30 / 24 h; 50 per master / 24 h.
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: true
+          description: UUID generated by the page per booking attempt; responses are replayed for 24 h.
+          schema:
+            type: string
+            format: uuid
+        - name: X-Device-Id
+          in: header
+          required: true
+          description: UUID stored in browser localStorage `sheasy_device_id`.
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreatePublicBookingRequest"
+      responses:
+        "201":
+          description: Booking confirmed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/PublicBookingConfirmation"
+        "400":
+          description: VALIDATION_ERROR | PHONE_NOT_ALLOWED | CONSENT_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: MASTER_NOT_FOUND | SERVICE_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: SLOT_UNAVAILABLE | BOOKING_UNAVAILABLE | IDEMPOTENCY_CONFLICT
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: BOOKING_REJECTED (honeypot filled)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: BOOKING_LIMIT_REACHED (details.limit = phone_per_master | phone_daily | device_daily | master_daily) | RATE_LIMITED
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+
 components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  headers:
+    RetryAfter:
+      description: Seconds until the request may be retried
+      schema:
+        type: integer
+        minimum: 1
+  parameters:
+    ServiceId:
+      name: serviceId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    AppointmentId:
+      name: appointmentId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ClientId:
+      name: clientId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Slug:
+      name: slug
+      in: path
+      required: true
+      description: Case-insensitive; normalized to lower case.
+      schema:
+        type: string
+        minLength: 3
+        maxLength: 30
+    Page:
+      name: page
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 0
+        default: 0
+    Size:
+      name: size
+      in: query
+      required: false
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
   responses:
     BadRequest:
-      description: Invalid request
+      description: VALIDATION_ERROR (details.fields[] = {field, code})
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
     Unauthorized:
-      description: Unauthorized
+      description: UNAUTHORIZED (missing/invalid/expired access token)
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    NotFound:
+      description: NOT_FOUND
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
     RateLimited:
-      description: Rate limit exceeded
+      description: RATE_LIMITED
+      headers:
+        Retry-After:
+          $ref: "#/components/headers/RetryAfter"
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
   schemas:
-    RegisterRequest:
+    # ── common ──
+    Locale:
+      type: string
+      enum: [az, ru, en]
+    PhoneNumber:
+      type: string
+      pattern: "^\\+994[0-9]{9}$"
+      example: "+994501234567"
+    Money:
+      type: string
+      pattern: "^\\d{1,5}(\\.\\d{1,2})?$"
+      description: Decimal amount in AZN, 0.00–10000.00. Responses always have 2 decimals.
+      example: "30.00"
+    Currency:
+      type: string
+      enum: [AZN]
+    LocalTime:
+      type: string
+      pattern: "^([01][0-9]|2[0-3]):(00|15|30|45)$"
+      example: "10:00"
+    Sector:
+      type: string
+      enum: [manicure, hair_cut, hair_color, eyelash, cosmetology, massage, makeup, barber, tattoo, other]
+    AppointmentStatus:
+      type: string
+      enum: [scheduled, completed, cancelled, no_show]
+    AppointmentSource:
+      type: string
+      enum: [manual, online]
+    ErrorResponse:
       type: object
-      required: [phoneNumber, password, locale]
+      required: [code, message, traceId]
+      properties:
+        code:
+          type: string
+          example: VALIDATION_ERROR
+          description: |
+            Stable machine code. Full list: VALIDATION_ERROR, UNAUTHORIZED, NOT_FOUND, RATE_LIMITED, INTERNAL_ERROR,
+            PHONE_NOT_ALLOWED, PHONE_ALREADY_REGISTERED, OTP_INVALID, OTP_EXPIRED, OTP_ATTEMPTS_EXCEEDED, OTP_RESEND_TOO_EARLY, OTP_SEND_LIMIT,
+            VERIFICATION_TOKEN_INVALID, PASSWORD_POLICY_VIOLATION, INVALID_CREDENTIALS, LOGIN_LOCKED, INVALID_REFRESH_TOKEN,
+            SLUG_INVALID, SLUG_RESERVED, SLUG_TAKEN, SLUG_CHANGE_LIMIT, WORKING_HOURS_INVALID,
+            SERVICE_NAME_EXISTS, SERVICE_LIMIT_REACHED, SERVICE_NOT_FOUND, CLIENT_NOT_FOUND, CLIENT_PHONE_EXISTS,
+            APPOINTMENT_OVERLAP, APPOINTMENT_NOT_EDITABLE, INVALID_STATUS_TRANSITION,
+            MASTER_NOT_FOUND, BOOKING_UNAVAILABLE, SLOT_UNAVAILABLE, BOOKING_LIMIT_REACHED, BOOKING_REJECTED, CONSENT_REQUIRED, IDEMPOTENCY_CONFLICT.
+        message:
+          type: string
+          example: Request is invalid
+        details:
+          type: object
+          additionalProperties: true
+        traceId:
+          type: string
+          example: 4bf92f3577b34da6a3ce929d0e0e4736
+
+    # ── auth ──
+    OtpPurpose:
+      type: string
+      enum: [registration, password_reset]
+    OtpRequest:
+      type: object
+      required: [phoneNumber, purpose, locale]
       properties:
         phoneNumber:
-          type: string
-          pattern: "^\\+994[0-9]{9}$"
-          example: "+994501234567"
-        password:
-          type: string
-          minLength: 8
+          $ref: "#/components/schemas/PhoneNumber"
+        purpose:
+          $ref: "#/components/schemas/OtpPurpose"
         locale:
           $ref: "#/components/schemas/Locale"
+    OtpChallengeResponse:
+      type: object
+      required: [challengeId, expiresInSeconds, resendAvailableInSeconds]
+      properties:
+        challengeId:
+          type: string
+          format: uuid
+        expiresInSeconds:
+          type: integer
+          example: 300
+        resendAvailableInSeconds:
+          type: integer
+          example: 60
     VerifyOtpRequest:
       type: object
       required: [challengeId, code]
@@ -139,34 +1213,68 @@ components:
         code:
           type: string
           pattern: "^[0-9]{6}$"
+    OtpVerificationResponse:
+      type: object
+      required: [verificationToken, expiresInSeconds]
+      properties:
+        verificationToken:
+          type: string
+          description: Opaque, single use, bound to phone + purpose.
+        expiresInSeconds:
+          type: integer
+          example: 900
+    RegisterRequest:
+      type: object
+      required: [verificationToken, password, locale]
+      properties:
+        verificationToken:
+          type: string
+        password:
+          type: string
+          minLength: 8
+          maxLength: 64
+          description: "≥ 1 letter and ≥ 1 digit; UTF-8 length ≤ 72 bytes (D-22)."
+        locale:
+          $ref: "#/components/schemas/Locale"
     LoginRequest:
       type: object
       required: [phoneNumber, password]
       properties:
         phoneNumber:
-          type: string
-          pattern: "^\\+994[0-9]{9}$"
+          $ref: "#/components/schemas/PhoneNumber"
         password:
           type: string
+          minLength: 1
+          maxLength: 128
     RefreshRequest:
       type: object
       required: [refreshToken]
       properties:
         refreshToken:
           type: string
-    OtpChallengeResponse:
+    LogoutRequest:
       type: object
-      required: [challengeId, expiresInSeconds]
+      required: [refreshToken]
       properties:
-        challengeId:
+        refreshToken:
+          type: string
+        deviceId:
           type: string
           format: uuid
-        expiresInSeconds:
-          type: integer
-          example: 300
+          nullable: true
+    PasswordResetRequest:
+      type: object
+      required: [verificationToken, newPassword]
+      properties:
+        verificationToken:
+          type: string
+        newPassword:
+          type: string
+          minLength: 8
+          maxLength: 64
     AuthTokensResponse:
       type: object
-      required: [accessToken, refreshToken, tokenType, expiresInSeconds]
+      required: [accessToken, refreshToken, tokenType, expiresInSeconds, refreshExpiresInSeconds]
       properties:
         accessToken:
           type: string
@@ -174,24 +1282,660 @@ components:
           type: string
         tokenType:
           type: string
-          example: Bearer
+          enum: [Bearer]
         expiresInSeconds:
           type: integer
           example: 900
-    Locale:
-      type: string
-      enum: [az, ru, en]
-    ErrorResponse:
-      type: object
-      required: [code, message]
-      properties:
-        code:
-          type: string
-          example: VALIDATION_ERROR
-        message:
-          type: string
-          example: Request is invalid
-        details:
-          type: object
-          additionalProperties: true
+        refreshExpiresInSeconds:
+          type: integer
+          example: 2592000
 
+    # ── profile ──
+    MissingReadinessItem:
+      type: string
+      enum: [display_name, services, working_hours, booking_disabled]
+    BookingReadiness:
+      type: object
+      required: [ready, missing]
+      properties:
+        ready:
+          type: boolean
+        missing:
+          type: array
+          items:
+            $ref: "#/components/schemas/MissingReadinessItem"
+    MasterProfile:
+      type: object
+      required: [displayName, sectors, slug, slugCustomized, publicUrl, timezone, bookingEnabled, bufferMinutes, onboardingCompletedAt]
+      properties:
+        displayName:
+          type: string
+          nullable: true
+          minLength: 2
+          maxLength: 60
+        sectors:
+          type: array
+          maxItems: 10
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/Sector"
+        slug:
+          type: string
+          example: aynur-mammadova
+        slugCustomized:
+          type: boolean
+        publicUrl:
+          type: string
+          format: uri
+          description: "`https://{WEB_DOMAIN}/<slug>`; WEB_DOMAIN comes from backend config (Q-48)."
+          example: https://WEB_DOMAIN/aynur-mammadova
+        timezone:
+          type: string
+          enum: [Asia/Baku]
+        bookingEnabled:
+          type: boolean
+          default: true
+        bufferMinutes:
+          type: integer
+          enum: [0, 5, 10, 15, 20, 30]
+          default: 0
+        onboardingCompletedAt:
+          type: string
+          format: date-time
+          nullable: true
+    MeResponse:
+      type: object
+      required: [id, phoneNumber, locale, subscriptionTier, createdAt, profile, bookingReadiness]
+      properties:
+        id:
+          type: string
+          format: uuid
+        phoneNumber:
+          $ref: "#/components/schemas/PhoneNumber"
+        locale:
+          $ref: "#/components/schemas/Locale"
+        subscriptionTier:
+          type: string
+          enum: [free]
+          description: Always `free` in R1 (D-25).
+        createdAt:
+          type: string
+          format: date-time
+        profile:
+          $ref: "#/components/schemas/MasterProfile"
+        bookingReadiness:
+          $ref: "#/components/schemas/BookingReadiness"
+    UpdateMeRequest:
+      type: object
+      minProperties: 1
+      properties:
+        locale:
+          $ref: "#/components/schemas/Locale"
+    UpdateProfileRequest:
+      type: object
+      minProperties: 1
+      properties:
+        displayName:
+          type: string
+          nullable: true
+          maxLength: 60
+          description: "2–60 chars after trim; letters, spaces, - ' . ; null or empty clears."
+        sectors:
+          type: array
+          maxItems: 10
+          uniqueItems: true
+          items:
+            $ref: "#/components/schemas/Sector"
+        bookingEnabled:
+          type: boolean
+        bufferMinutes:
+          type: integer
+          enum: [0, 5, 10, 15, 20, 30]
+        onboardingCompleted:
+          type: boolean
+          enum: [true]
+    ChangeSlugRequest:
+      type: object
+      required: [slug]
+      properties:
+        slug:
+          type: string
+          minLength: 3
+          maxLength: 30
+          pattern: "^[a-z0-9](?:[a-z0-9]|-(?!-)){1,28}[a-z0-9]$"
+    SlugAvailabilityResponse:
+      type: object
+      required: [slug, available]
+      properties:
+        slug:
+          type: string
+          description: Normalized (lower-cased) input.
+        available:
+          type: boolean
+        reason:
+          type: string
+          nullable: true
+          enum: [invalid, reserved, taken, null]
+    DeleteAccountRequest:
+      type: object
+      required: [password]
+      properties:
+        password:
+          type: string
+          minLength: 1
+          maxLength: 128
+
+    # ── working hours ──
+    WorkingInterval:
+      type: object
+      required: [start, end]
+      properties:
+        start:
+          $ref: "#/components/schemas/LocalTime"
+        end:
+          $ref: "#/components/schemas/LocalTime"
+    WorkingDay:
+      type: object
+      required: [weekday, intervals]
+      properties:
+        weekday:
+          type: integer
+          minimum: 1
+          maximum: 7
+          description: 1 = Monday … 7 = Sunday
+        intervals:
+          type: array
+          maxItems: 3
+          description: Empty = day off. Non-overlapping, start < end.
+          items:
+            $ref: "#/components/schemas/WorkingInterval"
+    WorkingHours:
+      type: object
+      required: [days]
+      properties:
+        days:
+          type: array
+          maxItems: 7
+          items:
+            $ref: "#/components/schemas/WorkingDay"
+
+    # ── services ──
+    Service:
+      type: object
+      required: [id, name, durationMinutes, priceAmount, currency, isActive, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        durationMinutes:
+          type: integer
+          minimum: 15
+          maximum: 480
+          multipleOf: 5
+        priceAmount:
+          $ref: "#/components/schemas/Money"
+        currency:
+          $ref: "#/components/schemas/Currency"
+        isActive:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CreateServiceRequest:
+      type: object
+      required: [name, durationMinutes, priceAmount]
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        durationMinutes:
+          type: integer
+          minimum: 15
+          maximum: 480
+          multipleOf: 5
+        priceAmount:
+          $ref: "#/components/schemas/Money"
+        isActive:
+          type: boolean
+          default: true
+    UpdateServiceRequest:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+        durationMinutes:
+          type: integer
+          minimum: 15
+          maximum: 480
+          multipleOf: 5
+        priceAmount:
+          $ref: "#/components/schemas/Money"
+        isActive:
+          type: boolean
+
+    # ── appointments ──
+    ClientRef:
+      type: object
+      required: [id, name, phoneNumber]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        phoneNumber:
+          allOf:
+            - $ref: "#/components/schemas/PhoneNumber"
+          nullable: true
+    Appointment:
+      type: object
+      required: [id, client, serviceId, serviceName, durationMinutes, priceAmount, currency, startsAt, endsAt, status, source, bookedName, notes, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        client:
+          $ref: "#/components/schemas/ClientRef"
+        serviceId:
+          type: string
+          format: uuid
+          nullable: true
+          description: null for custom services or when the service was deleted.
+        serviceName:
+          type: string
+          maxLength: 60
+        durationMinutes:
+          type: integer
+          minimum: 5
+          maximum: 720
+        priceAmount:
+          $ref: "#/components/schemas/Money"
+        currency:
+          $ref: "#/components/schemas/Currency"
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        status:
+          $ref: "#/components/schemas/AppointmentStatus"
+        source:
+          $ref: "#/components/schemas/AppointmentSource"
+        bookedName:
+          type: string
+          nullable: true
+          description: Name entered by the client online, only if it differs from client.name.
+        notes:
+          type: string
+          nullable: true
+          maxLength: 500
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    NewClientInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 60
+        phoneNumber:
+          allOf:
+            - $ref: "#/components/schemas/PhoneNumber"
+          nullable: true
+    CreateAppointmentRequest:
+      type: object
+      required: [startsAt]
+      description: Exactly one of `clientId` / `client`. If `serviceId` is absent, `serviceName` and `durationMinutes` are required.
+      properties:
+        clientId:
+          type: string
+          format: uuid
+        client:
+          $ref: "#/components/schemas/NewClientInput"
+        serviceId:
+          type: string
+          format: uuid
+        serviceName:
+          type: string
+          minLength: 1
+          maxLength: 60
+        durationMinutes:
+          type: integer
+          minimum: 5
+          maximum: 720
+          multipleOf: 5
+        priceAmount:
+          $ref: "#/components/schemas/Money"
+        startsAt:
+          type: string
+          format: date-time
+          description: On a 5-minute boundary; within now ± 365 days.
+        notes:
+          type: string
+          maxLength: 500
+        allowOverlap:
+          type: boolean
+          default: false
+    UpdateAppointmentRequest:
+      type: object
+      minProperties: 1
+      properties:
+        clientId:
+          type: string
+          format: uuid
+        serviceId:
+          type: string
+          format: uuid
+          nullable: true
+        serviceName:
+          type: string
+          minLength: 1
+          maxLength: 60
+        durationMinutes:
+          type: integer
+          minimum: 5
+          maximum: 720
+          multipleOf: 5
+        priceAmount:
+          $ref: "#/components/schemas/Money"
+        startsAt:
+          type: string
+          format: date-time
+        notes:
+          type: string
+          nullable: true
+          maxLength: 500
+        allowOverlap:
+          type: boolean
+          default: false
+    ChangeStatusRequest:
+      type: object
+      required: [status]
+      properties:
+        status:
+          $ref: "#/components/schemas/AppointmentStatus"
+    AppointmentPage:
+      type: object
+      required: [items, page, size, totalItems]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Appointment"
+        page:
+          type: integer
+        size:
+          type: integer
+        totalItems:
+          type: integer
+
+    # ── clients ──
+    Client:
+      type: object
+      required: [id, name, phoneNumber, notes, visitsCount, lastVisitAt, nextAppointmentAt, totalSpentAmount, currency, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+          minLength: 2
+          maxLength: 60
+        phoneNumber:
+          allOf:
+            - $ref: "#/components/schemas/PhoneNumber"
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+          maxLength: 1000
+        visitsCount:
+          type: integer
+          description: Number of completed appointments.
+        lastVisitAt:
+          type: string
+          format: date-time
+          nullable: true
+        nextAppointmentAt:
+          type: string
+          format: date-time
+          nullable: true
+        totalSpentAmount:
+          $ref: "#/components/schemas/Money"
+        currency:
+          $ref: "#/components/schemas/Currency"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    UpdateClientRequest:
+      type: object
+      minProperties: 1
+      properties:
+        name:
+          type: string
+          minLength: 2
+          maxLength: 60
+        phoneNumber:
+          allOf:
+            - $ref: "#/components/schemas/PhoneNumber"
+          nullable: true
+        notes:
+          type: string
+          nullable: true
+          maxLength: 1000
+    ClientPage:
+      type: object
+      required: [items, page, size, totalItems]
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Client"
+        page:
+          type: integer
+        size:
+          type: integer
+        totalItems:
+          type: integer
+
+    # ── devices ──
+    RegisterDeviceRequest:
+      type: object
+      required: [fcmToken, platform]
+      properties:
+        fcmToken:
+          type: string
+          minLength: 20
+          maxLength: 4096
+        platform:
+          type: string
+          enum: [ios, android]
+        appVersion:
+          type: string
+          maxLength: 32
+          example: 1.0.0+12
+    Device:
+      type: object
+      required: [id, platform, createdAt, lastSeenAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        platform:
+          type: string
+          enum: [ios, android]
+        createdAt:
+          type: string
+          format: date-time
+        lastSeenAt:
+          type: string
+          format: date-time
+
+    # ── public booking ──
+    PublicService:
+      type: object
+      required: [id, name, durationMinutes, priceAmount, currency]
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        durationMinutes:
+          type: integer
+        priceAmount:
+          $ref: "#/components/schemas/Money"
+        currency:
+          $ref: "#/components/schemas/Currency"
+    PublicMaster:
+      type: object
+      required: [slug, displayName, sectors, timezone, bookingAvailable, services]
+      properties:
+        slug:
+          type: string
+          description: Current slug.
+        displayName:
+          type: string
+          nullable: true
+          description: null only when bookingAvailable=false.
+        sectors:
+          type: array
+          items:
+            $ref: "#/components/schemas/Sector"
+        timezone:
+          type: string
+          enum: [Asia/Baku]
+        bookingAvailable:
+          type: boolean
+        services:
+          type: array
+          description: Active services sorted by createdAt asc; empty when bookingAvailable=false.
+          items:
+            $ref: "#/components/schemas/PublicService"
+    PublicSlot:
+      type: object
+      required: [startsAt, localTime]
+      properties:
+        startsAt:
+          type: string
+          format: date-time
+          example: "2026-12-02T06:00:00Z"
+        localTime:
+          type: string
+          example: "10:00"
+    PublicSlotsDay:
+      type: object
+      required: [date, slots]
+      properties:
+        date:
+          type: string
+          format: date
+        slots:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicSlot"
+    PublicSlotsResponse:
+      type: object
+      required: [serviceId, timezone, horizonEndDate, days]
+      properties:
+        serviceId:
+          type: string
+          format: uuid
+        timezone:
+          type: string
+          enum: [Asia/Baku]
+        horizonEndDate:
+          type: string
+          format: date
+          description: Last bookable local date (today + 30).
+        days:
+          type: array
+          items:
+            $ref: "#/components/schemas/PublicSlotsDay"
+    CreatePublicBookingRequest:
+      type: object
+      required: [serviceId, startsAt, clientName, clientPhone, consentAccepted, locale]
+      properties:
+        serviceId:
+          type: string
+          format: uuid
+        startsAt:
+          type: string
+          format: date-time
+          description: Must equal one of the free slots returned by /slots.
+        clientName:
+          type: string
+          minLength: 2
+          maxLength: 60
+        clientPhone:
+          $ref: "#/components/schemas/PhoneNumber"
+        consentAccepted:
+          type: boolean
+          description: Must be true.
+        locale:
+          $ref: "#/components/schemas/Locale"
+        website:
+          type: string
+          maxLength: 200
+          description: Honeypot. Hidden from users; must be empty or absent.
+    PublicBookingConfirmation:
+      type: object
+      required: [bookingId, status, master, serviceName, durationMinutes, priceAmount, currency, startsAt, endsAt, localDate, localTime, clientName]
+      properties:
+        bookingId:
+          type: string
+          format: uuid
+          description: Equals the appointment id.
+        status:
+          type: string
+          enum: [confirmed]
+        master:
+          type: object
+          required: [displayName, phoneNumber]
+          properties:
+            displayName:
+              type: string
+            phoneNumber:
+              $ref: "#/components/schemas/PhoneNumber"
+        serviceName:
+          type: string
+        durationMinutes:
+          type: integer
+        priceAmount:
+          $ref: "#/components/schemas/Money"
+        currency:
+          $ref: "#/components/schemas/Currency"
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        localDate:
+          type: string
+          format: date
+        localTime:
+          type: string
+          example: "14:30"
+        clientName:
+          type: string

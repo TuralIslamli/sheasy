@@ -26,12 +26,12 @@
 
 | ID | Задача | Владелец | Статус |
 |---|---|---|---|
-| R1-01 | Спецификация релиза: user stories, AC, API-контракт, модель данных, список задач по направлениям | Sergei | in-progress |
+| R1-01 | Спецификация релиза — `specs/release-1.md`, 27 задач в `specs/tasks/R1/` | Sergei | done |
 | R1-02 | Ревью безопасности публичной записи и auth (D-22, D-33) | Leyla | todo |
 | R1-03 | Backend: auth, профиль, услуги, рабочие часы, записи, свободные слоты, публичная запись, клиенты, push | Rufat / Ilgar | todo |
 | R1-04 | Web: страница записи `sheasy.app/<мастер>` | Fidan | todo |
 | R1-05 | Mobile: интеграция с API, услуги и часы, ссылка «поделиться», push | Ivan / Yuri | todo |
-| R1-06 | Окружения, деплой backend и web, CI; сравнение хостинга для Tural | Qabil | in-progress |
+| R1-06 | Окружения, деплой backend и web, CI (сравнение хостинга — done, D-37; аккаунты — в конце, D-39) | Qabil | todo |
 | R1-07 | Регресс и чеклист приёмки релиза | Idrak | todo |
 
 ## E1 — Mobile UI на моках (P1)
@@ -41,7 +41,7 @@
 | AUTH-UI | Splash, регистрация (5 шагов), вход (3 шага) | flutter-dev | есть в коде, на моках — проверить в E0-04 |
 | UI-01 | Home + Bottom Navigation | flutter-dev | есть в коде, на моках — проверить в E0-04 |
 | UI-02 | Calendar | flutter-dev | есть в коде, на моках — проверить в E0-04 |
-| UI-03 | Analytics (вместо Finance) по D-06/D-24, целиком в Free (D-25), **релиз 2** (D-30): прототипы готовы, ждут выбора Tural (Q-33…Q-35) | Aleksandra → Sergei → Ivan | design |
+| UI-03 | Analytics (вместо Finance) по D-06/D-24, целиком в Free (D-25), **релиз 2** (D-30): прототипы готовы, вариант B выбран (D-36); открыты Q-53, Q-54 | Aleksandra → Sergei → Ivan | design |
 | MOB-01 | Переименовать `BirClickFab` → `SheasyFab` (D-01, D-16) | Nigar | done |
 | CI-01 | Mobile CI: `flutter analyze` + тесты (без golden) на каждый PR | Nigar | done |
 | QA-01 | Golden-эталоны Home: сгенерировать на macOS и закоммитить (`flutter test --update-goldens`) | qa | todo |
