@@ -28,9 +28,9 @@
 | R1-01 | Спецификация релиза: user stories, AC, API-контракт, модель данных, список задач по направлениям | Sergei | in-progress |
 | R1-02 | Ревью безопасности публичной записи и auth (D-22, D-33) | Leyla | todo |
 | R1-03 | Backend: auth, профиль, услуги, рабочие часы, записи, свободные слоты, публичная запись, клиенты, push | Rufat / Ilgar | todo |
-| R1-04 | Web: страница записи `sheasy.app/<мастер>` | web-engineer (подключить) | todo |
+| R1-04 | Web: страница записи `sheasy.app/<мастер>` | Fidan | todo |
 | R1-05 | Mobile: интеграция с API, услуги и часы, ссылка «поделиться», push | Ivan / Yuri | todo |
-| R1-06 | Окружения, деплой backend и web, CI | devops (подключить) | todo |
+| R1-06 | Окружения, деплой backend и web, CI; сравнение хостинга для Tural | Qabil | in-progress |
 | R1-07 | Регресс и чеклист приёмки релиза | Idrak | todo |
 
 ## E1 — Mobile UI на моках (P1)

@@ -75,10 +75,10 @@ Open decisions:
 | Flutter Senior — Ivan / Junior — Yuri | AI (`.claude/agents/flutter-senior.md`, `flutter-junior.md`) | `apps/mobile/**` |
 | Backend Senior — Rufat / Junior — Ilgar | AI (`.claude/agents/backend-senior.md`, `backend-junior.md`) | `apps/backend/**` |
 | QA — Idrak | AI (`.claude/agents/qa.md`) | tests, regression, acceptance verification |
-| DevOps | AI, reserve (`docs/agents/devops.md`) | CI/CD, Docker, environments, deploy |
+| DevOps — Qabil | AI (`.claude/agents/devops.md`) | CI/CD, Docker, environments, deploy |
 | Security Reviewer — Leyla | AI (`.claude/agents/security-reviewer.md`) | auth, PII, payments, mobile storage, secrets, dependencies, release privacy review |
 | Release Manager | AI, reserve (`docs/agents/release-manager.md`) | store/web release artifacts |
-| Web Engineer | AI, reserve (`docs/agents/web-engineer.md`) | `apps/web/**` |
+| Web Engineer — Fidan | AI (`.claude/agents/web-engineer.md`) | `apps/web/**` |
 
 The process and when to activate reserve roles are defined in `CLAUDE.md`.
 
