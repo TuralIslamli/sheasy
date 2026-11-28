@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:sheasy/core/navigation/bir_click_fab.dart';
+import 'package:sheasy/core/navigation/sheasy_fab.dart';
 import 'package:sheasy/core/providers/plan_provider.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/features/calendar/data/calendar_mock_data.dart';
