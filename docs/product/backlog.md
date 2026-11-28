@@ -16,8 +16,8 @@
 | E0-05 | Аудит Figma: статус экранов, маппинг Figma → экран → задача (Q-03) — `docs/design/figma-audit.md` | Aleksandra | done |
 | E0-06 | Закрыть противоречия Q-04…Q-11 с Tural | PO + system-analyst | todo |
 | E0-07 | Обновить PRD, Flutter Spec, Design brief под решения D-05…D-09 | system-analyst | todo |
-| E0-08 | Заполнить дизайн-токены (Q-07…Q-09, Q-16) | ux-ui-designer | todo |
-| E0-09 | Перепланировать дорожную карту (Q-12) | PO | todo |
+| E0-08 | Заполнить дизайн-токены по D-26, D-27 (Q-16) | Aleksandra | in-progress |
+| E0-09 | Перепланировать дорожную карту под этап Free (Q-12, Q-24, D-25) | Nigar + Tural | todo |
 
 ## E1 — Mobile UI на моках (P1)
 
@@ -26,7 +26,7 @@
 | AUTH-UI | Splash, регистрация (5 шагов), вход (3 шага) | flutter-dev | есть в коде, на моках — проверить в E0-04 |
 | UI-01 | Home + Bottom Navigation | flutter-dev | есть в коде, на моках — проверить в E0-04 |
 | UI-02 | Calendar | flutter-dev | есть в коде, на моках — проверить в E0-04 |
-| UI-03 | Analytics (вместо Finance), см. D-06 | flutter-dev | todo — в коде пока Finance-заглушка; спеку восстановить по D-06 |
+| UI-03 | Analytics (вместо Finance) по D-06/D-24, целиком в Free (D-25): 2–3 прототипа → выбор Tural → спека → реализация | Aleksandra → Sergei → Ivan | design |
 | MOB-01 | Переименовать `BirClickFab` → `SheasyFab` (D-01, D-16) | Nigar | done |
 | CI-01 | Mobile CI: `flutter analyze` + тесты (без golden) на каждый PR | Nigar | done |
 | QA-01 | Golden-эталоны Home: сгенерировать на macOS и закоммитить (`flutter test --update-goldens`) | qa | todo |
@@ -44,6 +44,10 @@
 ## E3 — Интеграция mobile ↔ backend (P1)
 
 После E1 и E2.
+
+## E5 — Pro (отложено, D-25)
+
+STT/голосовой ввод, умные push и напоминания, онлайн-запись, paywall и подписки, эквайринг. Вернуться после решения Tural.
 
 ## E4 — v1.1 (P2)
 
