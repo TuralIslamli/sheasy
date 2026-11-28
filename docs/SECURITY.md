@@ -27,4 +27,50 @@ Sheasy handles PII including phone number, name, email, appointments, and paymen
 - Delete account flow works.
 - App Store App Privacy Details and Google Play Data Safety match Privacy Policy.
 - Dependency scanning reviewed.
+- Lawyer's opinion on data storage outside Azerbaijan (EU hosting, US sub-processors FCM / Sentry / Vercel) received before public R1 (Q-49).
+- Masters accept Terms and Privacy Policy at registration; accepted versions and time are stored.
+
+## R1 Requirements (from review R1-02, Leyla, 2026-11-28)
+
+Source: `docs/security/R1-spec-review.md`. Recommended by Leyla; adoption into specs is decided by Nigar. Until the specs are updated, these apply to every R1 task.
+
+### Auth
+- OTP: 6 digits from a CSPRNG, stored only as a hash (with pepper), TTL 300 s, max 3 wrong attempts then 300 s lock, resend cooldown 60 s, max 3 SMS per phone per 60 min, max 10 OTP requests per IP per 60 min.
+- Global daily SMS cap (`SMS_DAILY_CAP`, start value 300) with an alert at 50 % and 100 %.
+- Only AZ mobile prefixes may receive SMS; the prefix list is backend configuration (`ALLOWED_MOBILE_PREFIXES`), not hard-coded.
+- Password: 8–64 characters and ≤ 72 bytes UTF-8 after Unicode NFC normalization; ≥ 1 letter and ≥ 1 digit (D-22); reject common passwords (built-in list) and passwords containing the 9 digits of the phone number. The same normalization is used for register, login, reset and account deletion.
+- Login: 5 failed attempts per phone in 15 min → 15 min lock; 20 per IP in 15 min → `429`. Unknown phone and wrong password return identical responses and comparable timing.
+- Refresh tokens: opaque 256-bit, stored as hashes, rotated on every refresh, reuse of a rotated token revokes all sessions (after a 30 s grace period for the immediately previous token); max 10 sessions per user.
+- Access tokens issued before `password_changed_at` are rejected; tokens of deleted users are rejected.
+- Password reset does not reveal whether a phone is registered.
+
+### Public booking
+- Limits L1–L6 as in `specs/release-1.md` §6.13, with L5 = 20 per master per 24 h and L7 = 3 successful bookings per (IP, master) per 24 h.
+- Public `429 BOOKING_LIMIT_REACHED` has no `details` and one generic text; the limit type goes only to logs and metrics. Public errors never reveal another person's bookings or presence in a master's book.
+- Cloudflare Turnstile is implemented in R1 behind `BOOKING_CAPTCHA_ENABLED` (default `false`).
+- Client IP is derived from a per-environment `TRUSTED_PROXY_HOPS`; a test on each environment proves a spoofed `X-Forwarded-For` does not change the detected IP.
+- Server-side requests from the web app use a secret internal key with their own rate limit; the key never enters the client bundle.
+- IP, device id and the client phone used for limits are stored only as HMAC-SHA256; IP and device hashes are nulled after 90 days.
+- Client consent: required, not pre-ticked; stored with time, Privacy Policy version and locale.
+
+### Push
+- Push payload: no phone, notes, price or tokens; client name ≤ 30 chars and service name only. Android notifications use `visibility = PRIVATE`.
+
+### Data on the device (mobile)
+- Hive boxes with client or appointment data are encrypted (`HiveAesCipher`, key in `flutter_secure_storage`) and deleted on logout, session expiry and account deletion.
+- Android app data backup is disabled or excludes Hive and preferences.
+- Network logging only in debug builds, never `/auth/**` bodies, `Authorization`, tokens.
+
+### Logs, URLs, monitoring
+- Never logged: passwords, OTP codes, any tokens, FCM tokens, notes, client names, raw IPs, `X-Device-Id`; phones only masked (`+99450***4567`).
+- Access logs do not record the query string of `/v1/clients` (search by name/phone), or search moves to a request body.
+- Sentry: `sendDefaultPii=false`, scrubbing of the fields above, EU region if available.
+
+### Web and API headers
+- Web: CSP with nonces (no `unsafe-inline` scripts), `frame-ancestors 'none'`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Content-Type-Options: nosniff`, HSTS; no third-party scripts or analytics collecting name or phone.
+- API: HSTS, `nosniff`, `Cache-Control: no-store` on authenticated responses.
+
+### Backups and deletion
+- Account deletion is immediate and irreversible; slugs stay reserved.
+- External database dumps are encrypted before upload, never stored as CI artifacts or printed to logs, kept in the EU for ≤ 30 days; backup retention is stated in the Privacy Policy.
 
