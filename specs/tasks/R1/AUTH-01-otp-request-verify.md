@@ -1,0 +1,71 @@
+## 🎫 TASK: [AUTH-01] Implement SMS OTP request and verification
+
+Owner: **Rufat** (senior) · Complexity: **M** · Security review: **Leyla** (required)
+
+### Context
+Masters confirm their phone by a 6-digit SMS code at registration and at password reset. The OTP step issues a short-lived verification token that the next step consumes.
+
+### Scope
+- `POST /v1/auth/otp/request`, `POST /v1/auth/verify-otp`.
+- SMS provider abstraction (`SmsSender`) with `stub` (dev/test) and `localsms` (LocalSMS.az, ADR-0005) implementations; Twilio fallback is out of scope.
+- Redis storage per `specs/data-models.md` §10.
+
+### Flow
+1. `POST /otp/request {phoneNumber, purpose, locale}` → checks → generate code → store hash → send SMS → `202 {challengeId, expiresInSeconds: 300, resendAvailableInSeconds: 60}`.
+2. `POST /verify-otp {challengeId, code}` → compare → `200 {verificationToken, expiresInSeconds: 900}`.
+
+### Business Rules
+1. `phoneNumber` matches `^\+994[0-9]{9}$` and digits 5–6 (after `+994`) ∈ {`10, 50, 51, 55, 60, 70, 77, 99`}; else `400 PHONE_NOT_ALLOWED` (pattern failure → `400 VALIDATION_ERROR`). ⚠️ Assumption (Q-31).
+2. Code: 6 digits from `SecureRandom`, leading zeros allowed; stored as SHA-256(code + `OTP_PEPPER` + challengeId); TTL 300 s.
+3. SMS text by `locale`: AZ «Sheasy kodunuz: {code}. Kodu heç kimə deməyin.» · RU «Ваш код Sheasy: {code}. Никому его не сообщайте.» · EN «Your Sheasy code: {code}. Do not share it with anyone.»
+4. Resend cooldown 60 s per phone + purpose → `429 OTP_RESEND_TOO_EARLY` with `Retry-After` = remaining seconds. A new challenge invalidates the previous one for the same phone + purpose.
+5. Max 3 SMS per phone per rolling 60 min (all purposes) → `429 OTP_SEND_LIMIT` with `Retry-After`.
+6. Max 10 OTP requests per IP per rolling 60 min → `429 RATE_LIMITED`. ⚠️ Assumption (Q-32).
+7. `purpose=registration` and phone exists in `users` → `409 PHONE_ALREADY_REGISTERED`, no SMS, counts toward rule 6 only. ⚠️ Assumption (Q-32).
+8. `purpose=password_reset` and phone not registered → `202` with a valid-looking challenge stored with flag `fake=true`; no SMS; counts toward rules 4–6; any code → `400 OTP_INVALID`.
+9. Verify: unknown or expired challenge → `400 OTP_EXPIRED`. Wrong code → `400 OTP_INVALID` with `details.attemptsLeft` (2, 1). 3rd wrong code → challenge deleted, lock 300 s for phone + purpose → `429 OTP_ATTEMPTS_EXCEEDED` with `Retry-After: 300`. While locked, verify for any challenge of that phone + purpose → `429 OTP_ATTEMPTS_EXCEEDED`; request → `429 OTP_ATTEMPTS_EXCEEDED`.
+10. Correct code → challenge deleted (single use); `verificationToken` = 32 random bytes base64url; stored as SHA-256 hash with `{phone, purpose}`, TTL 900 s.
+11. Comparison of code hashes uses constant-time equality.
+
+### ✅ Acceptance Criteria
+**Validation**
+- [ ] When `phoneNumber` = `+99450123456` (8 digits), then `400 VALIDATION_ERROR` (`details.fields[0].field = phoneNumber`).
+- [ ] When `phoneNumber` = `+994121234567` (landline 12), then `400 PHONE_NOT_ALLOWED`.
+- [ ] When `purpose` = `login`, then `400 VALIDATION_ERROR`.
+- [ ] When `code` = `12a456` or 5 digits, then `400 VALIDATION_ERROR`.
+
+**Core Logic**
+- [ ] When a new phone requests `registration`, then `202` with `expiresInSeconds = 300`, `resendAvailableInSeconds = 60` and the stub SMS sender receives exactly one message.
+- [ ] When the correct code is verified within 300 s, then `200` with `verificationToken` and `expiresInSeconds = 900`; verifying the same challenge again → `400 OTP_EXPIRED`.
+- [ ] When the code is verified after 300 s, then `400 OTP_EXPIRED`.
+- [ ] When a second request is made 61 s after the first, then the first challenge's correct code → `400 OTP_EXPIRED` and the second works.
+- [ ] When `password_reset` is requested for an unregistered phone, then `202`, no SMS sent, and verify with any code → `400 OTP_INVALID`.
+
+**Error Handling**
+- [ ] When the request is repeated within 60 s, then `429 OTP_RESEND_TOO_EARLY` with `Retry-After` ≤ 60.
+- [ ] When a 4th SMS is requested for one phone within 60 min, then `429 OTP_SEND_LIMIT`.
+- [ ] When an 11th request comes from one IP within 60 min, then `429 RATE_LIMITED`.
+- [ ] When `registration` is requested for a registered phone, then `409 PHONE_ALREADY_REGISTERED` and no SMS is sent.
+- [ ] When wrong codes are sent: 1st → `400 OTP_INVALID` `attemptsLeft=2`; 2nd → `attemptsLeft=1`; 3rd → `429 OTP_ATTEMPTS_EXCEEDED` `Retry-After: 300`; then the correct code → `429 OTP_ATTEMPTS_EXCEEDED`.
+- [ ] When the SMS provider fails, then `503`-class is not exposed: `500 INTERNAL_ERROR`, the challenge is deleted and the send does not count toward rule 5.
+
+**Security**
+- [ ] OTP code is not present in logs, Redis values, or API responses (log-capture + Redis scan test).
+- [ ] Redis keys contain no raw phone (HMAC only).
+- [ ] `verificationToken` is stored only as hash.
+
+**API Contract**
+- [ ] Responses validate against `OtpChallengeResponse`, `OtpVerificationResponse`, `ErrorResponse`.
+
+### 🔗 Endpoints in Scope
+| Method | Endpoint | Auth Required |
+|---|---|---|
+| POST | /v1/auth/otp/request | No |
+| POST | /v1/auth/verify-otp | No |
+
+### 📎 Dependencies
+- AUTH-00. SMS contract with LocalSMS.az (Q-14, ADR-0005) for staging/prod; dev uses `stub`. Real SMS sending requires Tural's consent (CLAUDE.md).
+
+### 🚫 Out of Scope
+- Account creation and password reset (AUTH-02, AUTH-03).
+- Twilio fallback; delivery reports; voice OTP.

@@ -1,0 +1,58 @@
+## 🎫 TASK: [UI-25] Mobile: Calendar and Home on real data, appointment detail and statuses
+
+Owner: **Ivan** (senior) · Complexity: **L**
+
+### Context
+Calendar and Home exist on mocks. R1 makes them real, adds appointment detail with status changes and cancel, and the «Online» badge (D-29).
+
+### Figma reference
+Calendar `docs/design/figma-export/calendar/`, Home `home/`. node ID = <TO_FILL_FROM_FIGMA_MCP>. Appointment detail sheet: not drawn → prototype by Aleksandra `docs/design/prototypes/appointment-detail/`.
+
+### Screen states
+- Calendar week/month: loading skeleton, data, empty («Qeyd yoxdur»), error with retry; pull-to-refresh; refresh on app resume and on push received.
+- Status tabs «Hamısı / Gözlənilir / Tamamlandı» (existing, R-13 pending design).
+- Card: time, client name, service, duration (localized — fixes R-15), price, status colour, «Online» badge when `source=online`.
+- Detail sheet: client (name, phone with «Zəng et» `tel:`), service, date/time, duration, price, notes, `bookedName` line «Online adı: …» when present; actions by status: scheduled → «Redaktə et», «Tamamlandı», «Gəlmədi» (only if started), «Ləğv et»; completed/no_show → «Gözlənilir»-ə qaytar and switch between them; cancelled → none.
+- Cancel confirm; for `source=online` after cancel show hint `appt_cancel_online_hint` + «Zəng et».
+- Home (R1): greeting (D-20), «Bu gün» card: count and sum (₼) of today's non-cancelled appointments, «Gözləyən qeydlər» list (today, scheduled, from now) — fixes R-11. Weekly income card and bell hidden (⚠️ Q-44).
+- Light/dark.
+
+### Components
+Existing calendar widgets, new `AppointmentDetailSheet`, `OnlineBadge`, `StatusActions`.
+
+### Business rules
+1. Calendar loads `GET /v1/appointments?from&to` for the visible range (week: Mon–Sun; month: 6-week grid ≤ 42 days).
+2. Day summary and Home today values computed client-side from the list (non-cancelled; sum of `priceAmount`).
+3. Status change → `POST /status`; `409 INVALID_STATUS_TRANSITION` → toast `error_generic` + reload.
+4. Times shown in Asia/Baku.
+5. Push tap / deep link `appointmentId` opens the detail sheet (used by UI-29).
+6. Cache last loaded range in Hive `appointments_cache` for instant display; always revalidate.
+
+### Data
+`GET /v1/appointments`, `GET /v1/appointments/{id}`, `POST /v1/appointments/{id}/status`, `GET /v1/me`.
+
+### Localization
+Keys from release-1 §9: `status_*`, `badge_online`, `appt_cancel_online_hint`; plus:
+| Key | AZ | RU | EN |
+|---|---|---|---|
+| `appt_cancel_confirm` | Qeyd ləğv edilsin? | Отменить запись? | Cancel the appointment? |
+| `appt_call` | Zəng et | Позвонить | Call |
+| `appt_online_name` | Online adı: {name} | Имя при онлайн-записи: {name} | Name on online booking: {name} |
+| `appt_back_to_scheduled` | Gözlənilir et | Вернуть в ожидаемые | Mark as upcoming |
+| `dur_h_m` | {h} saat {m} dəq | {h} ч {m} мин | {h} h {m} min |
+| `dur_m` | {m} dəq | {m} мин | {m} min |
+
+### ✅ Acceptance Criteria
+- [ ] When a week is opened, then one request with `from`=Monday, `to`=Sunday is made.
+- [ ] Online appointments show «Online» badge; manual do not.
+- [ ] When «Tamamlandı» is tapped on a future appointment, the action is not shown (only after start).
+- [ ] When an online appointment is cancelled, then the hint and «Zəng et» appear.
+- [ ] Duration shows «1 saat 30 dəq» in AZ, «1 ч 30 мин» in RU, «1 h 30 min» in EN.
+- [ ] Home «Bu gün» shows count and sum of today's non-cancelled appointments; weekly card and bell are not shown.
+- [ ] With device tz ≠ Asia/Baku, an appointment at `06:00Z` shows at 10:00.
+
+### Definition of Done
+analyze clean; widget tests for states; golden for card (manual/online × 4 statuses) light+dark; AZ/RU/EN.
+
+### 🚫 Out of Scope
+Create/edit form (UI-26); analytics; drag-to-reschedule.
