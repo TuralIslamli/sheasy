@@ -36,6 +36,10 @@
 | TECH-01 | Обновить Spring Boot до поддерживаемой линии + сканер зависимостей в CI (D-52) | Rufat + Qabil | todo |
 | TECH-02 | Бэклог Idrak по AUTH-00 (11 пунктов, `docs/qa/AUTH-00-qa.md`) и мелочи Leyla (IPv6 /64, typ/aud, sha256 wrapper, проверки RequiredConfigGuard) — по ходу AUTH-01/BOOKING | Rufat / Ilgar | todo |
 | R1-07 | Регресс и чеклист приёмки релиза | Idrak | todo |
+| R1-08 | Закрытый тест Google Play: ≥12 тестеров × 14 дней (D-64) | Nigar + Tural | todo |
+| AUTH-04 | Выйти на всех устройствах (`POST /v1/auth/logout-all`) | Ilgar | todo |
+| SUP-01 | Инструкция поддержки: проверка личности для смены почты и удаления (F-09) | Nigar → Leyla | todo |
+| CI-02 | backend-ci запускать и при изменении `specs/api.openapi.yaml` (после #26 main стал красным) | Rufat | in-progress |
 
 ## E1 — Mobile UI на моках (P1)
 

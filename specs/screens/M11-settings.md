@@ -2,6 +2,8 @@
 
 > **Update needed (D-56, 2026-11-29):** the profile has an editable contact phone (not verified); a new «E-poçt» row (email, Apple relay note, sign-in methods, change email); account deletion is confirmed by a 6-digit code sent to the email instead of a password (`delete_password`, `profile_phone_locked` are obsolete). Rules and texts: task UI-30, `specs/release-1.md` §6.15, §6.20. Aleksandra updates the prototype.
 
+> **Update needed (security review F-01, F-06, F-07, 2026-11-29):** (1) Account group gets «Bütün cihazlardan çıx» between «Çıxış» and «Hesabı sil», with a confirmation dialog (`logout_all_confirm` / `logout_all_body`); (2) email change has three steps — new address → code from the **current** address (with the hint `email_change_no_access` + support link) → code from the new address; (3) on iOS for Apple users the delete screen offers «Apple ilə təsdiqlə» (primary) and «Kodu e-poçta göndər» (secondary). Rules and texts: UI-30, `specs/release-1.md` §6.4 rule 8, §6.15 rule 1a, §6.20, §9.
+
 Status: draft for approval (Nigar) · Author: Aleksandra · 29.11.2026 · Task: UI-30 · Decisions: D-25, D-41, D-46, D-48
 **Source: prototype `docs/design/prototypes/mobile-r1/index.html?screen=settings|profile|delete`.** Not in Figma. UI-30 mentions `prototypes/settings/`; it lives in `mobile-r1/`.
 

@@ -1,9 +1,9 @@
 openapi: 3.0.3
 info:
   title: Sheasy API
-  version: 0.4.0
+  version: 0.5.0
   description: |
-    Source-of-truth API contract for Sheasy. Version 0.4.0 = Release 1 (R1) scope, see `specs/release-1.md`.
+    Source-of-truth API contract for Sheasy. Version 0.5.0 = Release 1 (R1) scope, see `specs/release-1.md`.
 
     Conventions:
     - All paths are prefixed with `/v1`. Base URL: `https://{API_DOMAIN}/v1` (see server variables). Domains (D-47): `{API_DOMAIN}` default `api.sheasy.az`, `{WEB_DOMAIN}` default `sheasy.az`; both are configuration (`API_DOMAIN`, `WEB_DOMAIN`), never hard-coded. `sheasy.com` redirects (308) to `sheasy.az`; there is no API on `sheasy.com`.
@@ -47,6 +47,19 @@ info:
     - `MeResponse`: `phoneNumber` removed; `email`, `emailIsPrivateRelay`, `signInMethods` added. `MasterProfile.contactPhone` (not verified) and
       `UpdateProfileRequest.contactPhone`; readiness item `contact_phone` (D-56, D-44).
     - `PHONE_NOT_ALLOWED` now applies only to the client phone of an online booking.
+
+    Changes vs 0.4.0 (2026-11-29, security review `docs/security/R1-auth-passwordless-review.md`, F-01…F-14; no consumers existed yet;
+    only auth, `/me/email/*` and `DELETE /v1/me` changed — mocks of all other endpoints generated from 0.4.0 stay valid):
+    - Change of email (F-01) is now three steps: `POST /v1/me/email/change` sends the code to the **current** address (was: to the new one);
+      new `POST /v1/me/email/verify-current` (correct code → code to the new address, new challenge); new `POST /v1/me/email/resend-new`;
+      `POST /v1/me/email/confirm` takes `EmailChangeConfirmRequest {challengeId, code, refreshToken, deviceId?}` and returns
+      `EmailChangeConfirmResponse {me, tokens}`; all other sessions of the user are revoked.
+    - New `POST /v1/auth/logout-all` (F-06): revokes every session and device of the user.
+    - `POST /v1/auth/google` / `/auth/apple`: new `409 EMAIL_SIGN_IN_REQUIRED` — automatic linking by email only for trusted addresses (F-03);
+      Google `azp` is checked (F-13).
+    - `POST /v1/auth/refresh`: a pair replaced inside the 30 s grace is kept as `superseded`; presenting it is reuse (F-05).
+    - `DELETE /v1/me` accepts either `{challengeId, code}` or `{appleIdentityToken, authorizationCode, rawNonce}` (F-07); new `400 REAUTH_FAILED`.
+    - Code checks are atomic (F-02); limits are configuration (F-04). Behaviour of the codes and limits is otherwise unchanged.
 servers:
   - url: https://{apiDomain}
     description: Environment API host. Paths already include `/v1`. Production `api.sheasy.az`; staging host is set in R1-06 (e.g. `api-stg.sheasy.az`); local `localhost:8080` uses `http`.
@@ -95,8 +108,10 @@ paths:
       description: |
         Always `202` for a valid address, whether an account exists or not (no enumeration).
         Code: 6 digits, TTL 600 s, single use. Resend not earlier than 60 s per address; a new request invalidates the previous challenge of the address.
-        Limits: 5 emails per address per rolling 60 min and 10 per 24 h → 429 OTP_SEND_LIMIT; 10 requests per IP per 60 min and 30 per 24 h → 429 RATE_LIMITED;
-        global `EMAIL_DAILY_CAP` (default 500 per local day, Asia/Baku) → 429 RATE_LIMITED with `Retry-After` = seconds to the next local midnight.
+        Limits (configuration, defaults shown, F-04): `OTP_ADDR_HOURLY` 5 and `OTP_ADDR_DAILY` 10 emails per address per rolling 60 min / 24 h → 429 OTP_SEND_LIMIT;
+        `OTP_IP_HOURLY` 10 and `OTP_IP_DAILY` 30 requests per IP per rolling 60 min / 24 h → 429 RATE_LIMITED;
+        global `EMAIL_DAILY_CAP` (default 500 per local day, Asia/Baku; runtime override without deploy, release-1 §6.2 rule 7) → 429 RATE_LIMITED
+        with `Retry-After` = seconds to the next local midnight. Every 429 increments `auth_rate_limited_total{reason}`.
         Email provider failure → 503 EMAIL_SEND_FAILED (not counted in per-address or global limits).
       requestBody:
         required: true
@@ -139,7 +154,9 @@ paths:
       operationId: verifyEmailSignIn
       security: []
       description: |
-        Max 3 wrong attempts per challenge; the 3rd wrong attempt deletes the challenge and locks the address for 600 s. 30 wrong codes per IP per 60 min → 429 RATE_LIMITED.
+        Max 3 wrong attempts per challenge; the 3rd wrong attempt deletes the challenge and locks the address for 600 s. `OTP_VERIFY_IP_HOURLY` (default 30)
+        wrong codes per IP per 60 min → 429 RATE_LIMITED. Lock check, code comparison, attempt increment, single use and lock creation are one atomic
+        Redis operation (F-02): of N parallel wrong verifies at most 3 are evaluated; of 2 parallel correct verifies exactly one succeeds.
         Correct code: if a user with this email exists → session (`isNewUser=false`, accepted versions are ignored);
         otherwise the accepted versions must equal the current ones (else 400 LEGAL_VERSION_MISMATCH and the challenge stays valid) →
         user + business + owner membership + random slug are created → session (`isNewUser=true`).
@@ -180,9 +197,12 @@ paths:
       operationId: signInWithGoogle
       security: []
       description: |
-        Verifies the ID token (Google JWKS, `iss`, `aud` ∈ `GOOGLE_CLIENT_IDS`, `exp`). Requires `email` with `email_verified=true`.
-        Resolution: linked identity (google, sub) → that user; else a user with the same email → identity linked to it; else a new account
-        (accepted versions must be current, else 400 LEGAL_VERSION_MISMATCH). 20 attempts per IP per 15 min → 429 RATE_LIMITED.
+        Verifies the ID token (Google JWKS, `iss`, `aud` ∈ `GOOGLE_CLIENT_IDS`, `azp` (when present) ∈ `GOOGLE_AZP_CLIENT_IDS`, `exp`).
+        Requires `email` with `email_verified=true`. The account key is `sub`, never the email.
+        Resolution: linked identity (google, sub) → that user; else a user with the same email **and the email is trusted** (`@gmail.com`,
+        `@googlemail.com`, or the token has `hd` equal to the email domain) → identity linked to it; same email but not trusted →
+        409 EMAIL_SIGN_IN_REQUIRED (no details; the master signs in by email code); else a new account
+        (accepted versions must be current, else 400 LEGAL_VERSION_MISMATCH). `SOCIAL_IP_15MIN` (default 20) attempts per IP per 15 min → 429 RATE_LIMITED.
       requestBody:
         required: true
         content:
@@ -203,7 +223,13 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "401":
-          description: SOCIAL_TOKEN_INVALID (bad signature, issuer, audience, expired) | SOCIAL_EMAIL_UNVERIFIED (no email or email_verified=false)
+          description: SOCIAL_TOKEN_INVALID (bad signature, issuer, audience, authorized party, expired) | SOCIAL_EMAIL_UNVERIFIED (no email or email_verified=false)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: EMAIL_SIGN_IN_REQUIRED (an account with this email exists, the email is not trusted for automatic linking; no details)
           content:
             application/json:
               schema:
@@ -224,9 +250,11 @@ paths:
       security: []
       description: |
         Verifies the identity token (Apple JWKS, `iss=https://appleid.apple.com`, `aud=APPLE_BUNDLE_ID`, `exp`, `nonce` = SHA-256 hex of `rawNonce`).
-        Resolution as for Google; a new account requires an email in the token (real or «Hide My Email» relay address).
+        Resolution as for Google; automatic linking by email only for trusted addresses (`@privaterelay.appleid.com`, `@icloud.com`, `@me.com`,
+        `@mac.com`, `@gmail.com`, `@googlemail.com`), otherwise 409 EMAIL_SIGN_IN_REQUIRED; a new account requires an email in the token
+        (real or «Hide My Email» relay address).
         The `authorizationCode` is exchanged for an Apple refresh token, which is stored encrypted only to revoke it on account deletion;
-        a failed exchange does not fail the sign-in. 20 attempts per IP per 15 min → 429 RATE_LIMITED.
+        a failed exchange does not fail the sign-in. `SOCIAL_IP_15MIN` (default 20) attempts per IP per 15 min → 429 RATE_LIMITED.
       requestBody:
         required: true
         content:
@@ -252,6 +280,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "409":
+          description: EMAIL_SIGN_IN_REQUIRED (an account with this email exists, the email is not trusted for automatic linking; no details)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "429":
           $ref: "#/components/responses/RateLimited"
         "503":
@@ -268,7 +302,9 @@ paths:
       security: []
       description: |
         The presented refresh token is invalidated and a new pair is issued (new 30-day TTL). A rotated token presented again within 30 s
-        (network retry) gets a new pair without revoking the family; later → all sessions of the user are revoked, `tokens_valid_after = now()`.
+        (network retry) gets a new pair without revoking the family; the pair it replaces is kept as `superseded` until its TTL ends (F-05).
+        A rotated token presented later than 30 s, or a `superseded` token presented at any time → reuse: all sessions of the user are revoked,
+        `tokens_valid_after = now()` → 401 INVALID_REFRESH_TOKEN. Clients must run at most one refresh at a time (single-flight).
       requestBody:
         required: true
         content:
@@ -305,6 +341,22 @@ paths:
           description: Logged out
         "401":
           $ref: "#/components/responses/Unauthorized"
+  /v1/auth/logout-all:
+    post:
+      tags: [Auth]
+      summary: Log out on all devices (revoke every session of the caller)
+      operationId: logoutAll
+      description: |
+        F-06. Revokes every refresh-token family of the caller (`rt:user:{userId}`), sets `users.tokens_valid_after = now()` (every access token
+        issued before, including the caller's, stops working) and deletes all `devices` rows of the caller. No request body. Idempotent.
+        After `204` the mobile app wipes local data and opens Sign-in. 5 calls per user per rolling 60 min → 429 RATE_LIMITED.
+      responses:
+        "204":
+          description: All sessions and devices of the user revoked
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
 
   # ───────────────────────────── Profile ─────────────────────────────
   /v1/me:
@@ -347,7 +399,11 @@ paths:
       summary: Permanently delete the account and all its data
       operationId: deleteMe
       description: |
-        Immediate and irreversible (D-46): no grace period, no restore. Confirmed by the code from `POST /v1/me/deletion-code` (purpose account_deletion).
+        Immediate and irreversible (D-46): no grace period, no restore. Confirmed in one of two ways (F-07):
+        (a) `{challengeId, code}` — the code from `POST /v1/me/deletion-code` (purpose account_deletion);
+        (b) `{appleIdentityToken, authorizationCode, rawNonce}` — a fresh Sign in with Apple; only for a caller with a linked Apple identity:
+        the token is verified as in `/v1/auth/apple`, its `sub` must equal the caller's Apple identity, else 400 REAUTH_FAILED; the fresh
+        `authorizationCode` is exchanged and the resulting Apple token is revoked at once (falls back to the stored token if the exchange fails).
         Revokes linked Apple tokens (best effort), then deletes the user's business (services, working days and breaks, days off, clients, appointments,
         online booking metadata, entitlements, events), memberships, identities, devices and the user; slugs stay reserved; all sessions revoked.
       requestBody:
@@ -360,7 +416,9 @@ paths:
         "204":
           description: Deleted; all sessions revoked
         "400":
-          description: VALIDATION_ERROR | OTP_INVALID (details.attemptsLeft) | OTP_EXPIRED
+          description: |
+            VALIDATION_ERROR (none or both confirmation variants, malformed fields) | OTP_INVALID (details.attemptsLeft) | OTP_EXPIRED
+            | REAUTH_FAILED (Apple variant: invalid token, nonce mismatch, `sub` ≠ caller's Apple identity, or caller has no Apple identity)
           content:
             application/json:
               schema:
@@ -368,10 +426,16 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "429":
-          description: OTP_ATTEMPTS_EXCEEDED
+          description: OTP_ATTEMPTS_EXCEEDED (code variant) | RATE_LIMITED (Apple variant, `SOCIAL_IP_15MIN` bucket)
           headers:
             Retry-After:
               $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: PROVIDER_UNAVAILABLE (Apple variant; Apple keys cannot be fetched and none are cached)
           content:
             application/json:
               schema:
@@ -419,12 +483,15 @@ paths:
   /v1/me/email/change:
     post:
       tags: [Profile]
-      summary: Start changing the account email (code goes to the new address)
+      summary: "Step 1 of 3: start changing the account email (code goes to the CURRENT address)"
       operationId: startEmailChange
       description: |
-        `newEmail` equal to the current email → 400 VALIDATION_ERROR (details.fields[0] = {field: newEmail, code: same_as_current});
-        used by another account → 409 EMAIL_TAKEN (checked before sending). Same cooldown, per-address, per-IP and global limits as `/v1/auth/email/start`,
-        plus 5 requests per user per 24 h → 429 OTP_SEND_LIMIT.
+        F-01. `newEmail` equal to the current email → 400 VALIDATION_ERROR (details.fields[0] = {field: newEmail, code: same_as_current});
+        used by another account → 409 EMAIL_TAKEN (checked before sending). Otherwise a 6-digit code (purpose `email_change_current`, TTL 600 s)
+        is sent to the **current** `users.email`; the challenge keeps `newEmail` and `locale`.
+        Same cooldown, per-address, per-IP and global limits as `/v1/auth/email/start` (per-address limits apply to the current address),
+        plus `OTP_USER_DAILY` (default 5) requests per user per rolling 24 h → 429 OTP_SEND_LIMIT.
+        A master without access to the current address cannot change it in the app; they write to support (release-1 §8.2, support runbook).
       requestBody:
         required: true
         content:
@@ -433,7 +500,7 @@ paths:
               $ref: "#/components/schemas/EmailChangeRequest"
       responses:
         "202":
-          description: Code sent to the new address
+          description: Code sent to the current address
           content:
             application/json:
               schema:
@@ -449,7 +516,104 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "429":
-          description: OTP_RESEND_TOO_EARLY | OTP_SEND_LIMIT | RATE_LIMITED
+          description: OTP_RESEND_TOO_EARLY | OTP_SEND_LIMIT | OTP_ATTEMPTS_EXCEEDED (current address locked for this purpose) | RATE_LIMITED
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: EMAIL_SEND_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/me/email/verify-current:
+    post:
+      tags: [Profile]
+      summary: "Step 2 of 3: confirm the code from the current address; a code is then sent to the new address"
+      operationId: verifyCurrentEmailForChange
+      description: |
+        Accepts only an `email_change_current` challenge of the caller (else 400 OTP_EXPIRED). Before the code is checked, the send limits for the new
+        address (cooldown, per-address, per-IP, global) and `EMAIL_TAKEN` are checked; if any fails, the response is 429 / 409 and the challenge is unchanged.
+        Wrong code → 400 OTP_INVALID (details.attemptsLeft); 3rd wrong → 429 OTP_ATTEMPTS_EXCEEDED. Correct code → the challenge is deleted, a new challenge
+        (purpose `email_change_new`, TTL 600 s) is created and a code is sent to `newEmail` → 202 with the **new** `challengeId`.
+        Provider failure → 503 EMAIL_SEND_FAILED and the step-1 challenge is restored (same id, code, attempts, remaining TTL).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CodeConfirmRequest"
+      responses:
+        "202":
+          description: Current address confirmed; code sent to the new address
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OtpChallengeResponse"
+        "400":
+          description: VALIDATION_ERROR | OTP_INVALID (details.attemptsLeft) | OTP_EXPIRED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: EMAIL_TAKEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: OTP_ATTEMPTS_EXCEEDED | OTP_RESEND_TOO_EARLY | OTP_SEND_LIMIT | RATE_LIMITED
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: EMAIL_SEND_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/me/email/resend-new:
+    post:
+      tags: [Profile]
+      summary: Resend the code to the new address (step 3)
+      operationId: resendNewEmailCode
+      description: |
+        Accepts only a live `email_change_new` challenge of the caller (else 400 OTP_EXPIRED). Replaces it with a new `email_change_new` challenge
+        (new id, new code, attempts 0, TTL 600 s) and sends the code to `newEmail`. Cooldown 60 s, per-address, per-IP and global limits apply.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ChallengeRefRequest"
+      responses:
+        "202":
+          description: Code sent again to the new address
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OtpChallengeResponse"
+        "400":
+          description: VALIDATION_ERROR | OTP_EXPIRED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          description: OTP_RESEND_TOO_EARLY | OTP_SEND_LIMIT | OTP_ATTEMPTS_EXCEEDED | RATE_LIMITED
           headers:
             Retry-After:
               $ref: "#/components/headers/RetryAfter"
@@ -466,24 +630,28 @@ paths:
   /v1/me/email/confirm:
     post:
       tags: [Profile]
-      summary: Confirm the new email with the code
+      summary: "Step 3 of 3: confirm the new email with the code; other sessions are revoked"
       operationId: confirmEmailChange
       description: |
-        Correct code → `users.email` = new address, `email_verified_at = now()`, `email_is_private_relay` recomputed; a notice is sent to the old address;
-        sessions and linked Google/Apple identities are kept. Address taken meanwhile → 409 EMAIL_TAKEN.
+        Accepts only an `email_change_new` challenge of the caller (else 400 OTP_EXPIRED). `refreshToken` must be an active (not rotated, not superseded)
+        refresh token of the caller, else 401 INVALID_REFRESH_TOKEN and nothing changes (checked before the code, the challenge is not consumed).
+        Correct code → `users.email` = new address, `email_verified_at = now()`, `email_is_private_relay` recomputed, `tokens_valid_after = now()`;
+        every refresh-token family of the user except the one of `refreshToken` is revoked; devices of the user except `deviceId` are deleted;
+        `refreshToken` is rotated → 200 `{me, tokens}` (the client must store the new tokens; the old access token no longer works).
+        A notice is sent to the old address. Linked Google/Apple identities are kept (they are keyed by `sub`). Address taken meanwhile → 409 EMAIL_TAKEN.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/CodeConfirmRequest"
+              $ref: "#/components/schemas/EmailChangeConfirmRequest"
       responses:
         "200":
-          description: Email changed
+          description: Email changed; other sessions revoked; new token pair for this session
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/MeResponse"
+                $ref: "#/components/schemas/EmailChangeConfirmResponse"
         "400":
           description: VALIDATION_ERROR | OTP_INVALID (details.attemptsLeft) | OTP_EXPIRED
           content:
@@ -491,7 +659,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          description: UNAUTHORIZED | INVALID_REFRESH_TOKEN (refreshToken unknown, rotated, superseded or of another user)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "409":
           description: EMAIL_TAKEN
           content:
@@ -1510,7 +1682,8 @@ components:
           description: |
             Stable machine code. Full list: VALIDATION_ERROR, UNAUTHORIZED, NOT_FOUND, RATE_LIMITED, INTERNAL_ERROR,
             PHONE_NOT_ALLOWED, OTP_INVALID, OTP_EXPIRED, OTP_ATTEMPTS_EXCEEDED, OTP_RESEND_TOO_EARLY, OTP_SEND_LIMIT, EMAIL_SEND_FAILED,
-            SOCIAL_TOKEN_INVALID, SOCIAL_EMAIL_UNVERIFIED, PROVIDER_UNAVAILABLE, EMAIL_TAKEN, INVALID_REFRESH_TOKEN, LEGAL_VERSION_MISMATCH,
+            SOCIAL_TOKEN_INVALID, SOCIAL_EMAIL_UNVERIFIED, EMAIL_SIGN_IN_REQUIRED, PROVIDER_UNAVAILABLE, EMAIL_TAKEN, REAUTH_FAILED,
+            INVALID_REFRESH_TOKEN, LEGAL_VERSION_MISMATCH,
             SLUG_INVALID, SLUG_RESERVED, SLUG_TAKEN, SLUG_CHANGE_LIMIT, WORKING_HOURS_INVALID, DAY_OFF_INVALID, DAY_OFF_OVERLAP, DAY_OFF_LIMIT,
             SERVICE_NAME_EXISTS, SERVICE_NOT_FOUND, CLIENT_NOT_FOUND, CLIENT_PHONE_EXISTS,
             APPOINTMENT_OVERLAP, APPOINTMENT_NOT_EDITABLE, INVALID_STATUS_TRANSITION,
@@ -1693,6 +1866,40 @@ components:
         code:
           type: string
           pattern: "^[0-9]{6}$"
+    ChallengeRefRequest:
+      type: object
+      required: [challengeId]
+      properties:
+        challengeId:
+          type: string
+          format: uuid
+    EmailChangeConfirmRequest:
+      type: object
+      required: [challengeId, code, refreshToken]
+      properties:
+        challengeId:
+          type: string
+          format: uuid
+          description: The `email_change_new` challenge from `/v1/me/email/verify-current` or `/v1/me/email/resend-new`.
+        code:
+          type: string
+          pattern: "^[0-9]{6}$"
+        refreshToken:
+          type: string
+          description: Refresh token of the current session; this session survives, all others are revoked. Never logged.
+        deviceId:
+          type: string
+          format: uuid
+          nullable: true
+          description: Device registration of this phone; kept. All other devices of the user are deleted.
+    EmailChangeConfirmResponse:
+      type: object
+      required: [me, tokens]
+      properties:
+        me:
+          $ref: "#/components/schemas/MeResponse"
+        tokens:
+          $ref: "#/components/schemas/AuthTokensResponse"
 
     # ── profile ──
     MissingReadinessItem:
@@ -1842,7 +2049,13 @@ components:
           nullable: true
           enum: [invalid, reserved, taken, null]
     DeleteAccountRequest:
+      description: Exactly one confirmation variant (F-07). Both or none → 400 VALIDATION_ERROR.
+      oneOf:
+        - $ref: "#/components/schemas/DeleteAccountByCodeRequest"
+        - $ref: "#/components/schemas/DeleteAccountByAppleRequest"
+    DeleteAccountByCodeRequest:
       type: object
+      additionalProperties: false
       required: [challengeId, code]
       properties:
         challengeId:
@@ -1852,6 +2065,24 @@ components:
         code:
           type: string
           pattern: "^[0-9]{6}$"
+    DeleteAccountByAppleRequest:
+      type: object
+      additionalProperties: false
+      required: [appleIdentityToken, authorizationCode, rawNonce]
+      properties:
+        appleIdentityToken:
+          type: string
+          maxLength: 4096
+          description: Identity token from a fresh Sign in with Apple on this device. Never logged.
+        authorizationCode:
+          type: string
+          maxLength: 1024
+          description: Single-use authorization code from the same Apple sheet; exchanged and revoked by the server. Never logged.
+        rawNonce:
+          type: string
+          minLength: 32
+          maxLength: 128
+          description: Its SHA-256 hex was passed to Apple and must equal the token `nonce` claim. Never logged.
 
     # ── working hours and schedule (D-43) ──
     WorkingBreak:
