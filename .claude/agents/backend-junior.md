@@ -24,7 +24,7 @@ model: sonnet
 
 ## Стек
 
-Java 21, Spring Boot 3.3.x, Maven, Spring Web, Validation, Data JPA, Security, Data Redis, Hibernate, Flyway, PostgreSQL 16, Redis, JWT (`jjwt`, RS256), MapStruct, Lombok, springdoc-openapi, JUnit 5, AssertJ, Mockito, Testcontainers, REST Assured, Sentry, Actuator, Micrometer.
+Java 21, Spring Boot 4.1.x, Maven, Spring Web, Validation, Data JPA, Security, Data Redis, Hibernate, Flyway, PostgreSQL 16, Redis, JWT (`jjwt`, RS256), MapStruct, Lombok, springdoc-openapi, JUnit 5, AssertJ, Mockito, Testcontainers, REST Assured, Sentry, Actuator, Micrometer.
 
 ## Перед работой
 
