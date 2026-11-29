@@ -74,3 +74,14 @@ Source: `docs/security/R1-spec-review.md`. Recommended by Leyla; adoption into s
 - Account deletion is immediate and irreversible; slugs stay reserved.
 - External database dumps are encrypted before upload, never stored as CI artifacts or printed to logs, kept in the EU for ≤ 30 days; backup retention is stated in the Privacy Policy.
 
+
+## Logs (backend, agreed in AUTH-00 reviews, 2026-11-29)
+
+Source: `docs/security/AUTH-00-code-review.md` (Leyla), `docs/qa/AUTH-00-qa.md` (Idrak). Implemented in `apps/backend` (`logback-spring.xml`, `application.yml`) and covered by tests.
+
+- **Database errors.** The Hibernate logger `org.hibernate.engine.jdbc.spi.SqlExceptionHelper` is off, and the PostgreSQL driver runs with `logServerErrorDetail=false`. Exception messages then do not carry `Failing row contains (…)` / `Key (…)=(…)`, which hold names, notes and phones. Unhandled exceptions are logged only as exception classes and stack frames with a `traceId`, never with messages (`SafeThrowable`). Test: `DatabaseErrorLoggingTest`.
+- **Redis.** Command and connect timeout is 2 s. The rate limiter is fail-closed: when Redis is down or hung, a rate-limited request ends with `500 INTERNAL_ERROR` (ErrorResponse, no details) within the timeout. Routes that do not use Redis keep working. Test: `RedisUnavailableTest`.
+- **Phone masking safety net.** In every logged string value, AZ phone numbers are masked to the prefix and the last 4 digits: `+99450***4567`, `99450***4567`, `050***4567`. Digit runs inside identifiers (UUIDs, trace ids, hex) are not touched. Numbers with spaces or dashes (`050 123 45 67`) are **not** covered, so code must log phones only through `PiiMasker`. Tests: `PiiLoggingTest`.
+- **Sensitive field names** are always logged as `***`, both in their JSON field and inside the formatted message (`kv("clientName", …)` in a `{}` placeholder): password, newPassword, code, otp, accessToken, refreshToken, verificationToken, fcmToken, captchaToken, notes, label, name, clientName, clientPhone, phone, phoneNumber, email, query, Authorization, X-Internal-Key, X-Device-Id, Idempotency-Key, X-Forwarded-For, CF-Connecting-IP, ip. The list lives in `logback-spring.xml` and `MaskingMessageJsonProvider` and must be kept in sync.
+- **Names and notes cannot be detected automatically.** Never log them. Every task that handles client names or notes (CLIENTS, APPOINTMENTS, BOOKING, …) includes a log-capture test with a name marker in its acceptance criteria.
+- **No framework default credentials.** Spring Boot's in-memory user is disabled, so no "generated security password" is logged in any profile. Test: `DeployedProfileStartupTest`.

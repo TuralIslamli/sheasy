@@ -1,10 +1,71 @@
 # Backend
 
-Spring Boot backend will be scaffolded here in Phase 1.
+Java 21, Spring Boot 3.3, Maven. Package root `app.sheasy`. Foundation: task AUTH-00 (`specs/tasks/R1/AUTH-00-backend-foundation.md`).
 
-Planned package root:
+## Structure
 
 ```text
 src/main/java/app/sheasy/
+  SheasyApplication.java
+  config/            SheasyProperties (env config), RequiredConfigGuard (fail fast in stg/prod), TimeConfig (UTC clock, Asia/Baku zone)
+  common/error/      ErrorCode, ErrorResponse {code, message, details?, traceId}, ApiException, GlobalExceptionHandler, /error controller
+  common/web/        RequestLoggingFilter (traceId + access log), ClientIpResolver (trusted proxy), RequestContext
+  common/logging/    PiiMasker (phones), SafeThrowable (exceptions without messages)
+  common/crypto/     PiiHasher (HMAC-SHA256 pseudonyms for IP / device / phone)
+  common/ratelimit/  RateLimiter (Redis fixed window), RateLimitExceededException (429 + Retry-After)
+  security/          SecurityConfig, JwtKeys, JwtService (RS256), JwtAuthenticationFilter, AuthenticatedUser
+  user/              UserEntity, UserRepository (minimal, for the JWT filter)
+src/main/resources/
+  application*.yml   profiles: dev | test | stg | prod (exactly one must be active)
+  db/migration/      Flyway, forward-only (V1__baseline.sql = all 11 R1 tables)
+  logback-spring.xml JSON logs, phone masking safety net
 ```
 
+Feature modules (auth, profile, schedule, services, clients, appointments, booking, devices) get their own
+top-level packages next to `user/` as tasks land.
+
+## Run locally
+
+```bash
+docker compose -f infra/docker-compose.dev.yml up -d
+cd apps/backend
+SPRING_PROFILES_ACTIVE=dev ./mvnw spring-boot:run
+curl http://localhost:8080/actuator/health
+```
+
+The `dev` profile has local, non-secret defaults and generates an in-memory JWT key pair.
+
+## Tests
+
+```bash
+./mvnw -B clean verify                 # Testcontainers (needs Docker) — CI default
+```
+
+Without Docker, against already running PostgreSQL 16 and Redis:
+
+```bash
+SHEASY_TEST_INFRA=local \
+TEST_DB_URL=jdbc:postgresql://127.0.0.1:5432/sheasy_test TEST_DB_USER=sheasy TEST_DB_PASSWORD=sheasy \
+TEST_REDIS_URL=redis://127.0.0.1:6379 \
+./mvnw -B clean verify
+```
+
+`OpenApiContractTest` is the OpenAPI diff gate: it fails when the springdoc output has an operation that is not in
+`specs/api.openapi.yaml` or differs from it in a breaking way.
+
+## Configuration (environment variables)
+
+| Variable | dev/test | stg/prod |
+|---|---|---|
+| `DB_URL`, `DB_USER`, `DB_PASSWORD`, `REDIS_URL` | local defaults | required |
+| `JWT_PRIVATE_KEY` (PKCS#8 PEM), `JWT_PUBLIC_KEY` (X.509 PEM), `JWT_KID` | generated / `dev` | required, RSA ≥ 2048 |
+| `HMAC_SECRET` (≥ 32 chars), `OTP_PEPPER`, `WEB_INTERNAL_KEY`, `TURNSTILE_SECRET_KEY`, `FCM_CREDENTIALS` | dev values | required |
+| `TRUSTED_PROXY_HOPS` | `0` | required |
+| `SMS_PROVIDER` (`stub` \| `localsms`), `TERMS_VERSION`, `PRIVACY_POLICY_VERSION` | dev values | required |
+| `TRUSTED_PROXY_CLOUDFLARE` / `CLOUDFLARE_IP_RANGES` | `false` | `false`; ranges required when `true` |
+| `WEB_DOMAIN` / `API_DOMAIN` | `sheasy.az` / `api.sheasy.az` | same defaults |
+| `CORS_ALLOWED_ORIGINS` | `http://localhost:3000` | `https://{WEB_DOMAIN}` |
+| `ALLOWED_MOBILE_PREFIXES`, `SMS_DAILY_CAP`, `BOOKING_CAPTCHA_ENABLED` | `10,50,51,55,60,70,77,99`, `300`, `false` | same defaults |
+
+Generate a key pair: `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out jwt.pem && openssl pkey -in jwt.pem -pubout -out jwt.pub.pem`
+(never commit them; `*.pem` is git-ignored).

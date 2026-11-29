@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  JSON logs to stdout (AUTH-00). traceId comes from MDC (RequestLoggingFilter).
+  Safety net on top of explicit masking in code (docs/SECURITY.md, "Logs"):
+  - AZ phone numbers in any string value (+994XXXXXXXXX, 994XXXXXXXXX, 0XXXXXXXXX) keep only prefix and last 4 digits;
+  - structured fields with sensitive names are replaced by *** (paths below), also inside the formatted message
+    (MaskingMessageJsonProvider; keep its SENSITIVE_FIELDS in sync with paths).
+  Names and notes cannot be detected automatically: code must never log them (tested per task with a name marker).
+-->
+<configuration>
+    <appender name="JSON" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder class="net.logstash.logback.encoder.LoggingEventCompositeJsonEncoder">
+            <jsonGeneratorDecorator class="net.logstash.logback.mask.MaskingJsonGeneratorDecorator">
+                <defaultMask>***</defaultMask>
+                <paths>password,newPassword,code,otp,accessToken,refreshToken,verificationToken,fcmToken,captchaToken,notes,label,name,clientName,clientPhone,phone,phoneNumber,email,query,authorization,Authorization,X-Internal-Key,X-Device-Id,Idempotency-Key,X-Forwarded-For,CF-Connecting-IP,ip</paths>
+                <valueMask>
+                    <value>(?&lt;![0-9A-Za-z])(\+994|994|0)(\d{2})\d{3}(\d{4})(?![0-9A-Za-z])</value>
+                    <mask>$1$2***$3</mask>
+                </valueMask>
+            </jsonGeneratorDecorator>
+            <providers>
+                <timestamp/>
+                <version/>
+                <provider class="app.sheasy.common.logging.MaskingMessageJsonProvider"/>
+                <loggerName/>
+                <threadName/>
+                <logLevel/>
+                <logLevelValue/>
+                <mdc>
+                    <includeMdcKeyName>traceId</includeMdcKeyName>
+                </mdc>
+                <arguments/>
+                <stackTrace/>
+            </providers>
+        </encoder>
+    </appender>
+
+    <logger name="org.hibernate.SQL" level="OFF"/>
+    <logger name="org.hibernate.orm.jdbc.bind" level="OFF"/>
+    <!-- Logs raw driver error messages before translation (may contain rows with PII); diagnosis goes via SafeThrowable + traceId. -->
+    <logger name="org.hibernate.engine.jdbc.spi.SqlExceptionHelper" level="OFF"/>
+
+    <root level="INFO">
+        <appender-ref ref="JSON"/>
+    </root>
+</configuration>
