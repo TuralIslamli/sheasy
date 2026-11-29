@@ -52,4 +52,20 @@ class BusinessContextTest extends IntegrationTest {
 
         mvc.perform(get(PROBE).header(HttpHeaders.AUTHORIZATION, "Bearer " + token)).andExpect(status().isUnauthorized());
     }
+
+    /** R1 invariant broken (two memberships): a data error, so a generic 500 without details (QA PROFILE-06 backlog п.4). */
+    @Test
+    void userWithTwoMembershipsIsInternalErrorWithoutDetails() throws Exception {
+        UUID user = createUser();
+        createBusiness(user);
+        createBusiness(user);
+
+        String body = mvc.perform(get(PROBE).header(HttpHeaders.AUTHORIZATION, "Bearer " + jwtService.issueAccessToken(user)))
+                .andExpect(status().isInternalServerError())
+                .andReturn().getResponse().getContentAsString();
+        com.fasterxml.jackson.databind.JsonNode json = ErrorResponseContract.assertConforms(body);
+        assertThat(json.path("code").asText()).isEqualTo("INTERNAL_ERROR");
+        assertThat(json.has("details")).isFalse();
+        assertThat(body).doesNotContain("membership").doesNotContain(user.toString());
+    }
 }

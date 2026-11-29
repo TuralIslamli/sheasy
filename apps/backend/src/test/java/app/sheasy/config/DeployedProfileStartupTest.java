@@ -91,6 +91,31 @@ class DeployedProfileStartupTest {
                 .hasStackTraceContaining("EMAIL_PROVIDER must be a lower-case provider name");
     }
 
+    /** Leyla PROFILE-06 F-3 / AUTH-01: an EMAIL_PROVIDER without an adapter (e.g. a typo) fails startup. */
+    @ParameterizedTest
+    @ValueSource(strings = {"prod", "stg"})
+    void unknownEmailProviderFailsStartup(String profile) {
+        Map<String, Object> config = fullConfig();
+        config.put("EMAIL_PROVIDER", "postmrak");
+        assertThatThrownBy(() -> start(profile, config).close())
+                .hasStackTraceContaining("EMAIL_PROVIDER has no adapter in this build");
+    }
+
+    @Test
+    void prodWithoutConfiguredHttpAdapterFailsStartup() {
+        Map<String, Object> config = fullConfig();
+        config.remove("EMAIL_HTTP_PROVIDER_NAME");
+        assertThatThrownBy(() -> start("prod", config).close())
+                .hasStackTraceContaining("EMAIL_PROVIDER has no adapter in this build");
+    }
+
+    @Test
+    void httpAdapterWithoutUrlFailsStartup() {
+        Map<String, Object> config = fullConfig();
+        config.remove("EMAIL_HTTP_URL");
+        assertThatThrownBy(() -> start("prod", config).close()).hasStackTraceContaining("EMAIL_HTTP_URL is required");
+    }
+
     @Test
     void stgStartsWithStubEmailProviderWithoutApiKey() {
         Map<String, Object> config = fullConfig();
@@ -190,6 +215,9 @@ class DeployedProfileStartupTest {
         config.put("TRUSTED_PROXY_HOPS", "1");
         config.put("EMAIL_PROVIDER", "postmark");
         config.put("EMAIL_PROVIDER_API_KEY", "startup-test-email-api-key");
+        // AUTH-01: the HTTP adapter is selected by exact name; the URL is never called during startup.
+        config.put("EMAIL_HTTP_PROVIDER_NAME", "postmark");
+        config.put("EMAIL_HTTP_URL", "https://email-provider.invalid/send");
         config.put("SUPPORT_EMAIL", "support@sheasy.az");
         config.put("GOOGLE_CLIENT_IDS", "ios-client.apps.googleusercontent.com,server-client.apps.googleusercontent.com");
         config.put("APPLE_BUNDLE_ID", "az.sheasy.app");

@@ -84,6 +84,19 @@ class EntitlementServiceTest extends IntegrationTest {
         assertThat(entitlements.isEnabled(business, TestFeature.OFF_BY_DEFAULT)).isFalse();
     }
 
+    /**
+     * data-models §12: {@code limit_value = NULL} means «not countable». A valid row with NULL overrides the default limit
+     * of a countable feature: {@code limit()} returns {@code null}, not the default (QA PROFILE-06 backlog п.2).
+     */
+    @Test
+    void validRowWithNullLimitMeansNotCountable() {
+        UUID business = createBusiness(createUser());
+        grant(business, TestFeature.SEATS, true, null, "now() - interval '1 minute'", "NULL");
+
+        assertThat(entitlements.limit(business, TestFeature.SEATS)).isNull();
+        assertThat(entitlements.isEnabled(business, TestFeature.SEATS)).isTrue();
+    }
+
     private void grant(UUID business, Feature feature, boolean enabled, Integer limit, String validFromSql, String validUntilSql) {
         jdbc.update("INSERT INTO business_entitlements (business_id, feature_key, enabled, limit_value, source, valid_from, valid_until) "
                 + "VALUES (?, ?, ?, ?, 'grant', " + validFromSql + ", " + validUntilSql + ")", business, feature.key(), enabled, limit);

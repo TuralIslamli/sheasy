@@ -1,7 +1,7 @@
 package app.sheasy.support;
 
+import app.sheasy.auth.AccountCreationHook;
 import app.sheasy.business.BusinessContext;
-import app.sheasy.common.logging.PiiMasker;
 import app.sheasy.common.ratelimit.RateLimiter;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
@@ -15,10 +15,11 @@ import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
+import java.util.function.Consumer;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -30,13 +31,44 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Test-only endpoints exercising the foundation (no business endpoints exist in AUTH-00).
  * <p>
- * {@code GET /v1/clients}, {@code POST /v1/auth/email/start} and {@code GET /v1/public/masters/{slug}} stand in for the
- * real endpoints of CLIENT-01, AUTH-01 and BOOKING-01. When those land, the context fails with an ambiguous mapping:
- * then delete the probe mapping here and keep the test pointed at the real endpoint.
+ * {@code GET /v1/clients} and {@code GET /v1/public/masters/{slug}} stand in for the real endpoints of CLIENT-01 and
+ * BOOKING-01. When those land, the context fails with an ambiguous mapping: then delete the probe mapping here and keep the
+ * test pointed at the real endpoint ({@code POST /v1/auth/email/start} was removed when AUTH-01 landed).
+ * <p>
+ * Also provides the {@link TestClock} (primary {@code Clock}) and a switchable {@link AccountCreationHook}.
  */
 @TestConfiguration
 @Import({TestEndpoints.ProbeController.class, TestEndpoints.StandInController.class})
 public class TestEndpoints {
+
+    @Bean
+    @Primary
+    public TestClock testClock() {
+        return new TestClock();
+    }
+
+    @Bean
+    public SwitchableAccountCreationHook accountCreationHook() {
+        return new SwitchableAccountCreationHook();
+    }
+
+    /** Runs {@link #action} (if set) between the existing-user lookup and the account insert (AUTH-01 parallel sign-up AC). */
+    public static class SwitchableAccountCreationHook implements AccountCreationHook {
+
+        private volatile Consumer<String> action;
+
+        public void set(Consumer<String> action) {
+            this.action = action;
+        }
+
+        @Override
+        public void beforeCreate(String email) {
+            Consumer<String> current = action;
+            if (current != null) {
+                current.accept(email);
+            }
+        }
+    }
 
     public enum ProbeLocale { az, ru, en }
 
@@ -46,10 +78,6 @@ public class TestEndpoints {
             @Pattern(regexp = "^\\+994[0-9]{9}$") String phoneNumber,
             @Min(1) @Max(10) Integer count,
             ProbeLocale locale) {
-    }
-
-    /** Sign-in body with fields that must never reach logs unmasked (password kept as a negative marker). */
-    public record SignInProbe(String email, String phoneNumber, String password) {
     }
 
     @RestController
@@ -99,18 +127,9 @@ public class TestEndpoints {
     @RestController
     public static class StandInController {
 
-        private static final Logger log = LoggerFactory.getLogger(StandInController.class);
-
         @GetMapping("/v1/clients")
         public List<Object> clients(@RequestParam(required = false) String query) {
             return List.of();
-        }
-
-        @PostMapping("/v1/auth/email/start")
-        public ResponseEntity<Void> emailStart(@RequestBody SignInProbe request) {
-            log.info("Sign-in code requested for {} contact {}", PiiMasker.maskEmail(request.email()),
-                    PiiMasker.maskPhone(request.phoneNumber()));
-            return ResponseEntity.noContent().build();
         }
 
         @GetMapping("/v1/public/masters/{slug}")
