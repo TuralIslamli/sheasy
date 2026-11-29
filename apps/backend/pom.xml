@@ -23,6 +23,8 @@
         <springdoc.version>2.6.0</springdoc.version>
         <openapi-diff.version>2.0.1</openapi-diff.version>
         <jacoco.version>0.8.12</jacoco.version>
+        <!-- Boot 3.3 BOM pins Testcontainers 1.19.x (Docker API 1.32); Docker Engine 29 on CI runners requires API >= 1.40. -->
+        <testcontainers.version>1.21.4</testcontainers.version>
         <!-- Directory with specs/api.openapi.yaml, used by contract tests -->
         <sheasy.spec.dir>${project.basedir}/../../specs</sheasy.spec.dir>
     </properties>
