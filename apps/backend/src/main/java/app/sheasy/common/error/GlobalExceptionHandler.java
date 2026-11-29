@@ -66,7 +66,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HandlerMethodValidationException.class)
     ResponseEntity<ErrorResponse> handleParameterValidation(HandlerMethodValidationException ex, HttpServletRequest request) {
         List<Map<String, String>> fields = new ArrayList<>();
-        ex.getAllValidationResults().forEach(result -> {
+        ex.getParameterValidationResults().forEach(result -> {
             String name = result.getMethodParameter().getParameterName();
             for (MessageSourceResolvable error : result.getResolvableErrors()) {
                 fields.add(field(name, constraintCode(lastCode(error), error.getArguments(), result.getArgument())));
