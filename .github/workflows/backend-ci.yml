@@ -1,11 +1,82 @@
 name: Backend CI
 
 on:
+  pull_request:
+    paths:
+      - "apps/backend/**"
+      - "docker/backend/**"
+      - "specs/api.openapi.yaml"
+      - ".github/workflows/backend-ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "apps/backend/**"
+      - "docker/backend/**"
+      - "specs/api.openapi.yaml"
   workflow_dispatch:
 
-jobs:
-  placeholder:
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo "Backend CI will be enabled after apps/backend is scaffolded."
+permissions:
+  contents: read
 
+concurrency:
+  group: backend-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: apps/backend
+    steps:
+      - uses: actions/checkout@v4
+
+      # Until apps/backend is scaffolded (AUTH-00) there is no pom.xml:
+      # the job stays green and every following step is skipped.
+      - name: Detect backend project
+        id: detect
+        working-directory: .
+        run: |
+          if [ -f apps/backend/pom.xml ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::apps/backend/pom.xml not found - backend CI skipped."
+          fi
+
+      - uses: actions/setup-java@v4
+        if: steps.detect.outputs.present == 'true'
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: apps/backend/pom.xml
+
+      # Unit + integration tests. Testcontainers uses the Docker daemon
+      # that is preinstalled on ubuntu-latest runners.
+      - name: Maven verify
+        if: steps.detect.outputs.present == 'true'
+        run: |
+          chmod +x mvnw
+          ./mvnw -B -ntp clean verify
+        env:
+          TZ: UTC
+
+      # Reports contain only synthetic test data. Kept 7 days for debugging failures.
+      - name: Upload test reports
+        if: failure() && steps.detect.outputs.present == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-test-reports
+          path: |
+            apps/backend/target/surefire-reports/
+            apps/backend/target/failsafe-reports/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      # Proves the production image builds; nothing is pushed.
+      - name: Build Docker image (no push)
+        if: steps.detect.outputs.present == 'true'
+        working-directory: .
+        run: docker build -f docker/backend/Dockerfile -t sheasy-backend:ci apps/backend
