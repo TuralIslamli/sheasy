@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  JSON logs to stdout (AUTH-00). traceId comes from MDC (RequestLoggingFilter).
+  Safety net on top of explicit masking in code:
+  - any +994XXXXXXXXX in any string value is rewritten to +994XX***XXXX (release-1 §6.1 rule 5);
+  - structured fields with sensitive names are replaced by ***.
+  Code must still never log bodies, tokens, OTPs, passwords, names, notes or raw IPs (AUTH-00 rule 7).
+-->
+<configuration>
+    <appender name="JSON" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+            <includeMdcKeyName>traceId</includeMdcKeyName>
+            <jsonGeneratorDecorator class="net.logstash.logback.mask.MaskingJsonGeneratorDecorator">
+                <defaultMask>***</defaultMask>
+                <paths>password,newPassword,code,accessToken,refreshToken,verificationToken,fcmToken,captchaToken,notes,label,clientName,clientPhone,authorization,Authorization,X-Internal-Key,X-Device-Id,Idempotency-Key,ip</paths>
+                <valueMask>
+                    <value>(\+994\d{2})\d{3}(\d{4})</value>
+                    <mask>$1***$2</mask>
+                </valueMask>
+            </jsonGeneratorDecorator>
+        </encoder>
+    </appender>
+
+    <logger name="org.hibernate.SQL" level="OFF"/>
+    <logger name="org.hibernate.orm.jdbc.bind" level="OFF"/>
+
+    <root level="INFO">
+        <appender-ref ref="JSON"/>
+    </root>
+</configuration>

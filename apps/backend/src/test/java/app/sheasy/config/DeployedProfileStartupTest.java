@@ -1,0 +1,137 @@
+package app.sheasy.config;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
+
+import app.sheasy.SheasyApplication;
+import app.sheasy.support.TestInfra;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.security.KeyPair;
+import java.security.KeyPairGenerator;
+import java.util.Base64;
+import java.util.HashMap;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
+import org.springframework.context.ConfigurableApplicationContext;
+
+/**
+ * AC: prod fails to start without TRUSTED_PROXY_HOPS or any secret; with full configuration it starts and sends HSTS.
+ * Runs the real application with the {@code prod} / {@code stg} profile against the test PostgreSQL and Redis.
+ */
+class DeployedProfileStartupTest {
+
+    static Iterable<String> requiredVariables() {
+        return RequiredConfigGuard.REQUIRED_IN_DEPLOYED;
+    }
+
+    @ParameterizedTest
+    @MethodSource("requiredVariables")
+    void prodFailsToStartWithoutRequiredVariable(String variable) {
+        assumeTrue(System.getenv(variable) == null, variable + " is set in the environment of this test run");
+        Map<String, Object> config = fullConfig();
+        config.remove(variable);
+
+        assertThatThrownBy(() -> start("prod", config).close())
+                .hasStackTraceContaining("Missing required configuration")
+                .hasStackTraceContaining(variable);
+    }
+
+    @Test
+    void stgFailsToStartWithoutTrustedProxyHops() {
+        assumeTrue(System.getenv("TRUSTED_PROXY_HOPS") == null);
+        Map<String, Object> config = fullConfig();
+        config.remove("TRUSTED_PROXY_HOPS");
+        assertThatThrownBy(() -> start("stg", config).close()).hasStackTraceContaining("TRUSTED_PROXY_HOPS");
+    }
+
+    @Test
+    void errorDoesNotPrintSecretValues() {
+        assumeTrue(System.getenv("HMAC_SECRET") == null);
+        Map<String, Object> config = fullConfig();
+        config.remove("HMAC_SECRET");
+        assertThatThrownBy(() -> start("prod", config).close())
+                .satisfies(error -> assertThat(stackTrace(error))
+                        .doesNotContain((String) config.get("OTP_PEPPER"))
+                        .doesNotContain((String) config.get("DB_PASSWORD")));
+    }
+
+    @Test
+    void startingWithoutProfileFails() {
+        assertThatThrownBy(() -> new SpringApplicationBuilder(SheasyApplication.class).properties(fullConfig()).run().close())
+                .hasStackTraceContaining("must be active");
+    }
+
+    @Test
+    void prodStartsWithFullConfigurationAndSendsHsts() throws Exception {
+        try (ConfigurableApplicationContext context = start("prod", fullConfig())) {
+            int port = ((ServletWebServerApplicationContext) context).getWebServer().getPort();
+            HttpResponse<String> response = HttpClient.newHttpClient().send(
+                    HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/actuator/health")).build(),
+                    HttpResponse.BodyHandlers.ofString());
+
+            assertThat(response.statusCode()).isEqualTo(200);
+            assertThat(response.headers().firstValue("Strict-Transport-Security").orElse(""))
+                    .matches("max-age=31536000\\s*;\\s*includeSubDomains");
+            assertThat(response.headers().firstValue("X-Content-Type-Options")).hasValue("nosniff");
+
+            HttpResponse<String> docs = HttpClient.newHttpClient().send(
+                    HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/v3/api-docs")).build(),
+                    HttpResponse.BodyHandlers.ofString());
+            assertThat(docs.statusCode()).as("springdoc is off in prod").isEqualTo(404);
+        }
+    }
+
+    private static ConfigurableApplicationContext start(String profile, Map<String, Object> config) {
+        return new SpringApplicationBuilder(SheasyApplication.class).profiles(profile).properties(config).run();
+    }
+
+    private static Map<String, Object> fullConfig() {
+        KeyPair pair = rsaKeyPair();
+        Base64.Encoder b64 = Base64.getMimeEncoder(64, "\n".getBytes());
+        Map<String, Object> config = new HashMap<>();
+        config.put("server.port", "0");
+        config.put("DB_URL", TestInfra.dbUrl());
+        config.put("DB_USER", TestInfra.dbUser());
+        config.put("DB_PASSWORD", TestInfra.dbPassword());
+        config.put("REDIS_URL", TestInfra.redisUrl());
+        config.put("JWT_PRIVATE_KEY", "-----BEGIN PRIVATE KEY-----\n" + b64.encodeToString(pair.getPrivate().getEncoded())
+                + "\n-----END PRIVATE KEY-----");
+        config.put("JWT_PUBLIC_KEY", "-----BEGIN PUBLIC KEY-----\n" + b64.encodeToString(pair.getPublic().getEncoded())
+                + "\n-----END PUBLIC KEY-----");
+        config.put("JWT_KID", "prod-test-1");
+        config.put("HMAC_SECRET", "startup-test-hmac-secret-0123456789abcdef");
+        config.put("OTP_PEPPER", "startup-test-otp-pepper-value");
+        config.put("WEB_INTERNAL_KEY", "startup-test-web-internal-key");
+        config.put("TURNSTILE_SECRET_KEY", "startup-test-turnstile");
+        config.put("FCM_CREDENTIALS", "{}");
+        config.put("TRUSTED_PROXY_HOPS", "1");
+        config.put("SMS_PROVIDER", "stub");
+        config.put("TERMS_VERSION", "2026-12-01");
+        config.put("PRIVACY_POLICY_VERSION", "2026-12-01");
+        return config;
+    }
+
+    private static KeyPair rsaKeyPair() {
+        try {
+            KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+            generator.initialize(2048);
+            return generator.generateKeyPair();
+        } catch (Exception e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private static String stackTrace(Throwable error) {
+        java.io.StringWriter writer = new java.io.StringWriter();
+        error.printStackTrace(new java.io.PrintWriter(writer));
+        return writer.toString();
+    }
+}

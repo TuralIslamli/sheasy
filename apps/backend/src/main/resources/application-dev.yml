@@ -1,0 +1,36 @@
+# Local development against infra/docker-compose.dev.yml. Values here are NOT secrets and never used outside dev.
+spring:
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/sheasy_dev}
+    username: ${DB_USER:sheasy}
+    password: ${DB_PASSWORD:sheasy}
+  data:
+    redis:
+      url: ${REDIS_URL:redis://localhost:6379}
+
+springdoc:
+  api-docs:
+    enabled: true
+
+sheasy:
+  hmac-secret: ${HMAC_SECRET:dev-only-insecure-hmac-secret-0123456789}
+  otp-pepper: ${OTP_PEPPER:dev-only-insecure-otp-pepper}
+  web-internal-key: ${WEB_INTERNAL_KEY:dev-only-insecure-web-internal-key}
+  jwt:
+    private-key: ${JWT_PRIVATE_KEY:}
+    public-key: ${JWT_PUBLIC_KEY:}
+    kid: ${JWT_KID:dev}
+    generate-ephemeral-keys: true
+  trusted-proxy:
+    hops: ${TRUSTED_PROXY_HOPS:0}
+  cors:
+    allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:3000}
+  sms:
+    provider: ${SMS_PROVIDER:stub}
+  legal:
+    terms-version: ${TERMS_VERSION:2026-12-01}
+    privacy-policy-version: ${PRIVACY_POLICY_VERSION:2026-12-01}
+  booking:
+    turnstile-secret-key: ${TURNSTILE_SECRET_KEY:}
+  push:
+    fcm-credentials: ${FCM_CREDENTIALS:}

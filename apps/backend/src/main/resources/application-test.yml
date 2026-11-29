@@ -1,0 +1,29 @@
+# Automated tests. Database and Redis URLs come from the test infrastructure (Testcontainers or local, see TestInfra).
+springdoc:
+  api-docs:
+    enabled: true
+
+sheasy:
+  hmac-secret: test-only-insecure-hmac-secret-0123456789
+  otp-pepper: test-only-otp-pepper
+  web-internal-key: test-only-web-internal-key
+  jwt:
+    private-key: ""
+    public-key: ""
+    kid: test-kid
+    generate-ephemeral-keys: true
+  trusted-proxy:
+    hops: 0
+    cloudflare: false
+    cloudflare-ip-ranges: ""
+  cors:
+    allowed-origins: https://sheasy.az
+  sms:
+    provider: stub
+  legal:
+    terms-version: 2026-12-01
+    privacy-policy-version: 2026-12-01
+  booking:
+    turnstile-secret-key: ""
+  push:
+    fcm-credentials: ""
