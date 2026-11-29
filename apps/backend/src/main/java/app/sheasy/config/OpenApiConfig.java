@@ -2,6 +2,7 @@ package app.sheasy.config;
 
 import io.swagger.v3.oas.models.Components;
 import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import java.util.ArrayList;
@@ -12,7 +13,9 @@ import org.springframework.context.annotation.Configuration;
 
 /**
  * springdoc output mirrors specs/api.openapi.yaml: global {@code bearerAuth}; the public operations (same allow-list as
- * {@code SecurityConfig.PUBLIC_ROUTES}) get {@code security: []}. Only enabled in dev/test (contract test).
+ * {@code SecurityConfig.PUBLIC_ROUTES}) get {@code security: []}; integers carry no {@code format} (the spec has none, and
+ * openapi-diff treats an added format as a change) and the meaningless {@code minLength: 0} of {@code @Size(max)} is
+ * dropped. Only enabled in dev/test (contract test).
  */
 @Configuration
 public class OpenApiConfig {
@@ -40,5 +43,33 @@ public class OpenApiConfig {
                 }
             });
         };
+    }
+
+    @Bean
+    OpenApiCustomizer schemasLikeTheSpec() {
+        return openApi -> {
+            if (openApi.getComponents() != null && openApi.getComponents().getSchemas() != null) {
+                openApi.getComponents().getSchemas().values().forEach(OpenApiConfig::normalize);
+            }
+        };
+    }
+
+    @SuppressWarnings("rawtypes")
+    private static void normalize(Schema schema) {
+        if (schema == null) {
+            return;
+        }
+        if ("integer".equals(schema.getType())) {
+            schema.setFormat(null);
+        }
+        if (schema.getMinLength() != null && schema.getMinLength() == 0) {
+            schema.setMinLength(null);
+        }
+        if (schema.getProperties() != null) {
+            for (Object property : schema.getProperties().values()) {
+                normalize((Schema) property);
+            }
+        }
+        normalize(schema.getItems());
     }
 }
