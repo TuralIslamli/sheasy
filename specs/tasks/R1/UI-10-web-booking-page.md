@@ -1,5 +1,7 @@
 ## 🎫 TASK: [UI-10] Web: public booking page `{WEB_DOMAIN}/<slug>` (`sheasy.az/<slug>`)
 
+> **Решение D-53 (29.11.2026): реализуем вариант B** — `docs/design/prototypes/booking-page/variant-b.html` (3 шага, автопереход).
+
 Owner: **Fidan** (web-engineer) · Complexity: **L** · Security review: **Leyla** (form, consent, device id, headers, Turnstile, internal key) · Updated 2026-11-29 (D-43, D-44, D-47, D-48)
 
 ### Context

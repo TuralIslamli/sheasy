@@ -1,5 +1,7 @@
 # W1 — Public booking page `sheasy.az/<slug>`
 
+> **Решение D-53 (29.11.2026): реализуем вариант B** — `docs/design/prototypes/booking-page/variant-b.html` (3 шага, автопереход).
+
 Status: draft, awaiting choice of variant (Nigar → Tural) · Author: Aleksandra · 29.11.2026
 Task: UI-10 (Fidan) · Decisions: D-31, D-33, D-34, D-43, D-44, D-47, D-48
 **Source: prototype `docs/design/prototypes/booking-page/variant-b.html` (recommended), alternative `variant-a.html`.** Not in Figma.
