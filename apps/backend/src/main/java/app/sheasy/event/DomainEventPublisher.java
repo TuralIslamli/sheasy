@@ -16,25 +16,32 @@ import tools.jackson.databind.ObjectMapper;
  * Appends a row to {@code domain_events} in the caller's transaction (release-1 §6.19, data-models §13): if the change
  * rolls back, so does the event. Calling outside a transaction is a programming error
  * ({@link org.springframework.transaction.IllegalTransactionStateException}). Event types and property keys are
- * checked against {@link #CATALOG}; properties never carry names, phones, emails, notes, labels, IPs or tokens.
+ * checked against {@link #CATALOG}, and so are the types and formats of the values (F-4): properties never carry names,
+ * phones, emails, notes, labels, IPs or tokens.
  */
 @Service
 public class DomainEventPublisher {
 
     static final int SCHEMA_VERSION = 1;
 
-    /** Catalog R1 ({@code schema_version = 1}): event type → allowed property keys. Mirrors data-models §13. */
-    static final Map<String, Set<String>> CATALOG = Map.of(
-            "account.created", Set.of("method"),
-            "user.signed_in", Set.of("method", "isNewUser"),
-            "onboarding.completed", Set.of(),
-            "slug.changed", Set.of(),
-            "working_hours.updated", Set.of("workingDays", "breaks"),
-            "day_off.created", Set.of("days"),
-            "service.created", Set.of("durationMinutes", "priceAmount"),
-            "appointment.created", Set.of("source", "durationMinutes"),
-            "appointment.status_changed", Set.of("from", "to", "source"),
-            "booking.created", Set.of("source", "durationMinutes", "leadTimeMinutes"));
+    /**
+     * Catalog R1 ({@code schema_version = 1}): event type → property key → allowed value (Leyla PROFILE-06 F-4). Mirrors
+     * data-models §13; values are enums, integers, booleans or money strings, never free text.
+     */
+    static final Map<String, Map<String, PropertyRule>> CATALOG = Map.of(
+            "account.created", Map.of("method", PropertyRule.oneOf("email", "google", "apple")),
+            "user.signed_in", Map.of("method", PropertyRule.oneOf("email", "google", "apple"),
+                    "isNewUser", PropertyRule.BOOLEAN),
+            "onboarding.completed", Map.of(),
+            "slug.changed", Map.of(),
+            "working_hours.updated", Map.of("workingDays", PropertyRule.INTEGER, "breaks", PropertyRule.INTEGER),
+            "day_off.created", Map.of("days", PropertyRule.INTEGER),
+            "service.created", Map.of("durationMinutes", PropertyRule.INTEGER, "priceAmount", PropertyRule.MONEY),
+            "appointment.created", Map.of("source", PropertyRule.oneOf("manual"), "durationMinutes", PropertyRule.INTEGER),
+            "appointment.status_changed", Map.of("from", PropertyRule.STATUS, "to", PropertyRule.STATUS,
+                    "source", PropertyRule.oneOf("manual", "online")),
+            "booking.created", Map.of("source", PropertyRule.oneOf("online"), "durationMinutes", PropertyRule.INTEGER,
+                    "leadTimeMinutes", PropertyRule.INTEGER));
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
@@ -49,25 +56,46 @@ public class DomainEventPublisher {
     /**
      * @param actorUserId {@code null} for public (client) actions
      * @param entityId    {@code null} when the event type has no entity
-     * @throws IllegalArgumentException for an event type or a property key outside the catalog
+     * @throws IllegalArgumentException for an event type, a property key or a property value outside the catalog
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void publish(UUID businessId, UUID actorUserId, String eventType, UUID entityId, Map<String, ?> properties) {
         Objects.requireNonNull(businessId, "businessId");
         Objects.requireNonNull(properties, "properties");
-        Set<String> allowed = CATALOG.get(eventType);
+        Map<String, PropertyRule> allowed = CATALOG.get(eventType);
         if (allowed == null) {
             throw new IllegalArgumentException("Unknown event type: " + eventType);
         }
-        for (String key : properties.keySet()) {
-            if (!allowed.contains(key)) {
+        properties.forEach((key, value) -> {
+            PropertyRule rule = allowed.get(key);
+            if (rule == null) {
                 // Key only, never the value (it could be PII put there by mistake).
                 throw new IllegalArgumentException("Property '" + key + "' is not allowed for " + eventType);
             }
-        }
+            if (!rule.accepts(value)) {
+                throw new IllegalArgumentException("Property '" + key + "' of " + eventType + " has an invalid value");
+            }
+        });
         jdbc.update("INSERT INTO domain_events (id, business_id, actor_user_id, event_type, entity_id, properties, "
                         + "schema_version, occurred_at) VALUES (?, ?, ?, ?, ?, ?::jsonb, ?, ?)",
                 UUID.randomUUID(), businessId, actorUserId, eventType, entityId, objectMapper.writeValueAsString(properties),
                 SCHEMA_VERSION, Timestamp.from(clock.instant()));
+    }
+
+    /** Allowed value of one property. Messages never contain the value. */
+    interface PropertyRule {
+
+        PropertyRule BOOLEAN = value -> value instanceof Boolean;
+        PropertyRule INTEGER = value -> value instanceof Integer || value instanceof Long || value instanceof Short;
+        /** Decimal string with 2 decimals, 0.00–99999.99 ({@code "30.00"}). */
+        PropertyRule MONEY = value -> value instanceof String text && text.matches("^\\d{1,5}\\.\\d{2}$");
+        PropertyRule STATUS = oneOf("scheduled", "completed", "cancelled", "no_show");
+
+        boolean accepts(Object value);
+
+        static PropertyRule oneOf(String... values) {
+            Set<String> allowed = Set.of(values);
+            return value -> value instanceof String text && allowed.contains(text);
+        }
     }
 }

@@ -27,6 +27,7 @@ class OpenApiContractTest extends InfraTest {
                 .andReturn().getResponse().getContentAsString();
         String spec = Files.readString(ErrorResponseContract.specPath());
 
-        assertThat(OpenApiContractChecker.problems(spec, generated)).isEmpty();
+        // The generated document is printed on failure to make the breaking difference visible in the CI log.
+        assertThat(OpenApiContractChecker.problems(spec, generated)).as("generated OpenAPI: %s", generated).isEmpty();
     }
 }

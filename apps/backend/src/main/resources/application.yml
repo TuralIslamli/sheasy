@@ -70,6 +70,11 @@ management:
 springdoc:
   api-docs:
     enabled: false
+    # specs/api.openapi.yaml is OpenAPI 3.0.3; the generated document must use the same dialect (nullable, no type arrays).
+    version: openapi_3_0
+  # Responses are documented per operation (@ApiResponse), matching specs/api.openapi.yaml; no generic responses from
+  # @RestControllerAdvice are merged into them (contract test, OpenApiContractTest).
+  override-with-generic-response: false
 
 sheasy:
   web-domain: ${WEB_DOMAIN:sheasy.az}
@@ -98,7 +103,25 @@ sheasy:
     # Secret; required in stg/prod unless EMAIL_PROVIDER=stub (RequiredConfigGuard).
     api-key: ${EMAIL_PROVIDER_API_KEY:}
     from: ${EMAIL_FROM:Sheasy <no-reply@sheasy.az>}
+    # Validated by AuthLimits (integer >= 1); runtime override: Redis cfg:email_daily_cap (AUTH-01 rule 7).
     daily-cap: ${EMAIL_DAILY_CAP:500}
+    # HTTP adapter (AUTH-01, F-3): selected when EMAIL_PROVIDER equals EMAIL_HTTP_PROVIDER_NAME. The provider and its
+    # API are fixed by Qabil in R1-06; until then only `stub` is known and any other EMAIL_PROVIDER fails startup.
+    http:
+      provider-name: ${EMAIL_HTTP_PROVIDER_NAME:}
+      url: ${EMAIL_HTTP_URL:}
+  # Auth limits (AUTH-01 rule 19a, release-1 §6.2 rule 13). Each value must be an integer >= 1 (AuthLimits fails startup
+  # naming the environment variable).
+  auth-limits:
+    otp-addr-hourly: ${OTP_ADDR_HOURLY:5}
+    otp-addr-daily: ${OTP_ADDR_DAILY:10}
+    otp-ip-hourly: ${OTP_IP_HOURLY:10}
+    otp-ip-daily: ${OTP_IP_DAILY:30}
+    otp-verify-ip-hourly: ${OTP_VERIFY_IP_HOURLY:30}
+    otp-user-daily: ${OTP_USER_DAILY:5}
+    social-ip-15min: ${SOCIAL_IP_15MIN:20}
+  # L6 bucket of public GET routes (release-1 §6.13): requests per IP per minute.
+  public-get-per-minute: 120
   support-email: ${SUPPORT_EMAIL}
   google:
     client-ids: ${GOOGLE_CLIENT_IDS}

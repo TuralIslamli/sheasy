@@ -96,10 +96,50 @@ class DomainEventPublisherTest extends IntegrationTest {
         assertThat(count(business)).isZero();
     }
 
+    /** Leyla PROFILE-06 F-4: values are checked too (type and format); the message never carries the value. */
+    @Test
+    void propertyValueOfWrongTypeOrFormatFails() {
+        UUID business = createBusiness(createUser());
+        List<Map<String, Object>> invalid = List.of(
+                Map.of("method", "aynur@gmail.com"),
+                Map.of("method", "EMAIL"),
+                Map.of("method", 1));
+        for (Map<String, Object> properties : invalid) {
+            assertThatThrownBy(() -> tx.executeWithoutResult(status -> publisher.publish(business, null, "account.created",
+                    null, properties)))
+                    .isInstanceOf(IllegalArgumentException.class)
+                    .hasMessageContaining("method")
+                    .hasMessageNotContaining("aynur");
+        }
+        assertThatThrownBy(() -> tx.executeWithoutResult(status -> publisher.publish(business, null, "user.signed_in", null,
+                Map.of("method", "email", "isNewUser", "true"))))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("isNewUser");
+        assertThatThrownBy(() -> tx.executeWithoutResult(status -> publisher.publish(business, null, "service.created",
+                UUID.randomUUID(), Map.of("durationMinutes", 30, "priceAmount", "AyselMarkerE2"))))
+                .isInstanceOf(IllegalArgumentException.class).hasMessageNotContaining("AyselMarkerE2");
+        assertThat(count(business)).isZero();
+    }
+
+    @Test
+    void validValuesOfAuthEventsAreAccepted() {
+        UUID business = createBusiness(createUser());
+        tx.executeWithoutResult(status -> {
+            for (String method : new String[] {"email", "google", "apple"}) {
+                publisher.publish(business, null, "account.created", null, Map.of("method", method));
+                publisher.publish(business, null, "user.signed_in", null, Map.of("method", method, "isNewUser", false));
+            }
+            publisher.publish(business, null, "service.created", UUID.randomUUID(),
+                    Map.of("durationMinutes", 30, "priceAmount", "30.00"));
+        });
+        assertThat(count(business)).isEqualTo(7);
+    }
+
     /** The code catalog equals the table "Catalog R1" in specs/data-models.md §13 (types and property keys). */
     @Test
     void catalogMatchesDataModels() throws IOException {
-        assertThat(DomainEventPublisher.CATALOG).isEqualTo(specCatalog()).hasSize(10);
+        Map<String, Set<String>> keys = new HashMap<>();
+        DomainEventPublisher.CATALOG.forEach((type, rules) -> keys.put(type, rules.keySet()));
+        assertThat(keys).isEqualTo(specCatalog()).hasSize(10);
     }
 
     private static Map<String, Set<String>> specCatalog() throws IOException {

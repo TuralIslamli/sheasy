@@ -38,14 +38,20 @@ class PiiLoggingTest extends IntegrationTest {
                 .doesNotContain(token).doesNotContain("device-123456").doesNotContain("idem-123456");
     }
 
+    /** Real AUTH-01 endpoint (the AUTH-00 stand-in is gone): the body is not logged, the address only masked. */
     @Test
-    void signInBodyIsNotLoggedAndEmailAndPhoneAreMasked(CapturedOutput output) throws Exception {
+    void signInBodyIsNotLoggedAndEmailIsMasked(CapturedOutput output) throws Exception {
+        String email = "aynur" + java.util.UUID.randomUUID().toString().substring(0, 8) + "@gmail.com";
         mvc.perform(post("/v1/auth/email/start").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"email\":\"aynur@gmail.com\",\"phoneNumber\":\"+994501234567\",\"password\":\"Secret123\"}"))
-                .andExpect(status().isNoContent());
+                        .content("{\"email\":\"" + email + "\",\"locale\":\"az\"}")
+                        .with(request -> {
+                            request.setRemoteAddr("192.0.2." + (1 + new java.util.Random().nextInt(250)));
+                            return request;
+                        }))
+                .andExpect(status().isAccepted());
 
-        assertThat(output.getOut()).doesNotContain("Secret123").doesNotContain("501234567").contains("+99450***4567")
-                .doesNotContain("aynur@").contains("a***@gmail.com");
+        assertThat(output.getOut()).doesNotContain(email).doesNotContain("aynur").contains("a***@gmail.com")
+                .contains("\"path\":\"/v1/auth/email/start\"");
     }
 
     /** PROFILE-06 AC Security: email in a structured field, in a placeholder and in free text. */

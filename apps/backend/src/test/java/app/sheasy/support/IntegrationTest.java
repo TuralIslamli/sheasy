@@ -1,6 +1,7 @@
 package app.sheasy.support;
 
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -15,6 +16,14 @@ public abstract class IntegrationTest extends InfraTest {
 
     @Autowired
     protected JdbcTemplate jdbc;
+
+    @Autowired
+    protected TestClock clock;
+
+    @BeforeEach
+    void resetClock() {
+        clock.reset();
+    }
 
     /** Inserts a user whose {@code tokens_valid_after} is {@code tokensValidAfterSql} (SQL expression, e.g. {@code now()}). */
     protected UUID createUser(String tokensValidAfterSql) {

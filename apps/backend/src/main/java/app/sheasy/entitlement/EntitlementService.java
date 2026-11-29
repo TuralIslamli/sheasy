@@ -27,9 +27,13 @@ public class EntitlementService {
         return validRow(businessId, feature).map(Row::enabled).orElse(feature.defaultEnabled());
     }
 
-    /** The valid row's {@code limit_value} (may be {@code null}); without a valid row {@link Feature#defaultLimit()}. */
+    /**
+     * The valid row's {@code limit_value}; {@code null} there means «not countable» (data-models §12) and is returned as
+     * is, not replaced by the default. Without a valid row {@link Feature#defaultLimit()}.
+     */
     public Integer limit(UUID businessId, Feature feature) {
-        return validRow(businessId, feature).map(Row::limitValue).orElse(feature.defaultLimit());
+        Optional<Row> row = validRow(businessId, feature);
+        return row.isPresent() ? row.get().limitValue() : feature.defaultLimit();
     }
 
     private Optional<Row> validRow(UUID businessId, Feature feature) {
