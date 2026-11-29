@@ -6,6 +6,8 @@ on:
       - "apps/backend/**"
       - "docker/backend/**"
       - "specs/api.openapi.yaml"
+      # DomainEventPublisherTest compares the event catalog with data-models §13 (CI-02).
+      - "specs/data-models.md"
       - ".github/workflows/backend-ci.yml"
   push:
     branches: [main]
@@ -13,6 +15,7 @@ on:
       - "apps/backend/**"
       - "docker/backend/**"
       - "specs/api.openapi.yaml"
+      - "specs/data-models.md"
   workflow_dispatch:
 
 permissions:

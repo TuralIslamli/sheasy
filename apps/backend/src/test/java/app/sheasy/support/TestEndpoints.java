@@ -1,5 +1,6 @@
 package app.sheasy.support;
 
+import app.sheasy.business.BusinessContext;
 import app.sheasy.common.logging.PiiMasker;
 import app.sheasy.common.ratelimit.RateLimiter;
 import jakarta.validation.Valid;
@@ -29,8 +30,8 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Test-only endpoints exercising the foundation (no business endpoints exist in AUTH-00).
  * <p>
- * {@code GET /v1/clients}, {@code POST /v1/auth/login} and {@code GET /v1/public/masters/{slug}} stand in for the real
- * endpoints of CLIENT-01, AUTH-02 and BOOKING-01. When those land, the context fails with an ambiguous mapping:
+ * {@code GET /v1/clients}, {@code POST /v1/auth/email/start} and {@code GET /v1/public/masters/{slug}} stand in for the
+ * real endpoints of CLIENT-01, AUTH-01 and BOOKING-01. When those land, the context fails with an ambiguous mapping:
  * then delete the probe mapping here and keep the test pointed at the real endpoint.
  */
 @TestConfiguration
@@ -47,16 +48,19 @@ public class TestEndpoints {
             ProbeLocale locale) {
     }
 
-    public record LoginProbe(String phoneNumber, String password) {
+    /** Sign-in body with fields that must never reach logs unmasked (password kept as a negative marker). */
+    public record SignInProbe(String email, String phoneNumber, String password) {
     }
 
     @RestController
     public static class ProbeController {
 
         private final RateLimiter rateLimiter;
+        private final BusinessContext businessContext;
 
-        public ProbeController(RateLimiter rateLimiter) {
+        public ProbeController(RateLimiter rateLimiter, BusinessContext businessContext) {
             this.rateLimiter = rateLimiter;
+            this.businessContext = businessContext;
         }
 
         @PostMapping("/v1/test/validation")
@@ -72,6 +76,11 @@ public class TestEndpoints {
         @GetMapping("/v1/test/secure")
         public Map<String, Object> secure() {
             return Map.of("ok", true);
+        }
+
+        @GetMapping("/v1/test/business")
+        public Map<String, Object> business() {
+            return Map.of("businessId", businessContext.currentBusinessId(), "role", businessContext.currentRole());
         }
 
         @GetMapping("/v1/test/time")
@@ -97,9 +106,10 @@ public class TestEndpoints {
             return List.of();
         }
 
-        @PostMapping("/v1/auth/login")
-        public ResponseEntity<Void> login(@RequestBody LoginProbe request) {
-            log.info("Login attempt for {}", PiiMasker.maskPhone(request.phoneNumber()));
+        @PostMapping("/v1/auth/email/start")
+        public ResponseEntity<Void> emailStart(@RequestBody SignInProbe request) {
+            log.info("Sign-in code requested for {} contact {}", PiiMasker.maskEmail(request.email()),
+                    PiiMasker.maskPhone(request.phoneNumber()));
             return ResponseEntity.noContent().build();
         }
 

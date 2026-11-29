@@ -39,12 +39,75 @@ class PiiLoggingTest extends IntegrationTest {
     }
 
     @Test
-    void loginPasswordAndPhoneAreNotLogged(CapturedOutput output) throws Exception {
-        mvc.perform(post("/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"phoneNumber\":\"+994501234567\",\"password\":\"Secret123\"}"))
+    void signInBodyIsNotLoggedAndEmailAndPhoneAreMasked(CapturedOutput output) throws Exception {
+        mvc.perform(post("/v1/auth/email/start").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"aynur@gmail.com\",\"phoneNumber\":\"+994501234567\",\"password\":\"Secret123\"}"))
                 .andExpect(status().isNoContent());
 
-        assertThat(output.getOut()).doesNotContain("Secret123").doesNotContain("501234567").contains("+99450***4567");
+        assertThat(output.getOut()).doesNotContain("Secret123").doesNotContain("501234567").contains("+99450***4567")
+                .doesNotContain("aynur@").contains("a***@gmail.com");
+    }
+
+    /** PROFILE-06 AC Security: email in a structured field, in a placeholder and in free text. */
+    @Test
+    void emailIsMaskedInStructuredFieldAndFreeText(CapturedOutput output) {
+        LoggerFactory.getLogger("app.sheasy.test").info("code sent to {}", kv("email", "aynur@gmail.com"));
+        LoggerFactory.getLogger("app.sheasy.test").info("free text with aynur@gmail.com and Leyla.Q+x@mail.example.az");
+        assertThat(output.getOut()).doesNotContain("aynur@gmail.com").doesNotContain("ynur@")
+                .doesNotContain("eyla.Q+x@")
+                .contains("code sent to email=***").contains("\"email\":\"***\"")
+                .contains("free text with a***@gmail.com and L***@mail.example.az");
+    }
+
+    /** Leyla PROFILE-06 F-2: local parts may start with . _ % + - (they pass the Email pattern). */
+    @Test
+    void emailsStartingWithSymbolsAreMasked(CapturedOutput output) {
+        LoggerFactory.getLogger("app.sheasy.test").info("addresses _aynur@gmail.com .ali@mail.ru +x1@mail.az -y2@mail.az %z3@mail.az");
+        assertThat(output.getOut()).doesNotContain("aynur@").doesNotContain("ali@").doesNotContain("x1@")
+                .doesNotContain("y2@").doesNotContain("z3@")
+                .contains("addresses _***@gmail.com .***@mail.ru +***@mail.az -***@mail.az %***@mail.az");
+    }
+
+    @Test
+    void notAnAddressIsLeftAsIs(CapturedOutput output) {
+        LoggerFactory.getLogger("app.sheasy.test").info("values a@b x@localhost traceId=ab12@x");
+        assertThat(output.getOut()).contains("values a@b x@localhost traceId=ab12@x");
+    }
+
+    /**
+     * Leyla PROFILE-06 F-1: masking regexes run on attacker-controlled strings (request path in the access log). 8 KB+
+     * hostile values on a 256 KB stack must be logged and masked, not end in StackOverflowError.
+     */
+    @Test
+    void hostileValuesAreLoggedAndMaskedOnSmallStack(CapturedOutput output) throws Exception {
+        String hostileEmail = "a@" + "a.".repeat(4000) + "1";
+        String hostilePhone = "+994501234567".repeat(700);
+        Throwable[] failure = new Throwable[1];
+        Thread thread = new Thread(null, () -> {
+            try {
+                LoggerFactory.getLogger("app.sheasy.test").info("hostile email {} {}", hostileEmail, kv("path", "/v1/public/masters/" + hostileEmail));
+                LoggerFactory.getLogger("app.sheasy.test").info("hostile phone {}", hostilePhone);
+            } catch (Throwable t) {
+                failure[0] = t;
+            }
+        }, "small-stack-logger", 256 * 1024);
+        thread.start();
+        thread.join();
+
+        assertThat(failure[0]).isNull();
+        assertThat(output.getOut()).contains("hostile email a***@a.a.a.").doesNotContain("hostile email a@")
+                .contains("\"path\":\"/v1/public/masters/a***@a.a.").contains("hostile phone ")
+                .doesNotContain("hostile phone +994501234567");
+    }
+
+    @Test
+    void socialSignInSecretsAreMaskedInFieldAndMessage(CapturedOutput output) {
+        LoggerFactory.getLogger("app.sheasy.test").info("social {} {} {} {} {} {} {}", kv("idToken", "IdTokMarker1"),
+                kv("identityToken", "IdentMarker2"), kv("authorizationCode", "AuthCodeMarker3"), kv("rawNonce", "NonceMarker4"),
+                kv("apple_refresh_token_enc", "EncMarker5"), kv("newEmail", "NewMailMarker6"), kv("deviceId", "DevMarker7"));
+        assertThat(output.getOut()).doesNotContain("IdTokMarker1").doesNotContain("IdentMarker2")
+                .doesNotContain("AuthCodeMarker3").doesNotContain("NonceMarker4").doesNotContain("EncMarker5")
+                .doesNotContain("NewMailMarker6").doesNotContain("DevMarker7").contains("\"apple_refresh_token_enc\":\"***\"");
     }
 
     @Test

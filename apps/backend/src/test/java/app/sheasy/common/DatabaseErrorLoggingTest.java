@@ -29,10 +29,10 @@ class DatabaseErrorLoggingTest extends IntegrationTest {
 
     @Test
     void constraintViolationThroughHibernateDoesNotLogTheRow(CapturedOutput output) {
-        UUID master = createMaster();
+        UUID business = createBusiness(createUser());
         Throwable error = catchThrowable(() -> tx.executeWithoutResult(status -> entityManager
-                .createNativeQuery("INSERT INTO clients (id, master_id, name, phone_number) VALUES (?1, ?2, ?3, '0501234567')")
-                .setParameter(1, UUID.randomUUID()).setParameter(2, master).setParameter(3, MARKER)
+                .createNativeQuery("INSERT INTO clients (id, business_id, name, phone_number) VALUES (?1, ?2, ?3, '0501234567')")
+                .setParameter(1, UUID.randomUUID()).setParameter(2, business).setParameter(3, MARKER)
                 .executeUpdate()));
 
         assertThat(error).isNotNull();
@@ -42,25 +42,14 @@ class DatabaseErrorLoggingTest extends IntegrationTest {
 
     @Test
     void uniqueViolationThroughJdbcDoesNotExposeTheKey(CapturedOutput output) {
-        UUID master = createMaster();
-        String insert = "INSERT INTO clients (id, master_id, name, phone_number) VALUES (?, ?, ?, ?)";
-        jdbc.update(insert, UUID.randomUUID(), master, "First", "+994551119988");
-        Throwable error = catchThrowable(() -> jdbc.update(insert, UUID.randomUUID(), master, MARKER, "+994551119988"));
+        UUID business = createBusiness(createUser());
+        String insert = "INSERT INTO clients (id, business_id, name, phone_number) VALUES (?, ?, ?, ?)";
+        jdbc.update(insert, UUID.randomUUID(), business, "First", "+994551119988");
+        Throwable error = catchThrowable(() -> jdbc.update(insert, UUID.randomUUID(), business, MARKER, "+994551119988"));
 
         assertThat(error).isNotNull();
         assertThat(stackTrace(error)).doesNotContain(MARKER).doesNotContain("551119988");
         assertThat(output.getAll()).doesNotContain(MARKER).doesNotContain("551119988");
-    }
-
-    private UUID createMaster() {
-        UUID user = createUser();
-        UUID master = UUID.randomUUID();
-        String slug = "m-" + master.toString().substring(0, 8);
-        tx.executeWithoutResult(status -> {
-            jdbc.update("INSERT INTO master_profiles (id, user_id, slug) VALUES (?, ?, ?)", master, user, slug);
-            jdbc.update("INSERT INTO master_slugs (slug, master_id, source) VALUES (?, ?, 'random')", slug, master);
-        });
-        return master;
     }
 
     private static String stackTrace(Throwable error) {

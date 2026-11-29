@@ -61,11 +61,15 @@ TEST_REDIS_URL=redis://127.0.0.1:6379 \
 | `JWT_PRIVATE_KEY` (PKCS#8 PEM), `JWT_PUBLIC_KEY` (X.509 PEM), `JWT_KID` | generated / `dev` | required, RSA ≥ 2048 |
 | `HMAC_SECRET` (≥ 32 chars), `OTP_PEPPER`, `WEB_INTERNAL_KEY`, `TURNSTILE_SECRET_KEY`, `FCM_CREDENTIALS` | dev values | required |
 | `TRUSTED_PROXY_HOPS` | `0` | required |
-| `SMS_PROVIDER` (`stub` \| `localsms`), `TERMS_VERSION`, `PRIVACY_POLICY_VERSION` | dev values | required |
+| `EMAIL_PROVIDER` (`stub` in dev/test), `SUPPORT_EMAIL`, `TERMS_VERSION`, `PRIVACY_POLICY_VERSION` | dev values | required |
+| `EMAIL_PROVIDER_API_KEY` (secret) | empty | required unless `EMAIL_PROVIDER=stub` |
+| `GOOGLE_CLIENT_IDS` (comma-separated: iOS client id, server client id) | empty | required |
+| `APPLE_BUNDLE_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` (`.p8`), `APPLE_TOKEN_ENC_KEY` (32 random bytes) | empty | required (secrets) |
+| `EMAIL_FROM`, `EMAIL_DAILY_CAP` | `Sheasy <no-reply@sheasy.az>`, `500` | same defaults |
 | `TRUSTED_PROXY_CLOUDFLARE` / `CLOUDFLARE_IP_RANGES` | `false` | `false`; ranges required when `true` |
 | `WEB_DOMAIN` / `API_DOMAIN` | `sheasy.az` / `api.sheasy.az` | same defaults |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:3000` | `https://{WEB_DOMAIN}` |
-| `ALLOWED_MOBILE_PREFIXES`, `SMS_DAILY_CAP`, `BOOKING_CAPTCHA_ENABLED` | `10,50,51,55,60,70,77,99`, `300`, `false` | same defaults |
+| `ALLOWED_MOBILE_PREFIXES` (client phone of online bookings), `BOOKING_CAPTCHA_ENABLED` | `10,50,51,55,60,70,77,99`, `false` | same defaults |
 
 Generate a key pair: `openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out jwt.pem && openssl pkey -in jwt.pem -pubout -out jwt.pub.pem`
 (never commit them; `*.pem` is git-ignored).

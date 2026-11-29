@@ -17,6 +17,7 @@ import java.security.SecureRandom;
 import java.time.Instant;
 import java.util.Base64;
 import java.util.Date;
+import java.util.List;
 import java.util.UUID;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
@@ -25,7 +26,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 
-/** AC Security: 401 for missing / HS256 / expired / wrong kid / deleted user / iat before password change. */
+/** AC Security: 401 for missing / HS256 / expired / wrong kid / deleted user / iat before {@code tokens_valid_after}. */
 class JwtAuthenticationTest extends IntegrationTest {
 
     private static final String SECURE = "/v1/test/secure";
@@ -115,18 +116,18 @@ class JwtAuthenticationTest extends IntegrationTest {
     }
 
     @Test
-    void tokenIssuedBeforePasswordChangeIsUnauthorized() throws Exception {
+    void tokenIssuedBeforeTokensValidAfterIsUnauthorized() throws Exception {
         UUID user = createUser("now()");
         Instant issued = Instant.now().minusSeconds(60);
         expectUnauthorized(withToken(rs256(keys.privateKey(), keys.kid(), user, issued, issued.plusSeconds(900))));
     }
 
     @Test
-    void tokenIssuedInTheSameSecondAsPasswordChangeIsAccepted() throws Exception {
-        // password_changed_at is truncated to seconds before the comparison (D-48).
+    void tokenIssuedInTheSameSecondAsTokensValidAfterIsAccepted() throws Exception {
+        // tokens_valid_after is truncated to seconds before the comparison (D-48, release-1 §6.4).
         UUID user = createUser("date_trunc('second', now()) + interval '0.9 second'");
         Instant issued = Instant.ofEpochSecond(jdbc.queryForObject(
-                "SELECT extract(epoch FROM date_trunc('second', password_changed_at))::bigint FROM users WHERE id = ?",
+                "SELECT extract(epoch FROM date_trunc('second', tokens_valid_after))::bigint FROM users WHERE id = ?",
                 Long.class, user));
         mvc.perform(get(SECURE).header(HttpHeaders.AUTHORIZATION,
                         "Bearer " + rs256(keys.privateKey(), keys.kid(), user, issued, Instant.now().plusSeconds(900))))
@@ -134,8 +135,35 @@ class JwtAuthenticationTest extends IntegrationTest {
     }
 
     @Test
+    void tokenIssuedOneSecondBeforeTokensValidAfterIsUnauthorized() throws Exception {
+        UUID user = createUser("date_trunc('second', now())");
+        Instant validAfter = Instant.ofEpochSecond(jdbc.queryForObject(
+                "SELECT extract(epoch FROM tokens_valid_after)::bigint FROM users WHERE id = ?", Long.class, user));
+        expectUnauthorized(withToken(rs256(keys.privateKey(), keys.kid(), user, validAfter.minusSeconds(1),
+                Instant.now().plusSeconds(900))));
+    }
+
+    @Test
     void logoutRequiresAuthentication() throws Exception {
         expectUnauthorized(mvc.perform(post("/v1/auth/logout")));
+    }
+
+    @Test
+    void unknownAuthRouteRequiresAuthentication() throws Exception {
+        // Allow-list (TECH-01 review п.1): a new route under /v1/auth/ is protected unless listed as public.
+        expectUnauthorized(mvc.perform(post("/v1/auth/sessions")));
+        expectUnauthorized(mvc.perform(get("/v1/auth/email")));
+    }
+
+    @Test
+    void publicAuthRoutesDoNotRequireAuthentication() throws Exception {
+        for (String path : List.of("/v1/auth/email/start", "/v1/auth/email/verify", "/v1/auth/google", "/v1/auth/apple",
+                "/v1/auth/refresh")) {
+            // No handler yet (AUTH-01…03) except the probe: anything but 401 proves the route is public.
+            int status = mvc.perform(post(path).contentType("application/json").content("{}")
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer broken")).andReturn().getResponse().getStatus();
+            assertThat(status).as(path).isNotEqualTo(401);
+        }
     }
 
     @Test

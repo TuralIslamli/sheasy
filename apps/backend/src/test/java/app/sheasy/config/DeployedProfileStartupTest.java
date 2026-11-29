@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -28,7 +29,8 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 
 /**
- * AC: prod fails to start without TRUSTED_PROXY_HOPS or any secret; with full configuration it starts and sends HSTS.
+ * AC: prod fails to start without TRUSTED_PROXY_HOPS or any secret (AUTH-00) or without the email / Google / Apple keys
+ * (PROFILE-06); with full configuration it starts and sends HSTS.
  * Runs the real application with the {@code prod} / {@code stg} profile against the test PostgreSQL and Redis.
  */
 @ExtendWith(OutputCaptureExtension.class)
@@ -50,6 +52,61 @@ class DeployedProfileStartupTest {
                 .hasStackTraceContaining(variable);
     }
 
+    /** PROFILE-06 rule 5: a real email provider needs its API key; the stub does not. */
+    @Test
+    void prodFailsToStartWithRealEmailProviderWithoutApiKey() {
+        assumeTrue(System.getenv("EMAIL_PROVIDER_API_KEY") == null);
+        Map<String, Object> config = fullConfig();
+        config.remove("EMAIL_PROVIDER_API_KEY");
+        assertThatThrownBy(() -> start("prod", config).close())
+                .hasStackTraceContaining("Missing required configuration")
+                .hasStackTraceContaining("EMAIL_PROVIDER_API_KEY");
+    }
+
+    /** D-66: the stub email provider never delivers codes, so prod must not start with it (even with an API key). */
+    @Test
+    void prodFailsToStartWithStubEmailProvider() {
+        Map<String, Object> config = fullConfig();
+        config.put("EMAIL_PROVIDER", "stub");
+        assertThatThrownBy(() -> start("prod", config).close())
+                .hasStackTraceContaining("EMAIL_PROVIDER=stub is not allowed in profile 'prod'");
+    }
+
+    /** Leyla PROFILE-06 F-3: the stub ban does not depend on letter case or spaces. */
+    @ParameterizedTest
+    @ValueSource(strings = {"STUB", "Stub", " stub", "stub "})
+    void prodFailsToStartWithStubInAnyCaseOrPadding(String value) {
+        Map<String, Object> config = fullConfig();
+        config.put("EMAIL_PROVIDER", value);
+        assertThatThrownBy(() -> start("prod", config).close()).hasStackTraceContaining("EMAIL_PROVIDER");
+    }
+
+    /** Leyla PROFILE-06 F-3: the provider is selected by exact match, so a value that is not a lower-case name fails. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Postmark", "post mark", "postmark;", "STUB"})
+    void stgFailsToStartWithMalformedEmailProvider(String value) {
+        Map<String, Object> config = fullConfig();
+        config.put("EMAIL_PROVIDER", value);
+        assertThatThrownBy(() -> start("stg", config).close())
+                .hasStackTraceContaining("EMAIL_PROVIDER must be a lower-case provider name");
+    }
+
+    @Test
+    void stgStartsWithStubEmailProviderWithoutApiKey() {
+        Map<String, Object> config = fullConfig();
+        config.put("EMAIL_PROVIDER", "stub");
+        config.remove("EMAIL_PROVIDER_API_KEY");
+        start("stg", config).close();
+    }
+
+    @Test
+    void smsIsNoLongerRequired() {
+        // D-56: SMS sign-in removed. fullConfig() has no SMS_* key and prod starts (prodStartsWithFullConfigurationAndSendsHsts).
+        assertThat(RequiredConfigGuard.REQUIRED_IN_DEPLOYED).noneMatch(name -> name.startsWith("SMS_"))
+                .contains("EMAIL_PROVIDER", "GOOGLE_CLIENT_IDS", "APPLE_PRIVATE_KEY", "APPLE_TOKEN_ENC_KEY");
+        assertThat(fullConfig()).doesNotContainKey("SMS_PROVIDER");
+    }
+
     @Test
     void stgFailsToStartWithoutTrustedProxyHops() {
         assumeTrue(System.getenv("TRUSTED_PROXY_HOPS") == null);
@@ -66,7 +123,9 @@ class DeployedProfileStartupTest {
         assertThatThrownBy(() -> start("prod", config).close())
                 .satisfies(error -> assertThat(stackTrace(error))
                         .doesNotContain((String) config.get("OTP_PEPPER"))
-                        .doesNotContain((String) config.get("DB_PASSWORD")));
+                        .doesNotContain((String) config.get("DB_PASSWORD"))
+                        .doesNotContain((String) config.get("APPLE_PRIVATE_KEY"))
+                        .doesNotContain((String) config.get("APPLE_TOKEN_ENC_KEY")));
     }
 
     @Test
@@ -129,7 +188,15 @@ class DeployedProfileStartupTest {
         config.put("TURNSTILE_SECRET_KEY", "startup-test-turnstile");
         config.put("FCM_CREDENTIALS", "{}");
         config.put("TRUSTED_PROXY_HOPS", "1");
-        config.put("SMS_PROVIDER", "stub");
+        config.put("EMAIL_PROVIDER", "postmark");
+        config.put("EMAIL_PROVIDER_API_KEY", "startup-test-email-api-key");
+        config.put("SUPPORT_EMAIL", "support@sheasy.az");
+        config.put("GOOGLE_CLIENT_IDS", "ios-client.apps.googleusercontent.com,server-client.apps.googleusercontent.com");
+        config.put("APPLE_BUNDLE_ID", "az.sheasy.app");
+        config.put("APPLE_TEAM_ID", "TEAM123456");
+        config.put("APPLE_KEY_ID", "KEY1234567");
+        config.put("APPLE_PRIVATE_KEY", "startup-test-apple-private-key");
+        config.put("APPLE_TOKEN_ENC_KEY", "startup-test-apple-token-enc-key-0123456789");
         config.put("TERMS_VERSION", "2026-12-01");
         config.put("PRIVACY_POLICY_VERSION", "2026-12-01");
         return config;
