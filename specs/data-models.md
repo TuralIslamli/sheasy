@@ -1,8 +1,8 @@
 # Data Models
 
-Status: R1 (Release 1), draft for review · Updated 2026-11-28 by Sergei
+Status: R1 (Release 1), draft for review · Updated 2026-11-29 by Sergei (D-43 schedule, D-45 no limits, D-46 deletion, D-48 security)
 Database: PostgreSQL 16 (ADR-0002), migrations with Flyway. Ephemeral state: Redis (ADR-0004).
-Scope: `specs/release-1.md`. API contract: `specs/api.openapi.yaml` 0.2.0.
+Scope: `specs/release-1.md`. API contract: `specs/api.openapi.yaml` 0.3.0.
 
 ## Conventions
 
@@ -21,7 +21,9 @@ Scope: `specs/release-1.md`. API contract: `specs/api.openapi.yaml` 0.2.0.
 erDiagram
   users ||--|| master_profiles : has
   master_profiles ||--o{ master_slugs : "current + historical"
-  master_profiles ||--o{ working_hours : has
+  master_profiles ||--o{ working_days : "weekly hours"
+  working_days ||--o{ working_breaks : "0-3 breaks"
+  master_profiles ||--o{ days_off : "date exceptions"
   master_profiles ||--o{ services : offers
   master_profiles ||--o{ clients : owns
   master_profiles ||--o{ appointments : owns
@@ -43,8 +45,11 @@ Account and credentials.
 | `locale` | varchar(2) | no | `'az'` | `CHECK (locale IN ('az','ru','en'))` |
 | `status` | varchar(16) | no | `'active'` | `CHECK (status IN ('active'))` — only value in R1; kept for future blocking |
 | `subscription_tier` | varchar(8) | no | `'free'` | `CHECK (subscription_tier IN ('free','pro'))`; always `free` in R1 |
-| `password_changed_at` | timestamptz | no | `now()` | |
+| `password_changed_at` | timestamptz | no | `now()` | access tokens with `iat` < this value (seconds) are rejected |
 | `last_login_at` | timestamptz | yes | | |
+| `terms_accepted_at` | timestamptz | no | | set at registration (D-48) |
+| `terms_version` | varchar(16) | no | | accepted Terms version, e.g. `2026-12-01` |
+| `privacy_policy_version` | varchar(16) | no | | accepted Privacy Policy version |
 | `created_at`, `updated_at` | timestamptz | no | `now()` | |
 
 Indexes: `UNIQUE (phone_number)`.
@@ -86,19 +91,53 @@ Indexes: `(master_id, created_at DESC)`; partial index `(master_id, created_at) 
 
 Resolution: `GET /public/masters/{slug}` → `master_slugs.slug = lower(:slug)` → `master_id` → profile; `NULL` master → 404.
 
-## 4. `working_hours`
+## 4. Work schedule (D-43)
+
+Effective working time of a local date = (no day off on that date) ∧ (working day of its weekday) → `[start_time, end_time)` minus all breaks of that weekday. Rules: release-1 §6.9. All writes run under the per-master lock.
+
+### 4.1 `working_days`
+
+One row per **working** weekday of a master; a missing weekday = non-working.
+
+| Column | Type | Null | Default | Notes |
+|---|---|---|---|---|
+| `master_id` | uuid | no | | FK → `master_profiles.id` ON DELETE CASCADE |
+| `weekday` | smallint | no | | `CHECK (weekday BETWEEN 1 AND 7)` (1 = Monday) |
+| `start_time` | time | no | | `CHECK (extract(minute FROM start_time)::int % 15 = 0 AND extract(second FROM start_time) = 0)` |
+| `end_time` | time | no | | same grid check; `CHECK (start_time < end_time AND end_time <= '23:45')` |
+| `created_at`, `updated_at` | timestamptz | no | `now()` | |
+
+PK: `(master_id, weekday)`.
+
+### 4.2 `working_breaks`
+
+| Column | Type | Null | Default | Notes |
+|---|---|---|---|---|
+| `id` | uuid | no | | PK |
+| `master_id` | uuid | no | | part of FK |
+| `weekday` | smallint | no | | FK `(master_id, weekday)` → `working_days (master_id, weekday)` ON DELETE CASCADE |
+| `start_time` | time | no | | 15-min grid check as above |
+| `end_time` | time | no | | 15-min grid check; `CHECK (start_time < end_time)` |
+| `created_at` | timestamptz | no | `now()` | |
+
+Indexes: `(master_id, weekday, start_time)`.
+Rules enforced by the application (inside the per-master lock): ≤ 3 rows per `(master_id, weekday)`; break strictly inside the working period of the day (`day.start_time < start_time`, `end_time < day.end_time`); no overlap between breaks of one day. `PUT /v1/me/working-hours` = delete all `working_days` rows of the master (cascades breaks) + insert in one transaction.
+
+### 4.3 `days_off`
+
+Non-working dates (single date or inclusive range, e.g. vacation).
 
 | Column | Type | Null | Default | Notes |
 |---|---|---|---|---|
 | `id` | uuid | no | | PK |
 | `master_id` | uuid | no | | FK → `master_profiles.id` ON DELETE CASCADE |
-| `weekday` | smallint | no | | `CHECK (weekday BETWEEN 1 AND 7)` (1 = Monday) |
-| `start_time` | time | no | | `CHECK (extract(minute FROM start_time)::int % 15 = 0 AND extract(second FROM start_time) = 0)` |
-| `end_time` | time | no | | same grid check; `CHECK (start_time < end_time AND end_time <= '23:45')` |
-| `created_at` | timestamptz | no | `now()` | |
+| `start_date` | date | no | | local date (Asia/Baku) |
+| `end_date` | date | no | | inclusive; `CHECK (start_date <= end_date AND end_date - start_date <= 365)` |
+| `label` | varchar(60) | yes | | visible only to the master; never logged, never public |
+| `created_at`, `updated_at` | timestamptz | no | `now()` | |
 
-Indexes: `(master_id, weekday, start_time)`.
-Rules enforced by application (inside the per-master lock): ≤ 3 rows per `(master_id, weekday)`; no overlap within a weekday. `PUT` = delete all rows of the master + insert in one transaction.
+Indexes: `(master_id, end_date)` (list of current/future ranges; slot engine lookup `start_date <= :to AND end_date >= :from`).
+Rules enforced by the application (inside the per-master lock): no overlap between ranges of one master (inclusive dates); `start_date >= today` on create; `end_date <= today + 365`; ≤ 100 rows with `end_date >= today` per master (technical cap). Ended rows are kept until account deletion and are not returned by the API.
 
 ## 5. `services`
 
@@ -115,7 +154,7 @@ Rules enforced by application (inside the per-master lock): ≤ 3 rows per `(mas
 | `created_at`, `updated_at` | timestamptz | no | `now()` | |
 
 Indexes: `UNIQUE (master_id, lower(name)) WHERE deleted_at IS NULL`; `(master_id, created_at) WHERE deleted_at IS NULL`.
-Limit 50 non-deleted per master — application check (inside the per-master lock).
+No limit on the number of services (D-45).
 
 ## 6. `clients`
 
@@ -162,6 +201,7 @@ Indexes:
 - `(master_id, starts_at) WHERE status <> 'cancelled'` — slot calculation.
 - `(client_id, starts_at DESC)` — client history.
 - `(master_id, created_at) WHERE source = 'online'` — master daily limit L5.
+- Schedule conflicts (`GET /v1/me/schedule-conflicts`) use `(master_id, starts_at) WHERE status <> 'cancelled'` filtered by `status = 'scheduled' AND starts_at >= now()`.
 
 No DB exclusion constraint on overlap: manual appointments may overlap by design (`allowOverlap`). Online bookings are protected by the per-master lock + re-check.
 
@@ -175,18 +215,18 @@ Metadata of appointments created through the public page (1:1 with `appointments
 |---|---|---|---|---|
 | `appointment_id` | uuid | no | | PK, FK → `appointments.id` ON DELETE CASCADE |
 | `master_id` | uuid | no | | FK → `master_profiles.id` ON DELETE CASCADE |
-| `client_phone` | varchar(13) | no | | as entered (for limits L1/L2 across masters) |
-| `ip_hash` | varchar(64) | yes | | HMAC-SHA256(ip, secret), nulled after 90 days |
+| `client_phone_hash` | varchar(64) | no | | HMAC-SHA256(`HMAC_SECRET`, E.164 phone), 64 hex chars; for limits L1 (per master) and L2 (all masters). Raw phone is **not** stored here (D-48) |
+| `ip_hash` | varchar(64) | yes | | HMAC-SHA256(ip, secret), nulled after 90 days; used by L7 |
 | `device_hash` | varchar(64) | yes | | HMAC-SHA256(X-Device-Id, secret), nulled after 90 days |
 | `locale` | varchar(2) | no | | page language |
 | `consent_accepted_at` | timestamptz | no | | |
-| `privacy_policy_version` | varchar(16) | no | | e.g. `2026-12-01` |
+| `privacy_policy_version` | varchar(16) | no | | e.g. `2026-12-01`; one version id for AZ/RU/EN texts, `locale` says which text was shown |
 | `created_at` | timestamptz | no | `now()` | |
 
-Indexes: `(client_phone, created_at)`; `(device_hash, created_at)`; `(master_id, created_at)`.
+Indexes: `(client_phone_hash, created_at)`; `(master_id, client_phone_hash)`; `(device_hash, created_at)`; `(master_id, ip_hash, created_at)`; `(master_id, created_at)`.
 Retention job (daily): `UPDATE online_bookings SET ip_hash = NULL, device_hash = NULL WHERE created_at < now() - interval '90 days'`.
 
-⚠️ Assumption (needs confirmation, Leyla): storing `client_phone` here duplicates `clients.phone_number`; needed because L2 counts across masters. Q-39.
+Limit queries (release-1 §6.13): L1 = rows with `master_id`, `client_phone_hash` joined to `appointments` with `status = 'scheduled' AND starts_at > now()`; L2 = rows with `client_phone_hash` and `created_at > now() - 24 h`; L3 = by `device_hash`; L5 = by `master_id`; L7 = by `(master_id, ip_hash)` and `created_at > now() - 24 h`. `client_phone_hash` is kept for the life of the row (needed for L1 of future appointments); it is a pseudonym, not reversible without `HMAC_SECRET`.
 
 ## 9. `devices`
 
@@ -212,19 +252,22 @@ Max 10 per user (the least recently seen is deleted on the 11th). Push language 
 | `otp:ch:{challengeId}` | `{phoneHash, purpose, codeHash, attempts, sendsAt}` | 300 s |
 | `otp:last:{purpose}:{phoneHash}` | timestamp of last send (resend cooldown) | 60 s |
 | `otp:sms:{phoneHash}` | counter of SMS sent | rolling 3600 s |
+| `otp:sms:global:{yyyy-MM-dd}` | counter of SMS sent per local day (Asia/Baku), compared with `SMS_DAILY_CAP` | 172800 s |
+| `otp:sms:global:alert:{yyyy-MM-dd}:{50\|100}` | flag: alert already raised today | 172800 s |
 | `otp:ip:{ipHash}` | counter of OTP requests | rolling 3600 s |
 | `otp:lock:{purpose}:{phoneHash}` | lock after 3 wrong attempts | 300 s |
 | `vt:{tokenHash}` | `{userPhone, purpose}` verification token | 900 s |
-| `rt:{tokenHash}` | `{userId, familyId, rotatedAt?}` refresh token | 30 days |
+| `rt:{tokenHash}` | `{userId, familyId, rotatedAt?, childHash?}` refresh token; `rotatedAt` + `childHash` used for the 30 s reuse grace (release-1 §6.4) | 30 days |
 | `rt:user:{userId}` | sorted set of active `familyId` by creation (max 10) | 30 days |
 | `login:fail:{phoneHash}` / `login:lock:{phoneHash}` | counter / lock | 900 s |
 | `login:ip:{ipHash}` | failed-login counter | 900 s |
 | `slugchk:{userId}` | availability-check counter | 60 s |
-| `idem:booking:{key}` | `{requestHash, status, responseBody}` | 24 h |
-| `rl:public:get:{ipHash}` | counter | 60 s |
-| `rl:public:post:{ipHash}:h` / `:d` | counters | 3600 s / 86400 s |
+| `idem:booking:{key}` | `{requestHash, status, responseBody}` — body contains client name and master phone; values never logged | 24 h |
+| `rl:public:get:{ipHash}` | counter (L6) | 60 s |
+| `rl:public:get:internal` | counter for requests with a valid `X-Internal-Key` (600 / min) | 60 s |
+| `rl:public:post:{ipHash}:h` / `:d` | counters (L4) | 3600 s / 86400 s |
 
-`phoneHash`, `ipHash` = HMAC-SHA256 with server secret (no raw PII in Redis keys).
+`phoneHash`, `ipHash` = HMAC-SHA256 with server secret (no raw PII in Redis keys). Redis must not have persistent dumps outside the provider (D-48).
 
 ## 11. Deferred entities (not created in R1 migrations)
 
@@ -234,7 +277,7 @@ Kept for continuity; will be specified fully when their release is planned.
 
 - `id`, `master_id`, `appointment_id` (nullable), `type` (`income` | `expense`), `category`, `amount`, `currency` (`AZN`), `occurred_at`, `notes`, `created_at`, `updated_at`.
 
-### Subscription (Pro — deferred by D-25)
+### Subscription (paid add-ons — deferred by D-25, D-45)
 
 - `id`, `master_id`, `plan`, `status`, `provider`, `provider_customer_id`, `provider_subscription_id`, `current_period_ends_at`, `created_at`, `updated_at`.
 
@@ -245,7 +288,11 @@ Kept for continuity; will be specified fully when their release is planned.
 | Removed `users.email` | Auth is phone + password only (PRD §3); closes Q-11 |
 | `master_profiles.profession` → `sectors[]` | Multi-select of 10 sectors in mobile code and Figma |
 | Added `slug_customized`, `booking_enabled`, `buffer_minutes`, `onboarding_completed_at`; new `master_slugs` | Public booking link (D-29), onboarding (D-20) |
-| Added `working_hours`, `online_bookings`, `devices` | R1 scope (D-30, D-32, D-33) |
+| Added `online_bookings`, `devices` | R1 scope (D-30, D-32, D-33) |
+| `working_hours` (intervals) replaced by `working_days` + `working_breaks`; added `days_off` (2026-11-29) | D-43 |
+| `online_bookings.client_phone` → `client_phone_hash` (2026-11-29) | D-48 |
+| `users`: added `terms_accepted_at`, `terms_version`, `privacy_policy_version` (2026-11-29) | D-48 |
+| Removed the 50-services application limit (2026-11-29) | D-45 |
 | `appointments`: added `service_name`, `duration_minutes` snapshot, `booked_name`, `status_changed_at`, `cancelled_at`; `service_id` nullable; `source` kept | Snapshot rules, online booking |
 | `services`: added `deleted_at` | Soft delete |
 | `clients`: added `last_activity_at`; `phone_number` nullable | Auto-population from appointments |

@@ -1,6 +1,6 @@
 ## 🎫 TASK: [UI-25] Mobile: Calendar and Home on real data, appointment detail and statuses
 
-Owner: **Ivan** (senior) · Complexity: **L**
+Owner: **Ivan** (senior) · Complexity: **L** · Updated 2026-11-29 (D-48 cache encryption)
 
 ### Context
 Calendar and Home exist on mocks. R1 makes them real, adds appointment detail with status changes and cancel, and the «Online» badge (D-29).
@@ -14,7 +14,7 @@ Calendar `docs/design/figma-export/calendar/`, Home `home/`. node ID = <TO_FILL_
 - Card: time, client name, service, duration (localized — fixes R-15), price, status colour, «Online» badge when `source=online`.
 - Detail sheet: client (name, phone with «Zəng et» `tel:`), service, date/time, duration, price, notes, `bookedName` line «Online adı: …» when present; actions by status: scheduled → «Redaktə et», «Tamamlandı», «Gəlmədi» (only if started), «Ləğv et»; completed/no_show → «Gözlənilir»-ə qaytar and switch between them; cancelled → none.
 - Cancel confirm; for `source=online` after cancel show hint `appt_cancel_online_hint` + «Zəng et».
-- Home (R1): greeting (D-20), «Bu gün» card: count and sum (₼) of today's non-cancelled appointments, «Gözləyən qeydlər» list (today, scheduled, from now) — fixes R-11. Weekly income card and bell hidden (⚠️ Q-44).
+- Home (R1): greeting (D-20), «Bu gün» card: count and sum (₼) of today's non-cancelled appointments, «Gözləyən qeydlər» list (today, scheduled, from now) — fixes R-11. Weekly income card and bell hidden (D-41).
 - Light/dark.
 
 ### Components
@@ -26,7 +26,8 @@ Existing calendar widgets, new `AppointmentDetailSheet`, `OnlineBadge`, `StatusA
 3. Status change → `POST /status`; `409 INVALID_STATUS_TRANSITION` → toast `error_generic` + reload.
 4. Times shown in Asia/Baku.
 5. Push tap / deep link `appointmentId` opens the detail sheet (used by UI-29).
-6. Cache last loaded range in Hive `appointments_cache` for instant display; always revalidate.
+6. Cache last loaded range in Hive `appointments_cache` opened through `SecureCache` (encrypted, UI-20) for instant display; always revalidate. The cache is wiped on logout, session expiry and account deletion.
+7. Day-off markers in the calendar are implemented by UI-31 on these widgets; the detail sheet is also opened from the conflicts sheet (UI-31).
 
 ### Data
 `GET /v1/appointments`, `GET /v1/appointments/{id}`, `POST /v1/appointments/{id}/status`, `GET /v1/me`.
@@ -50,6 +51,7 @@ Keys from release-1 §9: `status_*`, `badge_online`, `appt_cancel_online_hint`; 
 - [ ] Duration shows «1 saat 30 dəq» in AZ, «1 ч 30 мин» in RU, «1 h 30 min» in EN.
 - [ ] Home «Bu gün» shows count and sum of today's non-cancelled appointments; weekly card and bell are not shown.
 - [ ] With device tz ≠ Asia/Baku, an appointment at `06:00Z` shows at 10:00.
+- [ ] `appointments_cache` is opened with a cipher (unit test: opening it without the key fails).
 
 ### Definition of Done
 analyze clean; widget tests for states; golden for card (manual/online × 4 statuses) light+dark; AZ/RU/EN.

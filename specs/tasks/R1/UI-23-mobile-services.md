@@ -1,6 +1,6 @@
 ## 🎫 TASK: [UI-23] Mobile: services and prices screen (Settings → «Xidmətlər»)
 
-Owner: **Yuri** (junior), review **Ivan** · Complexity: **M**
+Owner: **Yuri** (junior), review **Ivan** · Complexity: **M** · Updated 2026-11-29 (D-45: no service limit)
 
 ### Context
 Masters set up what clients can book online and what they pick when creating an appointment (D-30).
@@ -13,7 +13,6 @@ Not drawn (M11 Settings sub-screen). HTML prototype by Aleksandra `docs/design/p
 - Empty: «Hələ xidmət yoxdur» + «İlk xidməti əlavə edin» button.
 - Loading (skeleton), error with retry.
 - Edit sheet: name, duration picker (15–480, step 5; quick chips 30/45/60/90/120), price (AZN, decimal keyboard, up to 2 decimals), switch «Online qeyddə göstər» (`isActive`), «Sil» with confirm.
-- Limit reached (50): add button disabled + `err_service_limit`.
 - Light/dark.
 
 ### Components
@@ -41,14 +40,13 @@ Not drawn (M11 Settings sub-screen). HTML prototype by Aleksandra `docs/design/p
 | `service_hidden_badge` | Gizli | Скрыта | Hidden |
 | `service_delete_confirm` | Xidmət silinsin? Mövcud qeydlər dəyişməyəcək | Удалить услугу? Существующие записи не изменятся | Delete service? Existing appointments will not change |
 | `err_service_exists` | Bu adda xidmət artıq var | Услуга с таким названием уже есть | A service with this name already exists |
-| `err_service_limit` | Maksimum 50 xidmət əlavə etmək olar | Можно добавить не больше 50 услуг | You can add up to 50 services |
 
 ### ✅ Acceptance Criteria
 - [ ] When a service «Pedikür», 60, `45` is saved, then the list shows «Pedikür · 1 saat · 45 ₼».
 - [ ] When price `10,555` is typed, then input stops at 2 decimals.
 - [ ] When a duplicate name is saved, then `err_service_exists` under the name field.
 - [ ] When `isActive` is off, then the item shows «Gizli».
-- [ ] When 50 services exist, then add is disabled with `err_service_limit`.
+- [ ] When 60 services exist, then the add button is still enabled and a 61st can be created (no limit, D-45).
 - [ ] Delete asks for confirmation and removes the item.
 
 ### Definition of Done

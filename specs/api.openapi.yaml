@@ -1,12 +1,12 @@
 openapi: 3.0.3
 info:
   title: Sheasy API
-  version: 0.2.0
+  version: 0.3.0
   description: |
-    Source-of-truth API contract for Sheasy. Version 0.2.0 = Release 1 (R1) scope, see `specs/release-1.md`.
+    Source-of-truth API contract for Sheasy. Version 0.3.0 = Release 1 (R1) scope, see `specs/release-1.md`.
 
     Conventions:
-    - All paths are prefixed with `/v1`. Base URL: `https://{API_DOMAIN}/v1` (see server variables). Domains are not final (Tural decides between sheasy.az / sheasy.com — open question Q-48); `{API_DOMAIN}` and `{WEB_DOMAIN}` are placeholders.
+    - All paths are prefixed with `/v1`. Base URL: `https://{API_DOMAIN}/v1` (see server variables). Domains (D-47): `{API_DOMAIN}` default `api.sheasy.az`, `{WEB_DOMAIN}` default `sheasy.az`; both are configuration (`API_DOMAIN`, `WEB_DOMAIN`), never hard-coded. `sheasy.com` redirects (308) to `sheasy.az`; there is no API on `sheasy.com`.
     - JSON, UTF-8, camelCase fields.
     - Timestamps: RFC 3339. Requests accept any offset; responses use UTC (`Z`).
     - Local dates (`YYYY-MM-DD`) and local times (`HH:mm`) are in the master timezone `Asia/Baku`.
@@ -19,19 +19,32 @@ info:
 
     Changes vs 0.1.0 (draft, no consumers existed):
     - Registration reordered to match mobile/Figma flow: `POST /v1/auth/otp/request` → `POST /v1/auth/verify-otp` → `POST /v1/auth/register`.
-      `RegisterRequest` now takes `verificationToken` instead of `phoneNumber`; `verify-otp` now returns `OtpVerificationResponse` instead of tokens. See open question Q-30.
-    - `ErrorResponse` gained `traceId` (Q-47).
+      `RegisterRequest` now takes `verificationToken` instead of `phoneNumber`; `verify-otp` now returns `OtpVerificationResponse` instead of tokens (Q-30, closed by D-41).
+    - `ErrorResponse` gained `traceId` (D-41).
+
+    Changes vs 0.2.0 (2026-11-29; no consumers existed yet):
+    - Work schedule (D-43): `WorkingDay` is now `{weekday, isWorking, start, end, breaks[]}` (one working period + 0–3 breaks) instead of `intervals[]`;
+      `LocalTime` accepts any minute (`HH:mm`), the 15-minute grid is a business rule (`WORKING_HOURS_INVALID` reason `not_on_grid`).
+      New: `GET/POST /v1/me/days-off`, `PATCH/DELETE /v1/me/days-off/{dayOffId}`, `GET /v1/me/schedule-conflicts`; error codes `DAY_OFF_INVALID`, `DAY_OFF_OVERLAP`, `DAY_OFF_LIMIT`.
+    - Services: no count limit (D-45); `SERVICE_LIMIT_REACHED` removed.
+    - Auth (D-48): `OtpVerificationResponse.legal`; `RegisterRequest.acceptedTermsVersion` + `acceptedPrivacyPolicyVersion`; `LEGAL_VERSION_MISMATCH`;
+      `PASSWORD_POLICY_VIOLATION.details.reason`; global daily SMS cap (`RATE_LIMITED`).
+    - Public booking (D-48): unified `429 BOOKING_LIMIT_REACHED` without `details` and with `Retry-After: 3600` for every booking limit (L1–L5, L7);
+      new limit L7 (3 per IP per master per 24 h); L5 = 20; `PublicMaster.captchaRequired`; `CreatePublicBookingRequest.captchaToken`; `CAPTCHA_INVALID`;
+      optional `X-Internal-Key` on `GET /v1/public/masters/{slug}` (server-side web requests).
+    - Domains fixed (D-47).
 servers:
   - url: https://{apiDomain}
-    description: Environment API host (production / staging / development). Paths already include `/v1`.
+    description: Environment API host. Paths already include `/v1`. Production `api.sheasy.az`; staging host is set in R1-06 (e.g. `api-stg.sheasy.az`); local `localhost:8080` uses `http`.
     variables:
       apiDomain:
-        default: api.example.invalid
-        description: "API_DOMAIN — final value pending Tural's domain decision (Q-48), e.g. api.<WEB_DOMAIN>, api-stg.<WEB_DOMAIN>, api-dev.<WEB_DOMAIN>."
+        default: api.sheasy.az
+        description: "API_DOMAIN (D-47). Production default `api.sheasy.az`."
 tags:
   - name: Auth
   - name: Profile
   - name: WorkingHours
+  - name: Schedule
   - name: Services
   - name: Appointments
   - name: Clients
@@ -48,9 +61,11 @@ paths:
       operationId: requestOtp
       security: []
       description: |
-        Rules: OTP 6 digits, TTL 300 s; resend not earlier than 60 s; max 3 SMS per phone per 60 min; max 10 requests per IP per 60 min.
+        Rules: OTP 6 digits, TTL 300 s; resend not earlier than 60 s; max 3 SMS per phone per 60 min; max 10 requests per IP per 60 min (409 answers count too).
+        Phone prefix must be in backend config `ALLOWED_MOBILE_PREFIXES` (default 10,50,51,55,60,70,77,99) → else 400 PHONE_NOT_ALLOWED.
+        Global daily SMS cap `SMS_DAILY_CAP` (default 300 per local day, Asia/Baku): when reached → 429 RATE_LIMITED, `Retry-After` = seconds until next local midnight.
         `registration` for a registered phone → 409 PHONE_ALREADY_REGISTERED (no SMS).
-        `password_reset` for an unregistered phone → 202 with a challenge, but no SMS is sent.
+        `password_reset` for an unregistered phone → 202 with a challenge, but no SMS is sent (not counted in the global cap).
       requestBody:
         required: true
         content:
@@ -93,7 +108,8 @@ paths:
       security: []
       description: |
         Max 3 wrong attempts per challenge; the 3rd wrong attempt deletes the challenge and locks verification for this phone + purpose for 300 s.
-        Returns `verificationToken` (TTL 900 s, single use) for `/auth/register` or `/auth/password/reset`.
+        Returns `verificationToken` (TTL 900 s, single use) for `/auth/register` or `/auth/password/reset`, and the current legal document versions
+        (`legal`) that the registration step must echo back (D-48).
       requestBody:
         required: true
         content:
@@ -128,7 +144,9 @@ paths:
       summary: Create the master account (after OTP) and start a session
       operationId: register
       security: []
-      description: Creates user + master profile (slug `usta-xxxxxx`, `bookingEnabled=true`, `bufferMinutes=0`, `timezone=Asia/Baku`, `subscriptionTier=free`).
+      description: |
+        Creates user + master profile (slug `usta-xxxxxx`, `bookingEnabled=true`, `bufferMinutes=0`, `timezone=Asia/Baku`, `subscriptionTier=free`).
+        Stores `terms_accepted_at = now()`, `terms_version`, `privacy_policy_version` (D-48). Password is NFC-normalized before checks and hashing.
       requestBody:
         required: true
         content:
@@ -143,7 +161,9 @@ paths:
               schema:
                 $ref: "#/components/schemas/AuthTokensResponse"
         "400":
-          description: VALIDATION_ERROR | PASSWORD_POLICY_VIOLATION
+          description: |
+            VALIDATION_ERROR | PASSWORD_POLICY_VIOLATION (details.reason = too_short | too_long | too_many_bytes | missing_letter | missing_digit | common | contains_phone)
+            | LEGAL_VERSION_MISMATCH (details.termsVersion, details.privacyPolicyVersion = current versions)
           content:
             application/json:
               schema:
@@ -250,7 +270,9 @@ paths:
       summary: Set a new password after OTP verification (purpose password_reset)
       operationId: resetPassword
       security: []
-      description: Revokes all existing sessions and device registrations of the user, then starts a new session.
+      description: |
+        Revokes all existing sessions and device registrations of the user, sets `password_changed_at` (access tokens issued earlier are rejected), then starts a new session.
+        Same NFC normalization and password policy as registration.
       requestBody:
         required: true
         content:
@@ -265,7 +287,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/AuthTokensResponse"
         "400":
-          description: VALIDATION_ERROR | PASSWORD_POLICY_VIOLATION
+          description: VALIDATION_ERROR | PASSWORD_POLICY_VIOLATION (details.reason as in register)
           content:
             application/json:
               schema:
@@ -317,6 +339,9 @@ paths:
       tags: [Profile]
       summary: Permanently delete the account and all its data
       operationId: deleteMe
+      description: |
+        Immediate and irreversible (D-46): no grace period, no restore. Password is NFC-normalized; a wrong password counts toward the login lockout (429 LOGIN_LOCKED).
+        Deletes user, profile, services, working days and breaks, days off, clients, appointments, online booking metadata, devices; slugs stay reserved.
       requestBody:
         required: true
         content:
@@ -326,8 +351,19 @@ paths:
       responses:
         "204":
           description: Deleted; all sessions revoked
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           description: UNAUTHORIZED | INVALID_CREDENTIALS (wrong password)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: LOGIN_LOCKED (5 wrong passwords per phone in 15 min)
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
           content:
             application/json:
               schema:
@@ -443,9 +479,12 @@ paths:
           $ref: "#/components/responses/Unauthorized"
     put:
       tags: [WorkingHours]
-      summary: Replace the whole weekly schedule atomically
+      summary: Replace the whole weekly schedule (working hours + breaks) atomically
       operationId: replaceWorkingHours
-      description: Weekdays not present in `days` become days off. Each weekday at most once.
+      description: |
+        Weekdays not present in `days` become non-working. Each weekday at most once. Times on a 15-minute grid, `start < end ≤ 23:45`.
+        Breaks (0–3 per working day) lie strictly inside `start–end` and do not overlap. Existing appointments are never changed (D-43);
+        call `GET /v1/me/schedule-conflicts` after saving to list appointments that fall outside the new schedule.
       requestBody:
         required: true
         content:
@@ -460,11 +499,162 @@ paths:
               schema:
                 $ref: "#/components/schemas/WorkingHours"
         "400":
-          description: VALIDATION_ERROR | WORKING_HOURS_INVALID (details.weekday, details.reason = overlap | not_on_grid | start_not_before_end | too_many_intervals | duplicate_weekday)
+          description: |
+            VALIDATION_ERROR | WORKING_HOURS_INVALID (details.weekday; details.breakIndex for break errors;
+            details.reason = duplicate_weekday | not_on_grid | start_not_before_end | hours_required | hours_on_day_off | too_many_breaks
+            | break_start_not_before_end | break_outside_hours | break_overlap)
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+
+  # ───────────────────────────── Schedule: days off and conflicts (D-43) ─────────────────────────────
+  /v1/me/days-off:
+    get:
+      tags: [Schedule]
+      summary: Current and future days off (endDate ≥ today), sorted by startDate asc
+      operationId: listDaysOff
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/DayOff"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+    post:
+      tags: [Schedule]
+      summary: Add a day off (single date or inclusive date range)
+      operationId: createDayOff
+      description: |
+        `startDate ≥ today`, `endDate ≥ startDate`, `endDate − startDate ≤ 365`, `endDate ≤ today + 365` (local dates, Asia/Baku).
+        Must not overlap another day-off range of the master (adjacent ranges allowed). At most 100 ranges with `endDate ≥ today` (technical cap).
+        Existing appointments on these dates are not changed (D-43); online slots on these dates disappear immediately.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateDayOffRequest"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DayOff"
+        "400":
+          description: VALIDATION_ERROR | DAY_OFF_INVALID (details.reason = start_in_past | end_before_start | too_long | beyond_horizon)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: DAY_OFF_OVERLAP (details.conflictingDayOffId)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: DAY_OFF_LIMIT (100 current or future ranges)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/me/days-off/{dayOffId}:
+    parameters:
+      - $ref: "#/components/parameters/DayOffId"
+    patch:
+      tags: [Schedule]
+      summary: Change dates or label of a current or future day off
+      operationId: updateDayOff
+      description: |
+        Same rules as create for the resulting range, except that a `startDate` already in the past may stay unchanged (ongoing vacation).
+        Ended ranges (`endDate < today`), unknown ids and ids of another master → 404 NOT_FOUND.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateDayOffRequest"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DayOff"
+        "400":
+          description: VALIDATION_ERROR | DAY_OFF_INVALID (details.reason as in create)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: DAY_OFF_OVERLAP (details.conflictingDayOffId)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      tags: [Schedule]
+      summary: Delete a current or future day off (also an ongoing one)
+      operationId: deleteDayOff
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+  /v1/me/schedule-conflicts:
+    get:
+      tags: [Schedule]
+      summary: Future scheduled appointments that fall outside the current schedule
+      operationId: listScheduleConflicts
+      description: |
+        Conflict = appointment with status `scheduled`, `startsAt ≥ now`, local start date in [from, to], and either the date is inside a day off
+        (`reason = day_off`) or `[startsAt, endsAt)` is not fully inside one effective working interval of that date (`reason = outside_working_hours`).
+        Any source (manual and online). Computed on request, `Cache-Control: no-store`. Returns `total` and the first 100 items by `startsAt` asc.
+      parameters:
+        - name: from
+          in: query
+          required: false
+          description: Local date, default today; must be ≥ today.
+          schema:
+            type: string
+            format: date
+        - name: to
+          in: query
+          required: false
+          description: Local date inclusive, default today + 365; `to ≥ from`, `to − from ≤ 365`.
+          schema:
+            type: string
+            format: date
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ScheduleConflictsResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
 
@@ -500,6 +690,7 @@ paths:
       tags: [Services]
       summary: Create a service
       operationId: createService
+      description: No limit on the number of services (D-45).
       requestBody:
         required: true
         content:
@@ -519,12 +710,6 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "409":
           description: SERVICE_NAME_EXISTS
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "422":
-          description: SERVICE_LIMIT_REACHED (50 non-deleted services)
           content:
             application/json:
               schema:
@@ -742,7 +927,7 @@ paths:
         - name: query
           in: query
           required: false
-          description: 1–60 chars. Substring of name (case-insensitive); if it contains ≥ 3 digits, also substring of phone digits.
+          description: 1–60 chars. Substring of name (case-insensitive); if it contains ≥ 3 digits, also substring of phone digits. Contains PII — the query string of this endpoint is never written to access logs (D-48).
           schema:
             type: string
             minLength: 1
@@ -884,8 +1069,15 @@ paths:
       security: []
       description: |
         `slug` may be a historical slug; the response `slug` is always the current one (web redirects with 308 if different).
-        Response is cacheable: `Cache-Control: public, max-age=60`. Rate limit 120 req/min per IP.
-        Never returns the master phone or any client data.
+        Response is cacheable: `Cache-Control: public, max-age=60`. Rate limit 120 req/min per IP; requests with a valid `X-Internal-Key`
+        (Next.js server only) use a separate bucket of 600 req/min instead. Never returns the master phone or any client data.
+      parameters:
+        - name: X-Internal-Key
+          in: header
+          required: false
+          description: Server-side web secret `WEB_INTERNAL_KEY`. Missing or wrong → normal per-IP limit, no error. Never sent from a browser, never logged.
+          schema:
+            type: string
       responses:
         "200":
           description: OK
@@ -911,6 +1103,7 @@ paths:
       security: []
       description: |
         Slot step 15 min; lead time 60 min; horizon today..today+30 (local Asia/Baku). Dates beyond the horizon return empty `slots`.
+        Days off, non-working weekdays and breaks produce no slots; a service never overlaps a break (D-43). The response never says why a date or time is unavailable.
         `Cache-Control: no-store`. Rate limit 120 req/min per IP.
       parameters:
         - name: serviceId
@@ -970,7 +1163,11 @@ paths:
       security: []
       description: |
         Creates appointment (status scheduled, source online), finds or creates the client by phone, then (after commit) sends push to the master.
-        Limits: 2 active future online bookings per phone per master; 5 per phone / 24 h; 5 per X-Device-Id / 24 h; 10 POSTs per IP / 60 min and 30 / 24 h; 50 per master / 24 h.
+        Limits (D-48): L1 2 active future online bookings per phone per master; L2 5 per phone / 24 h; L3 5 per X-Device-Id / 24 h;
+        L4 10 POSTs per IP / 60 min and 30 / 24 h; L5 20 per master / 24 h; L7 3 per (IP, master) / 24 h.
+        Every limit returns the same `429 BOOKING_LIMIT_REACHED` without `details` and with `Retry-After: 3600`; the limit type is only logged.
+        When backend flag `BOOKING_CAPTCHA_ENABLED=true` (`PublicMaster.captchaRequired`), `captchaToken` (Cloudflare Turnstile) is required.
+        There is no endpoint for the client to cancel or reschedule (D-44); the confirmation contains the master's phone.
       parameters:
         - name: Idempotency-Key
           in: header
@@ -1000,7 +1197,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/PublicBookingConfirmation"
         "400":
-          description: VALIDATION_ERROR | PHONE_NOT_ALLOWED | CONSENT_REQUIRED
+          description: VALIDATION_ERROR | PHONE_NOT_ALLOWED | CONSENT_REQUIRED | CAPTCHA_INVALID (captcha required and missing, invalid, expired or not verifiable)
           content:
             application/json:
               schema:
@@ -1024,7 +1221,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "429":
-          description: BOOKING_LIMIT_REACHED (details.limit = phone_per_master | phone_daily | device_daily | master_daily) | RATE_LIMITED
+          description: BOOKING_LIMIT_REACHED — one answer for any limit L1–L5, L7; no `details`; `Retry-After` is always 3600.
           headers:
             Retry-After:
               $ref: "#/components/headers/RetryAfter"
@@ -1062,6 +1259,13 @@ components:
         format: uuid
     ClientId:
       name: clientId
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    DayOffId:
+      name: dayOffId
       in: path
       required: true
       schema:
@@ -1140,8 +1344,14 @@ components:
       enum: [AZN]
     LocalTime:
       type: string
-      pattern: "^([01][0-9]|2[0-3]):(00|15|30|45)$"
+      pattern: "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+      description: Local time `HH:mm` (Asia/Baku). In working hours and breaks the 15-minute grid is a business rule (WORKING_HOURS_INVALID reason not_on_grid).
       example: "10:00"
+    LocalDate:
+      type: string
+      format: date
+      description: Local date `YYYY-MM-DD` (Asia/Baku).
+      example: "2026-12-20"
     Sector:
       type: string
       enum: [manicure, hair_cut, hair_color, eyelash, cosmetology, massage, makeup, barber, tattoo, other]
@@ -1162,10 +1372,11 @@ components:
             Stable machine code. Full list: VALIDATION_ERROR, UNAUTHORIZED, NOT_FOUND, RATE_LIMITED, INTERNAL_ERROR,
             PHONE_NOT_ALLOWED, PHONE_ALREADY_REGISTERED, OTP_INVALID, OTP_EXPIRED, OTP_ATTEMPTS_EXCEEDED, OTP_RESEND_TOO_EARLY, OTP_SEND_LIMIT,
             VERIFICATION_TOKEN_INVALID, PASSWORD_POLICY_VIOLATION, INVALID_CREDENTIALS, LOGIN_LOCKED, INVALID_REFRESH_TOKEN,
-            SLUG_INVALID, SLUG_RESERVED, SLUG_TAKEN, SLUG_CHANGE_LIMIT, WORKING_HOURS_INVALID,
-            SERVICE_NAME_EXISTS, SERVICE_LIMIT_REACHED, SERVICE_NOT_FOUND, CLIENT_NOT_FOUND, CLIENT_PHONE_EXISTS,
+            LEGAL_VERSION_MISMATCH,
+            SLUG_INVALID, SLUG_RESERVED, SLUG_TAKEN, SLUG_CHANGE_LIMIT, WORKING_HOURS_INVALID, DAY_OFF_INVALID, DAY_OFF_OVERLAP, DAY_OFF_LIMIT,
+            SERVICE_NAME_EXISTS, SERVICE_NOT_FOUND, CLIENT_NOT_FOUND, CLIENT_PHONE_EXISTS,
             APPOINTMENT_OVERLAP, APPOINTMENT_NOT_EDITABLE, INVALID_STATUS_TRANSITION,
-            MASTER_NOT_FOUND, BOOKING_UNAVAILABLE, SLOT_UNAVAILABLE, BOOKING_LIMIT_REACHED, BOOKING_REJECTED, CONSENT_REQUIRED, IDEMPOTENCY_CONFLICT.
+            MASTER_NOT_FOUND, BOOKING_UNAVAILABLE, SLOT_UNAVAILABLE, BOOKING_LIMIT_REACHED, BOOKING_REJECTED, CONSENT_REQUIRED, CAPTCHA_INVALID, IDEMPOTENCY_CONFLICT.
         message:
           type: string
           example: Request is invalid
@@ -1213,9 +1424,22 @@ components:
         code:
           type: string
           pattern: "^[0-9]{6}$"
+    LegalVersions:
+      type: object
+      required: [termsVersion, privacyPolicyVersion]
+      description: Current versions of the Terms of Use and Privacy Policy (backend config `TERMS_VERSION`, `PRIVACY_POLICY_VERSION`); one id per document for all languages.
+      properties:
+        termsVersion:
+          type: string
+          pattern: "^\\d{4}-\\d{2}-\\d{2}$"
+          example: "2026-12-01"
+        privacyPolicyVersion:
+          type: string
+          pattern: "^\\d{4}-\\d{2}-\\d{2}$"
+          example: "2026-12-01"
     OtpVerificationResponse:
       type: object
-      required: [verificationToken, expiresInSeconds]
+      required: [verificationToken, expiresInSeconds, legal]
       properties:
         verificationToken:
           type: string
@@ -1223,9 +1447,11 @@ components:
         expiresInSeconds:
           type: integer
           example: 900
+        legal:
+          $ref: "#/components/schemas/LegalVersions"
     RegisterRequest:
       type: object
-      required: [verificationToken, password, locale]
+      required: [verificationToken, password, locale, acceptedTermsVersion, acceptedPrivacyPolicyVersion]
       properties:
         verificationToken:
           type: string
@@ -1233,9 +1459,19 @@ components:
           type: string
           minLength: 8
           maxLength: 64
-          description: "≥ 1 letter and ≥ 1 digit; UTF-8 length ≤ 72 bytes (D-22)."
+          description: |
+            After Unicode NFC normalization: 8–64 characters, ≤ 72 bytes UTF-8, ≥ 1 letter, ≥ 1 digit, not a common password,
+            does not contain the 9 digits of the phone (D-22, D-48).
         locale:
           $ref: "#/components/schemas/Locale"
+        acceptedTermsVersion:
+          type: string
+          description: Must equal the current `legal.termsVersion`, else 400 LEGAL_VERSION_MISMATCH.
+          example: "2026-12-01"
+        acceptedPrivacyPolicyVersion:
+          type: string
+          description: Must equal the current `legal.privacyPolicyVersion`, else 400 LEGAL_VERSION_MISMATCH.
+          example: "2026-12-01"
     LoginRequest:
       type: object
       required: [phoneNumber, password]
@@ -1272,6 +1508,7 @@ components:
           type: string
           minLength: 8
           maxLength: 64
+          description: Same normalization and policy as `RegisterRequest.password`.
     AuthTokensResponse:
       type: object
       required: [accessToken, refreshToken, tokenType, expiresInSeconds, refreshExpiresInSeconds]
@@ -1327,8 +1564,8 @@ components:
         publicUrl:
           type: string
           format: uri
-          description: "`https://{WEB_DOMAIN}/<slug>`; WEB_DOMAIN comes from backend config (Q-48)."
-          example: https://WEB_DOMAIN/aynur-mammadova
+          description: "`https://{WEB_DOMAIN}/<slug>`; WEB_DOMAIN comes from backend config, production `sheasy.az` (D-47)."
+          example: https://sheasy.az/aynur-mammadova
         timezone:
           type: string
           enum: [Asia/Baku]
@@ -1425,8 +1662,8 @@ components:
           minLength: 1
           maxLength: 128
 
-    # ── working hours ──
-    WorkingInterval:
+    # ── working hours and schedule (D-43) ──
+    WorkingBreak:
       type: object
       required: [start, end]
       properties:
@@ -1436,19 +1673,40 @@ components:
           $ref: "#/components/schemas/LocalTime"
     WorkingDay:
       type: object
-      required: [weekday, intervals]
+      required: [weekday, isWorking, start, end, breaks]
       properties:
         weekday:
           type: integer
           minimum: 1
           maximum: 7
           description: 1 = Monday … 7 = Sunday
-        intervals:
+        isWorking:
+          type: boolean
+          description: false = non-working weekday; then `start` and `end` are null and `breaks` is empty.
+        start:
+          allOf:
+            - $ref: "#/components/schemas/LocalTime"
+          nullable: true
+          description: Start of the working period; required when isWorking=true; 15-minute grid.
+        end:
+          allOf:
+            - $ref: "#/components/schemas/LocalTime"
+          nullable: true
+          description: End of the working period (exclusive); `start < end ≤ 23:45`; 15-minute grid.
+        breaks:
           type: array
           maxItems: 3
-          description: Empty = day off. Non-overlapping, start < end.
+          description: 0–3 breaks, each strictly inside start–end (`start < break.start < break.end < end`), not overlapping; sorted by start in responses.
           items:
-            $ref: "#/components/schemas/WorkingInterval"
+            $ref: "#/components/schemas/WorkingBreak"
+      example:
+        weekday: 1
+        isWorking: true
+        start: "10:00"
+        end: "19:00"
+        breaks:
+          - start: "13:00"
+            end: "14:00"
     WorkingHours:
       type: object
       required: [days]
@@ -1456,8 +1714,105 @@ components:
         days:
           type: array
           maxItems: 7
+          description: In requests weekdays may be omitted (= non-working); responses always contain 7 entries sorted by weekday.
           items:
             $ref: "#/components/schemas/WorkingDay"
+    DayOff:
+      type: object
+      required: [id, startDate, endDate, label, createdAt, updatedAt]
+      properties:
+        id:
+          type: string
+          format: uuid
+        startDate:
+          $ref: "#/components/schemas/LocalDate"
+        endDate:
+          allOf:
+            - $ref: "#/components/schemas/LocalDate"
+          description: Inclusive; equals startDate for a single day.
+        label:
+          type: string
+          nullable: true
+          maxLength: 60
+          description: Visible only to the master (e.g. «Məzuniyyət»).
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
+    CreateDayOffRequest:
+      type: object
+      required: [startDate, endDate]
+      properties:
+        startDate:
+          $ref: "#/components/schemas/LocalDate"
+        endDate:
+          $ref: "#/components/schemas/LocalDate"
+        label:
+          type: string
+          nullable: true
+          maxLength: 60
+          description: Trimmed; empty → null.
+    UpdateDayOffRequest:
+      type: object
+      minProperties: 1
+      properties:
+        startDate:
+          $ref: "#/components/schemas/LocalDate"
+        endDate:
+          $ref: "#/components/schemas/LocalDate"
+        label:
+          type: string
+          nullable: true
+          maxLength: 60
+    ScheduleConflictReason:
+      type: string
+      enum: [day_off, outside_working_hours]
+    ScheduleConflict:
+      type: object
+      required: [appointmentId, startsAt, endsAt, localDate, localTime, serviceName, source, client, reason]
+      properties:
+        appointmentId:
+          type: string
+          format: uuid
+        startsAt:
+          type: string
+          format: date-time
+        endsAt:
+          type: string
+          format: date-time
+        localDate:
+          $ref: "#/components/schemas/LocalDate"
+        localTime:
+          type: string
+          example: "14:30"
+        serviceName:
+          type: string
+        source:
+          $ref: "#/components/schemas/AppointmentSource"
+        client:
+          $ref: "#/components/schemas/ClientRef"
+        reason:
+          $ref: "#/components/schemas/ScheduleConflictReason"
+    ScheduleConflictsResponse:
+      type: object
+      required: [from, to, total, items]
+      properties:
+        from:
+          $ref: "#/components/schemas/LocalDate"
+        to:
+          $ref: "#/components/schemas/LocalDate"
+        total:
+          type: integer
+          minimum: 0
+          description: Number of all conflicts in the range.
+        items:
+          type: array
+          maxItems: 100
+          description: First 100 conflicts by startsAt asc.
+          items:
+            $ref: "#/components/schemas/ScheduleConflict"
 
     # ── services ──
     Service:
@@ -1809,7 +2164,7 @@ components:
           $ref: "#/components/schemas/Currency"
     PublicMaster:
       type: object
-      required: [slug, displayName, sectors, timezone, bookingAvailable, services]
+      required: [slug, displayName, sectors, timezone, bookingAvailable, captchaRequired, services]
       properties:
         slug:
           type: string
@@ -1827,6 +2182,9 @@ components:
           enum: [Asia/Baku]
         bookingAvailable:
           type: boolean
+        captchaRequired:
+          type: boolean
+          description: Equals backend flag `BOOKING_CAPTCHA_ENABLED` (default false). When true, the page renders Cloudflare Turnstile and sends `captchaToken`.
         services:
           type: array
           description: Active services sorted by createdAt asc; empty when bookingAvailable=false.
@@ -1891,13 +2249,17 @@ components:
           $ref: "#/components/schemas/PhoneNumber"
         consentAccepted:
           type: boolean
-          description: Must be true.
+          description: Must be true. Stored with time, current `PRIVACY_POLICY_VERSION` and `locale` (language of the consent text shown).
         locale:
           $ref: "#/components/schemas/Locale"
         website:
           type: string
           maxLength: 200
           description: Honeypot. Hidden from users; must be empty or absent.
+        captchaToken:
+          type: string
+          maxLength: 2048
+          description: Cloudflare Turnstile response token. Required only when `PublicMaster.captchaRequired = true`; ignored otherwise. Never logged.
     PublicBookingConfirmation:
       type: object
       required: [bookingId, status, master, serviceName, durationMinutes, priceAmount, currency, startsAt, endsAt, localDate, localTime, clientName]
@@ -1912,6 +2274,7 @@ components:
         master:
           type: object
           required: [displayName, phoneNumber]
+          description: The client calls this number to cancel or reschedule (D-44).
           properties:
             displayName:
               type: string

@@ -1,6 +1,6 @@
 ## 🎫 TASK: [UI-22] Mobile: onboarding steps «Adınız» and «İş saatları» (D-20)
 
-Owner: **Yuri** (junior), review **Ivan** · Complexity: **M** · Backlog: MOB-05
+Owner: **Yuri** (junior), review **Ivan** · Complexity: **M** · Backlog: MOB-05 · Updated 2026-11-29 (D-43 API shape, D-48 legal line)
 
 ### Context
 D-20: after password and sector, two skippable steps — name and working hours. Name is needed for the public page; hours are needed for online booking.
@@ -21,7 +21,7 @@ Not drawn. HTML prototype by Aleksandra `docs/design/prototypes/onboarding/` + `
 ### Business rules
 1. Order: Password → Sector → Name → Working hours → Welcome.
 2. Skip saves nothing for that step.
-3. Hours step sends one interval for each selected weekday: `PUT /v1/me/working-hours`.
+3. Hours step sends `PUT /v1/me/working-hours` with each selected weekday as `{weekday, isWorking:true, start, end, breaks:[]}`; unselected weekdays are omitted (= non-working). Breaks and days off are set later in Settings → «İş qrafiki» (UI-24, UI-31).
 4. If the app is killed before Welcome, next start resumes at Sector (`onboardingCompletedAt == null`).
 5. Greeting uses first word of `displayName`.
 
@@ -42,7 +42,7 @@ Not drawn. HTML prototype by Aleksandra `docs/design/prototypes/onboarding/` + `
 ### ✅ Acceptance Criteria
 - [ ] Steps appear in the order of rule 1; each of Sector/Name/Hours has «Keç».
 - [ ] When the name is skipped, then Welcome shows «Xoş gəlmisiniz!» and Home greets without a name.
-- [ ] When hours Mon–Fri 09:00–18:00 are saved, then `PUT` body has 5 days with one interval each.
+- [ ] When hours Mon–Fri 09:00–18:00 are saved, then `PUT` body has 5 days, each `{isWorking:true, start:"09:00", end:"18:00", breaks:[]}`.
 - [ ] When start ≥ end, then «Saxla» is disabled and `err_hours_order` is shown.
 - [ ] When the app restarts mid-onboarding, then it resumes at Sector.
 - [ ] Welcome sends `onboardingCompleted: true` exactly once.
@@ -51,4 +51,4 @@ Not drawn. HTML prototype by Aleksandra `docs/design/prototypes/onboarding/` + `
 analyze clean; widget tests per state; golden for `WorkHoursPicker` light+dark; AZ/RU/EN.
 
 ### 🚫 Out of Scope
-Multiple intervals per day in onboarding (Settings, UI-24); avatar.
+Breaks and days off in onboarding (Settings, UI-24 / UI-31); avatar.
