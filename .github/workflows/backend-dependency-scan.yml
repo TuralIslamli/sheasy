@@ -1,0 +1,102 @@
+name: Backend dependency scan
+
+# OWASP Dependency-Check for apps/backend runtime dependencies (compile + runtime scope; test scope is skipped).
+# Fails when a dependency has a known vulnerability with CVSS >= 7 (high/critical).
+# Needs the repository secret NVD_API_KEY (free key: https://nvd.nist.gov/developers/request-an-api-key);
+# without it the NVD download is rate-limited to the point of being unusable.
+#
+# - schedule / manual run: fails if NVD_API_KEY is not set (a silent green scan would hide that nothing was checked);
+# - pull request that changes apps/backend/pom.xml: runs when the key is set, otherwise skipped with a notice.
+
+on:
+  schedule:
+    - cron: "17 3 * * 1" # Mondays 03:17 UTC (07:17 Asia/Baku)
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - "apps/backend/pom.xml"
+      - "apps/backend/dependency-check-suppressions.xml"
+      - ".github/workflows/backend-dependency-scan.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-dependency-scan-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DEPENDENCY_CHECK_VERSION: "12.1.0"
+
+jobs:
+  dependency-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: apps/backend
+    steps:
+      - name: Check NVD_API_KEY
+        id: key
+        working-directory: .
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+        run: |
+          if [ -n "$NVD_API_KEY" ]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::NVD_API_KEY secret is not set - dependency scan skipped for this pull request."
+          else
+            echo "::error::NVD_API_KEY secret is not set - the dependency scan cannot run."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.key.outputs.present == 'true'
+
+      - uses: actions/setup-java@v4
+        if: steps.key.outputs.present == 'true'
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: maven
+          cache-dependency-path: apps/backend/pom.xml
+
+      # NVD data (~hundreds of MB). Restored from the latest cache, then updated incrementally by the plugin.
+      - name: Cache NVD data
+        if: steps.key.outputs.present == 'true'
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/dependency-check-data
+          key: dependency-check-data-${{ env.DEPENDENCY_CHECK_VERSION }}-${{ github.run_id }}
+          restore-keys: |
+            dependency-check-data-${{ env.DEPENDENCY_CHECK_VERSION }}-
+
+      # OSS Index needs its own credentials: disabled. Analyzers for ecosystems the backend does not use are off.
+      - name: OWASP Dependency-Check (fail on CVSS >= 7)
+        if: steps.key.outputs.present == 'true'
+        env:
+          NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
+        run: |
+          chmod +x mvnw
+          ./mvnw -B -ntp "org.owasp:dependency-check-maven:${DEPENDENCY_CHECK_VERSION}:check" \
+            -DnvdApiKeyEnvironmentVariable=NVD_API_KEY \
+            -DdataDirectory="${{ runner.temp }}/dependency-check-data" \
+            -DfailBuildOnCVSS=7 \
+            -DsuppressionFile=dependency-check-suppressions.xml \
+            -DossindexAnalyzerEnabled=false \
+            -DnodeAuditAnalyzerEnabled=false \
+            -DretireJsAnalyzerEnabled=false \
+            -DassemblyAnalyzerEnabled=false \
+            -Dformats=HTML,JSON
+
+      # The report lists library names, versions and CVE ids only (no secrets, no user data).
+      - name: Upload report
+        if: always() && steps.key.outputs.present == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-dependency-check-report
+          path: apps/backend/target/dependency-check-report.*
+          retention-days: 30
+          if-no-files-found: ignore

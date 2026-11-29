@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  OWASP Dependency-Check suppressions (.github/workflows/backend-dependency-scan.yml).
+  Only confirmed false positives or accepted risks, each with: reason, who accepted it (Leyla review), review date.
+  Prefer upgrading the dependency over suppressing.
+-->
+<suppressions xmlns="https://jeremylong.github.io/DependencyCheck/dependency-suppression.1.3.xsd">
+</suppressions>
