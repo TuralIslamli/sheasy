@@ -6,7 +6,7 @@ Owner: **Yuri** (junior), review **Ivan** · Complexity: **M** · Backlog: MOB-0
 D-20: after password and sector, two skippable steps — name and working hours. Name is needed for the public page; hours are needed for online booking.
 
 ### Figma reference
-Not drawn. HTML prototype by Aleksandra `docs/design/prototypes/onboarding/` + `specs/screens/A-onboarding.md` (to be created). node ID = <TO_FILL_FROM_FIGMA_MCP>.
+Not drawn. HTML prototype by Aleksandra `docs/design/prototypes/mobile-r1/` + `specs/screens/A-onboarding.md` (to be created). node ID = <TO_FILL_FROM_FIGMA_MCP>.
 
 ### Screen states
 - Sector (existing): «Keç» / «Saxla və davam et» → `PATCH /v1/me/profile {sectors}` (skip sends nothing).

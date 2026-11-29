@@ -6,7 +6,7 @@ Owner: **Yuri** (junior), review **Ivan** · Complexity: **M** · Updated 2026-1
 The point of R1: the master shares `https://sheasy.az/<slug>` (`{WEB_DOMAIN}`, D-47) and gets bookings (D-29). Clients cannot cancel or reschedule themselves — they call the master, whose phone is shown after booking (D-44). The screen guides the master to readiness.
 
 ### Figma reference
-Not drawn. HTML prototype by Aleksandra `docs/design/prototypes/online-booking/`. node ID = <TO_FILL_FROM_FIGMA_MCP>.
+Not drawn. HTML prototype by Aleksandra `docs/design/prototypes/mobile-r1/`. node ID = <TO_FILL_FROM_FIGMA_MCP>.
 
 ### Screen states
 - Ready: link card `{publicUrl}` with «Kopyala» and «Paylaş», info line `phone_shown_to_client`, switch «Online qeyd aktivdir», buffer picker (0/5/10/15/20/30 dəq), «Linki dəyiş», row «İş qrafiki» → UI-24.

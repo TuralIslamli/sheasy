@@ -6,7 +6,7 @@ Owner: **Ivan** (senior) · Complexity: **L**
 SHEASY tap opens the manual appointment form (PRD F-05). Today it is a stub sheet «Bu ekran tezliklə hazır olacaq». R1 makes it real.
 
 ### Figma reference
-Not drawn (M4). HTML prototype by Aleksandra `docs/design/prototypes/appointment-form/` + `specs/screens/M4-new-appointment.md`. node ID = <TO_FILL_FROM_FIGMA_MCP>.
+Not drawn (M4). HTML prototype by Aleksandra `docs/design/prototypes/mobile-r1/` + `specs/screens/M4-new-appointment.md`. node ID = <TO_FILL_FROM_FIGMA_MCP>.
 
 ### Screen states
 - Create / Edit (prefilled), saving, validation errors, overlap dialog, error.

@@ -6,7 +6,7 @@ Owner: **Fidan** (web-engineer) · Complexity: **L** · Security review: **Leyla
 The client opens the master's link `https://sheasy.az/<slug>` from WhatsApp/Instagram on a phone and must book in ≤ 30 seconds (D-34): pick a service, a time, enter name + phone, done. No showcase, reviews, or extra content in R1 (D-34). Booking is auto-confirmed (D-31), no OTP (D-33). The client never cancels or reschedules on the page — they call the master (D-44).
 
 ### Figma reference
-Not drawn. Source of visual truth: HTML prototype by Aleksandra in `docs/design/prototypes/booking-page/` + screen spec `specs/web-pages/master-public-page.md` (to be updated by Aleksandra). node ID = <TO_FILL_FROM_FIGMA_MCP> (n/a unless drawn later). Implementation does not start before the prototype is approved (D-19).
+Not drawn. Source of visual truth: HTML prototype by Aleksandra in `docs/design/prototypes/booking-page/` + screen spec `specs/screens/W1-booking-page.md` (to be updated by Aleksandra). node ID = <TO_FILL_FROM_FIGMA_MCP> (n/a unless drawn later). Implementation does not start before the prototype is approved (D-19).
 
 ### Screen states
 - **Default**: header (master `displayName`, sector chips), list of services (name, «45 dəq · 30 ₼»).

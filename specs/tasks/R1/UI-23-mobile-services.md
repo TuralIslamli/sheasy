@@ -6,7 +6,7 @@ Owner: **Yuri** (junior), review **Ivan** · Complexity: **M** · Updated 2026-1
 Masters set up what clients can book online and what they pick when creating an appointment (D-30).
 
 ### Figma reference
-Not drawn (M11 Settings sub-screen). HTML prototype by Aleksandra `docs/design/prototypes/services/`. node ID = <TO_FILL_FROM_FIGMA_MCP>.
+Not drawn (M11 Settings sub-screen). HTML prototype by Aleksandra `docs/design/prototypes/mobile-r1/`. node ID = <TO_FILL_FROM_FIGMA_MCP>.
 
 ### Screen states
 - List: services (name, «45 dəq · 30 ₼», inactive badge «Gizli»), «+ Xidmət əlavə et».
