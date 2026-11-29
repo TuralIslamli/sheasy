@@ -12,6 +12,10 @@ spring:
     url: ${DB_URL}
     username: ${DB_USER}
     password: ${DB_PASSWORD}
+    hikari:
+      data-source-properties:
+        # PgJDBC must not copy "Failing row contains (...)" / "Key (...)=(...)" (PII) into exception messages.
+        logServerErrorDetail: false
   jpa:
     open-in-view: false
     hibernate:
@@ -27,6 +31,9 @@ spring:
   data:
     redis:
       url: ${REDIS_URL}
+      # Fail fast (rate limiter is fail-closed): a hung Redis must not hold Tomcat threads for Lettuce's default 60 s.
+      timeout: 2s
+      connect-timeout: 2s
   jackson:
     time-zone: UTC
     default-property-inclusion: non_null

@@ -16,16 +16,22 @@ import java.util.Base64;
 import java.util.HashMap;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.boot.web.servlet.context.ServletWebServerApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.security.core.userdetails.UserDetailsService;
+import org.springframework.security.provisioning.InMemoryUserDetailsManager;
 
 /**
  * AC: prod fails to start without TRUSTED_PROXY_HOPS or any secret; with full configuration it starts and sends HSTS.
  * Runs the real application with the {@code prod} / {@code stg} profile against the test PostgreSQL and Redis.
  */
+@ExtendWith(OutputCaptureExtension.class)
 class DeployedProfileStartupTest {
 
     static Iterable<String> requiredVariables() {
@@ -86,6 +92,16 @@ class DeployedProfileStartupTest {
                     HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/v3/api-docs")).build(),
                     HttpResponse.BodyHandlers.ofString());
             assertThat(docs.statusCode()).as("springdoc is off in prod").isEqualTo(404);
+        }
+    }
+
+    /** QA D-1: no Spring Boot default user and no generated password in logs. */
+    @Test
+    void prodStartupLogsNoGeneratedPasswordAndHasNoInMemoryUsers(CapturedOutput output) {
+        try (ConfigurableApplicationContext context = start("prod", fullConfig())) {
+            assertThat(output.getAll()).doesNotContain("generated security password");
+            assertThat(context.getBeanNamesForType(InMemoryUserDetailsManager.class)).isEmpty();
+            assertThat(context.getBeanNamesForType(UserDetailsService.class)).isEmpty();
         }
     }
 

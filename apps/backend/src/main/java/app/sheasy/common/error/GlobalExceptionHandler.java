@@ -17,6 +17,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.MessageSourceResolvable;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
@@ -35,6 +36,7 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 /**
  * Maps every exception to {@link ErrorResponse} (AUTH-00 rules 1, 2, 4). Never returns stack traces,
  * exception classes or exception messages; logs never contain exception messages ({@link SafeThrowable}).
+ * The content type is fixed to JSON, so the error body is written even when {@code Accept} excludes JSON (e.g. 406).
  */
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -43,7 +45,7 @@ public class GlobalExceptionHandler {
 
     @ExceptionHandler(ApiException.class)
     ResponseEntity<ErrorResponse> handleApi(ApiException ex, HttpServletRequest request) {
-        ResponseEntity.BodyBuilder builder = ResponseEntity.status(ex.status());
+        ResponseEntity.BodyBuilder builder = ResponseEntity.status(ex.status()).contentType(MediaType.APPLICATION_JSON);
         if (ex instanceof RateLimitExceededException rateLimited) {
             builder.header(HttpHeaders.RETRY_AFTER, Long.toString(rateLimited.retryAfterSeconds()));
         }
@@ -118,13 +120,13 @@ public class GlobalExceptionHandler {
 
     private static ResponseEntity<ErrorResponse> validation(HttpServletRequest request, List<Map<String, String>> fields) {
         Map<String, Object> details = fields == null || fields.isEmpty() ? null : Map.of("fields", fields);
-        return ResponseEntity.badRequest().body(new ErrorResponse(
+        return ResponseEntity.badRequest().contentType(MediaType.APPLICATION_JSON).body(new ErrorResponse(
                 ErrorCode.VALIDATION_ERROR.name(), "Request is invalid", details, RequestContext.traceId(request)));
     }
 
     private static ResponseEntity<ErrorResponse> error(HttpStatus status, ErrorCode code, String message,
                                                        HttpServletRequest request) {
-        return ResponseEntity.status(status).body(new ErrorResponse(code.name(), message, null, RequestContext.traceId(request)));
+        return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(new ErrorResponse(code.name(), message, null, RequestContext.traceId(request)));
     }
 
     private static Map<String, String> field(String name, String code) {

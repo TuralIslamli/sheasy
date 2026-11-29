@@ -1,5 +1,6 @@
 package app.sheasy.common;
 
+import static net.logstash.logback.argument.StructuredArguments.kv;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -50,6 +51,26 @@ class PiiLoggingTest extends IntegrationTest {
     void rawPhoneLoggedByMistakeIsMaskedByEncoder(CapturedOutput output) {
         LoggerFactory.getLogger("app.sheasy.test").info("unmasked phone {}", "+994551112233");
         assertThat(output.getOut()).doesNotContain("551112233").contains("+99455***2233");
+    }
+
+    @Test
+    void phonesWithoutPlusOrWithTrunkZeroAreMasked(CapturedOutput output) {
+        LoggerFactory.getLogger("app.sheasy.test").info("numbers {} {} {}", "994501112233", "0707654321", "+994551234455");
+        assertThat(output.getOut()).doesNotContain("501112233").doesNotContain("707654321").doesNotContain("551234455")
+                .contains("99450***2233").contains("070***4321").contains("+99455***4455");
+    }
+
+    @Test
+    void identifiersThatContainDigitRunsAreNotMasked(CapturedOutput output) {
+        LoggerFactory.getLogger("app.sheasy.test").info("ids {} {}", "a0501234567b", "4bf92f3577b34da6a3ce929d0e0e4736");
+        assertThat(output.getOut()).contains("a0501234567b").contains("4bf92f3577b34da6a3ce929d0e0e4736");
+    }
+
+    @Test
+    void sensitiveStructuredArgumentInPlaceholderIsMaskedInMessageAndField(CapturedOutput output) {
+        LoggerFactory.getLogger("app.sheasy.test").info("booking for {} {}", kv("clientName", "AyselMarkerK2"), kv("status", "ok"));
+        assertThat(output.getOut()).doesNotContain("AyselMarkerK2")
+                .contains("booking for clientName=*** status=ok").contains("\"clientName\":\"***\"");
     }
 
     @Test

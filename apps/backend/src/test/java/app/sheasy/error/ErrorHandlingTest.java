@@ -1,6 +1,7 @@
 package app.sheasy.error;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -87,6 +88,33 @@ class ErrorHandlingTest extends IntegrationTest {
 
         MvcResult publicRoute = mvc.perform(get("/v1/public/does-not-exist")).andExpect(status().isNotFound()).andReturn();
         ErrorResponseContract.assertConforms(publicRoute.getResponse().getContentAsString());
+    }
+
+    @Test
+    void unsupportedMethodIsNotFound() throws Exception {
+        MvcResult result = mvc.perform(delete("/v1/test/secure").header(HttpHeaders.AUTHORIZATION, bearer()))
+                .andExpect(status().isNotFound()).andReturn();
+        assertThat(ErrorResponseContract.assertConforms(result.getResponse().getContentAsString()).path("code").asText())
+                .isEqualTo("NOT_FOUND");
+    }
+
+    @Test
+    void unsupportedContentTypeIsValidationError() throws Exception {
+        MvcResult result = mvc.perform(post("/v1/test/validation").header(HttpHeaders.AUTHORIZATION, bearer())
+                        .contentType(MediaType.TEXT_PLAIN).content("name=ok"))
+                .andExpect(status().isBadRequest()).andReturn();
+        assertThat(ErrorResponseContract.assertConforms(result.getResponse().getContentAsString()).path("code").asText())
+                .isEqualTo("VALIDATION_ERROR");
+    }
+
+    @Test
+    void notAcceptableIsValidationErrorWithJsonBodyDespiteAcceptHeader() throws Exception {
+        MvcResult result = mvc.perform(get("/v1/test/secure").header(HttpHeaders.AUTHORIZATION, bearer())
+                        .accept(MediaType.TEXT_HTML))
+                .andExpect(status().isBadRequest()).andReturn();
+        assertThat(result.getResponse().getContentType()).startsWith(MediaType.APPLICATION_JSON_VALUE);
+        assertThat(ErrorResponseContract.assertConforms(result.getResponse().getContentAsString()).path("code").asText())
+                .isEqualTo("VALIDATION_ERROR");
     }
 
     @Test
