@@ -237,7 +237,7 @@ class SchemaMigrationTest extends IntegrationTest {
                     + "display_name = 'Aynur Studio', subscription_tier = 'pro' WHERE id = :business"));
             jdbc.update(f.bind("UPDATE users SET email = 'aynur.k+1@mail.example.az', email_is_private_relay = true WHERE id = :user"));
             jdbc.update(f.bind("INSERT INTO auth_identities (id, user_id, provider, provider_subject, apple_refresh_token_enc) VALUES "
-                    + "(gen_random_uuid(), :user, 'apple', 'apple-sub', 'bm9uY2U='), (gen_random_uuid(), :user, 'google', 'google-sub')"));
+                    + "(gen_random_uuid(), :user, 'apple', 'apple-sub', 'bm9uY2U='), (gen_random_uuid(), :user, 'google', 'google-sub', NULL)"));
             jdbc.update(f.bind("INSERT INTO business_members (business_id, user_id, role) VALUES (:business, :other, 'staff')"));
             jdbc.update(f.bind("INSERT INTO working_days (business_id, weekday, start_time, end_time) VALUES (:business, 1, '09:00', '18:00')"));
             jdbc.update(f.bind("INSERT INTO working_breaks (id, business_id, weekday, start_time, end_time) VALUES (gen_random_uuid(), :business, 1, '13:00', '14:00')"));
