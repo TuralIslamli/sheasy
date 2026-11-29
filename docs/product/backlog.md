@@ -27,11 +27,14 @@
 | ID | Задача | Владелец | Статус |
 |---|---|---|---|
 | R1-01 | Спецификация релиза — `specs/release-1.md`, 27 задач в `specs/tasks/R1/` | Sergei | done |
-| R1-02 | Ревью безопасности публичной записи и auth (D-22, D-33) | Leyla | todo |
+| R1-02 | Ревью безопасности спецификации R1 (D-48) | Leyla | done |
 | R1-03 | Backend: auth, профиль, услуги, рабочие часы, записи, свободные слоты, публичная запись, клиенты, push | Rufat / Ilgar | todo |
 | R1-04 | Web: страница записи `sheasy.app/<мастер>` | Fidan | todo |
 | R1-05 | Mobile: интеграция с API, услуги и часы, ссылка «поделиться», push | Ivan / Yuri | todo |
-| R1-06 | Окружения, деплой backend и web, CI (сравнение хостинга — done, D-37; аккаунты — в конце, D-39) | Qabil | todo |
+| R1-06 | Окружения, деплой backend и web, CI — локальное окружение и CI done (#18); облако — в конце (D-39); добавить в чеклист TLS до БД/Redis и поведение health при недоступном Redis | Qabil | in-progress |
+| R1-03a | AUTH-00 фундамент backend — PR #19, правки по ревью Leyla/Idrak | Rufat | review |
+| TECH-01 | Обновить Spring Boot до поддерживаемой линии + сканер зависимостей в CI (D-52) | Rufat + Qabil | todo |
+| TECH-02 | Бэклог Idrak по AUTH-00 (11 пунктов, `docs/qa/AUTH-00-qa.md`) и мелочи Leyla (IPv6 /64, typ/aud, sha256 wrapper, проверки RequiredConfigGuard) — по ходу AUTH-01/BOOKING | Rufat / Ilgar | todo |
 | R1-07 | Регресс и чеклист приёмки релиза | Idrak | todo |
 
 ## E1 — Mobile UI на моках (P1)
