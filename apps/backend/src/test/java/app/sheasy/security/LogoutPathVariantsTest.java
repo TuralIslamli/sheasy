@@ -39,6 +39,6 @@ class LogoutPathVariantsTest {
                 HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
                         .POST(HttpRequest.BodyPublishers.noBody()).build(),
                 HttpResponse.BodyHandlers.ofString());
-        assertThat(response.statusCode()).as(path).isNotBetween(200, 299);
+        assertThat(response.statusCode() / 100).as("status class of %s (%s)", path, response.statusCode()).isNotEqualTo(2);
     }
 }
