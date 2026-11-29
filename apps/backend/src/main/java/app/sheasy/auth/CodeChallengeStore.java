@@ -79,12 +79,34 @@ public class CodeChallengeStore {
             return 1
             """, Long.class);
 
-    /** Cooldown + current challenge pointer; deletes the previous challenge of the same address + purpose. */
-    private static final RedisScript<Long> MARK_SENT = new DefaultRedisScript<>("""
+    /**
+     * Resend cooldown taken before sending (security review R-1): like {@code SET otp:last:* NX PX 60000}, but "free"
+     * is decided by the stored sent-at millis and the application clock. Returns {@code {1, value}} when taken,
+     * {@code {0, remainingMillis}} when another code was sent less than 60 s ago.
+     */
+    @SuppressWarnings("rawtypes")
+    private static final RedisScript<List> CLAIM_COOLDOWN = new DefaultRedisScript<>("""
+            local now = tonumber(ARGV[1])
+            local cooldown = tonumber(ARGV[2])
+            local sentAt = redis.call('GET', KEYS[1])
+            if sentAt and tonumber(sentAt) + cooldown > now then
+              return {0, tostring(tonumber(sentAt) + cooldown - now)}
+            end
             redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2])
-            local old = redis.call('GET', KEYS[2])
-            redis.call('SET', KEYS[2], ARGV[3], 'PX', ARGV[4])
-            if old and old ~= ARGV[3] then redis.call('DEL', ARGV[5] .. old) end
+            return {1, ARGV[1]}
+            """, List.class);
+
+    /** Releases a cooldown taken by this request only (value compare), after the email was not sent. */
+    private static final RedisScript<Long> RELEASE_COOLDOWN = new DefaultRedisScript<>("""
+            if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end
+            return 0
+            """, Long.class);
+
+    /** Current challenge pointer; deletes the previous challenge of the same address + purpose. */
+    private static final RedisScript<Long> MARK_SENT = new DefaultRedisScript<>("""
+            local old = redis.call('GET', KEYS[1])
+            redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2])
+            if old and old ~= ARGV[1] then redis.call('DEL', ARGV[3] .. old) end
             return 1
             """, Long.class);
 
@@ -113,11 +135,29 @@ public class CodeChallengeStore {
         redis.delete(CHALLENGE + challengeId);
     }
 
-    /** After the email was accepted: starts the resend cooldown and invalidates the previous challenge. */
+    /** After the email was accepted: invalidates the previous challenge (the cooldown was taken by {@link #claimCooldown}). */
     public void markSent(UUID challengeId, CodePurpose purpose, String emailHash) {
-        redis.execute(MARK_SENT, List.of(lastKey(purpose, emailHash), "otp:cur:" + purpose + ":" + emailHash),
-                Long.toString(clock.millis()), Long.toString(RESEND_COOLDOWN.toMillis()), challengeId.toString(),
+        redis.execute(MARK_SENT, List.of("otp:cur:" + purpose + ":" + emailHash), challengeId.toString(),
                 Long.toString(CHALLENGE_TTL.toMillis()), CHALLENGE);
+    }
+
+    /**
+     * Atomically takes the 60 s resend cooldown of the address + purpose before the email is sent (R-1): of parallel
+     * requests only one gets it.
+     */
+    public CooldownClaim claimCooldown(CodePurpose purpose, String emailHash) {
+        List<?> result = redis.execute(CLAIM_COOLDOWN, List.of(lastKey(purpose, emailHash)),
+                Long.toString(clock.millis()), Long.toString(RESEND_COOLDOWN.toMillis()));
+        String value = String.valueOf(result.get(1));
+        if ("1".equals(String.valueOf(result.get(0)))) {
+            return new CooldownClaim(true, 0, value);
+        }
+        return new CooldownClaim(false, Math.max(1, (Long.parseLong(value) + 999) / 1000), null);
+    }
+
+    /** Gives back a cooldown taken by {@link #claimCooldown} when no email was sent (rule 9). */
+    public void releaseCooldown(CodePurpose purpose, String emailHash, CooldownClaim claim) {
+        redis.execute(RELEASE_COOLDOWN, List.of(lastKey(purpose, emailHash)), claim.value());
     }
 
     /** Seconds until a new code may be sent to the address for the purpose; 0 = now. */
@@ -198,6 +238,10 @@ public class CodeChallengeStore {
     }
 
     public enum VerifyStatus { OK, WRONG, EXCEEDED, LOCKED, EXPIRED }
+
+    /** {@code value} identifies this request's cooldown for {@link #releaseCooldown}. */
+    public record CooldownClaim(boolean claimed, long retryAfterSeconds, String value) {
+    }
 
     /**
      * @param attemptsLeft      for {@code WRONG}

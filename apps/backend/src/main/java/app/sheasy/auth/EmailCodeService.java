@@ -1,6 +1,5 @@
 package app.sheasy.auth;
 
-import app.sheasy.auth.email.EmailMessage;
 import app.sheasy.auth.email.EmailSender;
 import app.sheasy.auth.email.EmailTemplates;
 import app.sheasy.common.crypto.PiiHasher;
@@ -72,22 +71,24 @@ public class EmailCodeService {
     public StartedChallenge startSignIn(String email, AppLocale locale, String clientIp) {
         CodePurpose purpose = CodePurpose.sign_in;
         String emailHash = hasher.hash(email);
+        CodeChallengeStore.CooldownClaim cooldown;
         try {
-            checkSendLimits(purpose, emailHash, hasher.hash(clientIp));
+            cooldown = checkSendLimits(purpose, emailHash, hasher.hash(clientIp));
         } catch (RateLimitExceededException e) {
             metrics.codeRequest(purpose, "rejected");
             throw e;
         }
         UUID challengeId = UUID.randomUUID();
-        String code = newCode();
-        store.create(challengeId, purpose, emailHash, codeHash(code, challengeId),
-                Map.of("emailEnc", cipher.encrypt(email, challengeId)));
-        EmailMessage message = EmailTemplates.signInCode(email, locale, code);
         try {
-            sender.send(message);
+            String code = newCode();
+            store.create(challengeId, purpose, emailHash, codeHash(code, challengeId),
+                    Map.of("emailEnc", cipher.encrypt(email, challengeId)));
+            sender.send(EmailTemplates.signInCode(email, locale, code));
         } catch (RuntimeException e) {
-            // Rule 9: the challenge is deleted; per-address and global counters are not incremented (per-IP already is).
+            // Rule 9: the challenge is deleted; per-address and global counters are not incremented (per-IP already is);
+            // the cooldown taken before sending is given back.
             store.delete(challengeId);
+            store.releaseCooldown(purpose, emailHash, cooldown);
             metrics.codeRequest(purpose, "send_failed");
             log.warn("Sign-in code email to {} not sent: {}", PiiMasker.maskEmail(email), SafeThrowable.describe(e));
             throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, ErrorCode.EMAIL_SEND_FAILED, "Email could not be sent");
@@ -102,7 +103,8 @@ public class EmailCodeService {
                 CodeChallengeStore.RESEND_COOLDOWN.toSeconds());
     }
 
-    private void checkSendLimits(CodePurpose purpose, String emailHash, String ipHash) {
+    /** Rules 4–7 and the lock; the last step atomically takes the resend cooldown (R-1) and returns it. */
+    private CodeChallengeStore.CooldownClaim checkSendLimits(CodePurpose purpose, String emailHash, String ipHash) {
         // Rule 6: every request counts in both windows, including rejected ones; one 429 (and one metric increment).
         SlidingWindowCounter.Decision daily = rateLimits.count("otp:ip:d:" + ipHash, limits.ipDaily(), DAY);
         SlidingWindowCounter.Decision hourly = rateLimits.count("otp:ip:h:" + ipHash, limits.ipHourly(), HOUR);
@@ -125,6 +127,13 @@ public class EmailCodeService {
         if (dailyCap.sentToday() >= dailyCap.effectiveCap()) {
             rateLimits.reject(RateLimitReason.GLOBAL_CAP, ErrorCode.RATE_LIMITED, dailyCap.secondsUntilLocalMidnight());
         }
+        // The read above gives the usual answer; this atomic step closes the race of parallel requests (R-1), so at most
+        // one email per address + purpose per 60 s, which also bounds the per-address limits (overshoot ≤ 1 per purpose).
+        CodeChallengeStore.CooldownClaim claim = store.claimCooldown(purpose, emailHash);
+        if (!claim.claimed()) {
+            rateLimits.reject(RateLimitReason.RESEND_TOO_EARLY, ErrorCode.OTP_RESEND_TOO_EARLY, claim.retryAfterSeconds());
+        }
+        return claim;
     }
 
     /**

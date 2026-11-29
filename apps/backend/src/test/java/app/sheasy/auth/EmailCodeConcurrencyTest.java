@@ -15,6 +15,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -66,6 +67,38 @@ class EmailCodeConcurrencyTest extends AuthIntegrationTest {
         String lockKey = "otp:lock:sign_in:" + hasher.hash(email);
         assertThat(redis.hasKey(lockKey)).isTrue();
         assertThat(redis.getExpire(lockKey, TimeUnit.SECONDS)).isBetween(1L, 600L);
+    }
+
+    /** Security review AUTH-01 R-1: the resend cooldown is taken atomically before sending. */
+    @Test
+    void tenParallelStartsForOneAddressSendOneEmail() throws Exception {
+        String email = newEmail();
+        AtomicInteger ip = new AtomicInteger();
+
+        List<MvcResult> results = parallel(10, () -> start(email, "203.0.117." + ip.incrementAndGet()));
+
+        int accepted = 0;
+        for (MvcResult result : results) {
+            if (result.getResponse().getStatus() == 202) {
+                accepted++;
+            } else {
+                EmailCodeLimitsTest.assertRateLimited(result, "OTP_RESEND_TOO_EARLY");
+            }
+        }
+        assertThat(accepted).isEqualTo(1);
+        assertThat(stub().messagesTo(email)).hasSize(1);
+    }
+
+    /** R-1 + rule 9: a failed send gives the cooldown back, so the master can ask again at once. */
+    @Test
+    void failedSendReleasesTheCooldown() throws Exception {
+        String email = newEmail();
+        stub().setFailing(true);
+        assertThat(start(email, "203.0.117.100").getResponse().getStatus()).isEqualTo(503);
+        stub().setFailing(false);
+
+        startOk(email, "203.0.117.101");
+        assertThat(stub().messagesTo(email)).hasSize(1);
     }
 
     @Test
