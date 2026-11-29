@@ -128,3 +128,19 @@
 3. Логи хостинга после старта: нет строки `generated security password` (D-1), нет значений секретов; запрос `GET /v1/clients?query=Test` с токеном → в логах приложения и **в HTTP-логах самой платформы** нет `Test` и `query=` (release-1 §8.1: если платформа пишет query string, сообщить Nigar).
 4. Preflight: `curl -i -X OPTIONS https://<dev-api>/v1/public/masters/x -H "Origin: <web-домен окружения>" -H "Access-Control-Request-Method: GET"` → `Access-Control-Allow-Origin` с этим доменом; с `Origin: https://evil.example` → 403 без ACAO. Убедиться, что `CORS_ALLOWED_ORIGINS` окружения содержит его web-хост: дефолт `https://sheasy.az` на stg заблокирует staging-сайт.
 5. IP за прокси: сделать запрос с поддельным `X-Forwarded-For: 1.2.3.4` и проверить, что `ipHash` в access log совпадает с `ipHash` такого же запроса без поддельного заголовка (значит, `TRUSTED_PROXY_HOPS` выставлен правильно); заодно проверить, какой профиль активен (не `dev` с небезопасными дефолтами на публично доступном хосте). Остановка Redis на 1 минуту → лимитированные маршруты отвечают 500 по контракту; посмотреть, не перезапускает ли платформа контейнер по health.
+
+## Повторная проверка (29.11.2026, коммит ecf0201)
+
+Вердикт: ✅ Готово к приёмке. D-1 закрыт, новых дефектов, нарушающих AC, нет.
+
+Проверено (код + тесты + лог CI job 141286845562, PR merge e502307 = ecf0201 в worktree; 135 тестов, 0 failures/errors/skipped):
+- D-1: `@SpringBootApplication(exclude = UserDetailsServiceAutoConfiguration.class)`; регрессионный тест в `DeployedProfileStartupTest` (нет строки, нет `InMemoryUserDetailsManager`/`UserDetailsService`). В логе CI строки `generated security password` нет.
+- DB-ошибки: `SqlExceptionHelper` OFF, `logServerErrorDetail: false`; `DatabaseErrorLoggingTest` (CHECK через Hibernate, UNIQUE через JDBC) проверяет и stack trace исключения, и весь вывод. В логе CI маркеры имени (`AyselMarker*`) и тестовый номер не встречаются.
+- Redis: `timeout`/`connect-timeout` 2s; `RedisUnavailableTest` с «зависшим» Redis: 500 `INTERNAL_ERROR` по контракту < 10 s, маршруты без Redis работают.
+- Маска: regex энкодера покрывает `+994`/`994`/`0`, не трогает id с цифрами; `MaskingMessageJsonProvider` маскирует `kv()` в `message`; `paths` дополнены (phone, phoneNumber, name, query, email, otp, XFF, CF-Connecting-IP). Тесты в `PiiLoggingTest`.
+- `ApiErrorController`: 4xx сохраняют статус (403/413 → VALIDATION_ERROR, 405 → 404), 5xx → 500; параметризованный тест + `ErrorHandlingTest` для 405/415/406.
+
+В бэклог (новое, не блокирует):
+1. `PiiMasker.maskPhone("0501234567")` → `***`, а энкодер тот же номер выводит как `050***4567`. Обе формы безопасны, но формат разный; выровнять, когда в коде появятся номера без `+994`.
+2. Список чувствительных полей продублирован в `logback-spring.xml` и `MaskingMessageJsonProvider.SENSITIVE_FIELDS` (синхронизация вручную). Тест на совпадение двух списков снял бы риск расхождения.
+3. Пункты 1, 7 прежнего списка «В бэклог» закрыты; остальные актуальны.
