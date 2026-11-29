@@ -10,14 +10,14 @@
 <configuration>
     <appender name="JSON" class="ch.qos.logback.core.ConsoleAppender">
         <encoder class="net.logstash.logback.encoder.LoggingEventCompositeJsonEncoder">
-            <jsonGeneratorDecorator class="net.logstash.logback.mask.MaskingJsonGeneratorDecorator">
+            <decorator class="net.logstash.logback.mask.MaskingJsonGeneratorDecorator">
                 <defaultMask>***</defaultMask>
                 <paths>password,newPassword,code,otp,accessToken,refreshToken,verificationToken,fcmToken,captchaToken,notes,label,name,clientName,clientPhone,phone,phoneNumber,email,query,authorization,Authorization,X-Internal-Key,X-Device-Id,Idempotency-Key,X-Forwarded-For,CF-Connecting-IP,ip</paths>
                 <valueMask>
                     <value>(?&lt;![0-9A-Za-z])(\+994|994|0)(\d{2})\d{3}(\d{4})(?![0-9A-Za-z])</value>
                     <mask>$1$2***$3</mask>
                 </valueMask>
-            </jsonGeneratorDecorator>
+            </decorator>
             <providers>
                 <timestamp/>
                 <version/>
