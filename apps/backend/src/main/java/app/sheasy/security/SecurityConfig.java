@@ -19,9 +19,7 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter;
 import org.springframework.security.web.header.HeaderWriterFilter;
-import org.springframework.security.web.util.matcher.AndRequestMatcher;
 import org.springframework.security.web.util.matcher.AnyRequestMatcher;
-import org.springframework.security.web.util.matcher.NegatedRequestMatcher;
 import org.springframework.security.web.util.matcher.OrRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.cors.CorsConfiguration;
@@ -36,9 +34,17 @@ import org.springframework.web.filter.CorsFilter;
 @Configuration
 public class SecurityConfig {
 
-    /** AUTH-00 scope: {@code /v1/auth/**} except logout, {@code /v1/public/**}, {@code /actuator/health}. */
+    /**
+     * Allow-list (TECH-01 review п.1): the auth operations with {@code security: []} in specs/api.openapi.yaml 0.4.0,
+     * {@code /v1/public/**}, health, error and api-docs. Everything else under {@code /v1/auth/} (logout, any future
+     * route, path variants such as {@code /v1/auth/logout/}) requires a token.
+     */
     static final RequestMatcher PUBLIC_ROUTES = new OrRequestMatcher(
-            new AndRequestMatcher(pathPattern("/v1/auth/**"), new NegatedRequestMatcher(pathPattern("/v1/auth/logout"))),
+            pathPattern("/v1/auth/email/start"),
+            pathPattern("/v1/auth/email/verify"),
+            pathPattern("/v1/auth/google"),
+            pathPattern("/v1/auth/apple"),
+            pathPattern("/v1/auth/refresh"),
             pathPattern("/v1/public/**"),
             pathPattern("/actuator/health"),
             pathPattern("/actuator/health/**"),

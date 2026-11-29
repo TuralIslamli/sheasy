@@ -91,10 +91,23 @@ sheasy:
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:https://${sheasy.web-domain}}
   phone:
+    # Only for the client phone of online bookings (D-56).
     allowed-mobile-prefixes: ${ALLOWED_MOBILE_PREFIXES:10,50,51,55,60,70,77,99}
-  sms:
-    provider: ${SMS_PROVIDER}
-    daily-cap: ${SMS_DAILY_CAP:300}
+  email:
+    provider: ${EMAIL_PROVIDER}
+    # Secret; required in stg/prod unless EMAIL_PROVIDER=stub (RequiredConfigGuard).
+    api-key: ${EMAIL_PROVIDER_API_KEY:}
+    from: ${EMAIL_FROM:Sheasy <no-reply@sheasy.az>}
+    daily-cap: ${EMAIL_DAILY_CAP:500}
+  support-email: ${SUPPORT_EMAIL}
+  google:
+    client-ids: ${GOOGLE_CLIENT_IDS}
+  apple:
+    bundle-id: ${APPLE_BUNDLE_ID}
+    team-id: ${APPLE_TEAM_ID}
+    key-id: ${APPLE_KEY_ID}
+    private-key: ${APPLE_PRIVATE_KEY}
+    token-enc-key: ${APPLE_TOKEN_ENC_KEY}
   legal:
     terms-version: ${TERMS_VERSION}
     privacy-policy-version: ${PRIVACY_POLICY_VERSION}

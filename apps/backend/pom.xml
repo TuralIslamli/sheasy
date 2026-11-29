@@ -156,6 +156,24 @@
                 </configuration>
             </plugin>
             <plugin>
+                <!-- Prints the Jackson 2 line (used only by jjwt-jackson) into the CI log of every verify run, so the
+                     resolved com.fasterxml.jackson.core versions are visible without a local build (Leyla TECH-01 review п.3). -->
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>jackson-2-tree</id>
+                        <phase>verify</phase>
+                        <goals>
+                            <goal>tree</goal>
+                        </goals>
+                        <configuration>
+                            <includes>com.fasterxml.jackson.core</includes>
+                        </configuration>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
                 <groupId>org.jacoco</groupId>
                 <artifactId>jacoco-maven-plugin</artifactId>
                 <version>${jacoco.version}</version>

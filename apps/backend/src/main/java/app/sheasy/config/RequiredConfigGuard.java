@@ -1,5 +1,6 @@
 package app.sheasy.config;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Set;
@@ -13,7 +14,9 @@ import org.springframework.core.env.ConfigurableEnvironment;
  * <ul>
  *   <li>exactly one of the known profiles {@code dev, test, stg, prod} must be active;</li>
  *   <li>in {@code stg}/{@code prod} every variable in {@link #REQUIRED_IN_DEPLOYED} must be set and non-blank
- *       (there are no defaults for them in any application*.yml that these profiles load).</li>
+ *       (there are no defaults for them in any application*.yml that these profiles load);</li>
+ *   <li>in {@code stg}/{@code prod} {@code EMAIL_PROVIDER_API_KEY} is required unless {@code EMAIL_PROVIDER=stub}
+ *       (PROFILE-06 rule 5).</li>
  * </ul>
  * The error lists variable names only, never values.
  */
@@ -27,7 +30,12 @@ public class RequiredConfigGuard implements EnvironmentPostProcessor, Ordered {
             "JWT_PRIVATE_KEY", "JWT_PUBLIC_KEY", "JWT_KID",
             "HMAC_SECRET", "OTP_PEPPER", "WEB_INTERNAL_KEY", "TURNSTILE_SECRET_KEY", "FCM_CREDENTIALS",
             "TRUSTED_PROXY_HOPS",
-            "SMS_PROVIDER", "TERMS_VERSION", "PRIVACY_POLICY_VERSION");
+            "EMAIL_PROVIDER", "SUPPORT_EMAIL", "GOOGLE_CLIENT_IDS",
+            "APPLE_BUNDLE_ID", "APPLE_TEAM_ID", "APPLE_KEY_ID", "APPLE_PRIVATE_KEY", "APPLE_TOKEN_ENC_KEY",
+            "TERMS_VERSION", "PRIVACY_POLICY_VERSION");
+
+    static final String EMAIL_PROVIDER_API_KEY = "EMAIL_PROVIDER_API_KEY";
+    static final String STUB_EMAIL_PROVIDER = "stub";
 
     @Override
     public void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {
@@ -39,9 +47,14 @@ public class RequiredConfigGuard implements EnvironmentPostProcessor, Ordered {
         if (!DEPLOYED_PROFILES.contains(active.get(0))) {
             return;
         }
-        List<String> missing = REQUIRED_IN_DEPLOYED.stream()
+        List<String> missing = new ArrayList<>(REQUIRED_IN_DEPLOYED.stream()
                 .filter(name -> isBlank(environment.getProperty(name)))
-                .toList();
+                .toList());
+        String emailProvider = environment.getProperty("EMAIL_PROVIDER");
+        if (!isBlank(emailProvider) && !STUB_EMAIL_PROVIDER.equals(emailProvider.trim())
+                && isBlank(environment.getProperty(EMAIL_PROVIDER_API_KEY))) {
+            missing.add(EMAIL_PROVIDER_API_KEY);
+        }
         if (!missing.isEmpty()) {
             throw new IllegalStateException(
                     "Missing required configuration for profile '" + active.get(0) + "': " + String.join(", ", missing));

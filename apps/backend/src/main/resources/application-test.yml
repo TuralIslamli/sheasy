@@ -18,8 +18,17 @@ sheasy:
     cloudflare-ip-ranges: ""
   cors:
     allowed-origins: https://sheasy.az
-  sms:
+  email:
     provider: stub
+  support-email: support@sheasy.az
+  google:
+    client-ids: ""
+  apple:
+    bundle-id: ""
+    team-id: ""
+    key-id: ""
+    private-key: ""
+    token-enc-key: ""
   legal:
     terms-version: 2026-12-01
     privacy-policy-version: 2026-12-01
