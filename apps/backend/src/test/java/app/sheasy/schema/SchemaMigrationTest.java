@@ -108,7 +108,7 @@ class SchemaMigrationTest extends IntegrationTest {
                 "online_bookings_business_phone_idx", "online_bookings_device_created_idx",
                 "online_bookings_business_ip_created_idx", "online_bookings_business_created_idx",
                 "devices_fcm_token_md5_uq", "devices_user_last_seen_idx", "business_entitlements_pk",
-                "domain_events_business_occurred_idx", "domain_events_type_occurred_idx");
+                "domain_events_business_occurred_idx", "domain_events_type_occurred_idx", "domain_events_actor_user_idx");
         assertThat(indexes).noneMatch(name -> name.contains("master"));
     }
 

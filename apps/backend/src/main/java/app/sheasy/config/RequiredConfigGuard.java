@@ -16,7 +16,8 @@ import org.springframework.core.env.ConfigurableEnvironment;
  *   <li>in {@code stg}/{@code prod} every variable in {@link #REQUIRED_IN_DEPLOYED} must be set and non-blank
  *       (there are no defaults for them in any application*.yml that these profiles load);</li>
  *   <li>in {@code stg}/{@code prod} {@code EMAIL_PROVIDER_API_KEY} is required unless {@code EMAIL_PROVIDER=stub}
- *       (PROFILE-06 rule 5).</li>
+ *       (PROFILE-06 rule 5);</li>
+ *   <li>in {@code prod} {@code EMAIL_PROVIDER=stub} is forbidden: sign-in codes would never be delivered (D-66).</li>
  * </ul>
  * The error lists variable names only, never values.
  */
@@ -54,6 +55,9 @@ public class RequiredConfigGuard implements EnvironmentPostProcessor, Ordered {
         if (!isBlank(emailProvider) && !STUB_EMAIL_PROVIDER.equals(emailProvider.trim())
                 && isBlank(environment.getProperty(EMAIL_PROVIDER_API_KEY))) {
             missing.add(EMAIL_PROVIDER_API_KEY);
+        }
+        if ("prod".equals(active.get(0)) && !isBlank(emailProvider) && STUB_EMAIL_PROVIDER.equals(emailProvider.trim())) {
+            throw new IllegalStateException("EMAIL_PROVIDER=stub is not allowed in profile 'prod'");
         }
         if (!missing.isEmpty()) {
             throw new IllegalStateException(

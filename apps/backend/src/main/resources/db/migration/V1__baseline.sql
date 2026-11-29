@@ -315,3 +315,5 @@ CREATE TABLE domain_events (
 );
 CREATE INDEX domain_events_business_occurred_idx ON domain_events (business_id, occurred_at);
 CREATE INDEX domain_events_type_occurred_idx ON domain_events (event_type, occurred_at);
+-- User deletion sets actor_user_id to NULL: without this index every deletion scans the whole table.
+CREATE INDEX domain_events_actor_user_idx ON domain_events (actor_user_id) WHERE actor_user_id IS NOT NULL;

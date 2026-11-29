@@ -56,10 +56,27 @@ class DeployedProfileStartupTest {
     void prodFailsToStartWithRealEmailProviderWithoutApiKey() {
         assumeTrue(System.getenv("EMAIL_PROVIDER_API_KEY") == null);
         Map<String, Object> config = fullConfig();
-        config.put("EMAIL_PROVIDER", "postmark");
+        config.remove("EMAIL_PROVIDER_API_KEY");
         assertThatThrownBy(() -> start("prod", config).close())
                 .hasStackTraceContaining("Missing required configuration")
                 .hasStackTraceContaining("EMAIL_PROVIDER_API_KEY");
+    }
+
+    /** D-66: the stub email provider never delivers codes, so prod must not start with it (even with an API key). */
+    @Test
+    void prodFailsToStartWithStubEmailProvider() {
+        Map<String, Object> config = fullConfig();
+        config.put("EMAIL_PROVIDER", "stub");
+        assertThatThrownBy(() -> start("prod", config).close())
+                .hasStackTraceContaining("EMAIL_PROVIDER=stub is not allowed in profile 'prod'");
+    }
+
+    @Test
+    void stgStartsWithStubEmailProviderWithoutApiKey() {
+        Map<String, Object> config = fullConfig();
+        config.put("EMAIL_PROVIDER", "stub");
+        config.remove("EMAIL_PROVIDER_API_KEY");
+        start("stg", config).close();
     }
 
     @Test
@@ -67,7 +84,7 @@ class DeployedProfileStartupTest {
         // D-56: SMS sign-in removed. fullConfig() has no SMS_* key and prod starts (prodStartsWithFullConfigurationAndSendsHsts).
         assertThat(RequiredConfigGuard.REQUIRED_IN_DEPLOYED).noneMatch(name -> name.startsWith("SMS_"))
                 .contains("EMAIL_PROVIDER", "GOOGLE_CLIENT_IDS", "APPLE_PRIVATE_KEY", "APPLE_TOKEN_ENC_KEY");
-        assertThat(fullConfig()).doesNotContainKey("SMS_PROVIDER").doesNotContainKey("EMAIL_PROVIDER_API_KEY");
+        assertThat(fullConfig()).doesNotContainKey("SMS_PROVIDER");
     }
 
     @Test
@@ -151,7 +168,8 @@ class DeployedProfileStartupTest {
         config.put("TURNSTILE_SECRET_KEY", "startup-test-turnstile");
         config.put("FCM_CREDENTIALS", "{}");
         config.put("TRUSTED_PROXY_HOPS", "1");
-        config.put("EMAIL_PROVIDER", "stub");
+        config.put("EMAIL_PROVIDER", "postmark");
+        config.put("EMAIL_PROVIDER_API_KEY", "startup-test-email-api-key");
         config.put("SUPPORT_EMAIL", "support@sheasy.az");
         config.put("GOOGLE_CLIENT_IDS", "ios-client.apps.googleusercontent.com,server-client.apps.googleusercontent.com");
         config.put("APPLE_BUNDLE_ID", "az.sheasy.app");
