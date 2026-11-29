@@ -1,7 +1,6 @@
 package app.sheasy.support;
 
 import java.util.UUID;
-import java.util.concurrent.ThreadLocalRandom;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -17,18 +16,31 @@ public abstract class IntegrationTest extends InfraTest {
     @Autowired
     protected JdbcTemplate jdbc;
 
-    /** Inserts a user whose password was changed at {@code passwordChangedAtSql} (SQL expression, e.g. {@code now()}). */
-    protected UUID createUser(String passwordChangedAtSql) {
+    /** Inserts a user whose {@code tokens_valid_after} is {@code tokensValidAfterSql} (SQL expression, e.g. {@code now()}). */
+    protected UUID createUser(String tokensValidAfterSql) {
         UUID id = UUID.randomUUID();
-        String phone = "+99450" + ThreadLocalRandom.current().nextInt(1_000_000, 10_000_000);
-        jdbc.update("INSERT INTO users (id, phone_number, password_hash, password_changed_at, terms_accepted_at, "
-                + "terms_version, privacy_policy_version) VALUES (?, ?, 'x', " + passwordChangedAtSql
-                + ", now(), '2026-12-01', '2026-12-01')", id, phone);
+        jdbc.update("INSERT INTO users (id, email, email_verified_at, tokens_valid_after, terms_accepted_at, "
+                + "terms_version, privacy_policy_version) VALUES (?, ?, now(), " + tokensValidAfterSql
+                + ", now(), '2026-12-01', '2026-12-01')", id, "u" + id.toString().replace("-", "") + "@example.com");
         return id;
     }
 
     protected UUID createUser() {
         return createUser("now() - interval '1 hour'");
+    }
+
+    /**
+     * Inserts a business with a random slug and {@code owner} as its member with role {@code owner} (release-1 §6.18
+     * rule 2). Works with and without a surrounding transaction (the slug row exists before the business row).
+     */
+    protected UUID createBusiness(UUID owner) {
+        UUID business = UUID.randomUUID();
+        String slug = "usta-" + business.toString().substring(0, 8);
+        jdbc.update("INSERT INTO business_slugs (slug, source) VALUES (?, 'random')", slug);
+        jdbc.update("INSERT INTO businesses (id, slug) VALUES (?, ?)", business, slug);
+        jdbc.update("UPDATE business_slugs SET business_id = ? WHERE slug = ?", business, slug);
+        jdbc.update("INSERT INTO business_members (business_id, user_id, role) VALUES (?, ?, 'owner')", business, owner);
+        return business;
     }
 
     protected static String uniqueKey() {

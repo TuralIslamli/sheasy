@@ -22,7 +22,8 @@ import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
  * Authenticates {@code Authorization: Bearer <jwt>} (AUTH-00 rule 3, D-48): valid RS256 signature with the configured
- * {@code kid}, not expired, user exists, {@code iat} not earlier than {@code password_changed_at} (seconds).
+ * {@code kid}, not expired, user exists, {@code iat} not earlier than {@code users.tokens_valid_after} truncated to seconds
+ * (release-1 §6.4: moved forward when refresh-token reuse is detected).
  * On any failure the request stays anonymous and protected routes answer {@code 401 UNAUTHORIZED}
  * through the entry point. Public routes are skipped (no DB lookup). Token values are never logged.
  * <p>
@@ -72,13 +73,13 @@ class JwtAuthenticationFilter extends OncePerRequestFilter {
             log.debug("Access token rejected: {}", e.getClass().getSimpleName());
             return Optional.empty();
         }
-        Optional<Instant> passwordChangedAt = userRepository.findPasswordChangedAtById(verified.userId());
-        if (passwordChangedAt.isEmpty()) {
+        Optional<Instant> tokensValidAfter = userRepository.findTokensValidAfterById(verified.userId());
+        if (tokensValidAfter.isEmpty()) {
             log.debug("Access token rejected: user not found");
             return Optional.empty();
         }
-        if (verified.issuedAt().isBefore(passwordChangedAt.get().truncatedTo(ChronoUnit.SECONDS))) {
-            log.debug("Access token rejected: issued before password change");
+        if (verified.issuedAt().isBefore(tokensValidAfter.get().truncatedTo(ChronoUnit.SECONDS))) {
+            log.debug("Access token rejected: issued before tokens_valid_after");
             return Optional.empty();
         }
         return Optional.of(new AuthenticatedUser(verified.userId()));

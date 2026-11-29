@@ -9,7 +9,10 @@ import org.springframework.data.repository.query.Param;
 
 public interface UserRepository extends JpaRepository<UserEntity, UUID> {
 
-    /** Empty when the user does not exist (e.g. deleted account). */
-    @Query("select u.passwordChangedAt from UserEntity u where u.id = :id")
-    Optional<Instant> findPasswordChangedAtById(@Param("id") UUID id);
+    /**
+     * {@code users.tokens_valid_after} (data-models §1): access tokens issued earlier are rejected.
+     * Empty when the user does not exist (e.g. deleted account).
+     */
+    @Query("select u.tokensValidAfter from UserEntity u where u.id = :id")
+    Optional<Instant> findTokensValidAfterById(@Param("id") UUID id);
 }
