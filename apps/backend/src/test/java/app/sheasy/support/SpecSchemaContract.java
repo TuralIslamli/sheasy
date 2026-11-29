@@ -56,7 +56,12 @@ public final class SpecSchemaContract {
             return;
         }
         if (schema.has("allOf")) {
-            checkObject(spec, flatten(spec, schema), value, path, problems);
+            if (value.isObject()) {
+                checkObject(spec, flatten(spec, schema), value, path, problems);
+            } else {
+                // allOf around a scalar, e.g. a nullable $ref: the value must satisfy every part.
+                schema.path("allOf").forEach(part -> check(spec, part, value, path, problems));
+            }
             return;
         }
         String type = schema.path("type").asText();
