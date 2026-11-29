@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
@@ -69,6 +70,25 @@ class DeployedProfileStartupTest {
         config.put("EMAIL_PROVIDER", "stub");
         assertThatThrownBy(() -> start("prod", config).close())
                 .hasStackTraceContaining("EMAIL_PROVIDER=stub is not allowed in profile 'prod'");
+    }
+
+    /** Leyla PROFILE-06 F-3: the stub ban does not depend on letter case or spaces. */
+    @ParameterizedTest
+    @ValueSource(strings = {"STUB", "Stub", " stub", "stub "})
+    void prodFailsToStartWithStubInAnyCaseOrPadding(String value) {
+        Map<String, Object> config = fullConfig();
+        config.put("EMAIL_PROVIDER", value);
+        assertThatThrownBy(() -> start("prod", config).close()).hasStackTraceContaining("EMAIL_PROVIDER");
+    }
+
+    /** Leyla PROFILE-06 F-3: the provider is selected by exact match, so a value that is not a lower-case name fails. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Postmark", "post mark", "postmark;", "STUB"})
+    void stgFailsToStartWithMalformedEmailProvider(String value) {
+        Map<String, Object> config = fullConfig();
+        config.put("EMAIL_PROVIDER", value);
+        assertThatThrownBy(() -> start("stg", config).close())
+                .hasStackTraceContaining("EMAIL_PROVIDER must be a lower-case provider name");
     }
 
     @Test

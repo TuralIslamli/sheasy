@@ -21,7 +21,7 @@ public class MaskingMessageJsonProvider extends MessageJsonProvider {
             "captchaToken", "idToken", "identityToken", "authorizationCode", "rawNonce", "appleRefreshToken",
             "appleRefreshTokenEnc", "apple_refresh_token_enc", "notes", "label", "name", "clientName", "clientPhone", "phone",
             "phoneNumber", "contactPhone", "email", "newEmail", "query", "authorization", "Authorization", "X-Internal-Key",
-            "X-Device-Id", "Idempotency-Key", "X-Forwarded-For", "CF-Connecting-IP", "ip");
+            "X-Device-Id", "deviceId", "Idempotency-Key", "X-Forwarded-For", "CF-Connecting-IP", "ip");
 
     private static final String MASK = "***";
 

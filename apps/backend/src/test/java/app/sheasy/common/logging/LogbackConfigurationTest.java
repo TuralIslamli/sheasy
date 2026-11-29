@@ -52,7 +52,7 @@ class LogbackConfigurationTest {
     @Test
     void sensitiveFieldsIncludeProfile06Additions() {
         assertThat(MaskingMessageJsonProvider.SENSITIVE_FIELDS).contains("email", "newEmail", "idToken", "identityToken",
-                "authorizationCode", "rawNonce", "apple_refresh_token_enc");
+                "authorizationCode", "rawNonce", "apple_refresh_token_enc", "deviceId");
     }
 
     private static List<String> problems(InputStream config) throws JoranException {

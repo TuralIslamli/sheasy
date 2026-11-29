@@ -13,14 +13,15 @@
         <encoder class="net.logstash.logback.encoder.LoggingEventCompositeJsonEncoder">
             <decorator class="net.logstash.logback.mask.MaskingJsonGeneratorDecorator">
                 <defaultMask>***</defaultMask>
-                <paths>password,newPassword,code,otp,accessToken,refreshToken,verificationToken,fcmToken,captchaToken,idToken,identityToken,authorizationCode,rawNonce,appleRefreshToken,appleRefreshTokenEnc,apple_refresh_token_enc,notes,label,name,clientName,clientPhone,phone,phoneNumber,contactPhone,email,newEmail,query,authorization,Authorization,X-Internal-Key,X-Device-Id,Idempotency-Key,X-Forwarded-For,CF-Connecting-IP,ip</paths>
+                <paths>password,newPassword,code,otp,accessToken,refreshToken,verificationToken,fcmToken,captchaToken,idToken,identityToken,authorizationCode,rawNonce,appleRefreshToken,appleRefreshTokenEnc,apple_refresh_token_enc,notes,label,name,clientName,clientPhone,phone,phoneNumber,contactPhone,email,newEmail,query,authorization,Authorization,X-Internal-Key,X-Device-Id,deviceId,Idempotency-Key,X-Forwarded-For,CF-Connecting-IP,ip</paths>
                 <valueMask>
                     <value>(?&lt;![0-9A-Za-z])(\+994|994|0)(\d{2})\d{3}(\d{4})(?![0-9A-Za-z])</value>
                     <mask>$1$2***$3</mask>
                 </valueMask>
                 <valueMask>
-                    <!-- Email: first character of the local part + *** + @ + domain (a***@gmail.com). -->
-                    <value>(?&lt;![0-9A-Za-z._%+-])([0-9A-Za-z])[0-9A-Za-z._%+-]*@(?=[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*\.[A-Za-z]{2,})</value>
+                    <!-- Email: first character of the local part + *** + @ + domain (a***@gmail.com). No repeated group:
+                         java.util.regex matches (...)* recursively and overflows the stack on hostile input (Leyla PROFILE-06 F-1). -->
+                    <value>(?&lt;![0-9A-Za-z._%+-])([0-9A-Za-z._%+-])[0-9A-Za-z._%+-]*@(?=[0-9A-Za-z-]+\.[0-9A-Za-z])</value>
                     <mask>$1***@</mask>
                 </valueMask>
             </decorator>
