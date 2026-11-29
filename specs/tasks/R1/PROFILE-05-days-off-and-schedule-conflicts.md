@@ -25,7 +25,7 @@ D-43: clients book future dates, so the master must be able to mark non-working 
 6. `PATCH` (`minProperties: 1`): resulting range must pass rule 2, except that a `startDate` already `< today` may stay if not changed (ongoing range); setting a new `startDate < today` → `reason=start_in_past`. `PATCH {}` → `400 VALIDATION_ERROR`.
 7. `GET` returns ranges with `endDate ≥ today`, sorted by `startDate` asc. Ranges with `endDate < today`, unknown ids and ids of another master → `404 NOT_FOUND` for `PATCH`/`DELETE`.
 8. `DELETE` of a future or ongoing range → `204`; from today on the weekly schedule applies again.
-9. All writes take the per-master lock (`SELECT … FROM master_profiles WHERE id=? FOR UPDATE`) so a concurrent online booking sees either the old or the new set of days off.
+9. All writes take the per-business lock (`SELECT … FROM businesses WHERE id=? FOR UPDATE`) so a concurrent online booking sees either the old or the new set of days off.
 10. Days off never change, cancel or move appointments (D-43), and never send push or messages (D-32).
 11. `effectiveIntervals(date)`: date inside any range → `[]`; else `weeklyIntervals(weekday(date))`.
 12. Schedule conflicts (release-1 §6.9.3): params `from` (default today, must be ≥ today), `to` (default today + 365, `to ≥ from`, `to − from ≤ 365`) → else `400 VALIDATION_ERROR`. Conflict = appointment with `status = scheduled`, `startsAt ≥ now`, local start date `D ∈ [from, to]`, and either `D` is inside a day off (`reason = day_off`) or `[startsAt, endsAt)` is not fully inside one interval of `effectiveIntervals(D)` (`reason = outside_working_hours`). Any source.
@@ -61,6 +61,7 @@ Test vectors for conflicts (master: Mon–Fri 10:00–18:00 with break 13:00–1
 - [ ] When conflicts `from` = yesterday or `to − from = 366`, then `400 VALIDATION_ERROR`.
 
 **Core Logic**
+- [ ] When a day off 2026-12-20..2027-01-05 is created, then one `domain_events` row `day_off.created {days: 17}` with `entity_id` = day off id exists; `label` is not in `properties` (D-59).
 - [ ] When a single day `2026-12-31..2026-12-31` is created, then `201` and `GET /v1/me/days-off` contains it.
 - [ ] When ranges `12-20..12-25` and `12-26..12-31` are created, then both `201` (adjacent allowed).
 - [ ] When a range ended yesterday, then it is absent from `GET` and `PATCH`/`DELETE` → `404 NOT_FOUND`.
@@ -86,7 +87,7 @@ Test vectors for conflicts (master: Mon–Fri 10:00–18:00 with break 13:00–1
 - [ ] Concurrency test: a day-off create and a booking for the same date run in parallel 20 times; in every run either the booking is rejected (`409 SLOT_UNAVAILABLE`) or it was committed before the day off (then it appears in conflicts) — never a booking committed inside a day off created earlier.
 
 **API Contract**
-- [ ] Responses validate against `DayOff`, `ScheduleConflictsResponse`, `ErrorResponse` (OpenAPI 0.3.0); conflicts response has `Cache-Control: no-store`.
+- [ ] Responses validate against `DayOff`, `ScheduleConflictsResponse`, `ErrorResponse` (OpenAPI 0.4.0); conflicts response has `Cache-Control: no-store`.
 
 ### 🔗 Endpoints in Scope
 | Method | Endpoint | Auth Required |
@@ -98,7 +99,7 @@ Test vectors for conflicts (master: Mon–Fri 10:00–18:00 with break 13:00–1
 | GET | /v1/me/schedule-conflicts | Yes |
 
 ### 📎 Dependencies
-PROFILE-03 (`weeklyIntervals`, working-days tables), AUTH-02, appointments table (AUTH-00 baseline; APPT-01 endpoints not required for this task — tests insert rows directly). Consumed by BOOKING-01 (slot engine) and UI-31.
+PROFILE-03 (`weeklyIntervals`, working-days tables), AUTH-01, PROFILE-06, appointments table (AUTH-00 baseline; APPT-01 endpoints not required for this task — tests insert rows directly). Consumed by BOOKING-01 (slot engine) and UI-31.
 
 ### 🚫 Out of Scope
 Special hours on a date (Q-57); partial-day blocks; recurring days off (e.g. every 1st of month); public holidays calendar; automatic cancel/move of appointments; notifying clients; "dismiss" of a conflict; showing days off on the public page.

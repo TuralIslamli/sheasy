@@ -14,8 +14,8 @@ Masters should not type clients twice: every appointment (manual or online) adds
 Appointment with `client {name:"Leyla", phoneNumber:"+994551112233"}` → client created → second appointment with the same phone and name «Leyla M.» → linked to the same client, name unchanged.
 
 ### Business Rules
-1. find-or-create: phone present → existing `(master_id, phone_number)` client is linked, name not overwritten; else new client. Phone absent → always new client.
-2. Concurrency: unique index `(master_id, phone_number)`; on unique violation re-read and link.
+1. find-or-create: phone present → existing `(business_id, phone_number)` client is linked, name not overwritten; else new client. Phone absent → always new client.
+2. Concurrency: unique index `(business_id, phone_number)`; on unique violation re-read and link.
 3. `last_activity_at` = max(current, appointment `created_at`) on create; on status → `completed`, = max(current, `starts_at`).
 4. List: sort `last_activity_at` desc, then `name` asc; `page` ≥ 0 (default 0), `size` 1–100 (default 20).
 5. Search `query` 1–60 chars: case-insensitive substring of `name` (`ILIKE`, `%` and `_` escaped) OR, if `query` has ≥ 3 digits, substring of `phone_number` digits (non-digits removed from query).
@@ -60,7 +60,7 @@ Appointment with `client {name:"Leyla", phoneNumber:"+994551112233"}` → client
 | GET | /v1/clients/{clientId}/appointments | Yes |
 
 ### 📎 Dependencies
-AUTH-02. Used by APPT-01, BOOKING-02.
+AUTH-01, PROFILE-06. Used by APPT-01, BOOKING-02.
 
 ### 🚫 Out of Scope
 Manual client creation without an appointment; delete; merge; import from contacts; tags.

@@ -6,7 +6,7 @@ Owner: **Ilgar** (junior), review **Rufat** · Complexity: **S** · Security rev
 To push a new online booking to the master (D-32), the backend needs the FCM token of each logged-in device.
 
 ### Scope
-`POST /v1/devices`, `DELETE /v1/devices/{deviceId}`; device cleanup on logout, password reset, account deletion (hooks in AUTH-02/03, PROFILE-04 call `DeviceService`).
+`POST /v1/devices`, `DELETE /v1/devices/{deviceId}`; device cleanup on logout and account deletion (hooks in AUTH-01 logout and PROFILE-04 call `DeviceService`).
 
 ### Flow
 App start / login / token refresh → `POST /v1/devices {fcmToken, platform, appVersion}` → `200 {id, …}` → app stores `id` for logout.
@@ -47,7 +47,7 @@ App start / login / token refresh → `POST /v1/devices {fcmToken, platform, app
 | DELETE | /v1/devices/{deviceId} | Yes |
 
 ### 📎 Dependencies
-AUTH-02.
+AUTH-01.
 
 ### 🚫 Out of Scope
 Sending push (NOTIFY-02); notification preferences; web push.

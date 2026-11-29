@@ -1,9 +1,9 @@
 openapi: 3.0.3
 info:
   title: Sheasy API
-  version: 0.3.0
+  version: 0.4.0
   description: |
-    Source-of-truth API contract for Sheasy. Version 0.3.0 = Release 1 (R1) scope, see `specs/release-1.md`.
+    Source-of-truth API contract for Sheasy. Version 0.4.0 = Release 1 (R1) scope, see `specs/release-1.md`.
 
     Conventions:
     - All paths are prefixed with `/v1`. Base URL: `https://{API_DOMAIN}/v1` (see server variables). Domains (D-47): `{API_DOMAIN}` default `api.sheasy.az`, `{WEB_DOMAIN}` default `sheasy.az`; both are configuration (`API_DOMAIN`, `WEB_DOMAIN`), never hard-coded. `sheasy.com` redirects (308) to `sheasy.az`; there is no API on `sheasy.com`.
@@ -16,6 +16,8 @@ info:
     - Rate limited responses (`429`) include `Retry-After` (seconds).
     - Authenticated endpoints require `Authorization: Bearer <accessToken>` (JWT RS256, TTL 900 s).
     - A resource that does not exist or belongs to another master returns `404 NOT_FOUND` (never `403`).
+    - "Master" in paths and schemas = the caller's business (D-59). In R1 every user owns exactly one business; the backend resolves it from the
+      membership, so no endpoint takes a business id.
 
     Changes vs 0.1.0 (draft, no consumers existed):
     - Registration reordered to match mobile/Figma flow: `POST /v1/auth/otp/request` → `POST /v1/auth/verify-otp` → `POST /v1/auth/register`.
@@ -33,6 +35,18 @@ info:
       new limit L7 (3 per IP per master per 24 h); L5 = 20; `PublicMaster.captchaRequired`; `CreatePublicBookingRequest.captchaToken`; `CAPTCHA_INVALID`;
       optional `X-Internal-Key` on `GET /v1/public/masters/{slug}` (server-side web requests).
     - Domains fixed (D-47).
+
+    Changes vs 0.3.0 (2026-11-29; no consumers existed yet):
+    - Sign-in (D-56): SMS OTP, phone + password, registration, login and password reset are removed — `POST /v1/auth/otp/request`, `/auth/verify-otp`,
+      `/auth/register`, `/auth/login`, `/auth/password/reset` and schemas `OtpPurpose`, `OtpRequest`, `VerifyOtpRequest`, `OtpVerificationResponse`,
+      `RegisterRequest`, `LoginRequest`, `PasswordResetRequest`; error codes `PHONE_ALREADY_REGISTERED`, `VERIFICATION_TOKEN_INVALID`,
+      `PASSWORD_POLICY_VIOLATION`, `INVALID_CREDENTIALS`, `LOGIN_LOCKED`.
+      New: `GET /v1/public/legal`; `POST /v1/auth/email/start`, `/auth/email/verify`, `/auth/google`, `/auth/apple` (one flow for sign-in and sign-up,
+      `AuthSessionResponse.isNewUser`); `POST /v1/me/email/change`, `/me/email/confirm`; `POST /v1/me/deletion-code`; `DELETE /v1/me` takes
+      `{challengeId, code}`; codes `EMAIL_SEND_FAILED`, `SOCIAL_TOKEN_INVALID`, `SOCIAL_EMAIL_UNVERIFIED`, `PROVIDER_UNAVAILABLE`, `EMAIL_TAKEN`.
+    - `MeResponse`: `phoneNumber` removed; `email`, `emailIsPrivateRelay`, `signInMethods` added. `MasterProfile.contactPhone` (not verified) and
+      `UpdateProfileRequest.contactPhone`; readiness item `contact_phone` (D-56, D-44).
+    - `PHONE_NOT_ALLOWED` now applies only to the client phone of an online booking.
 servers:
   - url: https://{apiDomain}
     description: Environment API host. Paths already include `/v1`. Production `api.sheasy.az`; staging host is set in R1-06 (e.g. `api-stg.sheasy.az`); local `localhost:8080` uses `http`.
@@ -53,46 +67,58 @@ tags:
 security:
   - bearerAuth: []
 paths:
-  # ───────────────────────────── Auth ─────────────────────────────
-  /v1/auth/otp/request:
-    post:
+  # ───────────────────────────── Auth (D-56) ─────────────────────────────
+  /v1/public/legal:
+    get:
       tags: [Auth]
-      summary: Request an SMS OTP for registration or password reset
-      operationId: requestOtp
+      summary: Current versions of the Terms of Use and Privacy Policy
+      operationId: getLegalVersions
       security: []
       description: |
-        Rules: OTP 6 digits, TTL 300 s; resend not earlier than 60 s; max 3 SMS per phone per 60 min; max 10 requests per IP per 60 min (409 answers count too).
-        Phone prefix must be in backend config `ALLOWED_MOBILE_PREFIXES` (default 10,50,51,55,60,70,77,99) → else 400 PHONE_NOT_ALLOWED.
-        Global daily SMS cap `SMS_DAILY_CAP` (default 300 per local day, Asia/Baku): when reached → 429 RATE_LIMITED, `Retry-After` = seconds until next local midnight.
-        `registration` for a registered phone → 409 PHONE_ALREADY_REGISTERED (no SMS).
-        `password_reset` for an unregistered phone → 202 with a challenge, but no SMS is sent (not counted in the global cap).
+        Mobile loads it on the sign-in screen and echoes the versions in every sign-in request (D-48). `Cache-Control: public, max-age=300`.
+        Rate limit 120 req/min per IP (L6 bucket).
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/LegalVersions"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/auth/email/start:
+    post:
+      tags: [Auth]
+      summary: Send a 6-digit sign-in code to an email (sign-in and sign-up are one flow)
+      operationId: startEmailSignIn
+      security: []
+      description: |
+        Always `202` for a valid address, whether an account exists or not (no enumeration).
+        Code: 6 digits, TTL 600 s, single use. Resend not earlier than 60 s per address; a new request invalidates the previous challenge of the address.
+        Limits: 5 emails per address per rolling 60 min and 10 per 24 h → 429 OTP_SEND_LIMIT; 10 requests per IP per 60 min and 30 per 24 h → 429 RATE_LIMITED;
+        global `EMAIL_DAILY_CAP` (default 500 per local day, Asia/Baku) → 429 RATE_LIMITED with `Retry-After` = seconds to the next local midnight.
+        Email provider failure → 503 EMAIL_SEND_FAILED (not counted in per-address or global limits).
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/OtpRequest"
+              $ref: "#/components/schemas/EmailStartRequest"
       responses:
         "202":
-          description: OTP accepted for delivery
+          description: Code sent
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/OtpChallengeResponse"
         "400":
-          description: VALIDATION_ERROR | PHONE_NOT_ALLOWED
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "409":
-          description: PHONE_ALREADY_REGISTERED
+          description: VALIDATION_ERROR (field email)
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "429":
-          description: OTP_RESEND_TOO_EARLY | OTP_SEND_LIMIT | RATE_LIMITED
+          description: OTP_RESEND_TOO_EARLY | OTP_SEND_LIMIT | OTP_ATTEMPTS_EXCEEDED (address locked) | RATE_LIMITED
           headers:
             Retry-After:
               $ref: "#/components/headers/RetryAfter"
@@ -100,123 +126,136 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
-  /v1/auth/verify-otp:
+        "503":
+          description: EMAIL_SEND_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/auth/email/verify:
     post:
       tags: [Auth]
-      summary: Verify OTP and receive a one-time verification token
-      operationId: verifyOtp
+      summary: Verify the email code; signs in an existing user or creates the account
+      operationId: verifyEmailSignIn
       security: []
       description: |
-        Max 3 wrong attempts per challenge; the 3rd wrong attempt deletes the challenge and locks verification for this phone + purpose for 300 s.
-        Returns `verificationToken` (TTL 900 s, single use) for `/auth/register` or `/auth/password/reset`, and the current legal document versions
-        (`legal`) that the registration step must echo back (D-48).
+        Max 3 wrong attempts per challenge; the 3rd wrong attempt deletes the challenge and locks the address for 600 s. 30 wrong codes per IP per 60 min → 429 RATE_LIMITED.
+        Correct code: if a user with this email exists → session (`isNewUser=false`, accepted versions are ignored);
+        otherwise the accepted versions must equal the current ones (else 400 LEGAL_VERSION_MISMATCH and the challenge stays valid) →
+        user + business + owner membership + random slug are created → session (`isNewUser=true`).
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/VerifyOtpRequest"
+              $ref: "#/components/schemas/EmailVerifyRequest"
       responses:
         "200":
-          description: Code is correct
+          description: Signed in (or account created and signed in)
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/OtpVerificationResponse"
-        "400":
-          description: VALIDATION_ERROR | OTP_INVALID (details.attemptsLeft) | OTP_EXPIRED
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "429":
-          description: OTP_ATTEMPTS_EXCEEDED
-          headers:
-            Retry-After:
-              $ref: "#/components/headers/RetryAfter"
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-  /v1/auth/register:
-    post:
-      tags: [Auth]
-      summary: Create the master account (after OTP) and start a session
-      operationId: register
-      security: []
-      description: |
-        Creates user + master profile (slug `usta-xxxxxx`, `bookingEnabled=true`, `bufferMinutes=0`, `timezone=Asia/Baku`, `subscriptionTier=free`).
-        Stores `terms_accepted_at = now()`, `terms_version`, `privacy_policy_version` (D-48). Password is NFC-normalized before checks and hashing.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/RegisterRequest"
-      responses:
-        "201":
-          description: Account created, session started
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AuthTokensResponse"
+                $ref: "#/components/schemas/AuthSessionResponse"
         "400":
           description: |
-            VALIDATION_ERROR | PASSWORD_POLICY_VIOLATION (details.reason = too_short | too_long | too_many_bytes | missing_letter | missing_digit | common | contains_phone)
-            | LEGAL_VERSION_MISMATCH (details.termsVersion, details.privacyPolicyVersion = current versions)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "401":
-          description: VERIFICATION_TOKEN_INVALID (missing, expired, used, or wrong purpose)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "409":
-          description: PHONE_ALREADY_REGISTERED (registered between OTP and this call)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-  /v1/auth/login:
-    post:
-      tags: [Auth]
-      summary: Login with phone and password
-      operationId: login
-      security: []
-      description: 5 failed attempts per phone in 15 min → LOGIN_LOCKED for 15 min; 20 failed per IP in 15 min → RATE_LIMITED. Max 10 sessions per user (oldest revoked).
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/LoginRequest"
-      responses:
-        "200":
-          description: Session created
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AuthTokensResponse"
-        "400":
-          description: VALIDATION_ERROR
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "401":
-          description: INVALID_CREDENTIALS (same for unknown phone and wrong password)
+            VALIDATION_ERROR | OTP_INVALID (details.attemptsLeft) | OTP_EXPIRED (unknown, expired or used challenge)
+            | LEGAL_VERSION_MISMATCH (details.termsVersion, details.privacyPolicyVersion = current versions; new accounts only)
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "429":
-          description: LOGIN_LOCKED | RATE_LIMITED
+          description: OTP_ATTEMPTS_EXCEEDED | RATE_LIMITED
           headers:
             Retry-After:
               $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/auth/google:
+    post:
+      tags: [Auth]
+      summary: Sign in or sign up with a Google ID token
+      operationId: signInWithGoogle
+      security: []
+      description: |
+        Verifies the ID token (Google JWKS, `iss`, `aud` ∈ `GOOGLE_CLIENT_IDS`, `exp`). Requires `email` with `email_verified=true`.
+        Resolution: linked identity (google, sub) → that user; else a user with the same email → identity linked to it; else a new account
+        (accepted versions must be current, else 400 LEGAL_VERSION_MISMATCH). 20 attempts per IP per 15 min → 429 RATE_LIMITED.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GoogleSignInRequest"
+      responses:
+        "200":
+          description: Signed in (or account created and signed in)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthSessionResponse"
+        "400":
+          description: VALIDATION_ERROR | LEGAL_VERSION_MISMATCH
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: SOCIAL_TOKEN_INVALID (bad signature, issuer, audience, expired) | SOCIAL_EMAIL_UNVERIFIED (no email or email_verified=false)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          description: PROVIDER_UNAVAILABLE (Google keys cannot be fetched and none are cached)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/auth/apple:
+    post:
+      tags: [Auth]
+      summary: Sign in or sign up with Sign in with Apple (iOS)
+      operationId: signInWithApple
+      security: []
+      description: |
+        Verifies the identity token (Apple JWKS, `iss=https://appleid.apple.com`, `aud=APPLE_BUNDLE_ID`, `exp`, `nonce` = SHA-256 hex of `rawNonce`).
+        Resolution as for Google; a new account requires an email in the token (real or «Hide My Email» relay address).
+        The `authorizationCode` is exchanged for an Apple refresh token, which is stored encrypted only to revoke it on account deletion;
+        a failed exchange does not fail the sign-in. 20 attempts per IP per 15 min → 429 RATE_LIMITED.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AppleSignInRequest"
+      responses:
+        "200":
+          description: Signed in (or account created and signed in)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AuthSessionResponse"
+        "400":
+          description: VALIDATION_ERROR | LEGAL_VERSION_MISMATCH
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          description: SOCIAL_TOKEN_INVALID (incl. nonce mismatch) | SOCIAL_EMAIL_UNVERIFIED (new account without email)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          description: PROVIDER_UNAVAILABLE
           content:
             application/json:
               schema:
@@ -227,7 +266,9 @@ paths:
       summary: Rotate refresh token and get a new access token
       operationId: refresh
       security: []
-      description: The presented refresh token is invalidated. Reuse of a rotated token revokes all sessions of the user.
+      description: |
+        The presented refresh token is invalidated and a new pair is issued (new 30-day TTL). A rotated token presented again within 30 s
+        (network retry) gets a new pair without revoking the family; later → all sessions of the user are revoked, `tokens_valid_after = now()`.
       requestBody:
         required: true
         content:
@@ -264,40 +305,6 @@ paths:
           description: Logged out
         "401":
           $ref: "#/components/responses/Unauthorized"
-  /v1/auth/password/reset:
-    post:
-      tags: [Auth]
-      summary: Set a new password after OTP verification (purpose password_reset)
-      operationId: resetPassword
-      security: []
-      description: |
-        Revokes all existing sessions and device registrations of the user, sets `password_changed_at` (access tokens issued earlier are rejected), then starts a new session.
-        Same NFC normalization and password policy as registration.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/PasswordResetRequest"
-      responses:
-        "200":
-          description: Password changed, new session
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/AuthTokensResponse"
-        "400":
-          description: VALIDATION_ERROR | PASSWORD_POLICY_VIOLATION (details.reason as in register)
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
-        "401":
-          description: VERIFICATION_TOKEN_INVALID
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/ErrorResponse"
 
   # ───────────────────────────── Profile ─────────────────────────────
   /v1/me:
@@ -340,8 +347,9 @@ paths:
       summary: Permanently delete the account and all its data
       operationId: deleteMe
       description: |
-        Immediate and irreversible (D-46): no grace period, no restore. Password is NFC-normalized; a wrong password counts toward the login lockout (429 LOGIN_LOCKED).
-        Deletes user, profile, services, working days and breaks, days off, clients, appointments, online booking metadata, devices; slugs stay reserved.
+        Immediate and irreversible (D-46): no grace period, no restore. Confirmed by the code from `POST /v1/me/deletion-code` (purpose account_deletion).
+        Revokes linked Apple tokens (best effort), then deletes the user's business (services, working days and breaks, days off, clients, appointments,
+        online booking metadata, entitlements, events), memberships, identities, devices and the user; slugs stay reserved; all sessions revoked.
       requestBody:
         required: true
         content:
@@ -352,15 +360,146 @@ paths:
         "204":
           description: Deleted; all sessions revoked
         "400":
+          description: VALIDATION_ERROR | OTP_INVALID (details.attemptsLeft) | OTP_EXPIRED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          description: OTP_ATTEMPTS_EXCEEDED
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/me/deletion-code:
+    post:
+      tags: [Profile]
+      summary: Send a code to the account email to confirm account deletion
+      operationId: requestDeletionCode
+      description: |
+        Sends a 6-digit code (TTL 600 s) to the current account email. Same cooldown, per-address, per-IP and global limits as `/v1/auth/email/start`,
+        plus 5 requests per user per 24 h → 429 OTP_SEND_LIMIT.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LocaleRequest"
+      responses:
+        "202":
+          description: Code sent
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OtpChallengeResponse"
+        "400":
           $ref: "#/components/responses/BadRequest"
         "401":
-          description: UNAUTHORIZED | INVALID_CREDENTIALS (wrong password)
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          description: OTP_RESEND_TOO_EARLY | OTP_SEND_LIMIT | RATE_LIMITED
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: EMAIL_SEND_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/me/email/change:
+    post:
+      tags: [Profile]
+      summary: Start changing the account email (code goes to the new address)
+      operationId: startEmailChange
+      description: |
+        `newEmail` equal to the current email → 400 VALIDATION_ERROR (details.fields[0] = {field: newEmail, code: same_as_current});
+        used by another account → 409 EMAIL_TAKEN (checked before sending). Same cooldown, per-address, per-IP and global limits as `/v1/auth/email/start`,
+        plus 5 requests per user per 24 h → 429 OTP_SEND_LIMIT.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/EmailChangeRequest"
+      responses:
+        "202":
+          description: Code sent to the new address
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OtpChallengeResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: EMAIL_TAKEN
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "429":
-          description: LOGIN_LOCKED (5 wrong passwords per phone in 15 min)
+          description: OTP_RESEND_TOO_EARLY | OTP_SEND_LIMIT | RATE_LIMITED
+          headers:
+            Retry-After:
+              $ref: "#/components/headers/RetryAfter"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "503":
+          description: EMAIL_SEND_FAILED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+  /v1/me/email/confirm:
+    post:
+      tags: [Profile]
+      summary: Confirm the new email with the code
+      operationId: confirmEmailChange
+      description: |
+        Correct code → `users.email` = new address, `email_verified_at = now()`, `email_is_private_relay` recomputed; a notice is sent to the old address;
+        sessions and linked Google/Apple identities are kept. Address taken meanwhile → 409 EMAIL_TAKEN.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CodeConfirmRequest"
+      responses:
+        "200":
+          description: Email changed
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MeResponse"
+        "400":
+          description: VALIDATION_ERROR | OTP_INVALID (details.attemptsLeft) | OTP_EXPIRED
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: EMAIL_TAKEN
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          description: OTP_ATTEMPTS_EXCEEDED
           headers:
             Retry-After:
               $ref: "#/components/headers/RetryAfter"
@@ -1370,9 +1509,8 @@ components:
           example: VALIDATION_ERROR
           description: |
             Stable machine code. Full list: VALIDATION_ERROR, UNAUTHORIZED, NOT_FOUND, RATE_LIMITED, INTERNAL_ERROR,
-            PHONE_NOT_ALLOWED, PHONE_ALREADY_REGISTERED, OTP_INVALID, OTP_EXPIRED, OTP_ATTEMPTS_EXCEEDED, OTP_RESEND_TOO_EARLY, OTP_SEND_LIMIT,
-            VERIFICATION_TOKEN_INVALID, PASSWORD_POLICY_VIOLATION, INVALID_CREDENTIALS, LOGIN_LOCKED, INVALID_REFRESH_TOKEN,
-            LEGAL_VERSION_MISMATCH,
+            PHONE_NOT_ALLOWED, OTP_INVALID, OTP_EXPIRED, OTP_ATTEMPTS_EXCEEDED, OTP_RESEND_TOO_EARLY, OTP_SEND_LIMIT, EMAIL_SEND_FAILED,
+            SOCIAL_TOKEN_INVALID, SOCIAL_EMAIL_UNVERIFIED, PROVIDER_UNAVAILABLE, EMAIL_TAKEN, INVALID_REFRESH_TOKEN, LEGAL_VERSION_MISMATCH,
             SLUG_INVALID, SLUG_RESERVED, SLUG_TAKEN, SLUG_CHANGE_LIMIT, WORKING_HOURS_INVALID, DAY_OFF_INVALID, DAY_OFF_OVERLAP, DAY_OFF_LIMIT,
             SERVICE_NAME_EXISTS, SERVICE_NOT_FOUND, CLIENT_NOT_FOUND, CLIENT_PHONE_EXISTS,
             APPOINTMENT_OVERLAP, APPOINTMENT_NOT_EDITABLE, INVALID_STATUS_TRANSITION,
@@ -1387,43 +1525,14 @@ components:
           type: string
           example: 4bf92f3577b34da6a3ce929d0e0e4736
 
-    # ── auth ──
-    OtpPurpose:
+    # ── auth (D-56) ──
+    Email:
       type: string
-      enum: [registration, password_reset]
-    OtpRequest:
-      type: object
-      required: [phoneNumber, purpose, locale]
-      properties:
-        phoneNumber:
-          $ref: "#/components/schemas/PhoneNumber"
-        purpose:
-          $ref: "#/components/schemas/OtpPurpose"
-        locale:
-          $ref: "#/components/schemas/Locale"
-    OtpChallengeResponse:
-      type: object
-      required: [challengeId, expiresInSeconds, resendAvailableInSeconds]
-      properties:
-        challengeId:
-          type: string
-          format: uuid
-        expiresInSeconds:
-          type: integer
-          example: 300
-        resendAvailableInSeconds:
-          type: integer
-          example: 60
-    VerifyOtpRequest:
-      type: object
-      required: [challengeId, code]
-      properties:
-        challengeId:
-          type: string
-          format: uuid
-        code:
-          type: string
-          pattern: "^[0-9]{6}$"
+      maxLength: 254
+      description: |
+        Trimmed and lower-cased by the server before validation; ASCII only;
+        pattern after normalization `^[a-z0-9._%+-]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$`. Dots and `+` tags are kept as entered.
+      example: aynur@gmail.com
     LegalVersions:
       type: object
       required: [termsVersion, privacyPolicyVersion]
@@ -1437,51 +1546,87 @@ components:
           type: string
           pattern: "^\\d{4}-\\d{2}-\\d{2}$"
           example: "2026-12-01"
-    OtpVerificationResponse:
+    LegalAcceptance:
       type: object
-      required: [verificationToken, expiresInSeconds, legal]
+      required: [acceptedTermsVersion, acceptedPrivacyPolicyVersion]
+      description: Versions shown to the user on the sign-in screen. Checked and stored only when a new account is created; ignored for existing users.
       properties:
-        verificationToken:
-          type: string
-          description: Opaque, single use, bound to phone + purpose.
-        expiresInSeconds:
-          type: integer
-          example: 900
-        legal:
-          $ref: "#/components/schemas/LegalVersions"
-    RegisterRequest:
-      type: object
-      required: [verificationToken, password, locale, acceptedTermsVersion, acceptedPrivacyPolicyVersion]
-      properties:
-        verificationToken:
-          type: string
-        password:
-          type: string
-          minLength: 8
-          maxLength: 64
-          description: |
-            After Unicode NFC normalization: 8–64 characters, ≤ 72 bytes UTF-8, ≥ 1 letter, ≥ 1 digit, not a common password,
-            does not contain the 9 digits of the phone (D-22, D-48).
-        locale:
-          $ref: "#/components/schemas/Locale"
         acceptedTermsVersion:
           type: string
-          description: Must equal the current `legal.termsVersion`, else 400 LEGAL_VERSION_MISMATCH.
+          pattern: "^\\d{4}-\\d{2}-\\d{2}$"
           example: "2026-12-01"
         acceptedPrivacyPolicyVersion:
           type: string
-          description: Must equal the current `legal.privacyPolicyVersion`, else 400 LEGAL_VERSION_MISMATCH.
+          pattern: "^\\d{4}-\\d{2}-\\d{2}$"
           example: "2026-12-01"
-    LoginRequest:
+    EmailStartRequest:
       type: object
-      required: [phoneNumber, password]
+      required: [email, locale]
       properties:
-        phoneNumber:
-          $ref: "#/components/schemas/PhoneNumber"
-        password:
+        email:
+          $ref: "#/components/schemas/Email"
+        locale:
+          $ref: "#/components/schemas/Locale"
+    OtpChallengeResponse:
+      type: object
+      required: [challengeId, expiresInSeconds, resendAvailableInSeconds]
+      properties:
+        challengeId:
           type: string
-          minLength: 1
-          maxLength: 128
+          format: uuid
+        expiresInSeconds:
+          type: integer
+          example: 600
+        resendAvailableInSeconds:
+          type: integer
+          example: 60
+    EmailVerifyRequest:
+      allOf:
+        - $ref: "#/components/schemas/LegalAcceptance"
+        - type: object
+          required: [challengeId, code, locale]
+          properties:
+            challengeId:
+              type: string
+              format: uuid
+            code:
+              type: string
+              pattern: "^[0-9]{6}$"
+            locale:
+              $ref: "#/components/schemas/Locale"
+    GoogleSignInRequest:
+      allOf:
+        - $ref: "#/components/schemas/LegalAcceptance"
+        - type: object
+          required: [idToken, locale]
+          properties:
+            idToken:
+              type: string
+              maxLength: 4096
+              description: Google ID token from the Google Sign-In SDK. Never logged.
+            locale:
+              $ref: "#/components/schemas/Locale"
+    AppleSignInRequest:
+      allOf:
+        - $ref: "#/components/schemas/LegalAcceptance"
+        - type: object
+          required: [identityToken, authorizationCode, rawNonce, locale]
+          properties:
+            identityToken:
+              type: string
+              maxLength: 4096
+              description: Apple identity token (JWT). Never logged.
+            authorizationCode:
+              type: string
+              maxLength: 1024
+              description: Single-use authorization code (valid 5 min). Never logged.
+            rawNonce:
+              type: string
+              minLength: 32
+              maxLength: 128
+              description: Random nonce generated by the app; its SHA-256 hex was passed to Apple and must equal the token `nonce` claim.
+            locale:
+              $ref: "#/components/schemas/Locale"
     RefreshRequest:
       type: object
       required: [refreshToken]
@@ -1498,17 +1643,6 @@ components:
           type: string
           format: uuid
           nullable: true
-    PasswordResetRequest:
-      type: object
-      required: [verificationToken, newPassword]
-      properties:
-        verificationToken:
-          type: string
-        newPassword:
-          type: string
-          minLength: 8
-          maxLength: 64
-          description: Same normalization and policy as `RegisterRequest.password`.
     AuthTokensResponse:
       type: object
       required: [accessToken, refreshToken, tokenType, expiresInSeconds, refreshExpiresInSeconds]
@@ -1526,11 +1660,45 @@ components:
         refreshExpiresInSeconds:
           type: integer
           example: 2592000
+    AuthSessionResponse:
+      allOf:
+        - $ref: "#/components/schemas/AuthTokensResponse"
+        - type: object
+          required: [isNewUser]
+          properties:
+            isNewUser:
+              type: boolean
+              description: true when this call created the account → mobile opens onboarding.
+    LocaleRequest:
+      type: object
+      required: [locale]
+      properties:
+        locale:
+          $ref: "#/components/schemas/Locale"
+    EmailChangeRequest:
+      type: object
+      required: [newEmail, locale]
+      properties:
+        newEmail:
+          $ref: "#/components/schemas/Email"
+        locale:
+          $ref: "#/components/schemas/Locale"
+    CodeConfirmRequest:
+      type: object
+      required: [challengeId, code]
+      properties:
+        challengeId:
+          type: string
+          format: uuid
+        code:
+          type: string
+          pattern: "^[0-9]{6}$"
 
     # ── profile ──
     MissingReadinessItem:
       type: string
-      enum: [display_name, services, working_hours, booking_disabled]
+      enum: [display_name, contact_phone, services, working_hours, booking_disabled]
+      description: Fixed order display_name, contact_phone, services, working_hours, booking_disabled.
     BookingReadiness:
       type: object
       required: [ready, missing]
@@ -1543,13 +1711,19 @@ components:
             $ref: "#/components/schemas/MissingReadinessItem"
     MasterProfile:
       type: object
-      required: [displayName, sectors, slug, slugCustomized, publicUrl, timezone, bookingEnabled, bufferMinutes, onboardingCompletedAt]
+      description: The master's business (D-59 — stored as `businesses`; the API keeps the one-master shape).
+      required: [displayName, contactPhone, sectors, slug, slugCustomized, publicUrl, timezone, bookingEnabled, bufferMinutes, onboardingCompletedAt]
       properties:
         displayName:
           type: string
           nullable: true
           minLength: 2
           maxLength: 60
+        contactPhone:
+          allOf:
+            - $ref: "#/components/schemas/PhoneNumber"
+          nullable: true
+          description: Not verified (D-56). Shown to clients on the booking confirmation; required for booking readiness.
         sectors:
           type: array
           maxItems: 10
@@ -1582,19 +1756,29 @@ components:
           nullable: true
     MeResponse:
       type: object
-      required: [id, phoneNumber, locale, subscriptionTier, createdAt, profile, bookingReadiness]
+      required: [id, email, emailIsPrivateRelay, signInMethods, locale, subscriptionTier, createdAt, profile, bookingReadiness]
       properties:
         id:
           type: string
           format: uuid
-        phoneNumber:
-          $ref: "#/components/schemas/PhoneNumber"
+          description: User id.
+        email:
+          $ref: "#/components/schemas/Email"
+        emailIsPrivateRelay:
+          type: boolean
+          description: true for an Apple «Hide My Email» address (`…@privaterelay.appleid.com`).
+        signInMethods:
+          type: array
+          description: Always contains `email`; plus `google` / `apple` when linked.
+          items:
+            type: string
+            enum: [email, google, apple]
         locale:
           $ref: "#/components/schemas/Locale"
         subscriptionTier:
           type: string
           enum: [free]
-          description: Always `free` in R1 (D-25).
+          description: Always `free` in R1 (D-25, D-45); stored on the business. No feature is gated in R1.
         createdAt:
           type: string
           format: date-time
@@ -1617,6 +1801,10 @@ components:
           nullable: true
           maxLength: 60
           description: "2–60 chars after trim; letters, spaces, - ' . ; null or empty clears."
+        contactPhone:
+          type: string
+          nullable: true
+          description: "`^\\+994[0-9]{9}$` (any +994 number, not verified); null or empty clears."
         sectors:
           type: array
           maxItems: 10
@@ -1655,12 +1843,15 @@ components:
           enum: [invalid, reserved, taken, null]
     DeleteAccountRequest:
       type: object
-      required: [password]
+      required: [challengeId, code]
       properties:
-        password:
+        challengeId:
           type: string
-          minLength: 1
-          maxLength: 128
+          format: uuid
+          description: From `POST /v1/me/deletion-code`.
+        code:
+          type: string
+          pattern: "^[0-9]{6}$"
 
     # ── working hours and schedule (D-43) ──
     WorkingBreak:
@@ -2274,7 +2465,7 @@ components:
         master:
           type: object
           required: [displayName, phoneNumber]
-          description: The client calls this number to cancel or reschedule (D-44).
+          description: The client calls this number to cancel or reschedule (D-44). `phoneNumber` = the business `contactPhone` (never null — readiness requires it).
           properties:
             displayName:
               type: string

@@ -4,16 +4,16 @@ Status: draft.
 
 ## Scope
 
-Sheasy handles PII including phone number, name, email, appointments, and payment/subscription metadata.
+Sheasy handles PII including the master's email and contact phone, client names and phones, appointments, and (later) payment/subscription metadata.
 
 ## Required Controls
 
 - Secrets only through environment variables or platform secret stores.
-- Passwords hashed with bcrypt cost 12.
+- No passwords (D-56): masters sign in by a one-time email code, Google or Apple.
 - JWT access tokens expire after 15 minutes.
 - Refresh tokens expire after 30 days and are stored server-side in Redis.
-- OTP codes expire after 5 minutes.
-- Rate limiting on auth, OTP, public booking, and payment endpoints.
+- Email sign-in codes expire after 10 minutes (D-56; ⚠️ Q-68 a).
+- Rate limiting on sign-in (codes, Google, Apple), public booking, and payment endpoints.
 - PII masked in logs and Sentry.
 - No stack traces returned to clients.
 - CORS restricted by environment.
@@ -28,21 +28,24 @@ Sheasy handles PII including phone number, name, email, appointments, and paymen
 - App Store App Privacy Details and Google Play Data Safety match Privacy Policy.
 - Dependency scanning reviewed.
 - Lawyer's opinion on data storage outside Azerbaijan (EU hosting, US sub-processors FCM / Sentry / Vercel) received before public R1 (Q-49).
-- Masters accept Terms and Privacy Policy at registration; accepted versions and time are stored.
+- Masters accept Terms and Privacy Policy when the account is created; accepted versions and time are stored.
+- Sign in with Apple is offered on iOS next to Google (App Store 4.8); Apple tokens are revoked on account deletion (App Store 5.1.1(v)).
 
 ## R1 Requirements (from review R1-02, Leyla, 2026-11-28)
 
 Source: `docs/security/R1-spec-review.md`. Recommended by Leyla; adoption into specs is decided by Nigar. Until the specs are updated, these apply to every R1 task.
 
-### Auth
-- OTP: 6 digits from a CSPRNG, stored only as a hash (with pepper), TTL 300 s, max 3 wrong attempts then 300 s lock, resend cooldown 60 s, max 3 SMS per phone per 60 min, max 10 OTP requests per IP per 60 min.
-- Global daily SMS cap (`SMS_DAILY_CAP`, start value 300) with an alert at 50 % and 100 %.
-- Only AZ mobile prefixes may receive SMS; the prefix list is backend configuration (`ALLOWED_MOBILE_PREFIXES`), not hard-coded.
-- Password: 8–64 characters and ≤ 72 bytes UTF-8 after Unicode NFC normalization; ≥ 1 letter and ≥ 1 digit (D-22); reject common passwords (built-in list) and passwords containing the 9 digits of the phone number. The same normalization is used for register, login, reset and account deletion.
-- Login: 5 failed attempts per phone in 15 min → 15 min lock; 20 per IP in 15 min → `429`. Unknown phone and wrong password return identical responses and comparable timing.
-- Refresh tokens: opaque 256-bit, stored as hashes, rotated on every refresh, reuse of a rotated token revokes all sessions (after a 30 s grace period for the immediately previous token); max 10 sessions per user.
-- Access tokens issued before `password_changed_at` are rejected; tokens of deleted users are rejected.
-- Password reset does not reveal whether a phone is registered.
+### Auth (updated 2026-11-29 for D-56; SMS and password rules of R1-02 no longer apply)
+- Email codes: 6 digits from a CSPRNG, stored only as a hash (with pepper and challenge id), TTL 600 s, single use, max 3 wrong attempts then 600 s lock per address, 30 wrong codes per IP per hour, resend cooldown 60 s, max 5 emails per address per hour and 10 per day, max 10 code requests per IP per hour and 30 per day.
+- Global daily email cap (`EMAIL_DAILY_CAP`, start value 500) with an alert at 50 % and 100 %.
+- No enumeration: the code request answers the same for existing and new addresses.
+- Google / Apple ID tokens are verified locally (provider JWKS, issuer, audience, expiry; Apple nonce); email must be verified by the provider; automatic linking only by verified email; one Google and one Apple account per user.
+- Apple refresh tokens are stored only encrypted (AES-256-GCM, `APPLE_TOKEN_ENC_KEY`) and used only for revocation on account deletion.
+- Refresh tokens: opaque 256-bit, stored as hashes, rotated on every refresh, reuse of a rotated token revokes all sessions (after a 30 s grace period for the immediately previous token) and sets `tokens_valid_after`; max 10 sessions per user.
+- Access tokens issued before `tokens_valid_after` are rejected; tokens of deleted users are rejected.
+- Account deletion and email change are confirmed by a code sent by email; email change sends a notice to the old address.
+- Emails are logged only masked (`a***@gmail.com`); tokens of any provider, codes and nonces are never logged.
+- Email provider: SPF, DKIM, DMARC; no click/open tracking on auth emails; DPA; sending domain registered with Apple's private relay.
 
 ### Public booking
 - Limits L1–L6 as in `specs/release-1.md` §6.13, with L5 = 20 per master per 24 h and L7 = 3 successful bookings per (IP, master) per 24 h.
@@ -62,7 +65,7 @@ Source: `docs/security/R1-spec-review.md`. Recommended by Leyla; adoption into s
 - Network logging only in debug builds, never `/auth/**` bodies, `Authorization`, tokens.
 
 ### Logs, URLs, monitoring
-- Never logged: passwords, OTP codes, any tokens, FCM tokens, notes, client names, raw IPs, `X-Device-Id`; phones only masked (`+99450***4567`).
+- Never logged: sign-in codes, any tokens (incl. Google / Apple tokens and codes), FCM tokens, notes, client names, raw IPs, `X-Device-Id`; phones only masked (`+99450***4567`); emails only masked (`a***@gmail.com`).
 - Access logs do not record the query string of `/v1/clients` (search by name/phone), or search moves to a request body.
 - Sentry: `sendDefaultPii=false`, scrubbing of the fields above, EU region if available.
 

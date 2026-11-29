@@ -1,6 +1,6 @@
 # ADR-0005: SMS Provider = LocalSMS.az Primary, Twilio Fallback
 
-Status: proposed.
+Status: superseded (2026-11-29) by D-56 — masters sign in by email code, Google or Apple; Sheasy sends no SMS in R1. Kept for history; see `specs/release-1.md` §6.2 (email sending abstraction).
 
 ## Context
 

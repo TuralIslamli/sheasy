@@ -1,5 +1,7 @@
 # M11 — Settings, profile edit, account deletion
 
+> **Update needed (D-56, 2026-11-29):** the profile has an editable contact phone (not verified); a new «E-poçt» row (email, Apple relay note, sign-in methods, change email); account deletion is confirmed by a 6-digit code sent to the email instead of a password (`delete_password`, `profile_phone_locked` are obsolete). Rules and texts: task UI-30, `specs/release-1.md` §6.15, §6.20. Aleksandra updates the prototype.
+
 Status: draft for approval (Nigar) · Author: Aleksandra · 29.11.2026 · Task: UI-30 · Decisions: D-25, D-41, D-46, D-48
 **Source: prototype `docs/design/prototypes/mobile-r1/index.html?screen=settings|profile|delete`.** Not in Figma. UI-30 mentions `prototypes/settings/`; it lives in `mobile-r1/`.
 

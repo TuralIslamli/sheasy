@@ -2,6 +2,8 @@
 
 Owner: **Rufat** (senior) · Complexity: **L** · Security review: **Leyla** (required) · Updated 2026-11-29 (D-43, D-47, D-48)
 
+> **2026-11-29 (D-56, D-59):** this task is merged. Its schema (11 tables, `master_profiles`, phone + password columns), the JWT rule on `password_changed_at` and the `SMS_*` configuration are superseded; the follow-up changes are task **PROFILE-06** (`specs/data-models.md` §16). Text below is the task as it was implemented.
+
 ### Context
 No backend exists yet. Every R1 endpoint relies on the same foundation: Spring Boot project, Flyway, JWT verification, unified errors, PII-safe logging and Redis-based rate limits. Doing it once avoids 14 inconsistent implementations.
 

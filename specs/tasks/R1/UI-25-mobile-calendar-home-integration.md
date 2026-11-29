@@ -1,6 +1,6 @@
 ## 🎫 TASK: [UI-25] Mobile: Calendar and Home on real data, appointment detail and statuses
 
-Owner: **Ivan** (senior) · Complexity: **L** · Updated 2026-11-29 (D-48 cache encryption)
+Owner: **Ivan** (senior) · Complexity: **L** · Updated 2026-11-29 (D-48 cache encryption, D-57/D-60 quick actions slot)
 
 ### Context
 Calendar and Home exist on mocks. R1 makes them real, adds appointment detail with status changes and cancel, and the «Online» badge (D-29).
@@ -11,14 +11,14 @@ Calendar `docs/design/figma-export/calendar/`, Home `home/`. node ID = <TO_FILL_
 ### Screen states
 - Calendar week/month: loading skeleton, data, empty («Qeyd yoxdur»), error with retry; pull-to-refresh; refresh on app resume and on push received.
 - Status tabs «Hamısı / Gözlənilir / Tamamlandı» (existing, R-13 pending design).
-- Card: time, client name, service, duration (localized — fixes R-15), price, status colour, «Online» badge when `source=online`.
-- Detail sheet: client (name, phone with «Zəng et» `tel:`), service, date/time, duration, price, notes, `bookedName` line «Online adı: …» when present; actions by status: scheduled → «Redaktə et», «Tamamlandı», «Gəlmədi» (only if started), «Ləğv et»; completed/no_show → «Gözlənilir»-ə qaytar and switch between them; cancelled → none.
+- Card: time, client name, service, duration (localized — fixes R-15), price, status colour, «Online» badge when `source=online`; tap on the card opens the detail (D-50); when the client has a phone, the card shows the quick actions «Zəng et» and «Mesaj» (component `ContactActions` from UI-32 — UI-25 leaves the slot in the card layout per Aleksandra's updated prototype).
+- Detail sheet: client (name, phone with «Zəng et» `tel:` and «Mesaj» — `ContactActions`, UI-32), service, date/time, duration, price, notes, `bookedName` line «Online adı: …» when present; actions by status: scheduled → «Redaktə et», «Tamamlandı», «Gəlmədi» (only if started), «Ləğv et»; completed/no_show → «Gözlənilir»-ə qaytar and switch between them; cancelled → none.
 - Cancel confirm; for `source=online` after cancel show hint `appt_cancel_online_hint` + «Zəng et».
 - Home (R1): greeting (D-20), «Bu gün» card: count and sum (₼) of today's non-cancelled appointments, «Gözləyən qeydlər» list (today, scheduled, from now) — fixes R-11. Weekly income card and bell hidden (D-41).
 - Light/dark.
 
 ### Components
-Existing calendar widgets, new `AppointmentDetailSheet`, `OnlineBadge`, `StatusActions`.
+Existing calendar widgets, new `AppointmentDetailSheet`, `OnlineBadge`, `StatusActions`; `ContactActions` is built in UI-32 and placed by UI-25 (whichever merges first adds a placeholder; UI-32 replaces it).
 
 ### Business rules
 1. Calendar loads `GET /v1/appointments?from&to` for the visible range (week: Mon–Sun; month: 6-week grid ≤ 42 days).
@@ -52,9 +52,10 @@ Keys from release-1 §9: `status_*`, `badge_online`, `appt_cancel_online_hint`; 
 - [ ] Home «Bu gün» shows count and sum of today's non-cancelled appointments; weekly card and bell are not shown.
 - [ ] With device tz ≠ Asia/Baku, an appointment at `06:00Z` shows at 10:00.
 - [ ] `appointments_cache` is opened with a cipher (unit test: opening it without the key fails).
+- [ ] Tapping the card body opens the detail; the quick-action area of a card with a client phone does not open the detail (behaviour of the buttons themselves — UI-32).
 
 ### Definition of Done
 analyze clean; widget tests for states; golden for card (manual/online × 4 statuses) light+dark; AZ/RU/EN.
 
 ### 🚫 Out of Scope
-Create/edit form (UI-26); analytics; drag-to-reschedule.
+Create/edit form (UI-26); «Zəng et» / «Mesaj» behaviour and texts (UI-32); analytics; drag-to-reschedule.

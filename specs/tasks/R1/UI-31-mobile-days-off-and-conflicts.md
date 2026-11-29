@@ -33,7 +33,7 @@ Not drawn. **New prototype required from Aleksandra**: `docs/design/prototypes/s
 9. Labels and client data in this feature are never logged (release builds have no network logging, UI-20).
 
 ### Data
-`GET/POST /v1/me/days-off`, `PATCH/DELETE /v1/me/days-off/{dayOffId}`, `GET /v1/me/schedule-conflicts`. Mock strategy before PROFILE-05: `USE_MOCKS=true` fixtures from OpenAPI 0.3.0 (one ongoing vacation, one single day, conflicts with both reasons, a case with `total = 120`).
+`GET/POST /v1/me/days-off`, `PATCH/DELETE /v1/me/days-off/{dayOffId}`, `GET /v1/me/schedule-conflicts`. Mock strategy before PROFILE-05: `USE_MOCKS=true` fixtures from OpenAPI 0.4.0 (one ongoing vacation, one single day, conflicts with both reasons, a case with `total = 120`).
 
 ### Localization
 | Key | AZ | RU | EN |

@@ -9,7 +9,7 @@ Mobile is on mocks (D-8). R1 needs a real backend; every feature screen depends 
 None (no UI). node ID = <TO_FILL_FROM_FIGMA_MCP> (n/a).
 
 ### Screen states
-- Global: offline banner «İnternet bağlantısı yoxdur» when requests fail with no connectivity; session expired → Login with phone prefilled.
+- Global: offline banner «İnternet bağlantısı yoxdur» when requests fail with no connectivity; session expired → Sign-in screen (UI-21) with the last email pre-filled for the email flow (D-56).
 
 ### Components
 - `ApiClient` (Dio): base URL from `--dart-define=API_BASE_URL` (production `https://api.sheasy.az/v1`, D-47), timeouts 10 s connect / 20 s receive, `Accept-Language` = app locale, JSON.

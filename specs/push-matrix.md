@@ -64,7 +64,7 @@ Lock screen (D-48): Android — `visibility = PRIVATE`; the exact rendering on a
 3. Retry on FCM 5xx / timeout / `UNAVAILABLE` / `INTERNAL`: 3 retries with delays 2 s, 10 s, 60 s; then drop and log `push_failed` (without token).
 4. FCM `UNREGISTERED` or `INVALID_ARGUMENT` (token) → delete the device row, no retry.
 5. Idempotency: one push per `appointmentId` per device (a replayed booking via `Idempotency-Key` does not push again).
-6. Logout (`POST /v1/auth/logout` with `deviceId`) and `DELETE /v1/devices/{id}` stop push to that device. Password reset and account deletion delete all devices of the user.
+6. Logout (`POST /v1/auth/logout` with `deviceId`) and `DELETE /v1/devices/{id}` stop push to that device. Account deletion deletes all devices of the user (there is no password reset since D-56).
 7. No quiet hours in R1; the OS notification settings apply.
 8. Do not log FCM tokens, client names, or notification bodies. Log only `appointmentId`, device `id`, result code.
 9. Mobile on tap: opens appointment detail for `data.appointmentId` (after auth); if the appointment is not found (e.g. cancelled and the app is outdated) → opens Calendar on today.
