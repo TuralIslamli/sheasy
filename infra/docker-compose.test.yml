@@ -1,15 +1,36 @@
+# Throwaway PostgreSQL 16 + Redis 7 for running integration tests locally
+# against fixed ports, without Testcontainers. Data lives in tmpfs and is
+# lost on `down`. Ports differ from dev (5433 / 6380), so both can run at once.
+# CI does not use this file: backend tests start their own containers via Testcontainers.
+# Usage: docker compose -f infra/docker-compose.test.yml up -d --wait
+# The credentials below are local test-only values, not secrets.
+name: sheasy-test
+
 services:
   postgres:
-    image: postgres:16
+    image: postgres:16-alpine
     environment:
       POSTGRES_DB: sheasy_test
       POSTGRES_USER: sheasy
-      POSTGRES_PASSWORD: sheasy
+      POSTGRES_PASSWORD: sheasy_test
+      TZ: UTC
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5433:5432"
+    tmpfs:
+      - /var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U sheasy -d sheasy_test"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
 
   redis:
-    image: redis:7
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
     ports:
-      - "6379:6379"
-
+      - "127.0.0.1:6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 15

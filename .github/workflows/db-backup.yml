@@ -1,0 +1,72 @@
+name: DB Backup (prod, encrypted)
+
+# Daily encrypted pg_dump of the production database to EU object storage
+# (release-1 §8 rule 10, D-48). Plan and setup steps: docs/infra/deploy-plan.md §6.
+#
+# DISABLED until prod exists: the job runs only when the repository variable
+# DB_BACKUP_ENABLED is "true". All secrets below are placeholders until Tural
+# creates the accounts (D-39). The dump is encrypted with `age` before it leaves
+# the pipe; it is never uploaded as a CI artifact and never printed.
+
+on:
+  schedule:
+    - cron: "17 0 * * *" # 00:17 UTC = 04:17 Asia/Baku, low traffic
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: db-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    if: vars.DB_BACKUP_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    # Separate environment WITHOUT required reviewers (otherwise every nightly run
+    # would wait for approval), restricted to the main branch. Holds only backup secrets.
+    environment: backup
+    env:
+      # aws-cli >= 2.23 sends checksums R2 does not accept; only when required.
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq age postgresql-client-16 >/dev/null
+          pg_dump --version
+          age --version
+          aws --version
+
+      - name: Dump and encrypt
+        env:
+          DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          AGE_RECIPIENT: ${{ vars.BACKUP_AGE_RECIPIENT }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/backup"
+          FILE="sheasy-prod-$(date -u +%Y%m%dT%H%M%SZ).dump.age"
+          echo "FILE=$FILE" >> "$GITHUB_ENV"
+          scripts/db-backup.sh "$RUNNER_TEMP/backup/$FILE"
+
+      # Bucket: Cloudflare R2 with EU jurisdiction and a lifecycle rule
+      # "delete after 30 days" (set by Tural when creating the bucket).
+      - name: Upload to EU storage
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.BACKUP_S3_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.BACKUP_S3_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+          S3_ENDPOINT: ${{ vars.BACKUP_S3_ENDPOINT }}
+          S3_BUCKET: ${{ vars.BACKUP_S3_BUCKET }}
+        run: |
+          aws s3 cp --only-show-errors "$RUNNER_TEMP/backup/$FILE" \
+            "s3://$S3_BUCKET/daily/$FILE" --endpoint-url "$S3_ENDPOINT"
+          echo "uploaded daily/$FILE"
+
+      - name: Remove local copy
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/backup"

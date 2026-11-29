@@ -1,11 +1,85 @@
 name: Web CI
 
 on:
+  pull_request:
+    paths:
+      - "apps/web/**"
+      - ".github/workflows/web-ci.yml"
+  push:
+    branches: [main]
+    paths:
+      - "apps/web/**"
   workflow_dispatch:
 
-jobs:
-  placeholder:
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo "Web CI will be enabled after apps/web is scaffolded."
+permissions:
+  contents: read
 
+concurrency:
+  group: web-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  lint-test-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: apps/web
+    env:
+      NEXT_TELEMETRY_DISABLED: "1"
+    steps:
+      - uses: actions/checkout@v4
+
+      # Until apps/web is scaffolded there is no package.json:
+      # the job stays green and every following step is skipped.
+      - name: Detect web project
+        id: detect
+        working-directory: .
+        run: |
+          if [ ! -f apps/web/package.json ]; then
+            echo "present=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::apps/web/package.json not found - web CI skipped."
+            exit 0
+          fi
+          echo "present=true" >> "$GITHUB_OUTPUT"
+          if grep -q '"packageManager"' apps/web/package.json; then
+            echo "pm_field=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "pm_field=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::Add \"packageManager\": \"pnpm@<version>\" to apps/web/package.json to pin pnpm. Using pnpm 10 for now."
+          fi
+
+      # pnpm version comes from "packageManager" in apps/web/package.json (preferred).
+      - uses: pnpm/action-setup@v4
+        if: steps.detect.outputs.pm_field == 'true'
+        with:
+          package_json_file: apps/web/package.json
+
+      - uses: pnpm/action-setup@v4
+        if: steps.detect.outputs.present == 'true' && steps.detect.outputs.pm_field == 'false'
+        with:
+          version: 10
+
+      # Pinned LTS major (Next.js 14 needs Node >= 18.17). Change deliberately, not by CI drift.
+      - uses: actions/setup-node@v4
+        if: steps.detect.outputs.present == 'true'
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: apps/web/pnpm-lock.yaml
+
+      - name: Install
+        if: steps.detect.outputs.present == 'true'
+        run: pnpm install --frozen-lockfile
+
+      - name: Lint
+        if: steps.detect.outputs.present == 'true'
+        run: pnpm lint
+
+      - name: Test
+        if: steps.detect.outputs.present == 'true'
+        run: pnpm test
+
+      - name: Build
+        if: steps.detect.outputs.present == 'true'
+        run: pnpm build

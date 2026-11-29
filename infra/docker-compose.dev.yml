@@ -1,32 +1,43 @@
+# Local development: PostgreSQL 16 + Redis 7.
+# Usage (from repo root):
+#   cp infra/.env.example infra/.env      # once; local-only values, never commit infra/.env
+#   docker compose -f infra/docker-compose.dev.yml up -d
+# Docs: docs/infra/local-dev.md
+name: sheasy-dev
+
 services:
   postgres:
-    image: postgres:16
+    image: postgres:16-alpine
     container_name: sheasy-postgres-dev
     environment:
-      POSTGRES_DB: sheasy_dev
-      POSTGRES_USER: sheasy
-      POSTGRES_PASSWORD: sheasy
+      POSTGRES_DB: ${POSTGRES_DB:-sheasy_dev}
+      POSTGRES_USER: ${POSTGRES_USER:-sheasy}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy infra/.env.example to infra/.env}
+      TZ: UTC
     ports:
-      - "5432:5432"
+      # Bound to localhost only: the dev DB is not reachable from the network.
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
     volumes:
       - sheasy_postgres_dev:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U sheasy -d sheasy_dev"]
-      interval: 10s
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      interval: 5s
       timeout: 5s
-      retries: 5
+      retries: 10
+      start_period: 10s
+    restart: unless-stopped
 
   redis:
-    image: redis:7
+    image: redis:7-alpine
     container_name: sheasy-redis-dev
     ports:
-      - "6379:6379"
+      - "127.0.0.1:${REDIS_PORT:-6379}:6379"
     healthcheck:
       test: ["CMD", "redis-cli", "ping"]
-      interval: 10s
-      timeout: 5s
-      retries: 5
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
 
 volumes:
   sheasy_postgres_dev:
-
