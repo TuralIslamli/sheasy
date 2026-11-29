@@ -12,12 +12,12 @@ Sheasy handles PII including the master's email and contact phone, client names 
 - No passwords (D-56): masters sign in by a one-time email code, Google or Apple.
 - JWT access tokens expire after 15 minutes.
 - Refresh tokens expire after 30 days and are stored server-side in Redis.
-- Email sign-in codes expire after 10 minutes (D-56; ⚠️ Q-68 a).
+- Email sign-in codes expire after 10 minutes (D-56; Leyla ✅, Q-68 closed).
 - Rate limiting on sign-in (codes, Google, Apple), public booking, and payment endpoints.
 - PII masked in logs and Sentry.
 - No stack traces returned to clients.
 - CORS restricted by environment.
-- Mobile tokens stored in Keychain/Keystore through `flutter_secure_storage`.
+- Mobile tokens stored in Keychain/Keystore through `flutter_secure_storage`; iOS Keychain items use `KeychainAccessibility.first_unlock_this_device`.
 - Web server-side secrets must not enter the client bundle.
 
 ## Release Requirements
@@ -43,7 +43,15 @@ Source: `docs/security/R1-spec-review.md`. Recommended by Leyla; adoption into s
 - Apple refresh tokens are stored only encrypted (AES-256-GCM, `APPLE_TOKEN_ENC_KEY`) and used only for revocation on account deletion.
 - Refresh tokens: opaque 256-bit, stored as hashes, rotated on every refresh, reuse of a rotated token revokes all sessions (after a 30 s grace period for the immediately previous token) and sets `tokens_valid_after`; max 10 sessions per user.
 - Access tokens issued before `tokens_valid_after` are rejected; tokens of deleted users are rejected.
-- Account deletion and email change are confirmed by a code sent by email; email change sends a notice to the old address.
+- Account deletion is confirmed by a code sent by email, or (Apple users on iOS) by a fresh Sign in with Apple whose `sub` matches the linked identity.
+- Email change is confirmed by a code to the **current** address and then a code to the **new** address; after the change all other sessions and devices are revoked and a notice goes to the old address. Without access to the current address — only through support with identity check (support runbook, `specs/release-1.md` §8.2).
+- Code verification is atomic (one Redis Lua script: lock check, comparison, attempt counter, single use, lock) — parallel requests cannot bypass the 3-attempt limit or use a code twice.
+- Automatic linking of Google / Apple to an existing account by email only for trusted addresses (Gmail, Google Workspace with `hd`, iCloud / me / mac, Apple private relay); otherwise `409 EMAIL_SIGN_IN_REQUIRED`. Identities are keyed by provider `sub`, never by email. Google `azp` is checked.
+- «Log out on all devices» revokes every session and device of the user (`POST /v1/auth/logout-all`).
+- A refresh token replaced inside the 30 s grace is kept as `superseded`; presenting it is reuse and revokes all sessions.
+- All auth limits are configuration; every 429 is counted in `auth_rate_limited_total{reason}`; the global email cap can be raised without deploy (runbook R1-06).
+- Apple refresh tokens: AES-256-GCM with AAD = identity id, versioned format `v1:`, key length checked at startup.
+- Mock adapters and fake tokens exist only in debug builds; no backend profile bypasses provider token verification.
 - Emails are logged only masked (`a***@gmail.com`); tokens of any provider, codes and nonces are never logged.
 - Email provider: SPF, DKIM, DMARC; no click/open tracking on auth emails; DPA; sending domain registered with Apple's private relay.
 
