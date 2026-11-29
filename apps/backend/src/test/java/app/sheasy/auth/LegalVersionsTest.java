@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 import app.sheasy.support.ErrorResponseContract;
+import app.sheasy.support.SpecSchemaContract;
 import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpHeaders;
@@ -17,7 +18,7 @@ class LegalVersionsTest extends AuthIntegrationTest {
         MvcResult result = mvc.perform(get("/v1/public/legal")).andReturn();
         assertThat(result.getResponse().getStatus()).isEqualTo(200);
         assertThat(result.getResponse().getHeader(HttpHeaders.CACHE_CONTROL)).isEqualTo("max-age=300, public");
-        JsonNode body = json(result);
+        JsonNode body = SpecSchemaContract.assertConforms("LegalVersions", body(result));
         assertThat(body.path("termsVersion").asText()).isEqualTo("2026-12-01");
         assertThat(body.path("privacyPolicyVersion").asText()).isEqualTo("2026-12-01");
     }

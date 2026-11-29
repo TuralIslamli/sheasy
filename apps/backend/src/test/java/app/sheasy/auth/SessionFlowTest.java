@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+import app.sheasy.support.SpecSchemaContract;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -202,9 +203,14 @@ class SessionFlowTest extends AuthIntegrationTest {
         assertThat(redis.hasKey("rt:" + sha256(rotated))).isTrue();
     }
 
+    /** Every 200 answer is validated against AuthTokensResponse of the spec. */
     private MvcResult refresh(String refreshToken) throws Exception {
-        return mvc.perform(post("/v1/auth/refresh").contentType(MediaType.APPLICATION_JSON)
+        MvcResult result = mvc.perform(post("/v1/auth/refresh").contentType(MediaType.APPLICATION_JSON)
                 .content("{\"refreshToken\":\"" + refreshToken + "\"}")).andReturn();
+        if (result.getResponse().getStatus() == 200) {
+            SpecSchemaContract.assertConforms("AuthTokensResponse", body(result));
+        }
+        return result;
     }
 
     private MvcResult logout(String accessToken, String body) throws Exception {

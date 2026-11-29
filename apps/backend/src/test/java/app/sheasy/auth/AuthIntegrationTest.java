@@ -7,6 +7,7 @@ import app.sheasy.auth.email.EmailMessage;
 import app.sheasy.auth.email.EmailSender;
 import app.sheasy.auth.email.StubEmailSender;
 import app.sheasy.support.IntegrationTest;
+import app.sheasy.support.SpecSchemaContract;
 import app.sheasy.support.TestEndpoints;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -89,7 +90,7 @@ abstract class AuthIntegrationTest extends IntegrationTest {
     String startOk(String email, String ip) throws Exception {
         MvcResult result = start(email, ip);
         assertThat(result.getResponse().getStatus()).as(result.getResponse().getContentAsString()).isEqualTo(202);
-        return json(result).path("challengeId").asText();
+        return SpecSchemaContract.assertConforms("OtpChallengeResponse", body(result)).path("challengeId").asText();
     }
 
     MvcResult verify(String challengeId, String code, String terms, String ip) throws Exception {
@@ -111,7 +112,7 @@ abstract class AuthIntegrationTest extends IntegrationTest {
         String challengeId = startOk(email, ip);
         MvcResult result = verify(challengeId, lastCode(email));
         assertThat(result.getResponse().getStatus()).as(result.getResponse().getContentAsString()).isEqualTo(200);
-        return json(result);
+        return SpecSchemaContract.assertConforms("AuthSessionResponse", body(result));
     }
 
     String lastCode(String email) {
@@ -124,6 +125,10 @@ abstract class AuthIntegrationTest extends IntegrationTest {
 
     static String wrong(String code) {
         return String.format("%06d", (Integer.parseInt(code) + 1) % 1_000_000);
+    }
+
+    static String body(MvcResult result) throws Exception {
+        return result.getResponse().getContentAsString(StandardCharsets.UTF_8);
     }
 
     static JsonNode json(MvcResult result) throws Exception {
