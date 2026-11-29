@@ -70,6 +70,8 @@ management:
 springdoc:
   api-docs:
     enabled: false
+    # specs/api.openapi.yaml is OpenAPI 3.0.3; the generated document must use the same dialect (nullable, no type arrays).
+    version: openapi_3_0
   # Responses are documented per operation (@ApiResponse), matching specs/api.openapi.yaml; no generic responses from
   # @RestControllerAdvice are merged into them (contract test, OpenApiContractTest).
   override-with-generic-response: false
