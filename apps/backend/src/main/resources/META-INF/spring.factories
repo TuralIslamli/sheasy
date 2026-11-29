@@ -1,1 +1,1 @@
-org.springframework.boot.env.EnvironmentPostProcessor=app.sheasy.config.RequiredConfigGuard
+org.springframework.boot.EnvironmentPostProcessor=app.sheasy.config.RequiredConfigGuard

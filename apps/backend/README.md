@@ -1,6 +1,6 @@
 # Backend
 
-Java 21, Spring Boot 3.3, Maven. Package root `app.sheasy`. Foundation: task AUTH-00 (`specs/tasks/R1/AUTH-00-backend-foundation.md`).
+Java 21, Spring Boot 4.1, Maven. Package root `app.sheasy`. Foundation: task AUTH-00 (`specs/tasks/R1/AUTH-00-backend-foundation.md`).
 
 ## Structure
 

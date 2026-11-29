@@ -60,8 +60,8 @@ public final class TestInfra {
     /** Loaded (and Docker touched) only in Testcontainers mode. */
     private static final class Containers {
         @SuppressWarnings("resource")
-        static final org.testcontainers.containers.PostgreSQLContainer<?> POSTGRES =
-                new org.testcontainers.containers.PostgreSQLContainer<>("postgres:16-alpine");
+        static final org.testcontainers.postgresql.PostgreSQLContainer POSTGRES =
+                new org.testcontainers.postgresql.PostgreSQLContainer("postgres:16-alpine");
         @SuppressWarnings("resource")
         static final org.testcontainers.containers.GenericContainer<?> REDIS =
                 new org.testcontainers.containers.GenericContainer<>("redis:7-alpine").withExposedPorts(6379);

@@ -1,13 +1,12 @@
 package app.sheasy.common.logging;
 
 import ch.qos.logback.classic.spi.ILoggingEvent;
-import com.fasterxml.jackson.core.JsonGenerator;
-import java.io.IOException;
 import java.util.Set;
 import net.logstash.logback.composite.JsonWritingUtils;
 import net.logstash.logback.composite.loggingevent.MessageJsonProvider;
 import net.logstash.logback.marker.SingleFieldAppendingMarker;
 import org.slf4j.helpers.MessageFormatter;
+import tools.jackson.core.JsonGenerator;
 
 /**
  * {@code message} field where structured arguments with sensitive names, e.g. {@code kv("clientName", name)} passed to a
@@ -26,7 +25,7 @@ public class MaskingMessageJsonProvider extends MessageJsonProvider {
     private static final String MASK = "***";
 
     @Override
-    public void writeTo(JsonGenerator generator, ILoggingEvent event) throws IOException {
+    public void writeTo(JsonGenerator generator, ILoggingEvent event) {
         Object[] arguments = event.getArgumentArray();
         if (!hasSensitive(arguments)) {
             super.writeTo(generator, event);

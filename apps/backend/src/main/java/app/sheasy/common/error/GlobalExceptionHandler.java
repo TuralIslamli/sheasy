@@ -3,8 +3,6 @@ package app.sheasy.common.error;
 import app.sheasy.common.logging.SafeThrowable;
 import app.sheasy.common.ratelimit.RateLimitExceededException;
 import app.sheasy.common.web.RequestContext;
-import com.fasterxml.jackson.databind.JsonMappingException;
-import com.fasterxml.jackson.databind.exc.InvalidFormatException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolation;
 import java.util.ArrayList;
@@ -32,6 +30,9 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.servlet.NoHandlerFoundException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.DatabindException;
+import tools.jackson.databind.exc.InvalidFormatException;
 
 /**
  * Maps every exception to {@link ErrorResponse} (AUTH-00 rules 1, 2, 4). Never returns stack traces,
@@ -77,7 +78,7 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     ResponseEntity<ErrorResponse> handleUnreadable(HttpMessageNotReadableException ex, HttpServletRequest request) {
         // Malformed JSON or a value of the wrong type. The exception message may contain body fragments: not used.
-        if (ex.getCause() instanceof JsonMappingException mapping && !mapping.getPath().isEmpty()) {
+        if (ex.getCause() instanceof DatabindException mapping && !mapping.getPath().isEmpty()) {
             String code = mapping instanceof InvalidFormatException invalid && invalid.getTargetType() != null
                     && invalid.getTargetType().isEnum() ? "enum" : "format";
             return validation(request, List.of(field(jsonPath(mapping), code)));
@@ -190,14 +191,14 @@ public class GlobalExceptionHandler {
         return codes == null || codes.length == 0 ? null : codes[codes.length - 1];
     }
 
-    private static String jsonPath(JsonMappingException ex) {
+    private static String jsonPath(DatabindException ex) {
         StringBuilder path = new StringBuilder();
-        for (JsonMappingException.Reference ref : ex.getPath()) {
-            if (ref.getFieldName() != null) {
+        for (JacksonException.Reference ref : ex.getPath()) {
+            if (ref.getPropertyName() != null) {
                 if (!path.isEmpty()) {
                     path.append('.');
                 }
-                path.append(ref.getFieldName());
+                path.append(ref.getPropertyName());
             } else if (ref.getIndex() >= 0) {
                 path.append('[').append(ref.getIndex()).append(']');
             }

@@ -108,7 +108,7 @@ Sheasy — мобильная CRM (Flutter) + backend (Java/Spring Boot) + SEO-�
 
 ## Стек
 
-- Backend: Java 21 + Spring Boot 3.3 + JPA + Flyway + PostgreSQL 16 + Redis
+- Backend: Java 21 + Spring Boot 4.1 + JPA + Flyway + PostgreSQL 16 + Redis
 - Mobile: Flutter 3.22+ + Riverpod 2 + Dio + Hive + freezed + go_router
 - Web: Next.js 14 App Router + TypeScript + Tailwind CSS + next-intl + MDX
 

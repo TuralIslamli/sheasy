@@ -1,6 +1,6 @@
 package app.sheasy.security;
 
-import static org.springframework.security.web.util.matcher.AntPathRequestMatcher.antMatcher;
+import static org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher.pathPattern;
 
 import app.sheasy.common.error.ErrorCode;
 import app.sheasy.common.error.ErrorResponseWriter;
@@ -38,14 +38,14 @@ public class SecurityConfig {
 
     /** AUTH-00 scope: {@code /v1/auth/**} except logout, {@code /v1/public/**}, {@code /actuator/health}. */
     static final RequestMatcher PUBLIC_ROUTES = new OrRequestMatcher(
-            new AndRequestMatcher(antMatcher("/v1/auth/**"), new NegatedRequestMatcher(antMatcher("/v1/auth/logout"))),
-            antMatcher("/v1/public/**"),
-            antMatcher("/actuator/health"),
-            antMatcher("/actuator/health/**"),
-            antMatcher("/error"),
+            new AndRequestMatcher(pathPattern("/v1/auth/**"), new NegatedRequestMatcher(pathPattern("/v1/auth/logout"))),
+            pathPattern("/v1/public/**"),
+            pathPattern("/actuator/health"),
+            pathPattern("/actuator/health/**"),
+            pathPattern("/error"),
             // springdoc output; enabled only in dev/test profiles (springdoc.api-docs.enabled).
-            antMatcher("/v3/api-docs"),
-            antMatcher("/v3/api-docs/**"));
+            pathPattern("/v3/api-docs"),
+            pathPattern("/v3/api-docs/**"));
 
     static final List<String> CORS_METHODS = List.of("GET", "POST", "OPTIONS");
     static final List<String> CORS_HEADERS = List.of("Content-Type", "Idempotency-Key", "X-Device-Id");
