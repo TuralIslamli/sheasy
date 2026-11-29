@@ -6,6 +6,8 @@ import java.util.ArrayList;
 import java.util.List;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
+import org.springframework.core.env.Profiles;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -20,7 +22,7 @@ public class EmailSenderConfig {
     static final String STUB = "stub";
 
     @Bean
-    public EmailSender emailSender(AuthProperties properties, ObjectMapper objectMapper) {
+    public EmailSender emailSender(AuthProperties properties, ObjectMapper objectMapper, Environment environment) {
         AuthProperties.Email email = properties.email();
         String provider = email.provider();
         if (STUB.equals(provider)) {
@@ -37,6 +39,10 @@ public class EmailSenderConfig {
             URI url = URI.create(email.http().url().trim());
             if (!"https".equals(url.getScheme()) && !"http".equals(url.getScheme())) {
                 throw new IllegalStateException("EMAIL_HTTP_URL must be an http(s) URL");
+            }
+            // Security review AUTH-01 L-2: the API key goes in a header, so deployed profiles accept only https.
+            if (!"https".equals(url.getScheme()) && environment.acceptsProfiles(Profiles.of("stg", "prod"))) {
+                throw new IllegalStateException("EMAIL_HTTP_URL must be an https URL in profiles stg and prod");
             }
             return new HttpEmailSender(url, email.apiKey(), email.from(), objectMapper);
         }

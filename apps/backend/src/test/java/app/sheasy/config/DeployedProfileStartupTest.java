@@ -116,6 +116,16 @@ class DeployedProfileStartupTest {
         assertThatThrownBy(() -> start("prod", config).close()).hasStackTraceContaining("EMAIL_HTTP_URL is required");
     }
 
+    /** Security review AUTH-01 L-2: the provider API key never goes over plain http in deployed profiles. */
+    @ParameterizedTest
+    @ValueSource(strings = {"stg", "prod"})
+    void httpAdapterWithPlainHttpUrlFailsStartup(String profile) {
+        Map<String, Object> config = fullConfig();
+        config.put("EMAIL_HTTP_URL", "http://email-provider.invalid/send");
+        assertThatThrownBy(() -> start(profile, config).close())
+                .hasStackTraceContaining("EMAIL_HTTP_URL must be an https URL in profiles stg and prod");
+    }
+
     @Test
     void stgStartsWithStubEmailProviderWithoutApiKey() {
         Map<String, Object> config = fullConfig();
