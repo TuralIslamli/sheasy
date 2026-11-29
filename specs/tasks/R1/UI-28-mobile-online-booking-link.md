@@ -1,5 +1,7 @@
 ## 🎫 TASK: [UI-28] Mobile: «Online qeyd» screen — share link, readiness, slug, settings
 
+> **Решение D-54 (29.11.2026):** баннер «Online qeyd linkinizi paylaşın» на Home — обязателен, показывается до первой онлайн-записи.
+
 Owner: **Yuri** (junior), review **Ivan** · Complexity: **M** · Updated 2026-11-29 (D-43, D-44, D-47)
 
 ### Context

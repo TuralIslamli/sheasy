@@ -1,5 +1,7 @@
 # M1 Home — R1 version
 
+> **Решение D-54 (29.11.2026):** баннер «Online qeyd linkinizi paylaşın» на Home — обязателен, показывается до первой онлайн-записи.
+
 Status: draft for approval (Nigar) · Author: Aleksandra · 29.11.2026 · Task: UI-25 (Home part) · Decisions: D-20, D-41, D-26
 **Source: Figma `docs/design/figma-export/home/home.png` (node `<TO_FILL_FROM_FIGMA_MCP>`) + changes in prototype `docs/design/prototypes/mobile-r1/index.html?screen=home`.** This file adds the R1 specifics to `M1-home.md` (the old stub stays as is).
 
