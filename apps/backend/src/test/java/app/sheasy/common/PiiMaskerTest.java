@@ -21,6 +21,21 @@ class PiiMaskerTest {
     }
 
     @Test
+    void masksEmailKeepingFirstCharacterAndDomain() {
+        assertThat(PiiMasker.maskEmail("aynur@gmail.com")).isEqualTo("a***@gmail.com");
+        assertThat(PiiMasker.maskEmail("a@sheasy.az")).isEqualTo("a***@sheasy.az");
+        assertThat(PiiMasker.maskEmail("x9k2@privaterelay.appleid.com")).isEqualTo("x***@privaterelay.appleid.com");
+    }
+
+    @Test
+    void notAnEmailIsFullyMasked() {
+        assertThat(PiiMasker.maskEmail("aynur")).isEqualTo("***");
+        assertThat(PiiMasker.maskEmail("@gmail.com")).isEqualTo("***");
+        assertThat(PiiMasker.maskEmail("aynur@")).isEqualTo("***");
+        assertThat(PiiMasker.maskEmail(null)).isNull();
+    }
+
+    @Test
     void safeThrowableHasClassesAndFramesButNoMessages() {
         Exception ex = new IllegalStateException("phone +994501234567", new IllegalArgumentException("Aysel"));
         String described = SafeThrowable.describe(ex);

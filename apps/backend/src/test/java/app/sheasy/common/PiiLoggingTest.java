@@ -39,12 +39,34 @@ class PiiLoggingTest extends IntegrationTest {
     }
 
     @Test
-    void loginPasswordAndPhoneAreNotLogged(CapturedOutput output) throws Exception {
-        mvc.perform(post("/v1/auth/login").contentType(MediaType.APPLICATION_JSON)
-                        .content("{\"phoneNumber\":\"+994501234567\",\"password\":\"Secret123\"}"))
+    void signInBodyIsNotLoggedAndEmailAndPhoneAreMasked(CapturedOutput output) throws Exception {
+        mvc.perform(post("/v1/auth/email/start").contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"email\":\"aynur@gmail.com\",\"phoneNumber\":\"+994501234567\",\"password\":\"Secret123\"}"))
                 .andExpect(status().isNoContent());
 
-        assertThat(output.getOut()).doesNotContain("Secret123").doesNotContain("501234567").contains("+99450***4567");
+        assertThat(output.getOut()).doesNotContain("Secret123").doesNotContain("501234567").contains("+99450***4567")
+                .doesNotContain("aynur@").contains("a***@gmail.com");
+    }
+
+    /** PROFILE-06 AC Security: email in a structured field, in a placeholder and in free text. */
+    @Test
+    void emailIsMaskedInStructuredFieldAndFreeText(CapturedOutput output) {
+        LoggerFactory.getLogger("app.sheasy.test").info("code sent to {}", kv("email", "aynur@gmail.com"));
+        LoggerFactory.getLogger("app.sheasy.test").info("free text with aynur@gmail.com and Leyla.Q+x@mail.example.az");
+        assertThat(output.getOut()).doesNotContain("aynur@gmail.com").doesNotContain("ynur@")
+                .doesNotContain("eyla.Q+x@")
+                .contains("code sent to email=***").contains("\"email\":\"***\"")
+                .contains("free text with a***@gmail.com and L***@mail.example.az");
+    }
+
+    @Test
+    void socialSignInSecretsAreMaskedInFieldAndMessage(CapturedOutput output) {
+        LoggerFactory.getLogger("app.sheasy.test").info("social {} {} {} {} {} {}", kv("idToken", "IdTokMarker1"),
+                kv("identityToken", "IdentMarker2"), kv("authorizationCode", "AuthCodeMarker3"), kv("rawNonce", "NonceMarker4"),
+                kv("apple_refresh_token_enc", "EncMarker5"), kv("newEmail", "NewMailMarker6"));
+        assertThat(output.getOut()).doesNotContain("IdTokMarker1").doesNotContain("IdentMarker2")
+                .doesNotContain("AuthCodeMarker3").doesNotContain("NonceMarker4").doesNotContain("EncMarker5")
+                .doesNotContain("NewMailMarker6").contains("\"apple_refresh_token_enc\":\"***\"");
     }
 
     @Test
