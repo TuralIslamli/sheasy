@@ -23,7 +23,7 @@ The calendar is the core of R1: the master creates, edits and cancels appointmen
 7. PATCH only when `status = scheduled` → else `409 APPOINTMENT_NOT_EDITABLE`. Allowed fields: `clientId`, `serviceId` (null = custom), `serviceName`, `durationMinutes`, `priceAmount`, `startsAt`, `notes`. Changing `serviceId` re-applies defaults for fields not given in the same request. Rules 3–5 apply. `source` never changes.
 8. Status transitions: scheduled→completed|no_show only if `startsAt ≤ now`; scheduled→cancelled any time; completed↔no_show; completed|no_show→scheduled; cancelled → nothing. Else `409 INVALID_STATUS_TRANSITION` with `details.from`, `details.to`. Same status → `200` no change. Set `status_changed_at`; `cancelled_at` when cancelled. No automatic status changes (D-41).
 9. List: `from`, `to` local dates (Asia/Baku), `to ≥ from`, `to − from ≤ 62` days → else `400 VALIDATION_ERROR`; includes appointments with `startsAt` in `[from 00:00, to+1 00:00)` local; `status` filter comma-separated valid values; sort `startsAt` asc.
-10. All writes take the per-master lock (`master_profiles FOR UPDATE`) so overlap checks are consistent with online bookings.
+10. All writes take the per-business lock (`businesses FOR UPDATE`) so overlap checks are consistent with online bookings.
 11. Response `client` = `{id, name, phoneNumber}`; `bookedName` returned as stored.
 
 ### ✅ Acceptance Criteria
@@ -34,6 +34,7 @@ The calendar is the core of R1: the master creates, edits and cancels appointmen
 - [ ] When `to − from` = 63 days, then `400 VALIDATION_ERROR`.
 
 **Core Logic**
+- [ ] When a manual appointment is created, then one `domain_events` row `appointment.created {source: "manual", durationMinutes}`; on each status change one row `appointment.status_changed {from, to, source}`; `properties` never contain client name, phone or notes (D-59).
 - [ ] When created with `serviceId` of «Pedikür» 60 min `45.00`, then `201` with `serviceName = Pedikür`, `durationMinutes = 60`, `priceAmount = "45.00"`, `endsAt = startsAt + 60 min`, `status = scheduled`, `source = manual`.
 - [ ] When created with `serviceId` and `priceAmount: "40"`, then `priceAmount = "40.00"`.
 - [ ] When `allowOverlap = true` with an overlapping slot, then `201`.
@@ -67,7 +68,7 @@ The calendar is the core of R1: the master creates, edits and cancels appointmen
 | POST | /v1/appointments/{appointmentId}/status | Yes |
 
 ### 📎 Dependencies
-AUTH-02, SERVICE-01, CLIENT-01.
+AUTH-01, PROFILE-06, SERVICE-01, CLIENT-01.
 
 ### 🚫 Out of Scope
 Online booking (BOOKING-02); schedule conflicts (PROFILE-05); recurring appointments; hard delete; push/SMS to clients; payments; any client-side cancel or reschedule (D-44).

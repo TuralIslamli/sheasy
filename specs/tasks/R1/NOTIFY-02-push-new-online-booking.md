@@ -13,7 +13,7 @@ Consumer of `booking.created` (from BOOKING-02), FCM HTTP v1 client, localized t
 
 ### Business Rules
 1. Trigger only on `booking.created`. No push for master actions.
-2. Recipients: all `devices` of the master's user (≤ 10). None → nothing sent, no error.
+2. Recipients: all `devices` of every user who is a member of the business with role `owner` (R1: one user, ≤ 10 devices) (D-59). None → nothing sent, no error.
 3. Title by `users.locale`: AZ «Yeni online qeyd» · RU «Новая онлайн-запись» · EN «New online booking».
 4. Body `{clientName} · {serviceName} · {date}, {time}`: `clientName` = name entered (bookedName if present, else client name), max 30 chars + `…`; `serviceName` max 30 chars + `…`; `date` in Asia/Baku — today: «bu gün» / «сегодня» / «today», tomorrow: «sabah» / «завтра» / «tomorrow», else AZ `2 dekabr`, RU `2 декабря`, EN `2 December`; `time` `HH:mm`.
 5. Data: `type = booking.created`, `appointmentId`. Android: `priority=high`, `ttl=86400s`, `notification.channel_id=bookings`, `notification.visibility=PRIVATE` (D-48: content hidden on a secure lock screen). APNs: `apns-priority=10`, `apns-expiration=now+86400`, `sound=default`.

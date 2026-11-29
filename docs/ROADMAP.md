@@ -62,7 +62,7 @@ Open decisions:
 - Final acquiring provider.
 - Final SMS contract and production sender setup.
 - Exact Free/Pro limits.
-- Final App Store/Google Play copy after beta feedback.
+- Final App Store/Google Play copy (no closed beta: R1 launches to the whole market on iOS and Android together, D-58).
 
 ## 4. Team Model
 
@@ -218,7 +218,7 @@ Goal: publish mobile apps and production web.
 Deliverables:
 
 - `release/v1.0.0` branch and artifacts.
-- iOS TestFlight RC and Android Internal Track RC.
+- iOS TestFlight RC and Android Internal Track RC — only for the team's release-candidate check, not a beta stage (D-58); Google Play closed-test rule for new personal accounts — Q-65.
 - Production backend deploy by manual approval.
 - Vercel production deploy to `sheasy.app`.
 - Store screenshots and descriptions in AZ/RU/EN.

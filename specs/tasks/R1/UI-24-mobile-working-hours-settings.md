@@ -35,7 +35,7 @@ Not drawn. **New prototype required from Aleksandra**: `docs/design/prototypes/s
 9. Entry points: Settings → «İş qrafiki»; «Online qeyd» checklist item `working_hours` (UI-28).
 
 ### Data
-`GET /v1/me/working-hours`, `PUT /v1/me/working-hours`, `GET /v1/me/schedule-conflicts`. Mock strategy until PROFILE-03/05 are deployed: `USE_MOCKS=true` fixtures generated from OpenAPI 0.3.0 examples (Mon–Sat 10:00–19:00 with a 13:00–14:00 break; one fixture with 3 conflicts).
+`GET /v1/me/working-hours`, `PUT /v1/me/working-hours`, `GET /v1/me/schedule-conflicts`. Mock strategy until PROFILE-03/05 are deployed: `USE_MOCKS=true` fixtures generated from OpenAPI 0.4.0 examples (Mon–Sat 10:00–19:00 with a 13:00–14:00 break; one fixture with 3 conflicts).
 
 ### Localization
 | Key | AZ | RU | EN |

@@ -1,5 +1,7 @@
 # A2 — Registration password step, login password step, forgot password
 
+> **Superseded on 2026-11-29 by D-56** (no password, no SMS): sign-in by email code, Google and Apple — `specs/release-1.md` US-M-01, §6.2–§6.3, task UI-21. Aleksandra replaces this spec with `specs/screens/A2-sign-in.md` and the prototype (sign-in, email, code screens). Only the 6-cell code input and the legal line styles below stay valid.
+
 Status: draft for approval (Nigar) · Author: Aleksandra · 29.11.2026 · Task: UI-21 · Decisions: D-19, D-22, D-26, D-48
 **Source: Figma for the existing auth frames (`docs/design/figma-export/auth/`, `login/`, node ID `<TO_FILL_FROM_FIGMA_MCP>`) + prototype `docs/design/prototypes/mobile-r1/index.html?screen=password|forgot|login` for the changes.** One variant (change of an existing screen, D-19).
 

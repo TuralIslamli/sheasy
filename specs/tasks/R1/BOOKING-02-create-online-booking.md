@@ -1,6 +1,6 @@
 ## 🎫 TASK: [BOOKING-02] Implement online booking creation with anti-spam
 
-Owner: **Rufat** (senior) · Complexity: **L** · Security review: **Leyla** (required, D-33) · Updated 2026-11-29 (D-43, D-44, D-48)
+Owner: **Rufat** (senior) · Complexity: **L** · Security review: **Leyla** (required, D-33) · Updated 2026-11-29 (D-43, D-44, D-48, D-56 contact phone, D-59 business)
 
 ### Context
 A client books a free slot with name + phone, without OTP (D-33); the booking is confirmed immediately (D-31) and the master gets a push (D-32). Without OTP, abuse protection is by limits; D-48 tightened them, unified the public answer, moved the client phone to a hash, and requires Cloudflare Turnstile to be built in but switched off. The client never cancels or reschedules by themselves (D-44).
@@ -10,7 +10,7 @@ A client books a free slot with name + phone, without OTP (D-33); the booking is
 
 ### Flow
 1. Validate headers + body → idempotency lookup (replay returns here) → L4 (IP) → Turnstile (only if enabled).
-2. Transaction: lock master (`SELECT … FROM master_profiles WHERE id=? FOR UPDATE`) → readiness → service → `SlotEngine` check of `startsAt` (working hours, breaks, days off, appointments) → limits L1, L2, L3, L5, L7 → find-or-create client → insert appointment (`source=online`, `status=scheduled`, snapshot) → insert `online_bookings` → commit.
+2. Transaction: lock master (`SELECT … FROM businesses WHERE id=? FOR UPDATE`) → readiness → service → `SlotEngine` check of `startsAt` (working hours, breaks, days off, appointments) → limits L1, L2, L3, L5, L7 → find-or-create client → insert appointment (`source=online`, `status=scheduled`, snapshot) → insert `online_bookings` → commit.
 3. After commit: publish `booking.created {appointmentId}`; store idempotent response; return `201`.
 
 ### Business Rules
@@ -24,7 +24,7 @@ A client books a free slot with name + phone, without OTP (D-33); the booking is
 8. Readiness false → `409 BOOKING_UNAVAILABLE`. Unknown slug → `404 MASTER_NOT_FOUND`. Service not active/deleted/foreign → `404 SERVICE_NOT_FOUND`.
 9. `startsAt` must be one of `SlotEngine.freeSlots(master, service, localDate(startsAt), now)` computed under the lock (includes breaks and days off, BOOKING-01) → else `409 SLOT_UNAVAILABLE`.
 10. Limits (release-1 §6.13), `phoneHash = HMAC-SHA256(HMAC_SECRET, clientPhone)`, `ipHash`, `deviceHash` likewise:
-    - L1: `online_bookings` with this `master_id` and `client_phone_hash = phoneHash` whose appointment has `status = scheduled` and `starts_at > now` ≥ 2.
+    - L1: `online_bookings` with this `business_id` and `client_phone_hash = phoneHash` whose appointment has `status = scheduled` and `starts_at > now` ≥ 2.
     - L2: `online_bookings` with `client_phone_hash = phoneHash`, `created_at > now − 24 h` (all masters) ≥ 5.
     - L3: `online_bookings` with `device_hash = deviceHash`, last 24 h ≥ 5.
     - L4: booking POSTs per IP: 10 / 60 min and 30 / 24 h, counted for all attempts before the transaction (Redis).
@@ -34,7 +34,7 @@ A client books a free slot with name + phone, without OTP (D-33); the booking is
 12. Client: find-or-create by phone (CLIENT-01). If client exists and its name ≠ `clientName` (case-insensitive, trimmed) → `appointments.booked_name = clientName`.
 13. Appointment snapshot from service: `service_name`, `duration_minutes`, `price_amount`; `ends_at = starts_at + duration`.
 14. `online_bookings`: `client_phone_hash`, `ip_hash`, `device_hash`, `locale`, consent fields. **No raw client phone** in this table (raw phone only in the master's `clients` row).
-15. Response `201 PublicBookingConfirmation`: `bookingId` = appointment id, `status=confirmed`, `master{displayName, phoneNumber}` (the client calls this number to cancel or reschedule — D-44), service snapshot, `startsAt`, `endsAt`, `localDate`, `localTime`, `clientName` (as entered).
+15. Response `201 PublicBookingConfirmation`: `bookingId` = appointment id, `status=confirmed`, `master{displayName, phoneNumber}` with `phoneNumber` = `businesses.contact_phone` (never null: readiness requires it, D-56; the client calls this number to cancel or reschedule — D-44), service snapshot, `startsAt`, `endsAt`, `localDate`, `localTime`, `clientName` (as entered).
 16. There is no endpoint, token or link for the client to cancel or reschedule (D-44).
 17. Error responses never say whether the phone exists in the master's book or which limit was hit.
 18. Client IP is taken per AUTH-00 rule 8 (trusted proxy).
@@ -47,6 +47,8 @@ A client books a free slot with name + phone, without OTP (D-33); the booking is
 - [ ] When `consentAccepted` = false, then `400 CONSENT_REQUIRED`.
 
 **Core Logic**
+- [ ] When a booking is created, then one `domain_events` row `booking.created {source: "online", durationMinutes, leadTimeMinutes}` with `entity_id` = appointment id and `actor_user_id = NULL` exists in the same transaction; no client data in `properties` (D-59).
+- [ ] When the business has `contact_phone = NULL`, then `409 BOOKING_UNAVAILABLE` (readiness `contact_phone`).
 - [ ] When a free slot is booked, then `201`, `status = confirmed`; `GET /v1/appointments/{bookingId}` (master) shows `source = online`, `status = scheduled`, snapshot equals service.
 - [ ] When the phone is new, then a client is created with `clientName`; when the phone exists as «Leyla» and `clientName` = «Aysel», then the client stays «Leyla» and `bookedName = "Aysel"`.
 - [ ] When the request is replayed with the same `Idempotency-Key` and body, then the same `201` body is returned and only one appointment exists.
@@ -79,7 +81,7 @@ A client books a free slot with name + phone, without OTP (D-33); the booking is
 - [ ] `TURNSTILE_SECRET_KEY` only from env; app starts without it when the flag is `false` and fails to start when the flag is `true` and the key is missing.
 
 **API Contract**
-- [ ] Responses validate against `PublicBookingConfirmation`, `ErrorResponse` (OpenAPI 0.3.0).
+- [ ] Responses validate against `PublicBookingConfirmation`, `ErrorResponse` (OpenAPI 0.4.0).
 
 ### 🔗 Endpoints in Scope
 | Method | Endpoint | Auth Required |

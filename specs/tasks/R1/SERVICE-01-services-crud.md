@@ -30,6 +30,7 @@ Create «Manikür + Örtük», 90 min, `55.00` → list → edit price → deact
 - [ ] When `priceAmount` = `"10.555"`, `"-1"`, `"10001"`, or number `10`, then `400 VALIDATION_ERROR`.
 
 **Core Logic**
+- [ ] When a service is created, then one `domain_events` row `service.created {durationMinutes, priceAmount}` with `entity_id` = service id exists; the name is not in `properties` (D-59).
 - [ ] When a service is created with `priceAmount: "55"`, then `201` and `priceAmount = "55.00"`, `currency = "AZN"`, `isActive = true`.
 - [ ] When `?active=true`, then inactive services are excluded.
 - [ ] When a service is deleted, then it is absent from `GET /v1/services` and a new service with the same name → `201`.
@@ -56,7 +57,7 @@ Create «Manikür + Örtük», 90 min, `55.00` → list → edit price → deact
 | DELETE | /v1/services/{serviceId} | Yes |
 
 ### 📎 Dependencies
-AUTH-02.
+AUTH-01, PROFILE-06.
 
 ### 🚫 Out of Scope
 Service ordering, categories, multi-language names, photos, "price from".

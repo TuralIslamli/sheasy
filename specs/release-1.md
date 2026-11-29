@@ -1,19 +1,19 @@
 # Release 1 (R1) — Specification
 
-Status: draft for review · Author: Sergei (System & Business Analyst) · Created 2026-11-28 · Updated 2026-11-29 (D-43…D-48)
-Backlog: `docs/product/backlog.md` → R1-01
-Decisions applied: D-20, D-22, D-25, D-28…D-35, D-41, D-43 (schedule: weekly hours, breaks, days off), D-44 (client never cancels), D-45 (no commercial limits), D-46 (immediate deletion), D-47 (domain `sheasy.az`), D-48 (security review R1-02 accepted) — `docs/product/decisions.md`. Security requirements: `docs/SECURITY.md`, review `docs/security/R1-spec-review.md`.
+Status: draft for review · Author: Sergei (System & Business Analyst) · Created 2026-11-28 · Updated 2026-11-29 (D-56…D-60)
+Backlog: `docs/product/backlog.md` → R1-01 · Product vision: `docs/product/vision.md`
+Decisions applied: D-20, D-25, D-28…D-35, D-41, D-43 (schedule), D-44 (client never cancels), D-45 (no commercial limits), D-46 (immediate deletion), D-47 (domain `sheasy.az`), D-48 (security review R1-02), **D-56 (sign-in by email code, Google, Apple; no SMS, no password), D-57 + D-60 («Zəng et» / «Mesaj» → WhatsApp with a reminder text), D-58 (no closed beta, iOS + Android at once), D-59 (business workspace, entitlements, events)** — `docs/product/decisions.md`. D-22 (password rules) and D-03 (SMS OTP 5 min) no longer apply (replaced by D-56). Security requirements: `docs/SECURITY.md`, review `docs/security/R1-spec-review.md`.
 
 Related contracts (must stay consistent with this document):
 
-- API: `specs/api.openapi.yaml` (version 0.3.0)
+- API: `specs/api.openapi.yaml` (version 0.4.0)
 - Data model: `specs/data-models.md`
 - Push: `specs/push-matrix.md`
 - Tasks: `specs/tasks/R1/README.md`
 
-Domains (D-47): `{WEB_DOMAIN}` = public web host, default **`sheasy.az`** (booking page `https://sheasy.az/<slug>`); `{API_DOMAIN}` = API host, default **`api.sheasy.az`** (base `https://api.sheasy.az/v1`). Both stay configuration (`WEB_DOMAIN`, `API_DOMAIN` env vars in backend and web), never hard-coded; staging/dev hosts are set by Qabil in R1-06 (e.g. `stg.sheasy.az`, `api-stg.sheasy.az`). `sheasy.com`, `www.sheasy.com` and `www.sheasy.az` answer `308` to `https://sheasy.az` with path and query preserved; there is no `api.sheasy.com`. `sheasy.app` is not used (D-38).
+Domains (D-47): `{WEB_DOMAIN}` = public web host, default **`sheasy.az`** (booking page `https://sheasy.az/<slug>`); `{API_DOMAIN}` = API host, default **`api.sheasy.az`** (base `https://api.sheasy.az/v1`). Both stay configuration (`WEB_DOMAIN`, `API_DOMAIN` env vars in backend and web), never hard-coded; staging/dev hosts are set by Qabil in R1-06 (e.g. `stg.sheasy.az`, `api-stg.sheasy.az`). `sheasy.com`, `www.sheasy.com` and `www.sheasy.az` answer `308` to `https://sheasy.az` with path and query preserved; there is no `api.sheasy.com`. `sheasy.app` is not used (D-38). Sign-in emails are sent from `no-reply@sheasy.az` (`EMAIL_FROM`).
 
-Legend: `⚠️ Assumption (needs confirmation)` — chosen by the analyst, work continues on it, listed in `docs/product/open-questions.md` (Q-57…Q-60) with the person who must confirm it (Tural / Leyla / Nigar).
+Legend: `⚠️ Assumption (needs confirmation)` — chosen by the analyst, work continues on it, listed in `docs/product/open-questions.md` (Q-57…Q-60, Q-64…Q-70) with the person who must confirm it (Tural / Leyla / Nigar).
 
 ---
 
@@ -31,20 +31,21 @@ Success signal for R1 (product, not a release gate): a master registers, sets up
 
 R1 ships **Free only** (D-25) and **Free has no commercial limits** (D-45): services, appointments and clients are unlimited. Paid features will later be **additional services** on top of Free, once there is a user base (D-45). There is no paywall and no subscription check anywhere in R1.
 
-Technical anti-abuse limits (OTP, login, public booking L1–L7, rate limits) are protection, not tariff limits; they apply equally to everyone and stay (D-45, D-48).
+Technical anti-abuse limits (sign-in codes, public booking L1–L7, rate limits) are protection, not tariff limits; they apply equally to everyone and stay (D-45, D-48).
 
 | Capability | Free (R1) | Paid add-ons (later, D-45) |
 |---|---|---|
-| Registration, login, password reset | Yes | — |
+| Sign-in / sign-up by email code, Google, Apple (iOS) | Yes | — |
 | Services with prices | Yes, unlimited | — |
 | Work schedule: weekly hours, breaks, days off (D-43) | Yes | — |
 | Calendar (create / edit / cancel / statuses) | Yes, unlimited | — |
+| «Zəng et» and «Mesaj» (WhatsApp with a ready reminder text, sent by the master) (D-57, D-60) | Yes | — |
 | Public booking link + online booking (auto-confirmed) | Yes (D-29) | — |
 | Clients list (auto from appointments) | Yes, unlimited | — |
 | Push to master about a new online booking | Yes (D-32) | — |
-| Voice (STT), client reminders, SMS to client, analytics, expenses, payments | No | deferred (D-25, D-30) — not specified in R1 |
+| Voice (STT), automated client reminders (WhatsApp Business, D-61 pending), SMS to client, analytics, expenses, campaigns, salon seats, payments | No | deferred (D-25, D-30, D-61, `vision.md`) — not specified in R1 |
 
-Backend still stores `users.subscription_tier = 'free'` (default) so paid features can be added later without a migration of existing rows. No endpoint in R1 reads it for gating.
+Paid features will be switched on per business through **entitlements** (`business_entitlements`, §6.18), not through checks of a tier in code. The table exists in R1 and is empty; `businesses.subscription_tier = 'free'` is stored for information only. No endpoint in R1 reads either for gating.
 
 ## 3. Scope
 
@@ -52,12 +53,13 @@ Backend still stores `users.subscription_tier = 'free'` (default) so paid featur
 
 | Area | What |
 |---|---|
-| Auth | Registration by phone `+994` → SMS OTP (6 digits) → password (D-22, D-48) with acceptance of Terms and Privacy Policy; login by phone + password; refresh; logout; password reset by OTP |
-| Onboarding (D-20) | After password: sector (multi-select, skippable) → name «Adınız» (skippable) → working hours «İş saatları» (skippable) → welcome |
-| Profile | Display name, sectors, language, public slug, online booking on/off, buffer between online bookings, account deletion |
+| Auth (D-56) | One flow for sign-in and sign-up: 6-digit code to email, Google Sign-In (iOS, Android), Sign in with Apple (iOS); automatic linking by verified email; acceptance of Terms and Privacy Policy on the sign-in screen; 30-day sliding session; logout; change of email; no password, no SMS |
+| Onboarding (D-20) | After the account is created: sector (multi-select, skippable) → name «Adınız» + contact phone (skippable) → working hours «İş saatları» (skippable) → welcome |
+| Profile | Display name, contact phone (not verified, shown to clients, D-56), sectors, language, public slug, online booking on/off, buffer between online bookings, account deletion (confirmed by an email code) |
 | Services | Create / edit / deactivate / delete; name, duration, price in AZN; no count limit (D-45) |
 | Work schedule (D-43) | Weekly working hours per weekday; 0–3 breaks per working day; days off by date (single date or date range, e.g. vacation); list of existing appointments that fall outside the schedule (never auto-cancelled) |
-| Calendar | Master creates, edits, cancels appointments, changes status (scheduled / completed / cancelled / no_show); week and month view (existing UI); days off marked |
+| Calendar | Master creates, edits, cancels appointments, changes status (scheduled / completed / cancelled / no_show); week and month view (existing UI); days off marked; «Zəng et» and «Mesaj» (WhatsApp with a reminder text) on cards and in the detail (D-57, D-60) |
+| Architecture (D-59) | Business workspace + memberships (owner only), entitlements table (empty), domain events — schema and service layer only; the API stays one-master |
 | Public booking | Web page `{WEB_DOMAIN}/<slug>`: master name, services, free slots, form (name + phone, no OTP), consent, auto-confirmation, confirmation screen with the master's phone |
 | Clients | Auto-created from appointments (dedup by phone); list with search; detail with history; edit name / phone / notes |
 | Push | FCM push to all master devices on a new online booking; Android lock screen shows content only after unlock (D-48) |
@@ -67,53 +69,58 @@ Backend still stores `users.subscription_tier = 'free'` (default) so paid featur
 - Analytics, expenses, finance screen (release 2, D-30). Home weekly income card and bell are hidden in R1 (D-41).
 - Pro / paid add-ons, paywall, subscriptions, payments, acquiring (D-25, D-45).
 - Voice / STT, SHEASY long-press voice widget behaviour beyond the existing Free stub.
-- SMS or push to clients; client reminders (D-32).
+- SMS, email or push to clients; automated client reminders of any kind, incl. WhatsApp Business Platform (D-32, D-61 pending). The master sends WhatsApp messages himself (D-57, D-60).
 - Client self-cancel / reschedule of any kind — the client calls the master (D-44).
 - Special working hours on a specific date (e.g. a short Saturday): R1 supports only full non-working dates — ⚠️ Assumption (Nigar), Q-57. Partial-day blocks: the master switches online booking off or adds a manual appointment.
 - Automatic cancellation or moving of appointments when the schedule changes (D-43: conflicts are shown, the master decides).
 - Showing the reason for unavailable dates on the public page (vacation, day off) — dates are simply disabled.
 - Manual client creation without an appointment; client deletion; client merge.
 - Profile photo / avatar upload (initials only).
-- Phone number change, password change from Settings while logged in (reset by OTP covers it).
+- Passwords of any kind; SMS codes; phone verification; unlinking Google / Apple; merging two accounts; Apple server-to-server notifications (D-56).
 - Re-acceptance of updated Terms / Privacy Policy by existing masters (versions are stored; the re-accept flow comes with the first change of the documents).
 - Notification centre / bell list (D-41).
-- Multi-employee salons, marketplace / master discovery, SEO landing, blog, pricing pages (web release is the booking page + legal pages).
+- Salon level (admin / staff members, seats, invitations), marketplace / master discovery, SEO landing, blog, pricing pages (web release is the booking page + legal pages). The data model is ready for the salon level (D-59).
+- Analytics on `domain_events` (events are only collected).
 - Service names in several languages; service ordering.
 
 ## 4. User stories and acceptance criteria
 
 IDs: `US-M-NN` — master, `US-C-NN` — client. Each AC is binary. Detailed endpoint-level AC are in task files under `specs/tasks/R1/`.
 
-### US-M-01 Register with phone
+### US-M-01 Sign in or sign up (D-56)
 
-As a master, I want to register with my mobile number and a password, so that my data is protected and tied to my phone.
+As a master, I want to get into Sheasy with my email, Google or Apple account, without a password, so that I start in seconds and cannot lose access because I forgot a password.
 
-- [ ] Given a valid AZ mobile number not yet registered, when I tap «Davam et», then an SMS with a 6-digit code is sent and the OTP screen opens with a 60 s resend countdown.
-- [ ] Given a number that is already registered, when I tap «Davam et», then I see «Bu nömrə artıq qeydiyyatdan keçib. Daxil olun» with a link to Login, and no SMS is sent.
-- [ ] Given a correct code within 5 minutes, when 6 digits are entered, then the password step opens.
-- [ ] Given 3 wrong codes, then the code is invalidated, the input is locked for 5 minutes, and the message «Çox sayda cəhd. 5 dəqiqə sonra yenidən cəhd edin» is shown.
-- [ ] The password step shows «Davam etməklə İstifadə şərtləri və Məxfilik siyasəti ilə razılaşırsınız» with both documents as links.
-- [ ] Given a password that meets §6.3 and matching confirmation, when I tap «Davam et», then the account is created with the accepted Terms and Privacy Policy versions and time, and I am logged in.
-- [ ] Given a password without a digit or without a letter, or containing the 9 digits of my phone number, then the button stays disabled and the rule hint is highlighted.
-- [ ] Given a password from the list of common passwords (e.g. `qwerty123`), then I see «Bu şifrə çox sadədir. Başqa şifrə seçin» after tapping «Davam et».
+- [ ] The sign-in screen shows, on iOS: «Apple ilə davam et», «Google ilə davam et», «E-poçt ilə davam et»; on Android: «Google ilə davam et», «E-poçt ilə davam et» (no Apple button); under the buttons the line «Davam etməklə İstifadə şərtləri və Məxfilik siyasəti ilə razılaşırsınız» with both documents as links.
+- [ ] There is one flow for new and returning masters: no separate «Qeydiyyat» / «Daxil ol» choice and no password field anywhere.
+- [ ] Given I enter a valid email and tap «Kodu göndər», then a 6-digit code is sent to that email and the code screen opens with «{email} ünvanına göndərilən 6 rəqəmli kodu daxil edin», a 60 s resend countdown and the hint «Məktub gəlmədi? «Spam» qovluğunu yoxlayın».
+- [ ] The answer to «Kodu göndər» is the same whether the email already has an account or not.
+- [ ] Given a correct code within 10 minutes, when 6 digits are entered, then: if the email has an account, Home opens (or onboarding, if it was not finished); if not, the account is created with the accepted Terms and Privacy Policy versions and time, and onboarding opens.
+- [ ] Given 3 wrong codes, then the code is invalidated, the input is locked for 10 minutes, and «Çox sayda cəhd. 10 dəqiqə sonra yenidən cəhd edin» is shown.
+- [ ] Given I tap «Google ilə davam et» and choose an account whose email is verified, then I am signed in: into the account linked to this Google account, else into the account with the same email (Google is linked to it), else a new account is created and onboarding opens.
+- [ ] Given I tap «Apple ilə davam et» on iOS, then the same rules apply; if I choose «Hide My Email», my account email is the Apple relay address and Settings shows it with the note «Apple-ın gizli ünvanı».
+- [ ] Given I signed up by email and later tap «Google ilə davam et» with a Google account that has the same email, then I land in the same account with the same data (no duplicate account).
+- [ ] Given I cancel the Google or Apple sheet, then I stay on the sign-in screen without an error.
 
-### US-M-02 Onboarding (D-20)
+### US-M-02 Onboarding (D-20, D-56)
 
 As a new master, I want a short optional setup, so that the app and my booking page are ready quickly.
 
-- [ ] After the password step, the steps are shown in this order: Sector → Name «Adınız» → Working hours «İş saatları» → Welcome.
+- [ ] After the account is created (any sign-in method), the steps are shown in this order: Sector → Name and phone «Adınız» → Working hours «İş saatları» → Welcome.
 - [ ] Each of the three steps has «Keç» (skip); skipping saves nothing for that step.
-- [ ] Given I entered a name, then the welcome screen and Home greet me by first word of the name; given I skipped it, then Home greets without a name («Sabahınız xeyir!»).
+- [ ] The Name step has two fields: «Adınız» and «Telefon nömrəniz» (`+994`, optional) with the hint «Müştərilər qeydiyyatdan sonra bu nömrəyə zəng edəcək»; the phone is not verified by SMS.
+- [ ] Given I signed in with Google or Apple and the provider gave a name, then «Adınız» is pre-filled with it (not saved until I tap «Davam et»).
+- [ ] Given I entered a name, then the welcome screen and Home greet me by the first word of the name; given I skipped it, then Home greets without a name («Sabahınız xeyir!»).
 - [ ] Given I set working hours, then they are saved as my weekly schedule (no breaks; breaks and days off are set later in Settings).
 - [ ] Given I close the app during onboarding, when I open it again, then onboarding resumes from the Sector step; after Welcome it never shows again.
 
-### US-M-03 Log in / log out / reset password
+### US-M-03 Stay signed in / log out / change email (D-56)
 
-- [ ] Given a correct phone and password, when I tap «Daxil ol», then Home opens.
-- [ ] Given a wrong phone or password, then I see «Nömrə və ya şifrə yanlışdır» (same text for both cases).
-- [ ] Given 5 wrong passwords in 15 minutes, then login for this number is locked for 15 minutes with «Çox sayda cəhd. 15 dəqiqə sonra yenidən cəhd edin» and a link «Şifrəni unutmusunuz?».
-- [ ] Given I tap «Şifrəni unutmusunuz?», when I confirm my number by OTP and set a new password, then I am logged in, and all my other sessions are logged out.
-- [ ] Given I tap «Çıxış» and confirm, then the session is revoked on the server, the device stops receiving push, local cached appointments and clients are deleted, and the Login screen opens.
+- [ ] Given I signed in once, then I stay signed in on this phone while I open the app at least once every 30 days; I never type a password.
+- [ ] Given I have not opened the app for more than 30 days, then the sign-in screen opens with my email pre-filled for «E-poçt ilə davam et».
+- [ ] Given I tap «Çıxış» and confirm, then the session is revoked on the server, the device stops receiving push, local cached appointments and clients are deleted, and the sign-in screen opens.
+- [ ] Settings → «E-poçt» shows my email and the linked methods (Google, Apple); I can change the email: enter a new address → code to the new address → after the correct code the new email is shown, and a notice is sent to the old address.
+- [ ] Given the new email already belongs to another Sheasy account, then I see «Bu e-poçt başqa hesabda istifadə olunur» and no code is sent.
 
 ### US-M-04 Manage services
 
@@ -164,8 +171,8 @@ As a new master, I want a short optional setup, so that the app and my booking p
 ### US-M-08 Share my booking link
 
 - [ ] Settings → «Online qeyd» shows my link `https://sheasy.az/<slug>` (from `{WEB_DOMAIN}`), buttons «Kopyala» and «Paylaş» (system share sheet).
-- [ ] Given any prerequisite is missing (display name, at least 1 active service, at least 1 working day, switch ON), then the screen shows a checklist of missing items with shortcuts, and the public page shows «Usta hazırda online qeyd qəbul etmir».
-- [ ] The screen shows «Nömrəniz qeydiyyatdan sonra müştəriyə göstərilir» (D-44: the client calls the master to cancel or reschedule).
+- [ ] Given any prerequisite is missing (display name, contact phone, at least 1 active service, at least 1 working day, switch ON), then the screen shows a checklist of missing items with shortcuts, and the public page shows «Usta hazırda online qeyd qəbul etmir».
+- [ ] The screen shows «Nömrəniz qeydiyyatdan sonra müştəriyə göstərilir» and the contact phone (D-44: the client calls the master to cancel or reschedule).
 - [ ] I can change my slug (3–30 chars, `a–z`, `0–9`, `-`); availability is checked as I type; the old link keeps working and redirects to the new one.
 - [ ] I can switch online booking OFF and ON.
 - [ ] I can choose a buffer between appointments for online booking: 0, 5, 10, 15, 20, 30 min (default 0).
@@ -179,7 +186,24 @@ As a new master, I want a short optional setup, so that the app and my booking p
 
 ### US-M-10 Delete my account (D-46)
 
-- [ ] Settings → «Hesabı sil» → warning → password → «Hesabı həmişəlik sil» (one confirmation) → all my data (profile, services, schedule, days off, appointments, clients, devices) is deleted immediately and irreversibly, my link shows «Səhifə tapılmadı», local data on the phone is deleted, and I am logged out.
+- [ ] Settings → «Hesabı sil» → warning → «Kodu göndər» (code to my account email) → 6-digit code → «Hesabı həmişəlik sil» (one confirmation) → all my data (profile, services, schedule, days off, appointments, clients, devices) is deleted immediately and irreversibly, my Sign in with Apple authorization is revoked (if I used Apple), my link shows «Səhifə tapılmadı», local data on the phone is deleted, and the sign-in screen opens.
+- [ ] Given a wrong code, then «Kod yanlışdır» and nothing is deleted.
+
+### US-M-11 Call or message a client from an appointment (D-57, D-60)
+
+As a master, I want to call a client or open WhatsApp with a ready reminder in one tap, so that I can remind clients without typing and without paid SMS.
+
+- [ ] On every appointment card on Home and in the Calendar, when the client has a phone, I see two buttons: «Zəng et» (opens the phone dialer) and «Mesaj» (opens WhatsApp chat with this client); each is at least 44 × 44 pt; tapping the rest of the card still opens the appointment detail.
+- [ ] In the appointment detail, when the client has a phone, I see «Zəng et» and «Mesaj».
+- [ ] For a `scheduled` appointment, «Mesaj» opens WhatsApp with the reminder text already typed (client name, service, date, time, my name); I can edit it in WhatsApp before sending; Sheasy sends nothing itself.
+- [ ] For a `completed`, `no_show` or `cancelled` appointment, «Mesaj» opens the chat without text.
+- [ ] Given WhatsApp is not installed, then the `wa.me` link opens in the browser.
+- [ ] Given the client has no phone, then neither button is shown.
+
+### US-M-12 Contact phone (D-56)
+
+- [ ] Settings → Profile has «Telefon nömrəniz» (`+994 XX XXX-XX-XX`), editable, not verified.
+- [ ] Given the phone is empty, then the «Online qeyd» checklist shows «Telefon nömrənizi yazın» and the booking page does not accept bookings (the client must be able to call me, D-44).
 
 ### US-C-01 Book online (D-31, D-33, D-44)
 
@@ -198,25 +222,39 @@ As a client, I want to book a master through their link without an app or accoun
 
 ## 5. Key flows
 
-### 5.1 Registration → onboarding
+### 5.1 Sign-in / sign-up → onboarding (D-56)
 
 ```mermaid
 sequenceDiagram
   actor M as Master (mobile)
   participant API as Backend
-  participant SMS as SMS provider
-  M->>API: POST /v1/auth/otp/request {phoneNumber, purpose=registration, locale}
-  API->>API: prefix allow-list, per-phone / per-IP / global daily SMS cap
-  API->>SMS: send 6-digit code (not logged)
-  API-->>M: 202 {challengeId, expiresInSeconds=300, resendAvailableInSeconds=60}
-  M->>API: POST /v1/auth/verify-otp {challengeId, code}
-  API-->>M: 200 {verificationToken, expiresInSeconds=900, legal{termsVersion, privacyPolicyVersion}}
-  M->>API: POST /v1/auth/register {verificationToken, password, locale, acceptedTermsVersion, acceptedPrivacyPolicyVersion}
-  API-->>M: 201 {accessToken, refreshToken, ...}
-  Note over API: user (+ terms_accepted_at, versions) + master_profile created, slug = usta-xxxxxx
-  M->>API: PATCH /v1/me/profile {sectors}            (or skip)
-  M->>API: PATCH /v1/me/profile {displayName}        (or skip) → slug regenerated from name
-  M->>API: PUT /v1/me/working-hours {days}           (or skip)
+  participant MAIL as Email provider (EmailSender)
+  participant G as Google / Apple
+  M->>API: GET /v1/public/legal
+  API-->>M: 200 {termsVersion, privacyPolicyVersion}
+  alt Email
+    M->>API: POST /v1/auth/email/start {email, locale}
+    API->>API: normalize, cooldown, per-address / per-IP / global daily caps
+    API->>MAIL: send 6-digit code (code never logged)
+    API-->>M: 202 {challengeId, expiresInSeconds=600, resendAvailableInSeconds=60}
+    M->>API: POST /v1/auth/email/verify {challengeId, code, locale, acceptedTermsVersion, acceptedPrivacyPolicyVersion}
+  else Google (iOS, Android)
+    M->>G: Google Sign-In SDK
+    G-->>M: idToken
+    M->>API: POST /v1/auth/google {idToken, locale, accepted*}
+  else Apple (iOS only)
+    M->>G: Sign in with Apple (nonce = SHA-256(rawNonce))
+    G-->>M: identityToken, authorizationCode
+    M->>API: POST /v1/auth/apple {identityToken, authorizationCode, rawNonce, locale, accepted*}
+    API->>G: exchange authorizationCode → Apple refresh token (stored encrypted, for revoke)
+  end
+  API->>API: find identity / user by email / else create user + business + owner membership + slug usta-xxxxxx (+ events)
+  API-->>M: 200 {accessToken, refreshToken, ..., isNewUser}
+  M->>API: GET /v1/me
+  Note over M: isNewUser or onboardingCompletedAt = null → onboarding
+  M->>API: PATCH /v1/me/profile {sectors}                     (or skip)
+  M->>API: PATCH /v1/me/profile {displayName, contactPhone}   (or skip) → slug regenerated from name
+  M->>API: PUT /v1/me/working-hours {days}                    (or skip)
   M->>API: PATCH /v1/me/profile {onboardingCompleted=true}
 ```
 
@@ -239,7 +277,7 @@ sequenceDiagram
   W->>API: GET /v1/public/masters/{slug} + X-Internal-Key (SSR, revalidate 60 s)
   C->>API: GET /v1/public/masters/{slug}/slots?serviceId&from&to (browser)
   C->>API: POST /v1/public/masters/{slug}/bookings + Idempotency-Key + X-Device-Id (+ captchaToken if captchaRequired)
-  API->>API: per-master lock, re-check slot vs schedule, limits → appointment(source=online, status=scheduled), client find-or-create
+  API->>API: per-business lock, re-check slot vs schedule, limits → appointment(source=online, status=scheduled), client find-or-create, event booking.created
   API-->>C: 201 confirmation (with master phone)
   API-)FCM: push to all master devices (async, after commit)
   FCM-)M: «Yeni online qeyd»
@@ -260,7 +298,7 @@ sequenceDiagram
   actor M as Master (mobile)
   participant API as Backend
   M->>API: POST /v1/me/days-off {startDate: 2026-12-20, endDate: 2027-01-05, label: "Məzuniyyət"}
-  API->>API: per-master lock, validate, no overlap with other days off
+  API->>API: per-business lock, validate, no overlap with other days off
   API-->>M: 201 DayOff
   Note over API: existing appointments untouched; slots on these dates disappear immediately
   M->>API: GET /v1/me/schedule-conflicts?from=2026-12-20&to=2027-01-05
@@ -275,66 +313,71 @@ The same `GET /v1/me/schedule-conflicts` (default range) is called after saving 
 ### 6.1 Phone numbers
 
 1. Format everywhere in API and DB: E.164 `+994` + 9 digits, regex `^\+994[0-9]{9}$`. UI format: `+994 XX XXX-XX-XX`.
-2. Master phone (registration, login, reset) must be an AZ mobile number: the 2 digits after `+994` are in the backend configuration list `ALLOWED_MOBILE_PREFIXES`, default `10,50,51,55,60,70,77,99` (D-48). Otherwise `400 PHONE_NOT_ALLOWED`. The list is configuration, not code: changing it needs no release. Observed: the default values match Leyla's knowledge (Azercell 10/50/51, Bakcell 55/99, Nar 70/77, Naxtel 60) but were **not verified against an official source**; Rufat verifies them with the operators' / regulator's published list before production (R1-06 checklist).
-3. Client phone on online booking: the same mobile-prefix rule (needed for the master to call / WhatsApp). Client phone on manual appointment: any `+994` + 9 digits (landlines allowed), optional.
+2. **Master contact phone** (`businesses.contact_phone`, D-56): optional profile field, any `+994` + 9 digits (landlines allowed), **not verified**; shown to clients on the booking confirmation (D-44); required for booking readiness (§6.7). The phone plays no role in sign-in.
+3. Client phone on online booking: must be an AZ mobile number — the 2 digits after `+994` are in the backend configuration list `ALLOWED_MOBILE_PREFIXES`, default `10,50,51,55,60,70,77,99` (D-48), else `400 PHONE_NOT_ALLOWED` (the master must be able to call / WhatsApp the client). The list is configuration, not code. Observed: the default values match Leyla's knowledge (Azercell 10/50/51, Bakcell 55/99, Nar 70/77, Naxtel 60) but were **not verified against an official source**; Rufat verifies them before production (R1-06 checklist). Client phone on manual appointment: any `+994` + 9 digits, optional.
 4. Web and mobile validate format and use the same prefix list only as a hint; the backend decides.
 5. In logs phones are masked as `+99450***4567` (first 6 and last 4 characters kept).
 
-### 6.2 OTP
+### 6.2 Sign-in by email code (D-56)
 
-1. 6 digits, generated with a CSPRNG, stored in Redis as a hash (SHA-256 with server pepper and challenge id), TTL **300 s**.
-2. Max **3** wrong attempts per challenge; on the 3rd wrong attempt the challenge is deleted and OTP verification for this phone + purpose is locked for **300 s** (`429 OTP_ATTEMPTS_EXCEEDED`).
-3. Resend: not earlier than **60 s** after the previous send for the same phone + purpose (`429 OTP_RESEND_TOO_EARLY`, `Retry-After`). A new request invalidates the previous challenge.
-4. Max **3 SMS per phone per rolling 60 min** across purposes (`429 OTP_SEND_LIMIT`).
-5. Max **10 OTP requests per IP per rolling 60 min** (`429 RATE_LIMITED`); `409` answers count too.
-6. **Global daily SMS cap** (D-48): at most `SMS_DAILY_CAP` SMS per local day (Asia/Baku), default **300**. A request that would send an SMS when the cap is reached → `429 RATE_LIMITED` with `Retry-After` = seconds until the next local midnight (≥ 1). Alerts: one `WARN` event `sms_daily_cap{level=50}` when the counter reaches 50 % and one `ERROR` event `sms_daily_cap{level=100}` at 100 % per day; R1-06 routes them to the team alert channel.
-7. `purpose=registration` for a registered phone → `409 PHONE_ALREADY_REGISTERED`, no SMS (accepted by Leyla, D-48). Metric `otp_request_total{purpose, result}` with `result ∈ {sent, registered_conflict, fake_reset, rejected}` allows watching the share of `409` (enumeration detection).
-8. `purpose=password_reset` for an unregistered phone → `202` with a normal-looking `challengeId`, **no SMS sent** (does not count toward the global cap); any code then fails with `400 OTP_INVALID` (no enumeration).
-9. Successful verification returns a one-time `verificationToken` (opaque, 256-bit, Redis TTL **900 s**) bound to phone + purpose, and the current legal document versions `legal {termsVersion, privacyPolicyVersion}`. The token is consumed by `/auth/register` or `/auth/password/reset`.
-10. OTP code is never logged, never returned by API, never stored in plain text. In `dev` environment a fixed SMS stub logs only "OTP sent to +99450***4567".
+There is **no password** in Sheasy. Reasoning (analyst recommendation, accepted in D-56 scope by Nigar — see Q-64 for confirmation):
 
-### 6.3 Password (D-22, D-48)
+- masters do not need to invent and remember a password; a returning master on the same phone never signs in again for as long as they open the app at least once in 30 days (§6.4);
+- no password database to leak, no credential stuffing, no reset flow, no lockouts that an attacker can trigger, no common-password list, no Unicode normalization traps;
+- Google and Apple give a one-tap path; the email code is the universal path and the recovery path at the same time;
+- cost: every new-device sign-in depends on email delivery — mitigated by Google/Apple as alternatives, by the 30-day sliding session and by the daily cap alert (rule 7).
 
-1. Normalization: the password is converted to Unicode **NFC** before any check and before hashing — at registration, login, password reset and account deletion.
-2. Policy (after NFC), checked in this order; the first failure → `400 PASSWORD_POLICY_VIOLATION` with `details.reason`:
-   | Order | Rule | `details.reason` |
-   |---|---|---|
-   | 1 | ≥ 8 characters | `too_short` |
-   | 2 | ≤ 64 characters | `too_long` |
-   | 3 | ≤ 72 bytes in UTF-8 (Azerbaijani letters `ə ş ç ğ ı ö ü` take 2 bytes) | `too_many_bytes` |
-   | 4 | ≥ 1 Unicode letter (`\p{L}`) | `missing_letter` |
-   | 5 | ≥ 1 digit `0–9` | `missing_digit` |
-   | 6 | not in the built-in common-password list (case-insensitive comparison) | `common` |
-   | 7 | does not contain the 9 digits of the master's phone after `+994` (e.g. `501234567`) | `contains_phone` |
-3. Common-password list: resource file in the backend (no network call), up to 1 000 entries that pass rules 1–5, compiled by Rufat from a public most-common-passwords list plus at least: `12345678a`, `a12345678`, `123456789a`, `qwerty123`, `qwerty12`, `1q2w3e4r`, `abc12345`, `password1`, `password123`, `parol123`, `sheasy123`, `sheasy2026`, `baku2026`, `azerbaijan1`. Reviewed by Leyla in the AUTH-02 PR.
-4. Hash: bcrypt cost 12. Password is never logged or returned.
-5. Mobile validates rules 1–5 and 7 locally (it knows the phone) and shows specific hints; rule 6 only on the server answer.
-6. Strength indicator (mobile only, informational, does not block beyond rule 2). Character classes: lowercase, uppercase, digit, other.
-   - **Zəif** — rules 1, 4, 5 not all met.
-   - **Orta** — rules met, length 8–11, ≤ 2 classes.
-   - **Yaxşı** — rules met and (length 8–11 with ≥ 3 classes, or length ≥ 12 with ≤ 2 classes).
-   - **Güclü** — rules met, length ≥ 12, ≥ 3 classes.
-   - RU: Слабый / Средний / Хороший / Сильный · EN: Weak / Fair / Good / Strong.
+Rules:
+
+1. **Email normalization**: trim, lower-case the whole address; ASCII only; ≤ 254 chars; after normalization must match `^[a-z0-9._%+-]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$`, else `400 VALIDATION_ERROR` (`field = email`). Dots and `+tags` are kept (no Gmail folding): `a.b@gmail.com` and `ab@gmail.com` are different accounts in Sheasy.
+2. **One flow** for sign-in and sign-up: `POST /v1/auth/email/start {email, locale}` always answers `202 {challengeId, expiresInSeconds: 600, resendAvailableInSeconds: 60}` for a valid address, whether an account exists or not (no enumeration).
+3. Code: 6 digits from a CSPRNG (leading zeros allowed), stored in Redis only as SHA-256(code + `OTP_PEPPER` + challengeId), TTL **600 s** ⚠️ Assumption (needs confirmation, Leyla, Q-68 a): email delivery is slower than SMS, so 10 min instead of the former 5 min. Single use.
+4. Resend: not earlier than **60 s** after the previous send for the same address + purpose → `429 OTP_RESEND_TOO_EARLY` with `Retry-After`. A new request invalidates the previous challenge of the same address + purpose.
+5. Per address: max **5** emails per rolling 60 min and **10** per rolling 24 h, all purposes together → `429 OTP_SEND_LIMIT` with `Retry-After`.
+6. Per IP: max **10** code requests per rolling 60 min and **30** per rolling 24 h (all purposes) → `429 RATE_LIMITED`.
+7. **Global daily email cap**: at most `EMAIL_DAILY_CAP` code emails per local day (Asia/Baku), default **500**. When reached → `429 RATE_LIMITED`, `Retry-After` = seconds until the next local midnight (≥ 1); Google and Apple sign-in keep working. Alerts: one `WARN` event `email_daily_cap{level=50}` at 50 % and one `ERROR` event `email_daily_cap{level=100}` at 100 % per day, routed by R1-06 to the team alert channel. The cap must not exceed the daily quota of the provider plan chosen by Qabil.
+8. Verify `POST /v1/auth/email/verify {challengeId, code, locale, acceptedTermsVersion, acceptedPrivacyPolicyVersion}`: unknown, expired or used challenge → `400 OTP_EXPIRED`; wrong code → `400 OTP_INVALID` with `details.attemptsLeft` (2, 1); the 3rd wrong code deletes the challenge and locks the address + purpose for **600 s** → `429 OTP_ATTEMPTS_EXCEEDED` (`Retry-After: 600`); while locked, both start and verify for that address + purpose → `429 OTP_ATTEMPTS_EXCEEDED`. **30** wrong codes per IP per rolling 60 min → `429 RATE_LIMITED`. Hash comparison is constant-time.
+9. Correct code → the challenge is deleted, then: user with `users.email = email` exists → session, `isNewUser = false`, `last_login_at = now()`, accepted versions ignored; else → legal check (§6.16) → account creation (§6.18) with `email_verified_at = now()` → session, `isNewUser = true`. On `LEGAL_VERSION_MISMATCH` the challenge stays valid and its attempt counter is unchanged.
+10. **Email sending** is an abstraction `EmailSender.send(EmailMessage{to, subject, textBody, htmlBody, tag})` with implementations `stub` (dev/test: keeps messages in memory for tests, logs only the masked address) and one production adapter for the provider chosen by Qabil (R1-06, config `EMAIL_PROVIDER`, `EMAIL_PROVIDER_API_KEY`, `EMAIL_FROM` = `Sheasy <no-reply@sheasy.az>`). Timeout 5 s, no retry inside the request. Provider error or timeout → `503 EMAIL_SEND_FAILED`, the challenge is deleted, the per-address and global counters are not incremented (the per-IP counter is). Requirements for the provider (Qabil): EU or US region with a DPA, SPF + DKIM + DMARC for `sheasy.az`, a plan whose daily quota ≥ `EMAIL_DAILY_CAP`, no click tracking and no open tracking for these emails.
+11. Email texts by `locale` — §9 keys `email_code_*`, `email_delete_*`, `email_changed_*`. The code is in the body, never in the subject.
+12. The code is never logged, never returned, never stored in plain text; emails are logged only masked (`a***@gmail.com`). Metric `auth_code_request_total{purpose, result}` with `result ∈ {sent, rejected, send_failed}`.
+
+### 6.3 Sign in with Google and Apple; account linking (D-56)
+
+1. Platforms: iOS shows Apple, Google, email (Apple first, App Store guideline 4.8); Android shows Google and email. The backend accepts every method from any client.
+2. **Google** `POST /v1/auth/google {idToken, locale, accepted*}`: the ID token is verified locally — RS256 signature with Google JWKS (`https://www.googleapis.com/oauth2/v3/certs`, cached per `Cache-Control`, max 24 h; unknown `kid` → one refetch), `iss ∈ {accounts.google.com, https://accounts.google.com}`, `aud ∈ GOOGLE_CLIENT_IDS` (iOS client id and the server/web client id used by Android), `exp > now − 60 s`. Any failure → `401 SOCIAL_TOKEN_INVALID`. No `email` or `email_verified ≠ true` → `401 SOCIAL_EMAIL_UNVERIFIED`. JWKS cannot be fetched and nothing is cached → `503 PROVIDER_UNAVAILABLE`. No nonce in R1 ⚠️ Assumption (Leyla, Q-68 c).
+3. **Apple** `POST /v1/auth/apple {identityToken, authorizationCode, rawNonce, locale, accepted*}`: verified locally — signature with Apple JWKS (`https://appleid.apple.com/auth/keys`, cached as above), `iss = https://appleid.apple.com`, `aud = APPLE_BUNDLE_ID`, `exp > now − 60 s`, `nonce` claim = lower-case hex SHA-256 of `rawNonce` (32–128 chars). Failure → `401 SOCIAL_TOKEN_INVALID`. The app sends no name to the server; it uses the name from the Apple sheet (first sign-in only) and from Google only to pre-fill onboarding.
+4. **Apple token for revocation**: on every successful Apple sign-in the backend exchanges `authorizationCode` at `https://appleid.apple.com/auth/token` (client secret = ES256 JWT signed with `APPLE_PRIVATE_KEY`, `kid = APPLE_KEY_ID`, `iss = APPLE_TEAM_ID`, `sub = APPLE_BUNDLE_ID`, `aud = https://appleid.apple.com`, lifetime 5 min) and stores the returned refresh token encrypted (AES-256-GCM, `APPLE_TOKEN_ENC_KEY`) in `auth_identities.apple_refresh_token_enc`, replacing the old value. Exchange timeout 5 s; a failed exchange does **not** fail the sign-in — it is logged as `WARN apple_token_exchange_failed` (no token values) and counted in a metric ⚠️ Assumption (Leyla, Q-68 d).
+5. **Resolution and linking** (same for Google and Apple), inside one transaction:
+   1. identity `(provider, sub)` exists → its user (update `last_used_at`, `users.last_login_at`);
+   2. else the token has a verified email and a user with `users.email` = that email (normalized, rule §6.2.1) exists → create the identity for that user (**automatic linking by verified email**), sign in;
+   3. else the token has a verified email → legal check (§6.16) → account creation (§6.18) with `users.email` = that email, `email_verified_at = now()`, `email_is_private_relay = (email ends with @privaterelay.appleid.com)`, plus the identity → `isNewUser = true`;
+   4. else → `401 SOCIAL_EMAIL_UNVERIFIED`.
+   A Google or Apple account is linked to at most one user (`UNIQUE (provider, provider_subject)`); a user has at most one Google and one Apple identity (`UNIQUE (user_id, provider)`); if rule 5.2 would add a second Google identity to the same user, the user is signed in and the new identity is **not** linked (logged as `WARN identity_link_conflict`).
+6. **Apple «Hide My Email»**: the relay address `…@privaterelay.appleid.com` becomes `users.email`. Sheasy emails to it are delivered only if `sheasy.az` and `no-reply@sheasy.az` are registered in Apple Developer → Sign in with Apple for Email Communication (R1-06 checklist). A relay account is not linked to a Google account with the real email (different emails) — the master can change the email to the real one (§6.20); then a later Google sign-in links automatically.
+7. Rate limit for Google + Apple together: **20** attempts per IP per rolling 15 min → `429 RATE_LIMITED`.
+8. Not in R1: unlinking a provider, Apple server-to-server notifications (`consent-revoked`, `account-delete`, `email-disabled`), Google RISC events ⚠️ Assumption (Leyla, Q-68 f).
 
 ### 6.4 Sessions
 
-1. Access token: JWT RS256, TTL **900 s**, claims `sub` (user id), `iat`, `exp`, `jti`. Key rotation via `kid` header.
-2. The JWT filter loads the user on every authenticated request: unknown (deleted) user → `401 UNAUTHORIZED`; token with `iat` < `users.password_changed_at` (truncated to seconds) → `401 UNAUTHORIZED`.
-3. Refresh token: opaque 256-bit random, stored in Redis as SHA-256 hash, TTL **30 days**, **rotated on every refresh**.
-4. Reuse of a rotated refresh token: if presented within **30 s** after its rotation (network retry), the server rotates again — issues a new pair and revokes the pair issued at the previous rotation — without revoking the family. Presented later than 30 s → all sessions of the user are revoked → `401 INVALID_REFRESH_TOKEN`. ⚠️ Assumption (needs confirmation, Leyla): Leyla recommended returning "the same new pair", which is impossible because only hashes are stored — Q-60.
-5. Max **10** active sessions per user; the 11th login revokes the oldest.
-6. Login lockout: **5** failed attempts per phone in rolling 15 min → `429 LOGIN_LOCKED` for 15 min, even with the correct password; password reset by OTP removes the lock. **20** failed attempts per IP in 15 min → `429 RATE_LIMITED`.
-7. Password reset revokes all refresh tokens of the user, deletes all devices, sets `password_changed_at`, and returns a new session.
-8. Mobile stores tokens only in `flutter_secure_storage` (Keychain / Keystore).
+1. Access token: JWT RS256, TTL **900 s**, claims `sub` (user id), `iat`, `exp`, `jti`; header `kid`. No email or phone in the token.
+2. The JWT filter loads the user on every authenticated request: unknown (deleted) user → `401 UNAUTHORIZED`; token with `iat` < `users.tokens_valid_after` (truncated to seconds) → `401 UNAUTHORIZED`.
+3. Refresh token: opaque 256-bit random, stored in Redis as SHA-256 hash, TTL **30 days**, **rotated on every refresh**; each new token gets a new 30-day TTL (sliding session).
+4. Reuse of a rotated refresh token: if presented within **30 s** after its rotation (network retry), the server rotates again — issues a new pair and revokes the pair issued at the previous rotation — without revoking the family. Presented later than 30 s → all sessions of the user are revoked and `tokens_valid_after = now()` (so access tokens die too) → `401 INVALID_REFRESH_TOKEN`. ⚠️ Assumption (Leyla, Q-60 a).
+5. Max **10** active sessions per user; the 11th sign-in revokes the oldest.
+6. Every successful sign-in (email, Google, Apple) creates a new session (family). The same `AuthSessionResponse` is returned by all three methods.
+7. Mobile stores tokens only in `flutter_secure_storage` (Keychain / Keystore) and keeps the last used email (not a secret) for pre-fill.
 
 ### 6.5 Profile and onboarding
 
 1. `displayName`: optional; when set, 2–60 chars after trim; letters, spaces, `-`, `'`, `.`; collapses multiple spaces. Empty string → `null` (cleared).
-2. `sectors`: array of 0–10 unique codes: `manicure, hair_cut, hair_color, eyelash, cosmetology, massage, makeup, barber, tattoo, other` (D-41).
-3. `locale`: `az | ru | en`, default `az`; set at registration from the app language, changed in Settings via `PATCH /v1/me`. Used for push texts.
-4. `timezone`: always `Asia/Baku` in R1 (not editable).
-5. `onboardingCompletedAt`: `null` until the client sends `onboardingCompleted=true`; cannot be reset.
-6. Greeting rule (D-20): Home uses the first word of `displayName`; if `null`, greeting without a name.
+2. `contactPhone`: optional; `^\+994[0-9]{9}$`; empty string or `null` → `null` (cleared); not verified (§6.1 rule 2).
+3. `sectors`: array of 0–10 unique codes: `manicure, hair_cut, hair_color, eyelash, cosmetology, massage, makeup, barber, tattoo, other` (D-41).
+4. `locale`: `az | ru | en`, default `az`; set at account creation from the sign-in request `locale`, changed in Settings via `PATCH /v1/me`. Used for push and emails.
+5. `timezone`: always `Asia/Baku` in R1 (not editable).
+6. `onboardingCompletedAt`: `null` until the client sends `onboardingCompleted=true`; cannot be reset.
+7. Greeting rule (D-20): Home uses the first word of `displayName`; if `null`, greeting without a name.
+8. Onboarding name pre-fill: from the Google account name or the Apple full name (first Apple sign-in only), on the device only; nothing is saved until the master confirms.
 
 ### 6.6 Slug and public link
 
@@ -353,9 +396,10 @@ The same `GET /v1/me/schedule-conflicts` (default range) is called after saving 
 
 The public page accepts bookings only when **all** are true (`bookingReadiness.ready`):
 
-| Code in `missing[]` | Condition |
+| Code in `missing[]` (fixed order) | Condition |
 |---|---|
 | `display_name` | `displayName` is not null |
+| `contact_phone` | `contactPhone` is not null — the client must be able to call the master to cancel or reschedule (D-44); ⚠️ Assumption (needs confirmation, Nigar, Q-67) |
 | `services` | ≥ 1 service with `isActive=true` and not deleted |
 | `working_hours` | ≥ 1 weekday with `isWorking=true` |
 | `booking_disabled` | `bookingEnabled=true` (default `true`) |
@@ -391,7 +435,7 @@ else → [start, end) of weekday(D) minus every break [bStart, bEnd) of weekday(
 2. All times `HH:mm` on a 15-minute grid (`mm ∈ {00,15,30,45}`), `00:00 ≤ start < end ≤ 23:45`. No overnight periods.
 3. Breaks: each `bStart < bEnd`; strictly inside the working period: `start < bStart` and `bEnd < end`; breaks of one day do not overlap (`prev.bEnd ≤ next.bStart` after sorting; touching breaks are allowed and stored separately). Max **3** breaks per day — ⚠️ Assumption (Nigar) Q-58.
 4. Non-working day carries no times and no breaks.
-5. `PUT /v1/me/working-hours` replaces the whole week atomically, under the per-master lock; weekdays missing from `days` = non-working. Response always has 7 days sorted, breaks sorted by start.
+5. `PUT /v1/me/working-hours` replaces the whole week atomically, under the per-business lock; weekdays missing from `days` = non-working. Response always has 7 days sorted, breaks sorted by start.
 6. Onboarding default proposal shown in UI (not saved until the master confirms): Mon–Sat 10:00–19:00, no breaks, Sunday non-working.
 7. Errors: `400 WORKING_HOURS_INVALID` with `details.weekday`, `details.reason`, and `details.breakIndex` (0-based, after sorting by start) for break errors. `reason ∈ {duplicate_weekday, not_on_grid, start_not_before_end, hours_required, hours_on_day_off, too_many_breaks, break_start_not_before_end, break_outside_hours, break_overlap}`.
 
@@ -404,7 +448,7 @@ else → [start, end) of weekday(D) minus every break [bStart, bEnd) of weekday(
 5. Technical cap (not commercial, D-45): at most **100** current or future ranges (`endDate ≥ today`) per master → `422 DAY_OFF_LIMIT`.
 6. Ended ranges (`endDate < today`) are kept until account deletion but are not returned by `GET`, and `PATCH`/`DELETE` on them → `404 NOT_FOUND`.
 7. Deleting an ongoing range is allowed (the master returns early); dates from today become working again by the weekly schedule.
-8. All writes take the per-master lock (same as booking creation), so a booking cannot slip into a day off being created.
+8. All writes take the per-business lock (same as booking creation), so a booking cannot slip into a day off being created.
 
 #### 6.9.3 Schedule conflicts (existing appointments vs. a changed schedule)
 
@@ -444,7 +488,7 @@ else → [start, end) of weekday(D) minus every break [bStart, bEnd) of weekday(
 
 ### 6.11 Clients
 
-1. Client = person in one master's book. Uniqueness: `(master_id, phone_number)` when phone is present.
+1. Client = person in one master's book. Uniqueness: `(business_id, phone_number)` when phone is present.
 2. Find-or-create on appointment create (manual and online): if phone given and a client with this phone exists → link it; **the existing client name is not overwritten**; for online bookings the entered name is stored on the appointment as `bookedName` when it differs. Otherwise create a client (name, phone or `null`).
 3. Without phone: always a new client (no dedup by name).
 4. Edit: `name` (2–60 chars), `phoneNumber` (nullable, `+994` + 9 digits, unique per master → `409 CLIENT_PHONE_EXISTS`), `notes` (0–1000 chars).
@@ -474,7 +518,7 @@ Algorithm for service `s` (duration `d`) and local date `D` in master timezone `
 6. Candidate `t` is free iff `t ≥ now + MIN_LEAD_TIME` and for every blocking appointment `A`: **not** (`t < A.endsAt + b` and `A.startsAt < t + d + b`), where `b = bufferMinutes`. Breaks are not appointments: the buffer is not applied around breaks.
 7. Result: sorted unique list of free `t`.
 
-Booking creation repeats steps 1–6 for the requested `startsAt` **inside a transaction holding a per-master lock** (`SELECT … FROM master_profiles WHERE id = ? FOR UPDATE`). If `startsAt` is not one of the computed free candidates → `409 SLOT_UNAVAILABLE`.
+Booking creation repeats steps 1–6 for the requested `startsAt` **inside a transaction holding a per-business lock** (`SELECT … FROM businesses WHERE id = ? FOR UPDATE`). If `startsAt` is not one of the computed free candidates → `409 SLOT_UNAVAILABLE`.
 
 Example 1: hours 10:00–14:00, no breaks, service 60 min, existing appointment 11:00–12:00, now far in the past. With buffer 15: free = `12:15, 12:30, 12:45, 13:00`. With buffer 0: free = `10:00, 12:00, 12:15, 12:30, 12:45, 13:00`.
 Example 2: hours 10:00–18:00, break 13:00–14:00, service 60 min, no appointments: free = `10:00 … 12:00` (step 15, 9 slots) and `14:00 … 17:00` (13 slots); `12:15` is not offered because it would overlap the break. More test vectors are in BOOKING-01.
@@ -518,18 +562,53 @@ Request fields: `serviceId`, `startsAt`, `clientName`, `clientPhone`, `consentAc
 
 ### 6.15 Account deletion (D-46)
 
-1. `DELETE /v1/me` with `{password}` (NFC-normalized) → `204`. Wrong password → `401 INVALID_CREDENTIALS` (counts toward login lockout). One confirmation in the UI (warning + password + button), no second dialog.
-2. Immediately and irreversibly deletes: user, master profile, services, working days and breaks, days off, appointments, clients, online booking metadata, devices; revokes all sessions. Slugs remain in `master_slugs` with `master_id = NULL` (reserved, never reused). No grace period, no restore, no export.
-3. Phone can be registered again right after deletion.
-4. Data remains only in encrypted database backups for ≤ 30 days (§8 rule 10); this period is stated in the Privacy Policy (D-46).
-5. Mobile deletes local encrypted caches and the cache key (§8 rule 9).
+1. Confirmation by a code to the account email: `POST /v1/me/deletion-code {locale}` → `202` challenge (purpose `account_deletion`, TTL 600 s; limits of §6.2 rules 4–7 plus **5** requests per user per rolling 24 h → `429 OTP_SEND_LIMIT`), then `DELETE /v1/me {challengeId, code}` → `204`. Wrong / expired code and attempts exactly as §6.2 rule 8 (`400 OTP_INVALID`, `400 OTP_EXPIRED`, `429 OTP_ATTEMPTS_EXCEEDED`). The challenge must belong to the caller (other user's challenge → `400 OTP_EXPIRED`). One confirmation in the UI (warning + code + button), no second dialog.
+2. Before deleting: for each Apple identity with a stored token → `POST https://appleid.apple.com/auth/revoke` (`token`, `token_type_hint=refresh_token`, `client_id = APPLE_BUNDLE_ID`, client secret as §6.3 rule 4), timeout 5 s, 1 retry after 1 s. Failure or missing token does not block deletion; logged as `WARN apple_revoke_failed` (no token values) and counted in a metric.
+3. Then in one transaction: delete the business(es) where the user is `owner` (R1: exactly one) — cascades remove `working_days`, `working_breaks`, `days_off`, `services`, `clients`, `appointments`, `online_bookings`, `business_members`, `business_entitlements`, `domain_events`; `business_slugs.business_id` set to `NULL` (slugs stay reserved forever) — then delete the user (cascades `auth_identities`, `devices`, remaining memberships).
+4. After commit: delete all refresh tokens and user-related Redis keys. No grace period, no restore, no export.
+5. The same email (and the same Google / Apple account) can create a new account right after deletion; the new account gets a new random slug.
+6. Data remains only in encrypted database backups for ≤ 30 days (§8 rule 10); this period is stated in the Privacy Policy (D-46).
+7. Mobile deletes local encrypted caches and the cache key (§8 rule 9).
+8. Edge: a master with an Apple relay email who turned off forwarding cannot receive the code; they write to support (address in the Privacy Policy), support deletes manually within 30 days ⚠️ Assumption (Nigar, Q-68 h).
 
 ### 6.16 Master acceptance of Terms and Privacy Policy (D-48)
 
-1. Documents: Terms of Use and Privacy Policy, published at `https://{WEB_DOMAIN}/{locale}/legal/terms` and `/{locale}/legal/privacy` before public release (Q-56). Versions are backend config `TERMS_VERSION` and `PRIVACY_POLICY_VERSION`, format `YYYY-MM-DD` (date of the version), one version id per document for all three languages.
-2. `POST /v1/auth/verify-otp` returns `legal {termsVersion, privacyPolicyVersion}`; mobile shows on the password step: «Davam etməklə İstifadə şərtləri və Məxfilik siyasəti ilə razılaşırsınız» with links (in-app browser).
-3. `POST /v1/auth/register` requires `acceptedTermsVersion` and `acceptedPrivacyPolicyVersion` equal to the current config values; otherwise `400 LEGAL_VERSION_MISMATCH` with `details.termsVersion`, `details.privacyPolicyVersion` (current); mobile shows `err_legal_version` and the updated line, then the master taps «Davam et» again.
-4. Stored on `users`: `terms_accepted_at`, `terms_version`, `privacy_policy_version`. Never changed in R1 (re-acceptance flow is out of scope).
+1. Documents: Terms of Use and Privacy Policy, published at `https://{WEB_DOMAIN}/{locale}/legal/terms` and `/{locale}/legal/privacy` before public release (Q-56). Versions are backend config `TERMS_VERSION` and `PRIVACY_POLICY_VERSION`, format `YYYY-MM-DD`, one version id per document for all three languages.
+2. The sign-in screen loads `GET /v1/public/legal` and shows «Davam etməklə İstifadə şərtləri və Məxfilik siyasəti ilə razılaşırsınız» under the sign-in buttons, with links (in-app browser). If the versions cannot be loaded, the sign-in buttons are disabled and the screen shows `err_network` with «Yenidən cəhd et».
+3. Every sign-in request (`/auth/email/verify`, `/auth/google`, `/auth/apple`) carries `acceptedTermsVersion` and `acceptedPrivacyPolicyVersion`. They are checked **only when the request creates an account**: they must equal the current config values, else `400 LEGAL_VERSION_MISMATCH` with `details.termsVersion`, `details.privacyPolicyVersion` (current); mobile shows `err_legal_version`, updates the line, and the master repeats the action (for email, the same challenge and code stay valid). For existing users they are ignored.
+4. Stored on `users` at creation: `terms_accepted_at`, `terms_version`, `privacy_policy_version`. Never changed in R1 (re-acceptance flow is out of scope).
+
+### 6.17 «Zəng et» and «Mesaj» (WhatsApp) for a client (D-57, D-60)
+
+1. Where: (a) every appointment card on Home and in the Calendar (week and month day list); (b) the appointment detail sheet. Not on the client detail screen in R1 (it keeps «Zəng et» only).
+2. Shown only when the appointment's client has `phoneNumber`; otherwise neither button is rendered (no disabled state).
+3. «Zəng et» opens `tel:+994XXXXXXXXX`. «Mesaj» opens `https://wa.me/994XXXXXXXXX` (digits without `+`) — with `?text=<URL-encoded reminder>` when the appointment `status = scheduled`; without `text` for `completed`, `no_show`, `cancelled` ⚠️ Assumption (Nigar, Q-69).
+4. The link is opened with the system handler (external application): the WhatsApp app if installed, otherwise the browser (`wa.me` page). No WhatsApp API, no server call, nothing is sent by Sheasy; the master edits the text in WhatsApp and sends it.
+5. Reminder text (key `wa_reminder`, language = the app language of the master ⚠️ Q-69): placeholders `{clientName}` (client name as in the book), `{serviceName}`, `{date}` (localized `d MMMM, EEEE`, e.g. 2026-12-05: AZ «5 dekabr, şənbə», RU «5 декабря, суббота», EN «5 December, Saturday»), `{time}` (`HH:mm`, Asia/Baku), `{masterName}` (`displayName`). When `displayName` is null the template `wa_reminder_no_name` (without the signature) is used. Text in §9.
+6. Touch targets ≥ 44 × 44 pt; the buttons stop tap propagation, so a tap on them does not open the detail; a tap anywhere else on the card opens the detail (D-50). Layout and icons: Aleksandra's updated card prototype (dependency).
+7. A landline client phone is not filtered: WhatsApp itself shows that the number is not on WhatsApp.
+8. Future (not R1): automated reminders N hours before an appointment through the WhatsApp Business Platform (D-61, pending decision on cost and Meta verification). The R1 model already has what they need (`appointments.starts_at`, `status`, `clients.phone_number`); delivery state will live in a separate table (`data-models.md` §15). Nothing in R1 depends on it.
+
+### 6.18 Business workspace, memberships, entitlements (D-59)
+
+1. All business data (services, schedule, days off, clients, appointments, online bookings, slugs, entitlements, events) belongs to a **business**, never to a user. A user reaches a business through `business_members` with a role `owner | admin | staff`.
+2. **Account creation** (any sign-in method) in one transaction: `users` (`locale` from the request, `status='active'`, legal fields) → `businesses` (`timezone='Asia/Baku'`, `booking_enabled=true`, `buffer_minutes=0`, `sectors='{}'`, `display_name=NULL`, `contact_phone=NULL`, `subscription_tier='free'`, slug `usta-` + 6 chars `[a-z0-9]` unique in `business_slugs` with `source='random'`) → `business_members` (`role='owner'`) → events `account.created` and `user.signed_in`.
+3. R1 invariant: every user has exactly one membership, role `owner`; every business has exactly one owner. No R1 endpoint creates `admin` / `staff` members or a second business.
+4. **`BusinessContext`** (service layer): every authenticated request resolves `businessId` from the caller's single membership; repositories and services take `businessId`, never `userId`, for business data. A future salon level adds a business selector (e.g. header) and role checks without changing the tables. Authorization rule in R1: `owner` may do everything that the R1 API offers.
+5. Push recipients for a business event (`booking.created`): devices of all members with role `owner`.
+6. **Entitlements**: `EntitlementService.isEnabled(businessId, Feature)` / `limit(businessId, Feature)` read `business_entitlements` (row valid while `valid_from ≤ now < valid_until`) or fall back to `Feature.defaultEnabled`. R1 has no gated feature: the table is empty and no endpoint calls the service (D-45). Future paid add-ons and salon seats (`seats`) are granted as rows, not as `if (tier == pro)` in code.
+
+### 6.19 Domain events for future analytics (D-59)
+
+1. `DomainEventPublisher.publish(businessId, actorUserId?, eventType, entityId?, properties)` inserts into `domain_events` in the **same transaction** as the change.
+2. Catalog, properties and emitting tasks: `data-models.md` §13 (10 event types). Properties never contain names, phones, emails, notes, labels, IPs or tokens; a unit test per event type checks the allowed keys.
+3. No consumer, export, API or retention job in R1; rows are deleted with the account (D-46) ⚠️ Assumption (Nigar, Q-70).
+
+### 6.20 Change of account email (D-56)
+
+1. `POST /v1/me/email/change {newEmail, locale}`: normalization §6.2 rule 1; equal to the current email → `400 VALIDATION_ERROR` (`details.fields[0] = {field: newEmail, code: same_as_current}`); used by another user → `409 EMAIL_TAKEN` (no email sent); otherwise a code (purpose `email_change`, TTL 600 s) is sent to the **new** address → `202`. Limits §6.2 rules 4–7 plus **5** requests per user per rolling 24 h → `429 OTP_SEND_LIMIT`.
+2. `POST /v1/me/email/confirm {challengeId, code}`: verification as §6.2 rule 8 (challenge must belong to the caller); success → `users.email = newEmail`, `email_verified_at = now()`, `email_is_private_relay` recomputed → `200 MeResponse`; a notice (`email_changed_*`, §9) is sent to the **old** address with the new address masked; send failure of the notice does not fail the change. Unique violation at commit → `409 EMAIL_TAKEN`.
+3. Sessions are kept; linked Google / Apple identities stay linked (they are found by `sub`, not by email) ⚠️ Assumption (Leyla, Q-68 g).
 
 ## 7. Edge cases
 
@@ -548,18 +627,18 @@ Request fields: `serviceId`, `startsAt`, `clientName`, `clientPhone`, `consentAc
 | E11 | Slug changed after link was shared | Old link redirects (308) to new slug. |
 | E12 | Account deleted | Public page and API: `404 MASTER_NOT_FOUND`; web page «Səhifə tapılmadı» (cached page may live ≤ 60 s, §6.6 rule 10). |
 | E13 | Online client phone already in master's book with another name | Client name kept; appointment `bookedName` = entered name; app shows «Online adı: …» in detail. |
-| E14 | Client books with the master's own phone (testing) | Allowed; counts in limits. |
+| E14 | Client books with the master's contact phone (testing) | Allowed; counts in limits. |
 | E15 | Manual appointment crossing midnight | Allowed; shown on the start date only in calendar. Online slots never cross midnight (periods end ≤ 23:45). |
 | E16 | No push permission / no devices / FCM down | Booking succeeds; master sees it in the calendar on next refresh (pull-to-refresh and on app resume). |
 | E17 | Master logged in on 2 devices | Both receive push; logout on one removes only its device token. |
-| E18 | Refresh token expired (30 days idle) | `401 INVALID_REFRESH_TOKEN` → mobile clears tokens and encrypted caches and opens Login with phone prefilled. |
-| E19 | Registration interrupted after OTP | `verificationToken` expires after 15 min; user restarts from phone step. |
+| E18 | Refresh token expired (30 days idle) | `401 INVALID_REFRESH_TOKEN` → mobile clears tokens and encrypted caches and opens the sign-in screen; «E-poçt ilə davam et» has the last email pre-filled. |
+| E19 | Sign-in interrupted after the code was sent | Challenge expires after 10 min; the master requests a new code (after the 60 s cooldown). |
 | E20 | Onboarding interrupted | On next start, if `onboardingCompletedAt = null`, onboarding resumes at Sector step. |
 | E21 | Slots requested for past date or > horizon | `400 VALIDATION_ERROR` for past `from`; dates beyond horizon return empty `slots`. |
 | E22 | Master has manual appointment outside working hours, in a break, or on a day off | Still blocks overlapping online slots (§6.12 step 4); appears in schedule conflicts. |
 | E23 | Status change to completed for a future appointment | `409 INVALID_STATUS_TRANSITION`. |
 | E24 | Master adds many services | Allowed without limit (D-45). |
-| E25 | Concurrent schedule update and booking | Booking transaction reads working hours, breaks and days off under the same per-master lock; `PUT /working-hours` and day-off writes also take the lock; the booking either sees the old schedule completely or the new one. |
+| E25 | Concurrent schedule update and booking | Booking transaction reads working hours, breaks and days off under the same per-business lock; `PUT /working-hours` and day-off writes also take the lock; the booking either sees the old schedule completely or the new one. |
 | E26 | Day off created on dates with existing appointments | Day off saved (`201`); appointments stay `scheduled`; conflicts list shows them with `reason=day_off`; no message to clients. |
 | E27 | Day off created for today | Allowed; today's remaining slots disappear immediately (slots are `no-store`). |
 | E28 | Client loaded slots, master adds a day off, client submits | `409 SLOT_UNAVAILABLE` (re-check under lock). |
@@ -569,8 +648,16 @@ Request fields: `serviceId`, `startsAt`, `clientName`, `clientPhone`, `consentAc
 | E32 | Break makes a long service impossible | E.g. hours 10:00–18:00, break 13:00–14:00, service 300 min: before break 3 h, after break 4 h → no slots that day; the page shows the date disabled. |
 | E33 | Turnstile switched on during an attack while pages are open | Submit → `400 CAPTCHA_INVALID`; web re-fetches profile (`captchaRequired=true`), shows widget, keeps form data. |
 | E34 | Any booking limit hit | Same `429 BOOKING_LIMIT_REACHED` body and `Retry-After: 3600` for every limit; text `web_limit_generic`. |
-| E35 | Password typed with a different Unicode composition of «ə» / «İ» on another keyboard | NFC normalization → same hash → login succeeds. |
+| E35 | Email typed with capitals or spaces (` Aynur@Gmail.com `) | Normalized to `aynur@gmail.com` → the same account. |
 | E36 | Refresh retried after a network drop within 30 s | New pair issued, sessions not revoked (§6.4 rule 4). |
+| E37 | Master signed up by email, later uses Google with the same email | Google identity linked automatically; same account and data (§6.3 rule 5.2). |
+| E38 | Master signed up with Apple «Hide My Email», later uses Google (real email) | Two different accounts (different emails). Avoided by changing the Apple account email to the real one (§6.20); no data merge in R1. |
+| E39 | Global email cap reached | `429 RATE_LIMITED` on email codes until local midnight; Google and Apple sign-in keep working; `ERROR email_daily_cap` alert. |
+| E40 | Email provider down | `503 EMAIL_SEND_FAILED`; mobile shows `err_email_send_failed`; Google / Apple still work. |
+| E41 | Master deletes the account and signs in again with the same email or Google | A new empty account (new random slug); old slugs stay reserved. |
+| E42 | Client has no phone | No «Zəng et» / «Mesaj» on the card and in the detail. |
+| E43 | WhatsApp not installed | `wa.me` opens in the browser (WhatsApp web page with «Continue to chat» / download). |
+| E44 | Contact phone cleared after the link was shared | Readiness `missing=["contact_phone"]` → public page «Usta hazırda online qeyd qəbul etmir»; existing bookings untouched. |
 
 ## 8. Non-functional and security requirements (D-48, `docs/SECURITY.md`)
 
@@ -579,7 +666,7 @@ Request fields: `serviceId`, `startsAt`, `clientName`, `clientPhone`, `consentAc
 3. CORS for public endpoints: `https://{WEB_DOMAIN}` (prod `https://sheasy.az`), the staging web host, `http://localhost:3000` (dev only). Allowed headers: `Content-Type, Idempotency-Key, X-Device-Id`. Authenticated endpoints: no CORS (mobile only).
 4. All errors use `ErrorResponse` `{code, message, details?, traceId}`; no stack traces.
 5. All IDs are UUIDv4.
-6. Logging: never passwords, OTP codes, any tokens (access, refresh, verification, FCM, captcha), `X-Internal-Key`, `X-Device-Id`, `Idempotency-Key` values, notes, client names, raw IPs (only `ipHash`), query string of `/v1/clients`; phones only masked (§6.1 rule 5). Sentry: `sendDefaultPii=false`, scrubbing of the same fields, EU region if the plan allows (checked at account creation, D-39).
+6. Logging: never sign-in codes, any tokens (access, refresh, Google ID token, Apple identity token, Apple authorization code and refresh token, FCM, captcha), unmasked emails (only `a***@gmail.com`), `X-Internal-Key`, `X-Device-Id`, `Idempotency-Key` values, notes, client names, raw IPs (only `ipHash`), query string of `/v1/clients`; phones only masked (§6.1 rule 5). Sentry: `sendDefaultPii=false`, scrubbing of the same fields, EU region if the plan allows (checked at account creation, D-39).
 7. **Client IP behind proxies**: `TRUSTED_PROXY_HOPS` is required configuration in every environment (no default in `prod`/`stg` profiles; the app fails to start without it). The client IP is the entry of `X-Forwarded-For` at position (number of entries − `TRUSTED_PROXY_HOPS`). If Cloudflare proxy is in front, `CF-Connecting-IP` is used only when the request comes from a configured Cloudflare IP range. A test on each environment proves that a request with a spoofed `X-Forwarded-For: 1.2.3.4` is not attributed to `1.2.3.4` (R1-06).
 8. HTTP headers — API: `Strict-Transport-Security: max-age=31536000; includeSubDomains`, `X-Content-Type-Options: nosniff`, `Cache-Control: no-store` on all authenticated responses. Web: CSP with nonces (no `unsafe-inline` for scripts; `script-src`/`frame-src` allow `https://challenges.cloudflare.com` for Turnstile), `frame-ancestors 'none'`, `Referrer-Policy: strict-origin-when-cross-origin`, `X-Content-Type-Options: nosniff`, HSTS; no third-party scripts or analytics collecting name or phone (Turnstile script is loaded only when `captchaRequired=true`).
 9. **Data on the phone**: Hive boxes with client or appointment data are encrypted (`HiveAesCipher`, 256-bit key in `flutter_secure_storage`), deleted together with the key on logout, session expiry (`INVALID_REFRESH_TOKEN`) and account deletion. Android: `android:allowBackup="false"` and data-extraction rules excluding all app data from cloud backup and device transfer. iOS: default data-protection class `NSFileProtectionCompleteUntilFirstUserAuthentication` (⚠️ Assumption, Leyla, Q-60). Network logging only in debug builds; release builds have no `debugPrint` output and no Dio logging interceptor.
@@ -589,7 +676,10 @@ Request fields: `serviceId`, `startsAt`, `clientName`, `clientPhone`, `consentAc
 ### 8.1 Checklist for R1-06 (Qabil) — required before the first public deploy
 
 - [ ] `TRUSTED_PROXY_HOPS` set per environment; spoofed `X-Forwarded-For` test green on staging and production.
-- [ ] `SMS_DAILY_CAP` set (300); `sms_daily_cap` and `booking_master_daily_limit` events delivered to the team alert channel.
+- [ ] Email provider chosen and configured (`EMAIL_PROVIDER`, `EMAIL_PROVIDER_API_KEY`, `EMAIL_FROM=Sheasy <no-reply@sheasy.az>`); SPF, DKIM and DMARC (`p=quarantine` at least) for `sheasy.az` pass; provider daily quota ≥ `EMAIL_DAILY_CAP` (500); no click / open tracking; DPA available; region recorded for the Privacy Policy.
+- [ ] `email_daily_cap` and `booking_master_daily_limit` events delivered to the team alert channel.
+- [ ] Apple: Sign in with Apple capability on the bundle id; `APPLE_BUNDLE_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` (Sign in with Apple key, `.p8`), `APPLE_TOKEN_ENC_KEY` (32 random bytes) in secrets; `sheasy.az` + `no-reply@sheasy.az` registered in Apple Developer → Sign in with Apple for Email Communication (relay delivery test green).
+- [ ] Google: OAuth clients (iOS, Android with SHA-1 of the debug, upload and **Play App Signing** keys, server/web) in one Google Cloud project; `GOOGLE_CLIENT_IDS` = iOS client id + server client id; OAuth consent screen published (app name Sheasy, privacy policy URL).
 - [ ] `WEB_INTERNAL_KEY` generated (≥ 32 random bytes), stored in backend and web server-side secrets; absent from the browser bundle.
 - [ ] `BOOKING_CAPTCHA_ENABLED=false`, `TURNSTILE_SECRET_KEY` and `NEXT_PUBLIC_TURNSTILE_SITE_KEY` configured (Cloudflare account — Tural, D-39); a staging run with the flag `true` passes the booking happy path.
 - [ ] Backups encrypted, EU, ≤ 30 days retention, not in CI artifacts or logs.
@@ -597,29 +687,49 @@ Request fields: `serviceId`, `startsAt`, `clientName`, `clientPhone`, `consentAc
 - [ ] `ALLOWED_MOBILE_PREFIXES` verified against an official operator / regulator source.
 - [ ] Domains: `sheasy.az` (web), `api.sheasy.az` (API); `sheasy.com`, `www.sheasy.com`, `www.sheasy.az` → `308` to `https://sheasy.az` with path and query.
 - [ ] Sentry: `sendDefaultPii=false`, scrubbing, EU region if available.
+- [ ] `SUPPORT_EMAIL` set and monitored.
 
 ## 9. Localization — key user-facing texts
 
 | Key | AZ | RU | EN |
 |---|---|---|---|
-| `err_phone_registered` | Bu nömrə artıq qeydiyyatdan keçib. Daxil olun | Этот номер уже зарегистрирован. Войдите | This number is already registered. Log in |
-| `err_phone_not_allowed` | Yalnız Azərbaycan mobil nömrələri qəbul edilir | Принимаются только мобильные номера Азербайджана | Only Azerbaijani mobile numbers are accepted |
+| `auth_continue_apple` | Apple ilə davam et | Продолжить с Apple | Continue with Apple |
+| `auth_continue_google` | Google ilə davam et | Продолжить с Google | Continue with Google |
+| `auth_continue_email` | E-poçt ilə davam et | Продолжить с e-mail | Continue with email |
+| `email_title` | E-poçtunuzu daxil edin | Введите e-mail | Enter your email |
+| `email_hint` | Təsdiq kodunu bu ünvana göndərəcəyik | Мы отправим код подтверждения на этот адрес | We will send a verification code to this address |
+| `email_send_code` | Kodu göndər | Отправить код | Send code |
+| `code_title` | Kodu daxil edin | Введите код | Enter the code |
+| `code_sent_to` | {email} ünvanına göndərilən 6 rəqəmli kodu daxil edin | Введите 6-значный код, отправленный на {email} | Enter the 6-digit code sent to {email} |
+| `code_check_spam` | Məktub gəlmədi? «Spam» qovluğunu yoxlayın | Письма нет? Проверьте папку «Спам» | No email? Check your Spam folder |
+| `code_resend` | Kodu yenidən göndər | Отправить код снова | Resend code |
+| `code_resend_in` | {seconds} san sonra yenidən göndərmək olar | Повторно можно через {seconds} с | You can resend in {seconds} s |
+| `code_change_email` | E-poçtu dəyiş | Изменить e-mail | Change email |
+| `err_email_invalid` | E-poçt ünvanı düzgün deyil | Неверный адрес e-mail | The email address is not valid |
 | `err_otp_invalid` | Kod yanlışdır | Неверный код | Incorrect code |
 | `err_otp_expired` | Kodun vaxtı bitib. Yenidən göndərin | Срок действия кода истёк. Отправьте снова | The code has expired. Send again |
-| `err_otp_attempts` | Çox sayda cəhd. 5 dəqiqə sonra yenidən cəhd edin | Слишком много попыток. Повторите через 5 минут | Too many attempts. Try again in 5 minutes |
-| `err_otp_send_limit` | SMS limiti bitib. Bir saat sonra yenidən cəhd edin | Лимит SMS исчерпан. Повторите через час | SMS limit reached. Try again in an hour |
+| `err_otp_attempts` | Çox sayda cəhd. 10 dəqiqə sonra yenidən cəhd edin | Слишком много попыток. Повторите через 10 минут | Too many attempts. Try again in 10 minutes |
+| `err_otp_send_limit` | Çox sayda kod istənilib. Bir az sonra yenidən cəhd edin | Запрошено слишком много кодов. Попробуйте позже | Too many codes requested. Try again later |
+| `err_email_send_failed` | Məktubu göndərmək alınmadı. Yenidən cəhd edin | Не удалось отправить письмо. Попробуйте снова | We could not send the email. Try again |
 | `err_rate_limited` | Çox sayda sorğu. Sonra yenidən cəhd edin | Слишком много запросов. Попробуйте позже | Too many requests. Try again later |
-| `err_invalid_credentials` | Nömrə və ya şifrə yanlışdır | Неверный номер или пароль | Incorrect number or password |
-| `err_login_locked` | Çox sayda cəhd. 15 dəqiqə sonra yenidən cəhd edin | Слишком много попыток. Повторите через 15 минут | Too many attempts. Try again in 15 minutes |
-| `err_password_policy` | Şifrə ən azı 8 simvol, 1 hərf və 1 rəqəmdən ibarət olmalıdır | Пароль: минимум 8 символов, 1 буква и 1 цифра | Password: at least 8 characters, 1 letter and 1 digit |
-| `err_password_too_long` | Şifrə çox uzundur. Daha qısa şifrə seçin | Пароль слишком длинный. Выберите короче | The password is too long. Choose a shorter one |
-| `err_password_common` | Bu şifrə çox sadədir. Başqa şifrə seçin | Этот пароль слишком распространён. Выберите другой | This password is too common. Choose another |
-| `err_password_contains_phone` | Şifrədə telefon nömrəniz olmamalıdır | Пароль не должен содержать ваш номер телефона | The password must not contain your phone number |
+| `err_social_failed` | Giriş alınmadı. Yenidən cəhd edin | Не удалось войти. Попробуйте снова | Sign-in failed. Try again |
+| `err_social_email_unverified` | Bu hesabın e-poçtu təsdiqlənməyib. E-poçt ilə daxil olun | E-mail этого аккаунта не подтверждён. Войдите через e-mail | This account's email is not verified. Continue with email |
+| `err_email_taken` | Bu e-poçt başqa hesabda istifadə olunur | Этот e-mail используется в другом аккаунте | This email is used by another account |
+| `err_network` | İnternet bağlantısı yoxdur | Нет подключения к интернету | No internet connection |
+| `retry` | Yenidən cəhd et | Повторить | Try again |
 | `legal_accept` | Davam etməklə {terms} və {privacy} ilə razılaşırsınız | Продолжая, вы принимаете {terms} и {privacy} | By continuing, you accept the {terms} and {privacy} |
 | `legal_terms` | İstifadə şərtləri | Условия использования | Terms of Use |
 | `legal_privacy` | Məxfilik siyasəti | Политику конфиденциальности | Privacy Policy |
 | `err_legal_version` | Şərtlər yeniləndi. Zəhmət olmasa yenidən baxın | Условия обновились. Пожалуйста, ознакомьтесь снова | The terms have been updated. Please review them again |
-| `strength_weak/fair/good/strong` | Zəif / Orta / Yaxşı / Güclü | Слабый / Средний / Хороший / Сильный | Weak / Fair / Good / Strong |
+| `email_private_relay` | Apple-ın gizli ünvanı | Скрытый адрес Apple | Apple private address |
+| `onb_phone_label` | Telefon nömrəniz | Ваш номер телефона | Your phone number |
+| `onb_phone_hint` | Müştərilər qeydiyyatdan sonra bu nömrəyə zəng edəcək | Клиенты будут звонить на этот номер после записи | Clients will call this number after booking |
+| `missing_contact_phone` | Telefon nömrənizi yazın | Укажите номер телефона | Add your phone number |
+| `appt_call` | Zəng et | Позвонить | Call |
+| `appt_message` | Mesaj | Написать | Message |
+| `wa_reminder` | Salam, {clientName}! Qeydinizi xatırladıram: {date}, saat {time}, {serviceName}. Görüşənədək! {masterName} | Здравствуйте, {clientName}! Напоминаю о записи: {date}, в {time}, {serviceName}. До встречи! {masterName} | Hi {clientName}! A reminder of your appointment: {date} at {time}, {serviceName}. See you! {masterName} |
+| `wa_reminder_no_name` | Salam, {clientName}! Qeydinizi xatırladıram: {date}, saat {time}, {serviceName}. Görüşənədək! | Здравствуйте, {clientName}! Напоминаю о записи: {date}, в {time}, {serviceName}. До встречи! | Hi {clientName}! A reminder of your appointment: {date} at {time}, {serviceName}. See you! |
+| `err_phone_not_allowed` | Yalnız Azərbaycan mobil nömrələri qəbul edilir | Принимаются только мобильные номера Азербайджана | Only Azerbaijani mobile numbers are accepted |
 | `err_service_exists` | Bu adda xidmət artıq var | Услуга с таким названием уже есть | A service with this name already exists |
 | `schedule_title` | İş qrafiki | График работы | Work schedule |
 | `wh_break` | Fasilə | Перерыв | Break |
@@ -651,7 +761,22 @@ Request fields: `serviceId`, `startsAt`, `clientName`, `clientPhone`, `consentAc
 | `push_booking_title` | Yeni online qeyd | Новая онлайн-запись | New online booking |
 | `push_booking_body` | {clientName} · {serviceName} · {date}, {time} | {clientName} · {serviceName} · {date}, {time} | {clientName} · {serviceName} · {date}, {time} |
 
-Removed in this version: `err_service_limit` (D-45), `web_limit_per_master` (D-48 — revealed another person's bookings).
+Removed: `err_service_limit` (D-45), `web_limit_per_master` (D-48 — revealed another person's bookings); with D-56 all phone/SMS/password keys: `err_phone_registered`, `err_invalid_credentials`, `err_login_locked`, `err_password_policy`, `err_password_too_long`, `err_password_common`, `err_password_contains_phone`, `strength_weak/fair/good/strong`, and the SMS wording of `err_otp_send_limit`. `err_phone_not_allowed` stays for the client phone on the booking page.
+Email texts (backend resources, by `users.locale` or the request `locale`; plain text + simple HTML with the same content; no images, no tracking):
+
+| Key | AZ | RU | EN |
+|---|---|---|---|
+| `email_code_subject` | Sheasy təsdiq kodu | Код подтверждения Sheasy | Your Sheasy verification code |
+| `email_code_body` | Sheasy-yə giriş kodunuz: {code}. Kod 10 dəqiqə etibarlıdır. Kodu heç kimə deməyin. Əgər bu siz deyilsinizsə, bu məktubu nəzərə almayın. | Ваш код для входа в Sheasy: {code}. Код действует 10 минут. Никому его не сообщайте. Если это были не вы, просто проигнорируйте письмо. | Your Sheasy sign-in code: {code}. It is valid for 10 minutes. Do not share it with anyone. If this was not you, ignore this email. |
+| `email_delete_subject` | Sheasy hesabının silinməsi | Удаление аккаунта Sheasy | Deleting your Sheasy account |
+| `email_delete_body` | Hesabınızı silmək üçün kod: {code}. Kod 10 dəqiqə etibarlıdır. Hesab silindikdən sonra məlumatları bərpa etmək mümkün olmayacaq. Əgər bu siz deyilsinizsə, bu məktubu nəzərə almayın. | Код для удаления аккаунта: {code}. Код действует 10 минут. После удаления данные восстановить нельзя. Если это были не вы, проигнорируйте письмо. | Code to delete your account: {code}. It is valid for 10 minutes. After deletion your data cannot be restored. If this was not you, ignore this email. |
+| `email_change_subject` | Sheasy: yeni e-poçtun təsdiqi | Sheasy: подтверждение нового e-mail | Sheasy: confirm your new email |
+| `email_change_body` | Yeni e-poçtu təsdiqləmək üçün kod: {code}. Kod 10 dəqiqə etibarlıdır. | Код для подтверждения нового e-mail: {code}. Код действует 10 минут. | Code to confirm your new email: {code}. It is valid for 10 minutes. |
+| `email_changed_subject` | Sheasy hesabınızın e-poçtu dəyişdirildi | E-mail вашего аккаунта Sheasy изменён | The email of your Sheasy account was changed |
+| `email_changed_body` | Hesabınızın e-poçtu {newEmailMasked} ünvanına dəyişdirildi. Əgər bunu siz etməmisinizsə, dərhal bizə yazın: {supportEmail}. | E-mail вашего аккаунта изменён на {newEmailMasked}. Если это были не вы, срочно напишите нам: {supportEmail}. | Your account email was changed to {newEmailMasked}. If this was not you, write to us right away: {supportEmail}. |
+
+`{supportEmail}` = config `SUPPORT_EMAIL` (address is set by Nigar with Tural before release; it is also stated in the Privacy Policy).
+
 
 ## 10. Decisions applied and open questions
 
@@ -666,8 +791,12 @@ Removed in this version: `err_service_limit` (D-45), `web_limit_per_master` (D-4
 | Q-15, Q-37 | D-45 | §2, §6.8 rule 6 |
 | Q-43 | D-46 | §6.15 |
 | Q-48 | D-47 | header «Domains», §6.6, §8.1 |
+| Q-14 | D-56 | SMS provider no longer needed; §6.2 email sending abstraction (provider — Qabil) |
+| — | D-57, D-60 | §6.17, US-M-11 |
+| — | D-58 | §11 |
+| — | D-59 | §6.18, §6.19, `data-models.md` |
 
-### 10.2 Open (new)
+### 10.2 Open (from 2026-11-29, D-43…D-48)
 
 | # | Topic | Chosen (recommended) | Confirms |
 |---|---|---|---|
@@ -675,3 +804,30 @@ Removed in this version: `err_service_limit` (D-45), `web_limit_per_master` (D-4
 | Q-58 | Breaks: max per day, position | 0–3 breaks per working day, strictly inside working hours, 15-min grid, no buffer around breaks | Nigar |
 | Q-59 | Schedule conflicts | Never auto-cancel; list after save + banner on the schedule screen; includes manual appointments created on purpose outside hours; no "dismiss"; manual appointments on days off allowed without warning | Nigar |
 | Q-60 | Security details chosen by the analyst | (a) refresh grace = re-rotate, not "same pair" (only hashes stored); (b) Turnstile fail-closed on siteverify error; (c) L4 on booking POST also returns the unified `BOOKING_LIMIT_REACHED`; constant `Retry-After: 3600`; (d) L1 counted by `client_phone_hash` + master instead of `clients.phone_number`; (e) iOS data protection class `CompleteUntilFirstUserAuthentication` (background push refresh); (f) Android private push may render as "Contents hidden" instead of the title, depending on OS | Leyla |
+
+### 10.3 Open (added 2026-11-29 with D-56…D-60)
+
+| # | Topic | Chosen (recommended) | Confirms |
+|---|---|---|---|
+| Q-64 | No password at all | Sign-in only by email code / Google / Apple (§6.2 reasoning) | Nigar (show Tural) |
+| Q-65 | Google Play testing rule for new personal developer accounts vs D-58 | Organization account if a legal entity exists, else the mandatory 14-day closed test with ≥ 12 testers as a store formality (§11) | Tural |
+| Q-66 | Developer accounts needed earlier than D-39 | Apple Developer Program + Google Cloud OAuth project when AUTH-02 / UI-21 start; email provider account before staging | Tural |
+| Q-67 | Contact phone required for booking readiness; phone field in the onboarding name step | Yes, both (§6.7, US-M-02) | Nigar |
+| Q-68 | Auth technical choices | (a) code TTL 600 s; (b) limits 5/h + 10/day per address, 10/h + 30/day per IP, `EMAIL_DAILY_CAP` 500, 30 wrong codes/h per IP; (c) no Google nonce; (d) Apple code exchange fail-soft; (e) automatic linking by verified email (Google, Apple); (f) no Apple server-to-server notifications in R1; (g) email change keeps sessions, notice to old address; (h) deletion by email code, relay-without-forwarding → support | Leyla |
+| Q-69 | «Mesaj» details | Reminder text only for `scheduled`; language = app language; landlines not filtered; editing happens in WhatsApp (no in-app editor) | Nigar |
+| Q-70 | Domain events | 10 event types, no PII, deleted with the account, no retention job, no client-side (UI) events in R1 | Nigar |
+
+## 11. Launch (D-58)
+
+1. No closed beta stage: R1 goes to the whole market, on **iOS and Android at the same time**. The release candidate is checked by the team (Idrak's regression R1-07 + Tural's manual checklist) on real iOS and Android devices; TestFlight and Google Play internal testing are only the technical channels for installing that candidate, not a stage with external users.
+2. Both store submissions are prepared together; the public release is the day both apps are approved (the earlier-approved one is held with manual release).
+3. Store rules that R1 already satisfies: Sign in with Apple next to Google on iOS (App Store guideline 4.8); in-app account deletion with Apple token revocation (5.1.1(v)); privacy forms matching the Privacy Policy (`docs/SECURITY.md`).
+4. ⚠️ Discrepancy (Tural, Q-65). Observed in Google Play Console Help (checked 2026-11-29, page "App testing requirements for new personal developer accounts"): personal developer accounts created after 13 November 2023 must run a **closed test with at least 12 testers opted in for the 14 days** before they can apply for production access. This is incompatible with "no closed test" if the Google Play account is personal. Options: (a) register Google Play as an **organization** account (needs a legal entity and a D-U-N-S number) — the page does not say whether organization accounts are affected, to be checked when the account is created; (b) personal account + run the mandatory 14-day closed test with ≥ 12 people (team, friends, first masters) as a store formality, started ≥ 14 days before the planned launch date in parallel with R1-07, while iOS waits so that both platforms still launch together. Recommendation: (a) if a company is planned anyway, otherwise (b).
+
+## 12. Change history
+
+| Date | Change |
+|---|---|
+| 2026-11-28 | First version (D-28…D-41) |
+| 2026-11-29 | Schedule, no limits, immediate deletion, domains, security review (D-43…D-48) |
+| 2026-11-29 | **Sign-in reworked (D-56):** registration by phone with SMS OTP, phone + password login, password policy (D-22), login lockout, password reset by SMS and the global SMS cap were removed; replaced by email code / Google / Apple, email cap, change of email, deletion by email code. Master phone is now an unverified contact field. WhatsApp quick actions (D-57, D-60), launch without beta (D-58), business workspace + entitlements + events (D-59). |

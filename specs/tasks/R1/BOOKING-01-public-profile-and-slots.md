@@ -16,8 +16,8 @@ Clients open `https://sheasy.az/<slug>` (`{WEB_DOMAIN}`, D-47) and must see only
 2. Browser: `GET /public/masters/aynur-nails/slots?serviceId=…&from=2026-12-02&to=2026-12-08` → 7 days with slots.
 
 ### Business Rules
-1. Slug resolution: lower-case; current or historical slug → master; deleted (`master_id NULL`) or unknown → `404 MASTER_NOT_FOUND`. Response `slug` = current slug.
-2. Readiness (release-1 §6.7): `bookingAvailable = displayName ≠ null ∧ ≥1 active service ∧ ≥1 weekday with isWorking=true ∧ bookingEnabled`. Days off do not affect readiness. If false → `services = []`, `displayName` may be null.
+1. Slug resolution: lower-case; current or historical slug → master; deleted (`business_id NULL`) or unknown → `404 MASTER_NOT_FOUND`. Response `slug` = current slug.
+2. Readiness (release-1 §6.7): `bookingAvailable = displayName ≠ null ∧ contactPhone ≠ null ∧ ≥1 active service ∧ ≥1 weekday with isWorking=true ∧ bookingEnabled`. Days off do not affect readiness. If false → `services = []`, `displayName` may be null.
 3. Profile exposes only: `slug, displayName, sectors, timezone, bookingAvailable, captchaRequired, services[{id, name, durationMinutes, priceAmount, currency}]` (active, not deleted, sorted `createdAt` asc). Never phone, ids of users, counts, clients, breaks, days off or labels. `captchaRequired` = config `BOOKING_CAPTCHA_ENABLED` (default `false`).
 4. Profile headers: `Cache-Control: public, max-age=60`. Slots: `Cache-Control: no-store`.
 5. Slots params: `serviceId` (active, not deleted, of this master → else `404 SERVICE_NOT_FOUND`); `from` ≥ today (Asia/Baku) → else `400 VALIDATION_ERROR`; `to ≥ from`, `to − from ≤ 6` → else `400 VALIDATION_ERROR`. Master not ready → `409 BOOKING_UNAVAILABLE`.
@@ -74,6 +74,7 @@ Test vectors (date = Wednesday 2026-12-02, weekday 3; "now" = 2026-11-30 12:00 B
 - [ ] When the slug is unknown or deleted, then `404 MASTER_NOT_FOUND`.
 - [ ] When `serviceId` is inactive, deleted, or of another master, then `404 SERVICE_NOT_FOUND`.
 - [ ] When `bookingEnabled = false`, then slots → `409 BOOKING_UNAVAILABLE`.
+- [ ] When `contact_phone` is NULL (all else ready), then `GET /public/masters/{slug}` → `bookingAvailable = false`, `services = []`, and slots → `409 BOOKING_UNAVAILABLE` (D-56).
 - [ ] When the 121st GET in a minute comes from one IP, then `429 RATE_LIMITED` with `Retry-After`.
 - [ ] When 300 profile GETs in a minute come from one IP with a valid `X-Internal-Key`, then all are `200`; the 601st internal request in the minute → `429 RATE_LIMITED`.
 - [ ] When `X-Internal-Key` is wrong, then the request is limited per IP (121st → `429`) and `internal_key_invalid_total` increases.

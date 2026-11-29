@@ -20,7 +20,7 @@ Working hours define when clients can book online (D-31) and are set in onboardi
 4. `start < end` and `end ≤ 23:45` → else `reason=start_not_before_end`.
 5. Breaks: 0–3 per day → else `reason=too_many_breaks`. Each break `start < end` → else `reason=break_start_not_before_end`. Strictly inside the working period: `day.start < break.start` and `break.end < day.end` → else `reason=break_outside_hours`. After sorting by start, `prev.end ≤ next.start` → else `reason=break_overlap` (touching breaks are allowed and stored as two breaks).
 6. Weekdays absent from `days` = non-working. Response always has 7 entries (weekday 1–7 sorted); non-working days as `{isWorking:false, start:null, end:null, breaks:[]}`; breaks sorted by `start`.
-7. Replace is atomic (delete all `working_days` rows of the master, cascade breaks, insert) in one transaction under the per-master lock (`SELECT … FROM master_profiles WHERE id=? FOR UPDATE`).
+7. Replace is atomic (delete all `working_days` rows of the master, cascade breaks, insert) in one transaction under the per-business lock (`SELECT … FROM businesses WHERE id=? FOR UPDATE`).
 8. Existing appointments are never changed (D-43). Listing appointments outside the new schedule is PROFILE-05 (`GET /v1/me/schedule-conflicts`).
 9. All `WORKING_HOURS_INVALID` errors include `details.weekday`; break errors also `details.breakIndex` (0-based after sorting by start).
 10. New master: `GET` returns 7 non-working days.
@@ -42,6 +42,7 @@ Working hours define when clients can book online (D-31) and are set in onboardi
 - [ ] When `weekday = 8`, then `400 VALIDATION_ERROR`.
 
 **Core Logic**
+- [ ] When `PUT /v1/me/working-hours` succeeds with 5 working days and 2 breaks in total, then one `domain_events` row `working_hours.updated {workingDays: 5, breaks: 2}` exists (D-59).
 - [ ] When `PUT` has only Monday–Saturday 10:00–19:00, then `GET` returns 7 days and Sunday is `{isWorking:false, start:null, end:null, breaks:[]}`.
 - [ ] When breaks `16:00–16:30` and `13:00–14:00` are sent in this order, then they are returned sorted (`13:00` first).
 - [ ] When breaks `13:00–14:00` and `14:00–14:30` are sent, then `200` and both are stored.
@@ -57,7 +58,7 @@ Working hours define when clients can book online (D-31) and are set in onboardi
 - [ ] Schedule is read/written only for the token subject (test with two masters).
 
 **API Contract**
-- [ ] Requests and responses validate against `WorkingHours` / `WorkingDay` / `WorkingBreak` in `specs/api.openapi.yaml` 0.3.0.
+- [ ] Requests and responses validate against `WorkingHours` / `WorkingDay` / `WorkingBreak` in `specs/api.openapi.yaml` 0.4.0.
 
 ### 🔗 Endpoints in Scope
 | Method | Endpoint | Auth Required |
@@ -66,7 +67,7 @@ Working hours define when clients can book online (D-31) and are set in onboardi
 | PUT | /v1/me/working-hours | Yes |
 
 ### 📎 Dependencies
-AUTH-02 (auth), AUTH-00 (baseline tables). Unblocks PROFILE-05 and BOOKING-01 — do this first among Ilgar's tasks.
+AUTH-01 (auth), PROFILE-06 (schema, `BusinessContext`). Unblocks PROFILE-05 and BOOKING-01 — do this first among Ilgar's tasks.
 
 ### 🚫 Out of Scope
 Days off by date and schedule conflicts (PROFILE-05); special hours on a specific date (Q-57); overnight periods; more than one working period per day (use a break instead); per-service hours; buffers around breaks.

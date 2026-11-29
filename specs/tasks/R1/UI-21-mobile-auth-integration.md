@@ -1,64 +1,60 @@
-## 🎫 TASK: [UI-21] Mobile: registration, login, forgot password on real API
+## 🎫 TASK: [UI-21] Mobile: sign-in by email code, Google and Apple on the real API
 
-Owner: **Ivan** (senior) · Complexity: **M** · Security review: **Leyla** · Updated 2026-11-29 (D-48)
+Owner: **Ivan** (senior) · Complexity: **M** · Security review: **Leyla** (new libraries, token handling) · Updated 2026-11-29 (D-56 — replaces the phone / SMS / password flow)
 
 ### Context
-Auth screens exist on mocks (registration 5 steps, login 3 steps). They must call the API, apply the password policy D-22, and get a forgot-password flow.
+The existing auth screens (registration by phone in 5 steps, login by phone + password in 3 steps) are on mocks and no longer match the product: D-56 removes SMS and passwords. R1 needs one sign-in screen with Google, Apple (iOS only) and email code, one flow for new and returning masters, and the Terms/Privacy acceptance line.
 
 ### Figma reference
-Existing frames: Auth flow (phone, OTP, password, sector), Login — `docs/design/figma-export/auth/`, `login/`. node ID = <TO_FILL_FROM_FIGMA_MCP>. Forgot-password screens are not drawn → reuse phone/OTP/password components; Aleksandra confirms in one prototype (D-19).
+Existing frames (phone, OTP, password) are obsolete for content; the OTP 6-cell input component is reused. New screens: prototype by Aleksandra in `docs/design/prototypes/mobile-r1/` + spec `specs/screens/A2-sign-in.md` (replaces `A2-password-and-reset.md`) — **dependency**. Apple button follows Apple HIG (black on light, white on dark), Google button follows Google branding guidelines. node ID = <TO_FILL_FROM_FIGMA_MCP>.
 
 ### Screen states
-- Phone: default, invalid, loading, `409 PHONE_ALREADY_REGISTERED` (inline error + «Daxil olun» link), `400 PHONE_NOT_ALLOWED`, `429` with countdown.
-- OTP: default with 60 s resend countdown, loading, `OTP_INVALID` (shake + «Kod yanlışdır», attempts left), `OTP_EXPIRED`, `OTP_ATTEMPTS_EXCEEDED` (input disabled 5 min countdown), `OTP_SEND_LIMIT`.
-- Password: strength bar 4 levels Zəif/Orta/Yaxşı/Güclü (release-1 §6.3), rule hints (8+ simvol, hərf, rəqəm) turn green when met; hint `err_password_too_long` when > 72 bytes UTF-8 (after NFC); hint `err_password_contains_phone` when the password contains the 9 digits of the entered phone; server `reason=common` → `err_password_common` under the field; button disabled until local rules + match. Under the button: `legal_accept` with links «İstifadə şərtləri» and «Məxfilik siyasəti» (in-app browser, `https://{WEB_DOMAIN}/{locale}/legal/terms|privacy`).
-- Login: `INVALID_CREDENTIALS`, `LOGIN_LOCKED` (countdown + link «Şifrəni unutmusunuz?»).
-- Any step: `429 RATE_LIMITED` (incl. the global SMS cap) → `err_rate_limited` with countdown from `Retry-After`.
-- Forgot password: phone → OTP (`purpose=password_reset`) → new password → Home.
+- **Sign-in** (`SignInScreen`): logo, slogan; buttons — iOS: «Apple ilə davam et», «Google ilə davam et», «E-poçt ilə davam et»; Android: «Google ilə davam et», «E-poçt ilə davam et»; under them `legal_accept` with links «İstifadə şərtləri» / «Məxfilik siyasəti» (in-app browser, `https://{WEB_DOMAIN}/{locale}/legal/terms|privacy`). States: loading legal versions (buttons disabled, spinner), legal versions failed (`err_network` + «Yenidən cəhd et», buttons disabled), provider sheet open, signing in (button spinner, others disabled), `err_social_failed`, `err_social_email_unverified`, `err_rate_limited` with countdown, `err_legal_version`.
+- **Email** (`EmailEntryScreen`): field `email_title` / hint `email_hint`, keyboard `emailAddress`, autofill hint email, pre-filled with the last used email; CTA «Kodu göndər» disabled until the local format check passes; errors `err_email_invalid`, `err_otp_send_limit`, `err_rate_limited` (countdown from `Retry-After`), `err_email_send_failed`, `OTP_ATTEMPTS_EXCEEDED` → `err_otp_attempts`.
+- **Code** (`EmailCodeScreen`): `code_title`, `code_sent_to` with the email, 6 cells, auto-submit, paste, iOS one-time-code autofill (`AutofillHints.oneTimeCode`); `code_check_spam`; resend link after `resendAvailableInSeconds` (`code_resend_in` countdown → `code_resend`); «E-poçtu dəyiş» back to Email. Errors: `OTP_INVALID` (shake + `err_otp_invalid`, attempts left), `OTP_EXPIRED` (`err_otp_expired` + resend), `OTP_ATTEMPTS_EXCEEDED` (input disabled, 10:00 countdown, `err_otp_attempts`), `LEGAL_VERSION_MISMATCH` → back to Sign-in with `err_legal_version` (challenge stays valid: after the master taps «E-poçt ilə davam et» again the Code screen reopens with the same challenge if it has not expired).
 - Light/dark (D-21).
 
 ### Components
-Existing `Step1PhoneScreen`, `Step2OtpScreen`, `Step3PasswordScreen`, login screens, `StepIndicator` (login: 2 dots — fix R-03), new `ForgotPasswordFlow`.
+New `SignInScreen`, `EmailEntryScreen`, `EmailCodeScreen`, `SocialSignInButton` (apple / google / email variants), `LegalAcceptLine`; reuse the OTP cell input from `Step2OtpScreen`. No longer routed: `Step1PhoneScreen`, `Step3PasswordScreen`, login phone/password screens, password strength widgets. Removing their files needs Tural's consent (CLAUDE.md) — Ivan lists them in the PR, Nigar decides.
 
 ### Business rules
-1. Registration sequence: `otp/request(registration)` → `verify-otp` (keep `legal.termsVersion`, `legal.privacyPolicyVersion`) → password → `register(verificationToken, password, locale, acceptedTermsVersion, acceptedPrivacyPolicyVersion)` → onboarding (UI-22). On `400 LEGAL_VERSION_MISMATCH` → take the versions from `details`, show `err_legal_version`, master taps «Davam et» again (same token).
-2. Phone: `+994` + 9 digits validated client-side; the prefix list `10,50,51,55,60,70,77,99` is only a hint (shown as `err_phone_not_allowed` before the request); the server answer `PHONE_NOT_ALLOWED` is authoritative (D-48).
-3. OTP auto-submit on 6 digits; paste supported; resend enabled after `resendAvailableInSeconds`.
-4. Password is NFC-normalized before local checks and before sending (Dart has no built-in NFC: Ivan picks a normalization package, e.g. `unorm_dart`, or a platform channel — Leyla reviews the choice); the server normalizes again, so the server result is authoritative; strength computed locally exactly per release-1 §6.3; server `PASSWORD_POLICY_VIOLATION` shown under the field by `details.reason` (`too_short`/`missing_letter`/`missing_digit` → `err_password_policy`, `too_long`/`too_many_bytes` → `err_password_too_long`, `common` → `err_password_common`, `contains_phone` → `err_password_contains_phone`).
-5. After register/login: register device (UI-29), load `GET /v1/me`; if `onboardingCompletedAt == null` → onboarding; else Home.
-6. Logout is in UI-30.
+1. On opening Sign-in: `GET /v1/public/legal`; keep `termsVersion`, `privacyPolicyVersion`; every sign-in request sends them as `acceptedTermsVersion`, `acceptedPrivacyPolicyVersion`. On `400 LEGAL_VERSION_MISMATCH` take the versions from `details`, show `err_legal_version`, the master repeats the action.
+2. Email: local check = trim + lower-case + regex of release-1 §6.2 rule 1 (hint only; the server decides). `POST /v1/auth/email/start {email, locale}` → Code screen. `POST /v1/auth/email/verify {challengeId, code, locale, accepted*}`.
+3. Google: package `google_sign_in` (Ivan pins the version; Leyla reviews) configured with the iOS client id and, on Android, `serverClientId` = server client id (so the ID token `aud` is in `GOOGLE_CLIENT_IDS`); request scopes `email`, `profile`; send only `idToken` to `POST /v1/auth/google`. User cancel → stay on Sign-in silently. Sign out of the Google SDK after the server answers (Sheasy keeps its own session).
+4. Apple (iOS only, hidden on Android): package `sign_in_with_apple`; generate `rawNonce` = 32 random bytes base64url (CSPRNG), pass `sha256(rawNonce)` hex as `nonce`; scopes `email`, `fullName`; send `identityToken`, `authorizationCode`, `rawNonce` to `POST /v1/auth/apple`. User cancel → silent.
+5. Name pre-fill: keep the Google display name or the Apple `givenName + familyName` (Apple gives it only on the first authorization) in memory and pass it to onboarding (UI-22) as the initial value of «Adınız»; never send it to the auth endpoints; drop it after onboarding.
+6. After any successful sign-in (`AuthSessionResponse`): store tokens in `flutter_secure_storage`; store the email used (email flow) or `GET /v1/me` email (social) as `sheasy_last_email` (plain preference, not a secret); register the device (UI-29); `GET /v1/me`; `isNewUser == true` or `profile.onboardingCompletedAt == null` → onboarding (UI-22); else Home.
+7. Error mapping by `code`: `SOCIAL_TOKEN_INVALID`, `PROVIDER_UNAVAILABLE` → `err_social_failed`; `SOCIAL_EMAIL_UNVERIFIED` → `err_social_email_unverified` and focus on «E-poçt ilə davam et»; `RATE_LIMITED` → `err_rate_limited` with countdown; `EMAIL_SEND_FAILED` → `err_email_send_failed`; `OTP_SEND_LIMIT` → `err_otp_send_limit` with countdown.
+8. No password field, no phone field, no «Qeydiyyat» / «Daxil ol» choice anywhere in auth.
+9. Session expired (`401 INVALID_REFRESH_TOKEN`, UI-20) → Sign-in screen; «E-poçt ilə davam et» opens Email pre-filled with `sheasy_last_email`.
+10. Logout is in UI-30.
 
 ### Data
-`POST /v1/auth/otp/request`, `/verify-otp`, `/register`, `/login`, `/password/reset`.
+`GET /v1/public/legal`, `POST /v1/auth/email/start`, `POST /v1/auth/email/verify`, `POST /v1/auth/google`, `POST /v1/auth/apple`, `GET /v1/me`. Mocks (until AUTH-01/02 are on dev): MSW-like Dio mock adapter from OpenAPI 0.4.0; code `123456` is correct, `000000` → `OTP_INVALID`. Google/Apple on simulators need real OAuth clients (Q-66); until then the mock returns a session for a fake token in debug builds only.
 
 ### Localization
-Keys from release-1 §9: `err_phone_registered`, `err_phone_not_allowed`, `err_otp_invalid`, `err_otp_expired`, `err_otp_attempts`, `err_otp_send_limit`, `err_rate_limited`, `err_invalid_credentials`, `err_login_locked`, `err_password_policy`, `err_password_too_long`, `err_password_common`, `err_password_contains_phone`, `legal_accept`, `legal_terms`, `legal_privacy`, `err_legal_version`, `strength_weak/fair/good/strong` (replace `strength_very_weak` — D-22/D-23), plus:
-| Key | AZ | RU | EN |
-|---|---|---|---|
-| `forgot_title` | Şifrəni bərpa edin | Восстановите пароль | Reset your password |
-| `new_password_title` | Yeni şifrə yaradın | Создайте новый пароль | Create a new password |
-| `rule_min_len` | Ən azı 8 simvol | Минимум 8 символов | At least 8 characters |
-| `rule_letter` | Ən azı 1 hərf | Минимум 1 буква | At least 1 letter |
-| `rule_digit` | Ən azı 1 rəqəm | Минимум 1 цифра | At least 1 digit |
+Keys from release-1 §9: `auth_continue_apple`, `auth_continue_google`, `auth_continue_email`, `email_title`, `email_hint`, `email_send_code`, `code_title`, `code_sent_to`, `code_check_spam`, `code_resend`, `code_resend_in`, `code_change_email`, `err_email_invalid`, `err_otp_invalid`, `err_otp_expired`, `err_otp_attempts`, `err_otp_send_limit`, `err_email_send_failed`, `err_rate_limited`, `err_social_failed`, `err_social_email_unverified`, `err_network`, `retry`, `legal_accept`, `legal_terms`, `legal_privacy`, `err_legal_version`. Remove from `.arb`: all password, phone-registration and SMS keys (`strength_*`, `err_password_*`, `err_invalid_credentials`, `err_login_locked`, `err_phone_registered`, `forgot_*`, `new_password_title`, `rule_*`).
 
 ### ✅ Acceptance Criteria
-- [ ] When a registered number is entered on registration, then `err_phone_registered` with a link to Login; no OTP screen.
-- [ ] When `+994 12 …` is entered, then the button is disabled with `err_phone_not_allowed`.
-- [ ] When 3 wrong codes are entered, then the input is disabled with a 5:00 countdown.
-- [ ] Strength: `abcdefg1` → Orta; `Abcdefg1!` → Yaxşı; `abcdefghijk1` → Yaxşı; `Abcdefghijk1` → Güclü; `abcdefgh` → Zəif and button disabled.
-- [ ] When registration succeeds, then onboarding opens at the Sector step.
-- [ ] When login succeeds for a user with completed onboarding, then Home opens; when `onboardingCompletedAt == null`, onboarding opens.
-- [ ] When forgot password completes, then Home opens and old sessions on other devices are logged out (server).
-- [ ] Login step indicator shows 2 dots.
-- [ ] The password step shows `legal_accept` with two working links; `register` is sent with both versions received from `verify-otp`.
-- [ ] When `register` returns `LEGAL_VERSION_MISMATCH`, then `err_legal_version` is shown and the next tap sends the versions from `details`.
-- [ ] When the phone is `+994 50 123-45-67` and the password `a501234567`, then `err_password_contains_phone` and the button is disabled.
-- [ ] When the password is 40 × `ə` + `1`, then `err_password_too_long` and the button is disabled (72-byte check).
-- [ ] When the server returns `reason=common`, then `err_password_common` under the field.
-- [ ] When login is locked, then the «Şifrəni unutmusunuz?» link opens the forgot-password flow.
+- [ ] On iOS the Sign-in screen shows Apple, Google, email buttons in this order; on Android only Google and email (widget test with `TargetPlatform`).
+- [ ] While `GET /v1/public/legal` is loading or failed, all three buttons are disabled; after failure «Yenidən cəhd et» reloads it.
+- [ ] When `aynur@` is typed, then «Kodu göndər» is disabled with `err_email_invalid`.
+- [ ] When «Kodu göndər» succeeds, then the Code screen shows the email and a 60 s countdown; after it, «Kodu yenidən göndər» is enabled.
+- [ ] When 6 digits are entered, verify is sent automatically once; with the mock code `000000` the cells shake and `err_otp_invalid` shows attempts left.
+- [ ] When 3 wrong codes are entered, then the input is disabled with a 10:00 countdown and `err_otp_attempts`.
+- [ ] When verify returns `isNewUser = true`, then onboarding opens at the Sector step; when `false` and onboarding completed, Home opens.
+- [ ] When Google sign-in returns an `idToken`, then `POST /v1/auth/google` is sent with `idToken`, `locale` and both versions from `/public/legal`, and no name field.
+- [ ] When Apple sign-in is used, then `sha256(rawNonce)` was passed to the Apple SDK and `rawNonce`, `identityToken`, `authorizationCode` are sent to `/auth/apple`.
+- [ ] When the user cancels the Google or Apple sheet, then no request is sent and no error is shown.
+- [ ] When `/auth/google` returns `SOCIAL_EMAIL_UNVERIFIED`, then `err_social_email_unverified` is shown.
+- [ ] When any sign-in returns `LEGAL_VERSION_MISMATCH`, then `err_legal_version` is shown and the next attempt sends the versions from `details`.
+- [ ] When the session has expired, then Sign-in opens and the Email screen is pre-filled with the last email.
+- [ ] The onboarding name field is pre-filled with the Google / Apple name when available.
+- [ ] No auth screen contains a password or phone field (widget-tree test).
+- [ ] Tokens are written only to `flutter_secure_storage`; `idToken`, `identityToken`, `authorizationCode`, `rawNonce` are never written to disk or logs (code review + test with a logging spy).
 
 ### Definition of Done
-analyze clean; widget tests for each state above; golden tests for password strength bar (4 levels) in light+dark; AZ/RU/EN.
+`flutter analyze` without errors; widget tests for every state above; golden tests for `SocialSignInButton` (3 variants) and the Sign-in screen in light + dark, iOS and Android; AZ/RU/EN; iOS project has the Sign in with Apple capability; Android has the Google client configuration for debug and release.
 
 ### 🚫 Out of Scope
-Onboarding steps (UI-22); biometric login; change phone.
+Onboarding steps (UI-22); change of email and account deletion (UI-30); biometric lock; magic links; linking providers from Settings.
