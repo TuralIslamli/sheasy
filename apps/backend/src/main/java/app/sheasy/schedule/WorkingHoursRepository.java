@@ -2,7 +2,7 @@ package app.sheasy.schedule;
 
 import java.sql.Timestamp;
 import java.time.LocalTime;
-import java.time.OffsetDateTime;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -47,9 +47,9 @@ class WorkingHoursRepository {
     }
 
     /** Deletes all days of the business (breaks cascade) and inserts {@code days}. */
-    void replaceWeek(UUID businessId, List<DaySchedule> days, OffsetDateTime now) {
+    void replaceWeek(UUID businessId, List<DaySchedule> days, Instant now) {
         jdbc.update("DELETE FROM working_days WHERE business_id = ?", businessId);
-        Timestamp timestamp = Timestamp.from(now.toInstant());
+        Timestamp timestamp = Timestamp.from(now);
         for (DaySchedule day : days) {
             jdbc.update("INSERT INTO working_days (business_id, weekday, start_time, end_time, created_at, updated_at) "
                     + "VALUES (?, ?, ?, ?, ?, ?)", businessId, day.weekday(), day.start(), day.end(), timestamp, timestamp);

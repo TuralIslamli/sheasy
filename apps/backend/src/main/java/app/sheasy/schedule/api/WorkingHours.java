@@ -15,7 +15,7 @@ import java.util.stream.Collectors;
 
 /** {@code WorkingHours}: request (weekdays may be missing) and response (always 7 weekdays sorted). */
 public record WorkingHours(
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @NotNull @Size(max = 7) List<@Valid WorkingDay> days) {
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @NotNull @Size(max = 7) List<@NotNull @Valid WorkingDay> days) {
 
     private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
 

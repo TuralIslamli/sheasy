@@ -24,7 +24,7 @@ public record WorkingDay(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, example = "10:00") @Pattern(regexp = TIME) String start,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, example = "19:00") @Pattern(regexp = TIME) String end,
         // maxItems 3 is documented but not validated here: 4 breaks are WORKING_HOURS_INVALID too_many_breaks (task rule 5).
-        @ArraySchema(maxItems = 3) @NotNull List<@Valid WorkingBreak> breaks) {
+        @ArraySchema(maxItems = 3) @NotNull List<@NotNull @Valid WorkingBreak> breaks) {
 
     /** {@code LocalTime} of the spec: {@code HH:mm}. */
     static final String TIME = "^([01][0-9]|2[0-3]):[0-5][0-9]$";

@@ -2,8 +2,6 @@ package app.sheasy.schedule;
 
 import app.sheasy.event.DomainEventPublisher;
 import java.time.Clock;
-import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -37,7 +35,7 @@ public class WorkingHoursService {
     @Transactional
     public void replace(UUID businessId, UUID actorUserId, List<DaySchedule> days) {
         repository.lockBusiness(businessId);
-        repository.replaceWeek(businessId, days, OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
+        repository.replaceWeek(businessId, days, clock.instant());
         int breaks = days.stream().mapToInt(day -> day.breaks().size()).sum();
         events.publish(businessId, actorUserId, "working_hours.updated", null,
                 Map.of("workingDays", days.size(), "breaks", breaks));

@@ -238,6 +238,9 @@ class WorkingHoursApiTest extends IntegrationTest {
                 "days[0].isWorking");
         assertValidationField(save(week("{\"weekday\":1,\"isWorking\":true,\"start\":\"10:00\",\"end\":\"19:00\"}")),
                 "days[0].breaks");
+        assertValidationField(save("{\"days\":[null]}"), "days[0]");
+        assertValidationField(save(week("{\"weekday\":1,\"isWorking\":true,\"start\":\"10:00\",\"end\":\"19:00\","
+                + "\"breaks\":[null]}")), "days[0].breaks[0]");
         assertValidationField(save(week("{\"isWorking\":false,\"start\":null,\"end\":null,\"breaks\":[]}")), "days[0].weekday");
     }
 
