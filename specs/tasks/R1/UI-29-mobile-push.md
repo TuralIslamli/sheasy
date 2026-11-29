@@ -6,7 +6,7 @@ Owner: **Ivan** (senior) · Complexity: **M** · Security review: **Leyla** (new
 D-32: the master is notified by push about each new online booking. Without the mobile part the backend push (NOTIFY-02) reaches no one.
 
 ### Figma reference
-Pre-prompt sheet not drawn → prototype by Aleksandra (part of `docs/design/prototypes/online-booking/`). node ID = <TO_FILL_FROM_FIGMA_MCP>.
+Pre-prompt sheet not drawn → prototype by Aleksandra (part of `docs/design/prototypes/mobile-r1/`). node ID = <TO_FILL_FROM_FIGMA_MCP>.
 
 ### Screen states
 - Pre-prompt sheet: title `push_preprompt`, «İcazə ver» / «Sonra».

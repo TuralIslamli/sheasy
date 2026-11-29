@@ -6,7 +6,7 @@ Owner: **Yuri** (junior), review **Ivan** · Complexity: **S** · Security revie
 Settings is a stub (only «Çıxış»). R1 needs entry points to profile, services, working hours, online booking, language synced to the server (push language), logout and account deletion (store requirement).
 
 ### Figma reference
-Not drawn (M11). Prototype by Aleksandra `docs/design/prototypes/settings/`. node ID = <TO_FILL_FROM_FIGMA_MCP>.
+Not drawn (M11). Prototype by Aleksandra `docs/design/prototypes/mobile-r1/`. node ID = <TO_FILL_FROM_FIGMA_MCP>.
 
 ### Screen states
 - Groups: Profile (name, sectors) · Business (Xidmətlər, İş qrafiki, Online qeyd) · App (Dil, Tema) · Legal (İstifadə şərtləri, Məxfilik siyasəti — open `https://{WEB_DOMAIN}/{locale}/legal/terms|privacy` in in-app browser) · Account (Çıxış, Hesabı sil).

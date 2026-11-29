@@ -1,0 +1,73 @@
+# M-schedule — «İş qrafiki» (weekly hours, breaks, days off, conflicts)
+
+Status: draft, awaiting choice of variant (Nigar → Tural) · Author: Aleksandra · 29.11.2026
+Tasks: UI-24 (weekly hours + breaks), UI-31 (days off, conflicts sheet, calendar marks) · Decisions: D-43, D-49, D-19, D-26
+**Source: prototype `docs/design/prototypes/schedule/variant-b.html` (recommended), alternative `variant-a.html`.** Not in Figma (node ID: `<TO_FILL_FROM_FIGMA_MCP>`, n/a).
+API: `GET/PUT /v1/me/working-hours`, `GET/POST /v1/me/days-off`, `PATCH/DELETE /v1/me/days-off/{id}`, `GET /v1/me/schedule-conflicts`.
+
+## Variants
+
+| | A — inline rows | B — compact rows + day editor sheet (recommended) |
+|---|---|---|
+| Week | 7 cards, each with switch, hours button, breaks, «+ Fasilə əlavə et» | 7 rows in one card: day name, «10:00 – 19:00», sub-line «Fasilə 13:00 – 14:00» / «2 fasilə» / «İstirahət» |
+| Save | One sticky «Saxla» at the bottom, sends all 7 days; unsaved-changes dialog on back | «Saxla» in the day sheet sends the same `PUT` with all 7 days; no screen-level dirty state |
+| Days off | Below the week, ≈ 1 100 px down — off the first screen | Visible on the first screen |
+| Conflicts | After the screen «Saxla» | Right after the day that caused them is saved |
+| UI-24 impact | As written | `WorkingDayRow` becomes a summary row + new `DayEditorSheet`; rule 8 (unsaved confirm) moves into the sheet |
+
+Why B: the whole schedule fits in one view, the master edits one day at a time with focused validation, and the conflict sheet appears right after the change that caused it. This matches how Square Appointments and Fresha edit shifts: per-day dialogs, with one-off changes kept separate. Cost: one extra tap per day.
+
+## Screen «İş qrafiki» (Settings → İş qrafiki; «Online qeyd» checklist → here)
+
+No bottom nav (sub-screen). App bar: back + «İş qrafiki» (`titleLg`).
+
+1. **Conflicts banner** (only if `GET /schedule-conflicts` default range → `total > 0`): button, `status.warningSubtle` bg + `status.warning` 1 px border, alert icon, `conflicts_banner`, chevron. Tap → conflicts sheet (default range). Min height 44.
+2. **«Həftəlik iş saatları»** (`labelLg`): card with 7 rows Mon–Sun (`li`, min 56). Value right: `labelLg`, non-working = «İstirahət» in `text.secondary`.
+3. Info line `wh_no_effect` (`caption`, `text.secondary`, info icon 16).
+4. **«İstirahət günləri»**: card list sorted by start; row = plate (calendar-off icon; plane icon when label is «Məzuniyyət» — decoration only, optional) + «20 dekabr – 5 yanvar» (`labelLg`) + label (`caption`) + pill «Davam edir» (`status.warning*`) for ongoing. Tap → editor. Button «+ İstirahət günü əlavə et» (`btn secondary`, full width).
+
+States: data / no conflicts (no banner) / days off empty («Hələ istirahət günü yoxdur» + new hint, see texts) / loading (skeleton rows) / error (`error_generic` + «Yenidən cəhd et», the days-off section hidden) / saved (toast «Yadda saxlanıldı», 112 px from bottom). Light / dark.
+
+## Day editor sheet (B) — `DayEditorSheet`
+
+Bottom sheet, radius `2xl`, title = weekday. Contents: switch «İş günü» (sub «İstirahət — online qeyd bağlıdır» when off; hours/breaks kept in state, hint text below); `İş saatları` pair Başlama / Bitmə (`input select`, value `titleSm`); tap opens the inline **wheel** (hours 00–23, minutes 00/15/30/45; 44 px rows, scroll-snap; in Flutter `CupertinoPicker` ×2 or `ListWheelScrollView`). «Fasilələr · n/3» list: coffee plate, «13:00 – 14:00», delete (44). «+ Fasilə əlavə et» opens an inline pair «Yeni fasilə» with its wheel; hidden at 3 breaks with caption «Gündə ən çox 3 fasilə». Footer «Saxla» (`btn` 56) → `PUT` 7 days → toast → conflicts check.
+Validation inline (Saxla disabled): `err_hours_order` under the pair; `wh_break_outside` / `wh_break_overlap` on the break row (plate turns `status.errorSubtle`). Server `WORKING_HOURS_INVALID` mapped the same way. Closing with changes → `unsaved_confirm` dialog («Saxlama» danger / «Geri»).
+
+Variant A equivalent: sheets «İş saatları» (pair + wheel, «Hazır») and «Fasilə əlavə et»; screen «Saxla» sticky bottom (disabled until dirty or while invalid).
+
+## Day-off editor — `DayOffEditorSheet` (full-height sheet)
+
+Segmented «Gün / Tarix aralığı» (44 high; hidden in edit). Summary card on `surfaceRaised`: «Seçilmiş tarixlər» + «20 dekabr – 5 yanvar» + pill «17 gün». Month grid (`mgrid`, 44 cells, today ring, past disabled, range = `bg.accentSubtle` band, ends = `accent.fill` circles; month arrows, previous disabled for the current month). Tap 1 = start, tap 2 = end (tap before start restarts). Description field (0–60) with help «Müştərilər bunu görmür». Edit: «Sil» (ghost, `status.error`) → dialog «İstirahət günü silinsin?» + body text. **Ongoing**: start locked, caption with lock icon. Errors under the summary (card border `status.error`): `err_day_off_overlap` (server; values kept), `err_day_off_too_long`, `err_day_off_past`, `err_day_off_limit`. Footer «Saxla» → create/patch → conflicts for `from=max(start,today)…end`.
+
+## Conflicts sheet — `ScheduleConflictsSheet`
+
+Title `conflicts_title`, body `conflicts_body` (ICU plural RU/EN). Item (`ConflictListItem`): date line (`labelSm`, secondary) «15 dekabr, çərşənbə axşamı»; «12:00 – 12:45 · Səbinə Quliyeva» (`titleSm`); service (`bodySm`); reason pill — «İstirahət günü» (`warning`) / «İş saatlarından kənar» (neutral). Right: «Zəng et» (`btn secondary sm`, phone icon) only if phone. Tap on the left part → appointment detail (UI-25); on return the sheet re-fetches. `total > items` → «… və daha {n} qeyd». Footer «Bağla». No dismiss (D-49).
+
+## Calendar marks — `DayOffCalendarMarker` (UI-25 widgets)
+
+Week strip and month grid: day-off cells get a hatched pill (`border.strong` 2 px stripes, 135°) and `text.secondary` numbers; selected day keeps the `accent.fill` circle. Day header: pill «İstirahət» (`warning`, icon) next to the date; an info banner «İstirahət günü — online qeyd bağlıdır…» when the day still has appointments. Month view: legend «İstirahət günləri». Observation: a text label «İstirahət» does not fit a week cell (≈ 45 px at 390 pt), so the label is in the day header, not in the cell. This is a deviation from the wording of UI-31; Nigar to confirm.
+
+## Texts (AZ in UI; keys from UI-24/UI-31/release-1 §9 apply). New texts proposed here
+
+| Key (proposed) | AZ | RU | EN |
+|---|---|---|---|
+| `days_off_empty_hint` | Məzuniyyət və ya qeyri-iş günü əlavə edin — həmin tarixlərdə online qeyd bağlı olacaq. | Добавьте отпуск или нерабочий день — в эти даты онлайн-запись будет закрыта. | Add a vacation or a non-working day — online booking will be closed on those dates. |
+| `wh_working_day` | İş günü | Рабочий день | Working day |
+| `wh_off_sub` | İstirahət — online qeyd bağlıdır | Выходной — онлайн-запись закрыта | Day off — online booking closed |
+| `wh_off_kept` | Saatlar və fasilələr yadda qalır: günü yenidən açsanız, geri qayıdacaq. | Часы и перерывы сохранятся: если снова включить день, они вернутся. | Hours and breaks are kept: turn the day back on to restore them. |
+| `wh_breaks_count` | Fasilələr · {n}/3 | Перерывы · {n}/3 | Breaks · {n}/3 |
+| `wh_breaks_max` | Gündə ən çox 3 fasilə | Не больше 3 перерывов в день | Up to 3 breaks a day |
+| `wh_start` / `wh_end` | Başlama / Bitmə | Начало / Конец | Start / End |
+| `days_off_selected` | Seçilmiş tarixlər · Seçilmiş gün · {n} gün | Выбранные даты · Выбранный день · {n} дн. | Selected dates · Selected day · {n} days |
+| `days_off_start_locked` | Başlanğıc tarixi keçib — yalnız bitmə tarixini dəyişmək olar | Начало уже прошло — можно изменить только дату окончания | The start date has passed — only the end date can change |
+| `days_off_delete_body` | {date} yenidən iş günü olacaq və müştərilər bu tarixə online qeyd edə biləcək. | {date} снова станет рабочим днём, и клиенты смогут записаться онлайн. | {date} becomes a working day again and clients can book it online. |
+| `calendar_day_off_info` | İstirahət günü — online qeyd bağlıdır. Bu gün üçün {count} qeyd qalıb, o ləğv edilməyib. | Выходной — онлайн-запись закрыта. На этот день осталось {count} записей, они не отменены. | Day off — online booking is closed. {count} appointment(s) remain on this day; they are not cancelled. |
+
+## Accessibility (checked in headless Chromium, `_lib/check.py`)
+
+Touch targets ≥ 44 everywhere (rows 56, segmented 44, wheel rows 44, delete buttons 44). Text contrast AA in dark and light (0 failures). Light theme: small secondary text on `surfaceRaised` uses `text.primary` (tokens.md rule 6). Wheel: in Flutter, give each column a semantics label («Saat», «Dəqiqə») and value. Date cells: label «20 dekabr, istirahət günü». Reduced motion: no animation on skeleton.
+
+## Open points for Nigar
+
+1. Variant A or B (my recommendation: B; UI-24 needs the small change in the table above).
+2. 💡 «Digər günlərə də tətbiq et» (copy a day's hours to other days) in the day sheet. It is out of scope in UI-24 and is not drawn. Low cost. It saves 5–6 edits at first setup.

@@ -6,7 +6,7 @@ Owner: **Yuri** (junior), review **Ivan** · Complexity: **M**
 Clients are filled automatically from appointments (D-30). The master needs to find a client, see history and call.
 
 ### Figma reference
-Not drawn (M9). HTML prototype by Aleksandra `docs/design/prototypes/clients/`. node ID = <TO_FILL_FROM_FIGMA_MCP>.
+Not drawn (M9). HTML prototype by Aleksandra `docs/design/prototypes/mobile-r1/`. node ID = <TO_FILL_FROM_FIGMA_MCP>.
 
 ### Screen states
 - List: search field, items (initials avatar, name, phone, «{n} vizit · son: 2 dekabr»), infinite scroll (20 per page).

@@ -6,7 +6,7 @@ Owner: **Ivan** (senior) · Complexity: **L** · Updated 2026-11-29 (D-48 cache 
 Calendar and Home exist on mocks. R1 makes them real, adds appointment detail with status changes and cancel, and the «Online» badge (D-29).
 
 ### Figma reference
-Calendar `docs/design/figma-export/calendar/`, Home `home/`. node ID = <TO_FILL_FROM_FIGMA_MCP>. Appointment detail sheet: not drawn → prototype by Aleksandra `docs/design/prototypes/appointment-detail/`.
+Calendar `docs/design/figma-export/calendar/`, Home `home/`. node ID = <TO_FILL_FROM_FIGMA_MCP>. Appointment detail sheet: not drawn → prototype by Aleksandra `docs/design/prototypes/mobile-r1/`.
 
 ### Screen states
 - Calendar week/month: loading skeleton, data, empty («Qeyd yoxdur»), error with retry; pull-to-refresh; refresh on app resume and on push received.
