@@ -1,9 +1,34 @@
 # Release 1 — task breakdown
 
-Source spec: `specs/release-1.md` · API: `specs/api.openapi.yaml` 0.4.0 · Data: `specs/data-models.md` · Push: `specs/push-matrix.md` · Security: `docs/SECURITY.md`
-Author: Sergei · Created 2026-11-28 · Updated 2026-11-29 (D-43…D-48, D-56…D-60) · **31 tasks** (17 backend, 1 web, 13 mobile)
+Source spec: `specs/release-1.md` · API: `specs/api.openapi.yaml` 0.5.0 · Data: `specs/data-models.md` · Push: `specs/push-matrix.md` · Security: `docs/SECURITY.md`
+Author: Sergei · Created 2026-11-28 · Updated 2026-11-29 (D-43…D-48, D-56…D-60; security review F-01…F-14; Tural Q-64/65/66) · **32 tasks** (18 backend, 1 web, 13 mobile)
 
 Complexity: **S** ≤ 1 day · **M** 2–3 days · **L** 4–6 days (agent-days, estimate; midpoints S = 1, M = 2.5, L = 5 used for the path below). Every junior task is reviewed by the senior of the same direction. Tasks marked with Leyla need security review before merge.
+
+## What changed on 2026-11-29 (third update: security review of passwordless sign-in, Tural decisions)
+
+Source: `docs/security/R1-auth-passwordless-review.md` (Leyla); all findings F-01…F-14 + logout-all accepted by Nigar. OpenAPI 0.4.0 → **0.5.0** (only auth, `/me/email/*`, `DELETE /v1/me` changed; mocks of other endpoints from 0.4.0 stay valid).
+
+| Finding / decision | Effect on tasks |
+|---|---|
+| F-01 🔴 email change too easy | **AUTH-03 rewritten** (S → **M**): code to the current address, then to the new one (`verify-current`, `resend-new`), other sessions and devices revoked, new token pair in `confirm`; **UI-30** three-step flow |
+| F-02 atomic code check | AUTH-01 rule 10a (Lua) + parallel AC (20 wrong / 2 correct); same tests in AUTH-03, PROFILE-04 |
+| F-03 trusted-domain linking | AUTH-02 rule 5a, `409 EMAIL_SIGN_IN_REQUIRED`; UI-21 handling |
+| F-04 limits as config, metric, cap without deploy | AUTH-01 rules 7, 19a, 19b; R1-06 runbook (release-1 §8.1) |
+| F-05 superseded refresh pair | AUTH-01 rule 15 + AC; UI-20 single-flight note |
+| F-06 log out on all devices | **New AUTH-04** (S, Ilgar); UI-30 «Bütün cihazlardan çıx» |
+| F-07 Apple re-auth for deletion | PROFILE-04 (S → **M**), `DELETE /v1/me` Apple variant, `REAUTH_FAILED`; UI-30 «Apple ilə təsdiqlə» |
+| F-08 Apple token AAD + `v1:` + key length | AUTH-02 rules 7, 7a, 7b; `data-models.md` §2 (column text only, no DDL change) |
+| F-09 support runbook, F-14 Privacy / Data Safety / Apple email | release-1 §8.2 (Nigar), §8.1 blocker mark |
+| F-10 Keychain `first_unlock_this_device` | UI-20 `SessionStore`, UI-21 rule 6 |
+| F-11 no mocks in release | UI-20 rule 4 + CI AC, UI-21 AC, AUTH-02 rule 12a |
+| F-12 «if not you» line | release-1 §9 `email_change_body`, new `email_change_current_*` |
+| F-13 `azp` | AUTH-02 rule 1, new config `GOOGLE_AZP_CLIENT_IDS` (⚠️ Q-71) |
+| Tural Q-65: personal Google Play | release-1 §11 rule 4: closed test ≥ 12 testers × 14 days as a separate stage parallel to R1-07 |
+| Tural Q-66: accounts in advance, Apple personal | Blockers table below |
+| UI-30 scope | M → **L** |
+
+PROFILE-06 and `data-models.md` §16 are **not** changed: no table or column changes; new config keys (`OTP_*`, `SOCIAL_IP_15MIN`, `GOOGLE_AZP_CLIENT_IDS`) and checks are added by AUTH-01 / AUTH-02.
 
 ## What changed on 2026-11-29 (second update: D-56…D-60)
 
@@ -31,13 +56,14 @@ Complexity: **S** ≤ 1 day · **M** 2–3 days · **L** 4–6 days (agent-days,
 |---|---|---|---|---|---|
 | [AUTH-00](AUTH-00-backend-foundation.md) | Backend foundation (merged; schema follow-ups in PROFILE-06) | Rufat | L | R1-06 (dev DB/Redis) | yes |
 | [PROFILE-06](PROFILE-06-business-workspace-baseline.md) | **New.** Rewrite V1 baseline: email accounts, `auth_identities`, businesses + members, entitlements, events; AUTH-00 code follow-ups; `BusinessContext`, `EntitlementService`, `DomainEventPublisher` | Rufat | M | AUTH-00, TECH-01 | yes |
-| [AUTH-01](AUTH-01-email-code-sign-in.md) | **Rewritten.** Sign-in by email code (one flow), account creation, legal versions, `EmailSender`, email caps + alerts; sessions, refresh rotation with 30 s grace, logout | Rufat | M | PROFILE-06 | yes |
-| [AUTH-02](AUTH-02-google-apple-sign-in.md) | **Rewritten.** Google Sign-In + Sign in with Apple, linking by verified email, Apple token storage + revoker | Rufat | M | AUTH-01 | yes |
-| [AUTH-03](AUTH-03-change-email.md) | **Replaced.** Change of the account email | Ilgar | S | AUTH-01, PROFILE-01 | yes |
+| [AUTH-01](AUTH-01-email-code-sign-in.md) | **Rewritten.** Sign-in by email code (one flow), account creation, legal versions, `EmailSender`, email caps + alerts; atomic code check (Lua); limits as config + metric + runtime cap; sessions, refresh rotation with 30 s grace + superseded pairs, logout | Rufat | M | PROFILE-06 | yes |
+| [AUTH-02](AUTH-02-google-apple-sign-in.md) | **Rewritten.** Google Sign-In + Sign in with Apple, linking by verified email for trusted domains only (`EMAIL_SIGN_IN_REQUIRED`), `azp`, Apple token storage (AAD, `v1:`) + revoker | Rufat | M | AUTH-01 | yes |
+| [AUTH-03](AUTH-03-change-email.md) | **Rewritten (F-01).** Change of the account email: code to the current, then to the new address; other sessions revoked | Ilgar | M | AUTH-01, PROFILE-01 | yes |
+| [AUTH-04](AUTH-04-logout-all-devices.md) | **New (F-06).** Log out on all devices | Ilgar | S | AUTH-01 | yes |
 | [PROFILE-01](PROFILE-01-me-profile-onboarding.md) | `/me` (email, sign-in methods), profile update (+ contact phone), onboarding flag, booking readiness | Ilgar | M | AUTH-01 | — |
 | [PROFILE-02](PROFILE-02-slug.md) | Slug: random, from name, change, availability, history, reserved list | Rufat | M | AUTH-01, PROFILE-01 | yes |
 | [PROFILE-03](PROFILE-03-working-hours.md) | Weekly working hours with breaks | Ilgar | S | AUTH-01 | — |
-| [PROFILE-04](PROFILE-04-account-deletion.md) | Account deletion by email code, Apple revoke (immediate, irreversible) | Rufat | S | AUTH-02, PROFILE-02 | yes |
+| [PROFILE-04](PROFILE-04-account-deletion.md) | Account deletion by email code or by Sign in with Apple (F-07), Apple revoke (immediate, irreversible) | Rufat | M | AUTH-02, PROFILE-02 | yes |
 | [PROFILE-05](PROFILE-05-days-off-and-schedule-conflicts.md) | Days off (date ranges) + schedule conflicts + `effectiveIntervals` | Rufat | M | PROFILE-03 | — |
 | [SERVICE-01](SERVICE-01-services-crud.md) | Services CRUD (no count limit) | Ilgar | S | AUTH-01 | — |
 | [CLIENT-01](CLIENT-01-clients.md) | Clients: find-or-create, list, search, detail, edit | Ilgar | M | AUTH-01 | — |
@@ -47,7 +73,7 @@ Complexity: **S** ≤ 1 day · **M** 2–3 days · **L** 4–6 days (agent-days,
 | [NOTIFY-01](NOTIFY-01-device-registration.md) | Device (FCM token) registration | Ilgar | S | AUTH-01 | yes |
 | [NOTIFY-02](NOTIFY-02-push-new-online-booking.md) | Push to master on new online booking (Android private) | Rufat | M | BOOKING-02, NOTIFY-01 | yes |
 
-Recommended Ilgar order: PROFILE-03 → PROFILE-01 → SERVICE-01 → CLIENT-01 → APPT-01 → AUTH-03 → NOTIFY-01 (the first five feed the critical path).
+Recommended Ilgar order: PROFILE-03 → PROFILE-01 → SERVICE-01 → CLIENT-01 → APPT-01 → AUTH-03 → AUTH-04 → NOTIFY-01 (the first five feed the critical path).
 Recommended Rufat order: TECH-01 → PROFILE-06 → AUTH-01 → AUTH-02 → PROFILE-05 (as soon as PROFILE-03 is merged) → PROFILE-02 → PROFILE-04 → BOOKING-01 → BOOKING-02 → NOTIFY-02.
 
 ## Web (Fidan) — backlog R1-04
@@ -70,7 +96,7 @@ Recommended Rufat order: TECH-01 → PROFILE-06 → AUTH-01 → AUTH-02 → PROF
 | [UI-27](UI-27-mobile-clients.md) | Clients tab: list, search, detail | Yuri | M | UI-20, CLIENT-01, prototype | — |
 | [UI-28](UI-28-mobile-online-booking-link.md) | «Online qeyd»: share link, readiness (incl. phone), slug, buffer, master-phone notice | Yuri | M | UI-20, PROFILE-01/02, prototype | — |
 | [UI-29](UI-29-mobile-push.md) | FCM: permission, device registration, tap routing, private lock-screen | Ivan | M | UI-20, NOTIFY-01 (NOTIFY-02 for e2e), Firebase project | yes |
-| [UI-30](UI-30-mobile-settings-account.md) | Settings: profile (+ phone), email + change, language sync, legal links, logout, delete account by code (wipe cache) | Yuri | M | UI-20, UI-21 (code input), PROFILE-01/04, AUTH-03 | yes |
+| [UI-30](UI-30-mobile-settings-account.md) | Settings: profile (+ phone), email + three-step change, language sync, legal links, logout, log out on all devices, delete account by code or Apple (wipe cache) | Yuri | L | UI-20, UI-21 (code input), PROFILE-01/04, AUTH-03, AUTH-04, **updated settings prototype (Aleksandra)** | yes |
 | [UI-31](UI-31-mobile-days-off-and-conflicts.md) | Days off, vacations, conflicts sheet, calendar day-off marks | Yuri | M | UI-24, UI-25, PROFILE-05, prototype `schedule/` | — |
 | [UI-32](UI-32-mobile-call-and-whatsapp.md) | **New.** «Zəng et» / «Mesaj» (WhatsApp + reminder text) on cards and in the detail | Yuri | S | UI-25, **updated card prototype (Aleksandra, D-60)** | — |
 
@@ -83,6 +109,8 @@ flowchart LR
   A1 --> P3[PROFILE-03] --> P5[PROFILE-05]
   A1 --> P1[PROFILE-01] --> P2[PROFILE-02] --> P4
   P1 --> A3[AUTH-03]
+  A1 --> A4[AUTH-04]
+  A4 --> U30
   A1 --> S1[SERVICE-01]
   A1 --> C1[CLIENT-01]
   A1 --> N1[NOTIFY-01]
@@ -113,32 +141,37 @@ flowchart LR
   U29 --> QA
   U31 --> QA
   U32 --> QA
-  GP[Google Play 14-day closed test if personal account, Q-65] -.-> REL[Store release]
+  QA --> CT[Google Play closed test: >= 12 testers x 14 days, parallel to R1-07, Q-65]
+  CT --> PA[Play production access]
+  PA --> REL[Store release iOS + Android]
   QA --> REL
 ```
 
 **Critical path (backend), from now (AUTH-00 merged):** TECH-01 → PROFILE-06 (M) → AUTH-01 (M) → Ilgar chain PROFILE-03 (S) → PROFILE-01 (M) → SERVICE-01 (S) → CLIENT-01 (M) → APPT-01 (M) → BOOKING-01 (L) → BOOKING-02 (L) → NOTIFY-02 (M) → R1-07.
 
-Calculation with midpoints (S = 1, M = 2.5, L = 5): PROFILE-06 + AUTH-01 = 5 days (the old plan had AUTH-01 + AUTH-02 = 5 days at the same place, because AUTH-02 created accounts; now AUTH-01 does, and AUTH-02 moved off the path); Ilgar chain = 9.5 days; BOOKING-01 → BOOKING-02 → NOTIFY-02 = 12.5 days → **≈ 27 agent-days from TECH-01 to NOTIFY-02** — **unchanged** by D-56…D-60. Rufat in parallel with the Ilgar chain: AUTH-02 (2.5) + PROFILE-05 (2.5) + PROFILE-02 (2.5) + PROFILE-04 (1) = 8.5 of 9.5 days → slack shrinks from ≈ 2.5 to ≈ 1 day; if Rufat slips, BOOKING-01 waits. Option (Nigar): Ilgar takes SERVICE-01 later and Rufat takes PROFILE-04 after BOOKING-01 (it is not needed by booking).
+Calculation with midpoints (S = 1, M = 2.5, L = 5): PROFILE-06 + AUTH-01 = 5 days; Ilgar chain = 9.5 days; BOOKING-01 → BOOKING-02 → NOTIFY-02 = 12.5 days → **≈ 27 agent-days from TECH-01 to NOTIFY-02**. The security review (F-01…F-14) does not add a task to this path: AUTH-01 stays M (F-02, F-04, F-05 are inside it, at the upper end of M); AUTH-03 (S → M) and AUTH-04 (new S) are Ilgar's work after APPT-01, done in parallel with BOOKING-01/02 (Ilgar's load there: AUTH-03 2.5 + AUTH-04 1 + NOTIFY-01 1 = 4.5 of 12.5 days).
+**Risk:** Rufat's parallel window grows: AUTH-02 (2.5) + PROFILE-05 (2.5) + PROFILE-02 (2.5) + PROFILE-04 (S → M, 2.5) = 10 days against the 9.5-day Ilgar chain → BOOKING-01 starts ≈ 0.5 day later (path ≈ 27.5 days) unless reassigned. Recommendation (Nigar decides): Rufat does AUTH-02 → PROFILE-05 → PROFILE-02 → BOOKING-01 and **Ilgar takes PROFILE-04** after AUTH-04 (Rufat reviews, Leyla reviews; AUTH-02 building blocks exist by then) → Rufat window 7.5 days (slack ≈ 2 days), path stays ≈ 27 days.
 
-Mobile (not critical): UI-30 grows S → M (+1.5 days), new UI-32 (S, +1 day) — Yuri ≈ 18.5 days; Ivan unchanged (UI-21 stays M: three sign-in methods replace phone + OTP + password + strength + forgot-password).
+**Store release (Q-65, personal Google Play):** after NOTIFY-02 and the RC → R1-07 regression **in parallel with** the mandatory Google Play closed test (≥ 12 testers × 14 consecutive days, release-1 §11 rule 4) → Play production access (≥ 7 days planned, Q-73) → release. The closed test, not the code, sets the earliest release date: release ≥ RC + 14 days + production-access decision. The first production deploy (Tural's consent) must happen before the closed test starts.
 
-**Release-date risks outside the code (D-58):** (1) Google Play personal account → mandatory closed test, 12 testers × 14 days, before production access (Q-65) — must start ≥ 14 days before launch, in parallel with R1-07; (2) Apple Developer Program and Google OAuth clients are needed for UI-21 on real devices and for AUTH-02 staging tests, i.e. earlier than D-39 (Q-66).
+Mobile (not critical): UI-30 grows S → M → **L** (D-56, then F-01/F-06/F-07: +2.5 days), new UI-32 (S, +1 day) — Yuri ≈ 21 days; Ivan unchanged (UI-21 stays M: three sign-in methods replace phone + OTP + password + strength + forgot-password).
+
+**Release-date risks outside the code (D-58):** (1) Google Play personal account (Tural, Q-65) → mandatory closed test, ≥ 12 testers × 14 days, before production access — a separate stage in parallel with R1-07; testers = masters Tural knows (list ready ≥ 7 days before); (2) Apple Developer Program (personal) and Google OAuth clients are created in advance, when AUTH-02 staging tests / UI-21 on real devices need them; the email provider before staging; Nigar warns Tural beforehand (Tural, Q-66); hosting at the end (D-39).
 
 Parallel streams that start now (no backend needed):
-1. Aleksandra: **updated** prototypes — sign-in screen (Apple / Google / email, legal line), email + code screens, onboarding name step with phone, appointment card and detail with «Zəng et» / «Mesaj», Settings email + deletion by code; spec `specs/screens/A2-sign-in.md` (replaces `A2-password-and-reset.md`); plus those already planned.
-2. Ivan: UI-20 on mocks generated from OpenAPI 0.4.0.
+1. Aleksandra: **updated** prototypes — sign-in screen (Apple / Google / email, legal line, `err_email_sign_in_required`), email + code screens, onboarding name step with phone, appointment card and detail with «Zəng et» / «Mesaj», Settings email with the three-step change + support hint, «Bütün cihazlardan çıx», deletion by code or «Apple ilə təsdiqlə»; spec `specs/screens/A2-sign-in.md` (replaces `A2-password-and-reset.md`); plus those already planned.
+2. Ivan: UI-20 on mocks generated from OpenAPI 0.5.0 (regenerate if 0.4.0 was used: only auth, `/me/email/*`, `DELETE /v1/me` differ).
 3. Fidan: UI-10 on MSW mocks (no change from D-56…D-60 except `master.phoneNumber` = contact phone).
-4. Leyla: review of D-56 auth design (Q-68) before AUTH-01 starts.
+4. Leyla: review of D-56 auth design — **done** (`docs/security/R1-auth-passwordless-review.md`, Q-68 closed); open for Leyla: Q-71 (`GOOGLE_AZP_CLIENT_IDS`).
 
 Suggested sprint grouping:
 
 | Sprint | Backend | Web | Mobile |
 |---|---|---|---|
 | 1 | TECH-01, PROFILE-06, AUTH-01, PROFILE-03, PROFILE-01 | prototype review, scaffold, CSP/headers | UI-20, UI-21 (mocks → API) |
-| 2 | AUTH-02, PROFILE-05, PROFILE-02, PROFILE-04, SERVICE-01, CLIENT-01, APPT-01, AUTH-03 | UI-10 on mocks | UI-22, UI-23, UI-24, UI-25 |
+| 2 | AUTH-02, PROFILE-05, PROFILE-02, PROFILE-04, SERVICE-01, CLIENT-01, APPT-01, AUTH-03, AUTH-04 | UI-10 on mocks | UI-22, UI-23, UI-24, UI-25 |
 | 3 | BOOKING-01, BOOKING-02, NOTIFY-01, NOTIFY-02 | UI-10 integration | UI-26, UI-27, UI-28, UI-29, UI-30, UI-31, UI-32 |
-| 4 | fixes | fixes | fixes; R1-07 regression; Google Play closed test running if needed (Q-65) |
+| 4 | fixes | fixes | fixes; R1-07 regression; Google Play closed test (14 days, Q-65) |
 
 ## Blockers outside the team
 
@@ -146,9 +179,10 @@ Suggested sprint grouping:
 |---|---|---|
 | Buying `sheasy.az` + `sheasy.com` (D-38, D-47; at the end, D-39) | UI-10 deploy, CORS, share texts on prod, `no-reply@sheasy.az` sender domain | Tural |
 | Email provider account (choice by Qabil, R1-06) | AUTH-01 on staging/prod (dev uses stub) | Tural (account) + Qabil |
-| Apple Developer Program account; Sign in with Apple key; bundle id | AUTH-02 staging, UI-21 on device, store release (Q-66) | Tural (account) + Qabil |
+| Apple Developer Program account (**personal**, Q-66); Sign in with Apple key; bundle id; `sheasy.az` registered for Email Communication (blocker for App Store review, F-14) | AUTH-02 staging, UI-21 on device, store release — created in advance when needed | Tural (account) + Qabil |
 | Google Cloud project with OAuth clients (iOS, Android, server) | AUTH-02 staging, UI-21 on device (Q-66) | Tural (account) + Qabil |
-| Google Play developer account type (personal vs organization) — closed-test rule (Q-65) | store release on Android | Tural |
+| Google Play developer account — **personal** (Q-65); ≥ 15 testers for the 14-day closed test (masters Tural knows) | store release on Android | Tural (account, testers) + Nigar (list, Play Console) |
+| Support runbook with identity check (F-09); Privacy Policy / App Privacy / Data Safety items (F-14) — release-1 §8.2 | store submission | Nigar (+ Leyla review, lawyer for the Policy) |
 | Firebase project (FCM) for dev/stg/prod | NOTIFY-02, UI-29 | Tural (account) + Qabil |
 | Cloudflare account for Turnstile keys (only to be able to switch `BOOKING_CAPTCHA_ENABLED` on; dev uses Cloudflare test keys) | BOOKING-02 / UI-10 on prod | Tural (account, D-39) + Qabil |
 | Lawyer opinion on EU storage and US sub-processors (Q-55) — now incl. the email provider, Google and Apple sign-in | public release | Tural |

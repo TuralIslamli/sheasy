@@ -1,8 +1,8 @@
 # Data Models
 
-Status: R1 (Release 1), draft for review · Updated 2026-11-29 by Sergei (D-56 email / Google / Apple sign-in, D-59 business workspace, entitlements, events; earlier: D-43 schedule, D-45 no limits, D-46 deletion, D-48 security)
+Status: R1 (Release 1), draft for review · Updated 2026-11-29 by Sergei (security review F-01…F-14: Redis keys §14, Apple token format §2; D-56 email / Google / Apple sign-in, D-59 business workspace, entitlements, events; earlier: D-43 schedule, D-45 no limits, D-46 deletion, D-48 security)
 Database: PostgreSQL 16 (ADR-0002), migrations with Flyway. Ephemeral state: Redis (ADR-0004).
-Scope: `specs/release-1.md`. API contract: `specs/api.openapi.yaml` 0.4.0.
+Scope: `specs/release-1.md`. API contract: `specs/api.openapi.yaml` 0.5.0.
 Migration: `apps/backend/src/main/resources/db/migration/V1__baseline.sql` is merged but has not been applied to any shared database; it is rewritten to this document by task PROFILE-06 (§14 lists every change).
 
 ## Conventions
@@ -52,7 +52,7 @@ A person who signs in. Holds identity and session data only — no business data
 | `email_is_private_relay` | boolean | no | `false` | `true` when `email` ends with `@privaterelay.appleid.com` (Apple «Hide My Email») |
 | `locale` | varchar(2) | no | `'az'` | `CHECK (locale IN ('az','ru','en'))`; language of push and emails |
 | `status` | varchar(16) | no | `'active'` | `CHECK (status IN ('active'))` — only value in R1; kept for future blocking |
-| `tokens_valid_after` | timestamptz | no | `now()` | access tokens with `iat` < this value (truncated to seconds) are rejected; set to `now()` when refresh-token reuse is detected (release-1 §6.4) |
+| `tokens_valid_after` | timestamptz | no | `now()` | access tokens with `iat` < this value (truncated to seconds) are rejected; set to `now()` when refresh-token reuse is detected, on «log out on all devices» and on a change of email (release-1 §6.4, §6.20) |
 | `last_login_at` | timestamptz | yes | | last successful sign-in (any method; refresh does not count) |
 | `terms_accepted_at` | timestamptz | no | | set at account creation (D-48) |
 | `terms_version` | varchar(16) | no | | accepted Terms version, e.g. `2026-12-01` |
@@ -71,7 +71,7 @@ External sign-in identities linked to a user (Google, Apple). Email sign-in uses
 | `user_id` | uuid | no | | FK → `users.id` ON DELETE CASCADE |
 | `provider` | varchar(8) | no | | `CHECK (provider IN ('google','apple'))` |
 | `provider_subject` | varchar(255) | no | | `sub` claim of the provider ID token; stable per provider account |
-| `apple_refresh_token_enc` | text | yes | | Apple only: refresh token from the `authorizationCode` exchange, encrypted with AES-256-GCM (`APPLE_TOKEN_ENC_KEY`), format `base64(nonce ‖ ciphertext ‖ tag)`; used only to revoke on account deletion; never logged, never returned |
+| `apple_refresh_token_enc` | text | yes | | Apple only: refresh token from the `authorizationCode` exchange, encrypted with AES-256-GCM (`APPLE_TOKEN_ENC_KEY`, base64 of exactly 32 bytes), random 12-byte nonce, AAD = this row's `id` as the 36-char lower-case UUID string (UTF-8), stored as `v1:` + `base64(nonce ‖ ciphertext ‖ tag)` (`v1` = key version, for rotation); a value without a known version prefix or failing authentication is treated as «no token»; used only to revoke on account deletion; never logged, never returned |
 | `last_used_at` | timestamptz | no | `now()` | |
 | `created_at`, `updated_at` | timestamptz | no | `now()` | |
 
@@ -279,7 +279,7 @@ FCM registrations for push (D-32). Devices belong to the **user** (a person's ph
 | `created_at` | timestamptz | no | `now()` | |
 
 Indexes: `UNIQUE (md5(fcm_token))` (D-51; tokens up to 4096 chars exceed the btree row limit); `(user_id, last_seen_at)`.
-Max 10 per user (the least recently seen is deleted on the 11th). Push language is taken from `users.locale`. Push about a business event (`booking.created`) goes to the devices of every member of the business with role `owner` (R1: one user).
+Max 10 per user (the least recently seen is deleted on the 11th). All rows of the user are deleted by «log out on all devices»; all rows except the caller's `deviceId` are deleted on a change of email (release-1 §6.4 rule 8, §6.20). Push language is taken from `users.locale`. Push about a business event (`booking.created`) goes to the devices of every member of the business with role `owner` (R1: one user).
 
 ## 12. `business_entitlements`
 
@@ -336,7 +336,7 @@ Catalog R1 (`schema_version = 1`):
 
 | Key | Value | TTL |
 |---|---|---|
-| `otp:ch:{challengeId}` | `{emailHash, purpose, codeHash, attempts, userId?}`; `purpose ∈ {sign_in, email_change, account_deletion}` | 600 s |
+| `otp:ch:{challengeId}` | `{emailHash, purpose, codeHash, attempts, userId?, newEmail?, locale?}`; `purpose ∈ {sign_in, email_change_current, email_change_new, account_deletion}`; `emailHash` = hash of the address the code was sent to; `newEmail` + `locale` only for `email_change_*` (see note below) | 600 s |
 | `otp:last:{purpose}:{emailHash}` | timestamp of last send (resend cooldown) | 60 s |
 | `otp:mail:h:{emailHash}` / `otp:mail:d:{emailHash}` | emails sent to the address | rolling 3600 s / 86400 s |
 | `otp:mail:global:{yyyy-MM-dd}` | emails sent per local day (Asia/Baku), compared with `EMAIL_DAILY_CAP` | 172800 s |
@@ -344,9 +344,11 @@ Catalog R1 (`schema_version = 1`):
 | `otp:ip:h:{ipHash}` / `otp:ip:d:{ipHash}` | code requests from the IP | rolling 3600 s / 86400 s |
 | `otp:verify:ip:{ipHash}` | wrong codes from the IP | rolling 3600 s |
 | `otp:lock:{purpose}:{emailHash}` | lock after 3 wrong attempts | 600 s |
-| `otp:user:{purpose}:{userId}` | authenticated code requests (email change, deletion) | 86400 s |
-| `social:ip:{ipHash}` | Google / Apple sign-in attempts | 900 s |
-| `rt:{tokenHash}` | `{userId, familyId, rotatedAt?, childHash?}` refresh token; `rotatedAt` + `childHash` used for the 30 s reuse grace (release-1 §6.4) | 30 days |
+| `otp:user:{purpose}:{userId}` | authenticated code requests; `purpose ∈ {email_change, account_deletion}` (step 1 of the email change counts as `email_change`); limit `OTP_USER_DAILY` | 86400 s |
+| `logoutall:user:{userId}` | «log out on all devices» calls (5 per rolling 60 min) | 3600 s |
+| `cfg:email_daily_cap` | optional runtime override of `EMAIL_DAILY_CAP` (integer 1–100000; absent = config value); read at most every 60 s | none (deleted by hand) |
+| `social:ip:{ipHash}` | Google / Apple sign-in attempts and Apple confirmations of account deletion (limit `SOCIAL_IP_15MIN`) | 900 s |
+| `rt:{tokenHash}` | `{userId, familyId, rotatedAt?, childHash?, superseded?}` refresh token; `rotatedAt` + `childHash` used for the 30 s reuse grace; `superseded = true` marks a child replaced inside the grace — it stays until its own TTL ends and presenting it is reuse (release-1 §6.4 rule 4) | 30 days |
 | `rt:user:{userId}` | sorted set of active `familyId` by creation (max 10) | 30 days |
 | `slugchk:{userId}` | availability-check counter | 60 s |
 | `idem:booking:{key}` | `{requestHash, status, responseBody}` — body contains client name and business contact phone; values never logged | 24 h |
@@ -356,6 +358,9 @@ Catalog R1 (`schema_version = 1`):
 | `jwks:{google\|apple}` | cached provider JWKS | per provider `Cache-Control`, max 86400 s |
 
 `emailHash`, `ipHash` = HMAC-SHA256 with `HMAC_SECRET` (no raw PII in Redis keys or values). Redis must not have persistent dumps outside the provider (D-48).
+Exception: `otp:ch:*` of purposes `email_change_current` / `email_change_new` hold `newEmail` in plain text for ≤ 600 s, because the server must send the code to it in step 2; like `idem:booking:*`, these values are never logged and never returned.
+
+**Atomic code check (F-02).** Verification of any `otp:ch:*` challenge (all purposes, one `EmailCodeService`) runs as one Redis Lua script that receives `challengeId`, the computed `codeHash` of the submitted code, the expected `purpose` and `userId?`, and in one step: (1) returns `locked` if `otp:lock:{purpose}:{emailHash}` exists; (2) returns `expired` if the challenge is missing or its `purpose` / `userId` differ; (3) compares `codeHash` with the stored hash; (4) on a match `DEL`s the challenge and returns `ok` with the stored fields; (5) on a mismatch increments `attempts`, and at `attempts = 3` `DEL`s the challenge and `SET`s the lock `EX 600`, returning `wrong` with `attemptsLeft`. The constant-time comparison requirement is met because the compared values are SHA-256 hashes computed outside the script; no read–compare–write runs in application code. Restoring a challenge (on `LEGAL_VERSION_MISMATCH` or `503` in step 2 of the email change) re-creates it with the same fields and the remaining TTL.
 
 ## 15. Deferred entities (not created in R1 migrations)
 
@@ -391,4 +396,5 @@ Code already in `main` that depends on the old schema (AUTH-00) and must follow 
 | 2026-11-28 | Removed `users.email`; `profession` → `sectors[]`; added slugs table, booking flags, `online_bookings`, `devices`; appointment snapshots; services soft delete; clients `last_activity_at` | Phone + password auth (then), R1 scope |
 | 2026-11-29 | `working_hours` → `working_days` + `working_breaks`; `days_off`; `client_phone_hash`; Terms/Privacy columns; no services limit | D-43, D-45, D-48 |
 | 2026-11-29 | **SMS-OTP and password removed**: `users.phone_number`, `password_hash`, `password_changed_at` and the SMS Redis keys (`otp:sms:*`, `vt:*`, `login:*`) are gone; added `users.email*`, `auth_identities`, `tokens_valid_after`; master phone moved to `businesses.contact_phone` (not verified) | D-56 |
+| 2026-11-29 | Security review F-01…F-14: email change purposes `email_change_current` / `email_change_new`; `superseded` refresh children; `cfg:email_daily_cap`, `logoutall:user:*`; atomic Lua check of codes; Apple token format `v1:` + AAD; devices deleted on logout-all / email change. No table or column change (V1 baseline and §16 unchanged) | F-01…F-08 |
 | 2026-11-29 | `master_profiles` → `businesses` + `business_members`; `master_id` → `business_id`; `master_slugs` → `business_slugs`; `subscription_tier` moved to `businesses`; new `business_entitlements`, `domain_events` | D-59 |
