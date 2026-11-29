@@ -47,6 +47,11 @@ public class SessionService {
     private static final String TOKEN = "rt:";
     private static final String USER = "rt:user:";
     private static final int TOKEN_BYTES = 32;
+    /**
+     * Issued tokens are 43 chars (32 bytes base64url). Anything longer than 64 cannot be ours and is answered as an
+     * unknown token without hashing or Redis (security review AUTH-01 I-5; the spec has no maxLength, so no 400).
+     */
+    static final int MAX_TOKEN_LENGTH = 64;
 
     private static final RedisScript<Long> ISSUE = new DefaultRedisScript<>("""
             redis.call('HSET', KEYS[1], 'userId', ARGV[1], 'familyId', ARGV[2])
@@ -72,6 +77,7 @@ public class SessionService {
             local now = tonumber(ARGV[2])
             if rotatedAt then
               if now - tonumber(rotatedAt) > tonumber(ARGV[3]) then return {'reuse', userId} end
+              if childHash and redis.call('HEXISTS', ARGV[5] .. childHash, 'rotatedAt') == 1 then return {'reuse', userId} end
               if childHash and redis.call('EXISTS', ARGV[5] .. childHash) == 1 then
                 redis.call('HSET', ARGV[5] .. childHash, 'superseded', 'true')
               end
@@ -127,6 +133,9 @@ public class SessionService {
      *                      sessions of the user are revoked and {@code tokens_valid_after} moves to now
      */
     public Tokens refresh(String refreshToken) {
+        if (refreshToken.length() > MAX_TOKEN_LENGTH) {
+            throw invalid();
+        }
         String newToken = newRefreshToken();
         List<?> result = redis.execute(ROTATE, List.of(TOKEN + sha256(refreshToken)), sha256(newToken),
                 Long.toString(clock.millis()), Long.toString(REUSE_GRACE.toMillis()), Long.toString(REFRESH_TTL.toMillis()),
@@ -145,6 +154,9 @@ public class SessionService {
 
     /** Revokes the session of {@code refreshToken} if it belongs to {@code userId} (logout); otherwise does nothing. */
     public void revoke(UUID userId, String refreshToken) {
+        if (refreshToken.length() > MAX_TOKEN_LENGTH) {
+            return;
+        }
         String key = TOKEN + sha256(refreshToken);
         List<Object> fields = redis.opsForHash().multiGet(key, List.<Object>of("userId", "familyId"));
         if (userId.toString().equals(fields.get(0)) && fields.get(1) != null) {

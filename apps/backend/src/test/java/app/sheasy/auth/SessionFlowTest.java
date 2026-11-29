@@ -78,6 +78,28 @@ class SessionFlowTest extends AuthIntegrationTest {
         assertThat(secure(otherAccess)).isEqualTo(401);
     }
 
+    /** Security review AUTH-01 L-1: T0→T1→T1a inside the grace, then T0 again is reuse, not a second live branch. */
+    @Test
+    void retryOfParentWhoseChildWasAlreadyRotatedIsReuse() throws Exception {
+        UUID user = createUserWithEmail(newEmail());
+        SessionService.Tokens first = sessions.issue(user);
+        SessionService.Tokens other = sessions.issue(user);
+
+        JsonNode t1 = json(refresh(first.refreshToken()));
+        clock.advance(Duration.ofSeconds(2));
+        MvcResult t1aResult = refresh(t1.path("refreshToken").asText());
+        assertThat(t1aResult.getResponse().getStatus()).isEqualTo(200);
+        JsonNode t1a = json(t1aResult);
+
+        clock.advance(Duration.ofSeconds(3));
+        assertError(refresh(first.refreshToken()), 401, "INVALID_REFRESH_TOKEN");
+
+        assertError(refresh(t1a.path("refreshToken").asText()), 401, "INVALID_REFRESH_TOKEN");
+        assertError(refresh(other.refreshToken()), 401, "INVALID_REFRESH_TOKEN");
+        assertThat(secure(t1a.path("accessToken").asText())).isEqualTo(401);
+        assertThat(secure(other.accessToken())).isEqualTo(401);
+    }
+
     @Test
     void parallelRefreshesWithOneTokenStayInOneFamily() throws Exception {
         UUID user = createUserWithEmail(newEmail());
@@ -183,6 +205,23 @@ class SessionFlowTest extends AuthIntegrationTest {
     @Test
     void unknownRefreshTokenIsInvalid() throws Exception {
         assertError(refresh("unknown-token"), 401, "INVALID_REFRESH_TOKEN");
+    }
+
+    /** Security review AUTH-01 I-5: a token longer than 64 chars is unknown without touching Redis. */
+    @Test
+    void overlongRefreshTokenIsInvalidAndLogoutStaysIdempotent() throws Exception {
+        UUID user = createUserWithEmail(newEmail());
+        SessionService.Tokens tokens = sessions.issue(user);
+        assertThat(tokens.refreshToken()).hasSize(43).hasSizeLessThanOrEqualTo(SessionService.MAX_TOKEN_LENGTH);
+        String overlong = "a".repeat(SessionService.MAX_TOKEN_LENGTH + 1);
+        long keysBefore = redis.keys("*").size();
+
+        assertError(refresh(overlong), 401, "INVALID_REFRESH_TOKEN");
+        assertThat(logout(tokens.accessToken(), "{\"refreshToken\":\"" + overlong + "\"}").getResponse().getStatus())
+                .isEqualTo(204);
+
+        assertThat(redis.keys("*")).hasSize((int) keysBefore);
+        assertThat(refresh(tokens.refreshToken()).getResponse().getStatus()).isEqualTo(200);
     }
 
     @Test
