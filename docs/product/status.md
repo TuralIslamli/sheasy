@@ -29,6 +29,20 @@
 
 Figma экспортирована в `docs/design/figma-export/`, аудит Aleksandra — `docs/design/figma-audit.md`. В Figma только тёмная тема; нарисованы Home, Calendar (неделя/месяц), выбор сферы, частично регистрация, вход, OTP и Analytics (4 фрейма); нет 12 экранов (A1, A5, A6, M4–M6, M8–M13). Analytics в Figma расходится с D-06 (Q-18).
 
+## Очередь работ (D-55: не больше 2 агентов одновременно)
+
+Слот 1 — критический путь backend, слот 2 — ревью/QA или параллельная работа без зависимостей.
+
+| # | Слот 1 (критический путь) | Слот 2 |
+|---|---|---|
+| 1 | Rufat: правки AUTH-00 по ревью (PR #19) | — |
+| 2 | Rufat: TECH-01 обновление Spring Boot (D-52) | Idrak + Leyla: повторная проверка AUTH-00 → merge |
+| 3 | Rufat: AUTH-01 OTP | Fidan: UI-10 страница записи на моках |
+| 4 | Rufat: AUTH-02 регистрация/вход | Leyla/Idrak: ревью AUTH-01 |
+| 5 | Ilgar: PROFILE-03 → PROFILE-01 → SERVICE-01 → CLIENT-01 → APPT-01 | Rufat: PROFILE-05 → PROFILE-02 → PROFILE-04 (с ревью Ilgar) |
+| 6 | Rufat: BOOKING-01 → BOOKING-02 → NOTIFY-02 | Ivan: UI-20 → UI-21; Yuri: экраны по готовым API |
+| 7 | Ivan/Yuri: интеграция mobile; Fidan: UI-10 на реальном API | Idrak: регресс R1, Leyla: аудит перед бетой |
+
 ## Ждём от Tural
 
 1. Решения по Q-04…Q-11 (PO пройдёт их по одному).
