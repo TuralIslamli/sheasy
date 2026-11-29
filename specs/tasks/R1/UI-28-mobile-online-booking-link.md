@@ -1,16 +1,16 @@
 ## 🎫 TASK: [UI-28] Mobile: «Online qeyd» screen — share link, readiness, slug, settings
 
-Owner: **Yuri** (junior), review **Ivan** · Complexity: **M**
+Owner: **Yuri** (junior), review **Ivan** · Complexity: **M** · Updated 2026-11-29 (D-43, D-44, D-47)
 
 ### Context
-The point of R1: the master shares `{WEB_DOMAIN}/<slug>` and gets bookings (D-29). The screen guides the master to readiness.
+The point of R1: the master shares `https://sheasy.az/<slug>` (`{WEB_DOMAIN}`, D-47) and gets bookings (D-29). Clients cannot cancel or reschedule themselves — they call the master, whose phone is shown after booking (D-44). The screen guides the master to readiness.
 
 ### Figma reference
 Not drawn. HTML prototype by Aleksandra `docs/design/prototypes/online-booking/`. node ID = <TO_FILL_FROM_FIGMA_MCP>.
 
 ### Screen states
-- Ready: link card `{publicUrl}` with «Kopyala» and «Paylaş», switch «Online qeyd aktivdir», buffer picker (0/5/10/15/20/30 dəq), «Linki dəyiş».
-- Not ready: checklist from `bookingReadiness.missing` with shortcuts: `display_name` → name edit, `services` → UI-23, `working_hours` → UI-24, `booking_disabled` → switch.
+- Ready: link card `{publicUrl}` with «Kopyala» and «Paylaş», info line `phone_shown_to_client`, switch «Online qeyd aktivdir», buffer picker (0/5/10/15/20/30 dəq), «Linki dəyiş», row «İş qrafiki» → UI-24.
+- Not ready: checklist from `bookingReadiness.missing` with shortcuts: `display_name` → name edit, `services` → UI-23, `working_hours` → «İş qrafiki» (UI-24), `booking_disabled` → switch.
 - Push disabled warning (`push_disabled_warning` + «Ayarları aç»).
 - Slug edit sheet: input with live availability (debounce 400 ms) — available ✓ / `invalid` / `reserved` / `taken`; save; `429 SLUG_CHANGE_LIMIT` → `err_slug_limit`.
 - Light/dark.
@@ -24,6 +24,7 @@ Not drawn. HTML prototype by Aleksandra `docs/design/prototypes/online-booking/`
 2. Slug input lower-cases, allows `a–z 0–9 -`, 3–30.
 3. Info under slug field: «Köhnə link də işləyəcək».
 4. First open triggers the push permission pre-prompt (UI-29).
+5. `publicUrl` is shown exactly as returned by `GET /v1/me` (never built in the app).
 
 ### Data
 `GET /v1/me`, `PATCH /v1/me/profile {bookingEnabled|bufferMinutes|displayName}`, `PUT /v1/me/profile/slug`, `GET /v1/me/profile/slug-availability`.
@@ -32,6 +33,7 @@ Not drawn. HTML prototype by Aleksandra `docs/design/prototypes/online-booking/`
 `booking_link_title`, `booking_not_ready`, `push_disabled_warning` (release-1 §9), plus:
 | Key | AZ | RU | EN |
 |---|---|---|---|
+| `phone_shown_to_client` | Nömrəniz qeydiyyatdan sonra müştəriyə göstərilir | Ваш номер показывается клиенту после записи | Your number is shown to the client after booking |
 | `copy` | Kopyala | Копировать | Copy |
 | `share` | Paylaş | Поделиться | Share |
 | `copied` | Kopyalandı | Скопировано | Copied |
@@ -55,6 +57,8 @@ Not drawn. HTML prototype by Aleksandra `docs/design/prototypes/online-booking/`
 - [ ] When typing a taken slug, then `slug_taken` appears; on an available slug ✓ appears.
 - [ ] When the switch is turned off, then `PATCH {bookingEnabled:false}` is sent and the checklist shows `missing_booking_disabled`.
 - [ ] Buffer selection sends `bufferMinutes`.
+- [ ] In the ready state `phone_shown_to_client` is visible under the link card.
+- [ ] The share text contains `https://sheasy.az/<slug>` when the API returns that `publicUrl`.
 
 ### Definition of Done
 analyze clean; widget tests for ready / not ready / slug states; golden for share card light+dark; AZ/RU/EN.

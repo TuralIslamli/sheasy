@@ -1,7 +1,7 @@
 # Push Matrix
 
-Status: R1 (Release 1) · Updated 2026-11-28 by Sergei
-Decisions: D-25 (Free only now), D-32 (master gets a push about a new online booking; no SMS to the client in R1). Closes Q-10 for R1.
+Status: R1 (Release 1) · Updated 2026-11-29 by Sergei
+Decisions: D-25 (Free only now), D-32 (master gets a push about a new online booking; no SMS to the client in R1), D-40 (closes Q-10), D-43 (no push about schedule conflicts), D-44 (client never cancels), D-48 (Android private notifications; client name + service accepted).
 Channel: Firebase Cloud Messaging (FCM) for iOS and Android. Device registration: `POST /v1/devices` (`specs/api.openapi.yaml`).
 
 ## Principle
@@ -15,6 +15,7 @@ Push goes only to the side that did **not** perform the action (PRD §5). In R1 
 | `booking.created` — online booking created | Client (web) | Master, all registered devices | Push (FCM) | Immediately after DB commit; target p95 ≤ 60 s to device | Free | **Yes** |
 | Appointment created / edited / cancelled by master | Master | — | — | — | — | No push (actor is the master) |
 | Status change by master | Master | — | — | — | — | No push |
+| Master changes working hours / breaks / days off and existing appointments fall outside the schedule (D-43) | Master | — | — | — | — | No push; conflicts are shown in the app (release-1 §6.9.3); clients are not notified |
 
 ## Deferred (not in R1)
 
@@ -22,7 +23,8 @@ Push goes only to the side that did **not** perform the action (PRD §5). In R1 
 |---|---|---|---|---|
 | Master created / cancelled / moved an appointment | Client | Push / SMS | PRD §5 (Pro) | D-32: no SMS to client in R1; client has no app |
 | Reminder 24 h and 1 h before | Client | Push / SMS | PRD P-03 | D-25, D-32 |
-| Client cancelled online booking | Master | Push | PRD §5 | Client self-cancel not in R1 (Q-35) |
+| Client cancelled online booking | Master | Push | PRD §5 | The client cannot cancel or reschedule; only the master does (D-44) |
+| Schedule change affects a client's booking | Client | Push / SMS | — | Client has no channel in R1 (D-32); the master calls |
 | Subscription activated | Master | Push | old draft | Pro deferred (D-25) |
 
 ## `booking.created` payload
@@ -37,7 +39,8 @@ FCM message (HTTP v1 API):
 | `data.appointmentId` | appointment UUID |
 | `android.priority` | `high` |
 | `android.ttl` | `86400s` |
-| `android.notification.channel_id` | `bookings` (name AZ «Online qeydlər» · RU «Онлайн-записи» · EN «Online bookings») |
+| `android.notification.channel_id` | `bookings` (name AZ «Online qeydlər» · RU «Онлайн-записи» · EN «Online bookings»); channel lock-screen visibility `private` (created by the app, UI-29) |
+| `android.notification.visibility` | `PRIVATE` (D-48): on a secure lock screen the content (client name, service) is hidden until unlock |
 | `apns.headers.apns-priority` | `10` |
 | `apns.headers.apns-expiration` | now + 86 400 s |
 | `apns.payload.aps.sound` | `default` |
@@ -50,7 +53,9 @@ Formatting:
 - `time` = `HH:mm` (24 h).
 - Example AZ: «Aysel · Manikür + Örtük · sabah, 14:30».
 
-Never included: client phone, notes, price, master data, any token. ⚠️ Assumption (needs confirmation, Leyla): client name on the lock screen is acceptable — Q-42.
+Never included: client phone, notes, price, master data, any token, day-off labels.
+
+Lock screen (D-48): Android — `visibility = PRIVATE`; the exact rendering on a secure lock screen is OS-dependent (title only, or app name with «Contents hidden»); in both cases the client name and service are not visible before unlock (⚠️ Assumption, Leyla, Q-60 f). iOS — no change: the system setting «Show Previews: When Unlocked» (default) hides the body until unlock. The Privacy Policy names Google FCM and Apple APNs as recipients of the notification text (Q-56).
 
 ## Rules
 

@@ -1,6 +1,6 @@
 ## 🎫 TASK: [NOTIFY-02] Send push to the master about a new online booking
 
-Owner: **Rufat** (senior) · Complexity: **M** · Security review: **Leyla** (PII in push, Q-42)
+Owner: **Rufat** (senior) · Complexity: **M** · Security review: **Leyla** (PII in push) · Updated 2026-11-29 (D-48)
 
 ### Context
 D-32: the master learns about a new online booking by push (FCM, Free). This is the only push in R1.
@@ -16,13 +16,14 @@ Consumer of `booking.created` (from BOOKING-02), FCM HTTP v1 client, localized t
 2. Recipients: all `devices` of the master's user (≤ 10). None → nothing sent, no error.
 3. Title by `users.locale`: AZ «Yeni online qeyd» · RU «Новая онлайн-запись» · EN «New online booking».
 4. Body `{clientName} · {serviceName} · {date}, {time}`: `clientName` = name entered (bookedName if present, else client name), max 30 chars + `…`; `serviceName` max 30 chars + `…`; `date` in Asia/Baku — today: «bu gün» / «сегодня» / «today», tomorrow: «sabah» / «завтра» / «tomorrow», else AZ `2 dekabr`, RU `2 декабря`, EN `2 December`; `time` `HH:mm`.
-5. Data: `type = booking.created`, `appointmentId`. Android: `priority=high`, `ttl=86400s`, `channel_id=bookings`. APNs: `apns-priority=10`, `apns-expiration=now+86400`, `sound=default`.
+5. Data: `type = booking.created`, `appointmentId`. Android: `priority=high`, `ttl=86400s`, `notification.channel_id=bookings`, `notification.visibility=PRIVATE` (D-48: content hidden on a secure lock screen). APNs: `apns-priority=10`, `apns-expiration=now+86400`, `sound=default`.
 6. Never in payload: phones, notes, price, tokens.
 7. Retries on 5xx / timeout / `UNAVAILABLE` / `INTERNAL`: 3 retries after 2 s, 10 s, 60 s; then log `push_failed` with `appointmentId`, device `id`, error code.
 8. `UNREGISTERED` or token `INVALID_ARGUMENT` → delete the device row, no retry.
 9. At most one successful send per (`appointmentId`, device `id`) — dedupe key in Redis 24 h.
 10. Sending is asynchronous (does not block the booking response); target p95 from commit to FCM accept ≤ 10 s.
-11. ⚠️ Assumption (Q-42): client name visible on lock screen.
+11. Client name (≤ 30 chars) and service name in the body are accepted (D-48); on Android they are hidden on a secure lock screen by rule 5, on iOS by the default system preview setting.
+12. No push about schedule changes or conflicts (D-43).
 
 ### ✅ Acceptance Criteria
 **Validation**
@@ -42,6 +43,7 @@ Consumer of `booking.created` (from BOOKING-02), FCM HTTP v1 client, localized t
 
 **Security**
 - [ ] Payload contains no `+994`, no notes, no price (assert on captured request).
+- [ ] Captured FCM request has `android.notification.visibility = "PRIVATE"`.
 - [ ] Logs contain no FCM token, no client name, no body text.
 - [ ] FCM credentials only from env `FCM_CREDENTIALS`.
 

@@ -18,7 +18,7 @@ Not drawn (M9). HTML prototype by Aleksandra `docs/design/prototypes/clients/`. 
 - Light/dark.
 
 ### Components
-`ClientsScreen`, `ClientListItem`, `ClientDetailScreen`, `ClientEditSheet`. Bottom Nav 4th slot = «Müştərilər» in R1 (⚠️ Q-44; Analytics comes in R2).
+`ClientsScreen`, `ClientListItem`, `ClientDetailScreen`, `ClientEditSheet`. Bottom Nav 4th slot = «Müştərilər» in R1 (D-41; Analytics comes in R2).
 
 ### Business rules
 1. Search debounce 300 ms, min 1 char; digits search the phone.

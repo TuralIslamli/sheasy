@@ -1,6 +1,6 @@
 ## 🎫 TASK: [PROFILE-01] Implement current master, profile update and booking readiness
 
-Owner: **Ilgar** (junior), review **Rufat** · Complexity: **M**
+Owner: **Ilgar** (junior), review **Rufat** · Complexity: **M** · Updated 2026-11-29 (D-43, D-47)
 
 ### Context
 Mobile needs one call to know who the master is, whether onboarding is done (D-20), and whether the public booking page is ready. Onboarding steps and Settings write the same profile.
@@ -19,9 +19,9 @@ Onboarding: `PATCH /v1/me/profile {sectors}` → `PATCH {displayName}` → `PUT 
 5. `locale` (PATCH /v1/me) ∈ {az, ru, en}.
 6. Empty body `{}` → `400 VALIDATION_ERROR`.
 7. Setting `displayName` triggers slug auto-regeneration (implemented in PROFILE-02) — call the slug service in the same transaction.
-8. `bookingReadiness.missing` in fixed order: `display_name` (name null), `services` (0 active non-deleted services), `working_hours` (0 intervals), `booking_disabled` (`bookingEnabled=false`); `ready = missing is empty`.
-9. `publicUrl = "https://" + WEB_DOMAIN + "/" + slug` (WEB_DOMAIN from config, Q-48).
-10. `subscriptionTier` is always `free` (D-25).
+8. `bookingReadiness.missing` in fixed order: `display_name` (name null), `services` (0 active non-deleted services), `working_hours` (no `working_days` row = no weekday with `isWorking=true`), `booking_disabled` (`bookingEnabled=false`); `ready = missing is empty`. Days off do not affect readiness (D-43).
+9. `publicUrl = "https://" + WEB_DOMAIN + "/" + slug`; `WEB_DOMAIN` from config, production `sheasy.az` (D-47), e.g. `https://sheasy.az/aynur-nails`.
+10. `subscriptionTier` is always `free` (D-25); no feature is limited by tier (D-45).
 
 ### ✅ Acceptance Criteria
 **Validation**
@@ -38,7 +38,8 @@ Onboarding: `PATCH /v1/me/profile {sectors}` → `PATCH {displayName}` → `PUT 
 - [ ] When all prerequisites are met, then `ready = true`, `missing = []`.
 - [ ] When `onboardingCompleted=true` is sent twice, then `onboardingCompletedAt` equals the first timestamp.
 - [ ] When `PATCH /v1/me {locale:"ru"}`, then `GET /v1/me` → `locale = ru`.
-- [ ] `publicUrl` equals `https://{WEB_DOMAIN}/{slug}` with configured domain.
+- [ ] `publicUrl` equals `https://{WEB_DOMAIN}/{slug}` with the configured domain (`https://sheasy.az/<slug>` with `WEB_DOMAIN=sheasy.az`).
+- [ ] When the only working weekday is covered by a day off this week, then `working_hours` is not in `missing`.
 
 **Error Handling**
 - [ ] When the body is `{}`, then `400 VALIDATION_ERROR`.

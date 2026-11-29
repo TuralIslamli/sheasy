@@ -1,6 +1,6 @@
 ## 🎫 TASK: [APPT-01] Implement master appointments: create, edit, status, list
 
-Owner: **Ilgar** (junior), review **Rufat** · Complexity: **M**
+Owner: **Ilgar** (junior), review **Rufat** · Complexity: **M** · Updated 2026-11-29 (D-43, D-44)
 
 ### Context
 The calendar is the core of R1: the master creates, edits and cancels appointments and marks visits (D-30). Online bookings land in the same table (BOOKING-02).
@@ -18,10 +18,10 @@ The calendar is the core of R1: the master creates, edits and cancels appointmen
 2. `serviceId` (active or inactive, not deleted, own) → defaults `serviceName`, `durationMinutes`, `priceAmount` from service; explicit values override. Unknown/deleted/foreign → `404 SERVICE_NOT_FOUND`. Without `serviceId`: `serviceName` and `durationMinutes` required (`400 VALIDATION_ERROR`), `priceAmount` default `"0.00"`.
 3. `durationMinutes` 5–720, multiple of 5; `priceAmount` per Money pattern 0–10000; `notes` 0–500.
 4. `startsAt` on a 5-minute boundary (seconds = 0) and within now − 365 d … now + 365 d → else `400 VALIDATION_ERROR`. `endsAt = startsAt + durationMinutes`.
-5. Overlap: any non-cancelled appointment of the master with `A.startsAt < endsAt AND startsAt < A.endsAt` (excluding itself on edit) → `409 APPOINTMENT_OVERLAP`, `details.conflicts = [{id, startsAt, endsAt}]`, unless `allowOverlap = true`. Working hours are not checked for manual appointments.
+5. Overlap: any non-cancelled appointment of the master with `A.startsAt < endsAt AND startsAt < A.endsAt` (excluding itself on edit) → `409 APPOINTMENT_OVERLAP`, `details.conflicts = [{id, startsAt, endsAt}]`, unless `allowOverlap = true`. Working hours, breaks and days off are not checked for manual appointments (no warning, D-43; they appear in `GET /v1/me/schedule-conflicts`, PROFILE-05).
 6. New appointment: `status = scheduled`, `source = manual`.
 7. PATCH only when `status = scheduled` → else `409 APPOINTMENT_NOT_EDITABLE`. Allowed fields: `clientId`, `serviceId` (null = custom), `serviceName`, `durationMinutes`, `priceAmount`, `startsAt`, `notes`. Changing `serviceId` re-applies defaults for fields not given in the same request. Rules 3–5 apply. `source` never changes.
-8. Status transitions: scheduled→completed|no_show only if `startsAt ≤ now`; scheduled→cancelled any time; completed↔no_show; completed|no_show→scheduled; cancelled → nothing. Else `409 INVALID_STATUS_TRANSITION` with `details.from`, `details.to`. Same status → `200` no change. Set `status_changed_at`; `cancelled_at` when cancelled. ⚠️ Assumption (Q-40): no automatic status changes.
+8. Status transitions: scheduled→completed|no_show only if `startsAt ≤ now`; scheduled→cancelled any time; completed↔no_show; completed|no_show→scheduled; cancelled → nothing. Else `409 INVALID_STATUS_TRANSITION` with `details.from`, `details.to`. Same status → `200` no change. Set `status_changed_at`; `cancelled_at` when cancelled. No automatic status changes (D-41).
 9. List: `from`, `to` local dates (Asia/Baku), `to ≥ from`, `to − from ≤ 62` days → else `400 VALIDATION_ERROR`; includes appointments with `startsAt` in `[from 00:00, to+1 00:00)` local; `status` filter comma-separated valid values; sort `startsAt` asc.
 10. All writes take the per-master lock (`master_profiles FOR UPDATE`) so overlap checks are consistent with online bookings.
 11. Response `client` = `{id, name, phoneNumber}`; `bookedName` returned as stored.
@@ -38,6 +38,7 @@ The calendar is the core of R1: the master creates, edits and cancels appointmen
 - [ ] When created with `serviceId` and `priceAmount: "40"`, then `priceAmount = "40.00"`.
 - [ ] When `allowOverlap = true` with an overlapping slot, then `201`.
 - [ ] When overlap is only with a cancelled appointment, then `201` without `allowOverlap`.
+- [ ] When a manual appointment is created on a master's day off, inside a break, or on a non-working weekday, then `201` without any warning field.
 - [ ] When `GET ?from=2026-12-01&to=2026-12-01`, then an appointment at `2026-11-30T20:30:00Z` (00:30 Baku, Dec 1) is included and one at `2026-11-30T19:30:00Z` is not.
 - [ ] When status scheduled→cancelled, then `200`, `status = cancelled`.
 - [ ] When a past scheduled → completed → scheduled, then each step `200`.
@@ -69,4 +70,4 @@ The calendar is the core of R1: the master creates, edits and cancels appointmen
 AUTH-02, SERVICE-01, CLIENT-01.
 
 ### 🚫 Out of Scope
-Online booking (BOOKING-02); recurring appointments; hard delete; push/SMS to clients; payments.
+Online booking (BOOKING-02); schedule conflicts (PROFILE-05); recurring appointments; hard delete; push/SMS to clients; payments; any client-side cancel or reschedule (D-44).

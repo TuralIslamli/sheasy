@@ -1,6 +1,6 @@
 ## 🎫 TASK: [UI-29] Mobile: FCM push — permission, device registration, tap handling
 
-Owner: **Ivan** (senior) · Complexity: **M** · Security review: **Leyla** (new library `firebase_messaging`, tokens)
+Owner: **Ivan** (senior) · Complexity: **M** · Security review: **Leyla** (new library `firebase_messaging`, tokens) · Updated 2026-11-29 (D-48)
 
 ### Context
 D-32: the master is notified by push about each new online booking. Without the mobile part the backend push (NOTIFY-02) reaches no one.
@@ -23,7 +23,9 @@ Pre-prompt sheet not drawn → prototype by Aleksandra (part of `docs/design/pro
 3. On logout: `POST /v1/auth/logout {refreshToken, deviceId}`; delete local FCM token.
 4. Tap (background/terminated/foreground) with `data.type = booking.created` → ensure session → open Calendar on the appointment date + detail sheet for `data.appointmentId`; `404` → Calendar today.
 5. Foreground: show banner and refresh calendar data.
-6. Android channel `bookings`, importance high; name AZ «Online qeydlər» · RU «Онлайн-записи» · EN «Online bookings».
+6. Android channel `bookings`, importance high, `lockscreenVisibility = VISIBILITY_PRIVATE`; name AZ «Online qeydlər» · RU «Онлайн-записи» · EN «Online bookings».
+7. Foreground notifications shown through `flutter_local_notifications` use `visibility: NotificationVisibility.private` (D-48).
+8. iOS: no change (system preview setting applies).
 
 ### Data
 `POST /v1/devices`, `DELETE /v1/devices/{id}`, `POST /v1/auth/logout`, `GET /v1/appointments/{id}`.
@@ -43,6 +45,8 @@ Pre-prompt sheet not drawn → prototype by Aleksandra (part of `docs/design/pro
 - [ ] When a push arrives in foreground, then a banner is shown and the calendar refreshes.
 - [ ] When the master logs out, then logout is called with `deviceId` and no further pushes arrive (manual check on device).
 - [ ] FCM token is never printed in logs (release build).
+- [ ] Android device with a PIN lock: on the locked screen the push does not show the client name or service; after unlock the full text is visible (manual check, result recorded by Idrak).
+- [ ] Unit test: the `bookings` channel is created with private lock-screen visibility.
 
 ### Definition of Done
 analyze clean; unit tests for routing of `data` payloads; manual test on iOS + Android device (push via dev Firebase project); AZ/RU/EN; Leyla review.

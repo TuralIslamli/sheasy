@@ -44,6 +44,8 @@ Appointment with `client {name:"Leyla", phoneNumber:"+994551112233"}` → client
 
 **Security**
 - [ ] Client names, phones and notes are not logged.
+- [ ] The query string of `GET /v1/clients` is not present in access logs (log-capture test with `query=Aysel`; AUTH-00 rule 7, D-48).
+- [ ] When a master has 1 500 clients, then list and search work without any count limit (D-45).
 - [ ] All queries scoped by master id (two-master test).
 
 **API Contract**

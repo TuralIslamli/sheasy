@@ -1,6 +1,6 @@
 ## 🎫 TASK: [SERVICE-01] Implement services with prices (CRUD)
 
-Owner: **Ilgar** (junior), review **Rufat** · Complexity: **S**
+Owner: **Ilgar** (junior), review **Rufat** · Complexity: **S** · Updated 2026-11-29 (D-45)
 
 ### Context
 Services with duration and price in AZN are what clients pick on the public page and what the master picks when creating an appointment.
@@ -16,12 +16,12 @@ Create «Manikür + Örtük», 90 min, `55.00` → list → edit price → deact
 2. `durationMinutes`: integer 15–480, multiple of 5 → else `400 VALIDATION_ERROR`.
 3. `priceAmount`: string `^\d{1,5}(\.\d{1,2})?$`, 0–10000 → else `400 VALIDATION_ERROR`. Stored `numeric(10,2)`, returned with 2 decimals (`"55.00"`). `currency` always `AZN`.
 4. `isActive` default `true`.
-5. Max 50 non-deleted services per master → `422 SERVICE_LIMIT_REACHED`. ⚠️ Assumption (Q-37).
+5. No limit on the number of services per master (D-45: no commercial limits). There is no `SERVICE_LIMIT_REACHED` error.
 6. List: non-deleted, sorted by `createdAt` asc; `?active=true` → only active.
 7. Delete = soft delete (`deleted_at = now()`); deleted services are not returned and their name can be reused; `appointments.service_id` stays (FK `SET NULL` only on hard delete).
 8. Edits never change existing appointments (snapshot).
 9. Another master's or deleted service id → `404 NOT_FOUND`.
-10. Free and Pro: same rules (Pro not in R1).
+10. Same rules for everyone; R1 is Free only and Free has no limits (D-25, D-45).
 
 ### ✅ Acceptance Criteria
 **Validation**
@@ -37,7 +37,7 @@ Create «Manikür + Örtük», 90 min, `55.00` → list → edit price → deact
 
 **Error Handling**
 - [ ] When creating «manikür» while «Manikür» exists, then `409 SERVICE_NAME_EXISTS`.
-- [ ] When creating the 51st service, then `422 SERVICE_LIMIT_REACHED`.
+- [ ] When a master already has 60 non-deleted services, then creating the 61st → `201` (no limit, D-45).
 - [ ] When `PATCH` another master's service, then `404 NOT_FOUND`.
 - [ ] When `PATCH {}` , then `400 VALIDATION_ERROR`.
 
