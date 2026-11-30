@@ -52,4 +52,15 @@ class SpecSchemaContractTest {
         assertThatThrownBy(() -> SpecSchemaContract.assertConforms("AuthTokensResponse",
                 SESSION.formatted("").replace("\"a\"", "null"))).hasMessageContaining("is null but not nullable");
     }
+
+    @Test
+    void scalarWrappedInAllOfIsCheckedAgainstItsParts() {
+        String day = "{\"days\":[{\"weekday\":1,\"isWorking\":true,\"start\":%s,\"end\":\"19:00\",\"breaks\":[]}]}";
+        assertThatCode(() -> {
+            SpecSchemaContract.assertConforms("WorkingHours", day.formatted("\"10:00\""));
+            SpecSchemaContract.assertConforms("WorkingHours", day.formatted("null"));
+        }).doesNotThrowAnyException();
+        assertThatThrownBy(() -> SpecSchemaContract.assertConforms("WorkingHours", day.formatted("\"25:00\"")))
+                .hasMessageContaining("does not match");
+    }
 }
