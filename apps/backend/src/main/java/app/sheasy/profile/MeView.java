@@ -1,0 +1,20 @@
+package app.sheasy.profile;
+
+import app.sheasy.auth.AppLocale;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+/** Everything {@code MeResponse} is built from: the user, the caller's business and the computed readiness. */
+public record MeView(Account account, List<SignInMethod> signInMethods, Business business, List<MissingReadiness> missing) {
+
+    /** {@code users} columns of the response. */
+    public record Account(UUID id, String email, boolean emailIsPrivateRelay, AppLocale locale, Instant createdAt) {
+    }
+
+    /** {@code businesses} columns of the response (data-models §3). */
+    public record Business(String displayName, String contactPhone, List<Sector> sectors, String slug, boolean slugCustomized,
+                           String timezone, boolean bookingEnabled, int bufferMinutes, String subscriptionTier,
+                           Instant onboardingCompletedAt) {
+    }
+}
