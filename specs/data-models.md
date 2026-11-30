@@ -337,7 +337,7 @@ Catalog R1 (`schema_version = 1`):
 | Key | Value | TTL |
 |---|---|---|
 | `otp:ch:{challengeId}` | `{emailHash, purpose, codeHash, attempts, userId?, newEmail?, locale?}`; `purpose ∈ {sign_in, email_change_current, email_change_new, account_deletion}`; `emailHash` = hash of the address the code was sent to; `newEmail` + `locale` only for `email_change_*` (see note below) | 600 s |
-| `otp:last:{purpose}:{emailHash}` | timestamp of last send (resend cooldown) | 60 s |
+| `otp:last:{purpose}:{emailHash}` | timestamp of last send (resend cooldown); set atomically in the Lua script **before** the email is sent, using the application clock (D-67) | 60 s |
 | `otp:mail:h:{emailHash}` / `otp:mail:d:{emailHash}` | emails sent to the address | rolling 3600 s / 86400 s |
 | `otp:mail:global:{yyyy-MM-dd}` | emails sent per local day (Asia/Baku), compared with `EMAIL_DAILY_CAP` | 172800 s |
 | `otp:mail:global:alert:{yyyy-MM-dd}:{50\|100}` | flag: alert already raised today | 172800 s |

@@ -32,14 +32,20 @@
 | R1-04 | Web: страница записи `sheasy.app/<мастер>` | Fidan | todo |
 | R1-05 | Mobile: интеграция с API, услуги и часы, ссылка «поделиться», push | Ivan / Yuri | todo |
 | R1-06 | Окружения, деплой backend и web, CI — локальное окружение и CI done (#18); облако — в конце (D-39); добавить в чеклист TLS до БД/Redis и поведение health при недоступном Redis | Qabil | in-progress |
-| R1-03a | AUTH-00 фундамент backend — PR #19, правки по ревью Leyla/Idrak | Rufat | review |
-| TECH-01 | Обновить Spring Boot до поддерживаемой линии + сканер зависимостей в CI (D-52) | Rufat + Qabil | todo |
+| R1-03a | AUTH-00 фундамент backend — PR #19 | Rufat | done |
+| TECH-01 | Spring Boot 4.1.3 + сканер зависимостей в CI (D-52) — PR #24; сканеру нужен `NVD_API_KEY` от Tural | Rufat + Qabil | done |
 | TECH-02 | Бэклог Idrak по AUTH-00 (11 пунктов, `docs/qa/AUTH-00-qa.md`) и мелочи Leyla (IPv6 /64, typ/aud, sha256 wrapper, проверки RequiredConfigGuard) — по ходу AUTH-01/BOOKING | Rufat / Ilgar | todo |
 | R1-07 | Регресс и чеклист приёмки релиза | Idrak | todo |
 | R1-08 | Закрытый тест Google Play: ≥12 тестеров × 14 дней (D-64) | Nigar + Tural | todo |
 | AUTH-04 | Выйти на всех устройствах (`POST /v1/auth/logout-all`) | Ilgar | todo |
 | SUP-01 | Инструкция поддержки: проверка личности для смены почты и удаления (F-09) | Nigar → Leyla | todo |
-| CI-02 | backend-ci запускать и при изменении `specs/api.openapi.yaml` (после #26 main стал красным) | Rufat | in-progress |
+| CI-02 | backend-ci запускать и при изменении `specs/api.openapi.yaml` (после #26 main стал красным) | Rufat | done |
+| PROFILE-06 | Схема «бизнес» + участники + entitlements + события — PR #27 | Rufat | done |
+| AUTH-01 | Вход по коду на почту, сессии, выход — PR #29 (D-67) | Rufat | done |
+| PROFILE-03 | Недельный график с перерывами `GET/PUT /v1/me/working-hours` — PR #31 (D-69) | Ilgar → Rufat → Idrak | done |
+| PROFILE-01 | `GET /v1/me`, профиль, онбординг, `bookingReadiness` | Ilgar → Rufat → Idrak | in-progress |
+| DOC-01 | Синхронизировать задачу PROFILE-03 с кодом (`businessId`, OpenAPI 0.5.0, data-models §6.1–6.2, правило 9 про `breakIndex`), в OpenAPI PUT 200: «breaks sorted» | Sergei | todo |
+| TECH-03 | Бэклог Idrak по PROFILE-03 (`docs/qa/PROFILE-03-qa.md`): `weekday: 1.5` не должен усекаться до 1; тест правила 12 (Pro по тем же правилам); переиспользовать вектор правила 11 в PROFILE-05 | Rufat / Ilgar | todo |
 
 ## E1 — Mobile UI на моках (P1)
 
