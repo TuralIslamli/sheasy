@@ -10,11 +10,23 @@ public record MeView(Account account, List<SignInMethod> signInMethods, Business
 
     /** {@code users} columns of the response. */
     public record Account(UUID id, String email, boolean emailIsPrivateRelay, AppLocale locale, Instant createdAt) {
+
+        /** Email is PII: never part of a log line through {@code toString()}. */
+        @Override
+        public String toString() {
+            return "Account[***]";
+        }
     }
 
     /** {@code businesses} columns of the response (data-models §3). */
     public record Business(String displayName, String contactPhone, List<Sector> sectors, String slug, boolean slugCustomized,
                            String timezone, boolean bookingEnabled, int bufferMinutes, String subscriptionTier,
                            Instant onboardingCompletedAt) {
+
+        /** Name and phone are PII: never part of a log line through {@code toString()}. */
+        @Override
+        public String toString() {
+            return "Business[***]";
+        }
     }
 }

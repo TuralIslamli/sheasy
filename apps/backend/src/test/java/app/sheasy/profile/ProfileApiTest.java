@@ -200,6 +200,14 @@ class ProfileApiTest extends IntegrationTest {
     }
 
     @Test
+    void nonBreakingSpacesAroundTheNameAreRemoved() throws Exception {
+        ok(patchProfile("{\"displayName\":\"\u00a0Aynur\u00a0\"}"));
+        assertThat(me().path("profile").path("displayName").asText()).isEqualTo("Aynur");
+        ok(patchProfile("{\"displayName\":\"\u202fAynur\u2007\"}"));
+        assertThat(jdbc.queryForObject("SELECT display_name FROM businesses WHERE id = ?", String.class, business)).isEqualTo("Aynur");
+    }
+
+    @Test
     void emptyOrNullDisplayNameClearsTheName() throws Exception {
         ok(patchProfile("{\"displayName\":\"Aynur\"}"));
         assertThat(ok(patchProfile("{\"displayName\":\"\"}")).path("profile").path("displayName").isNull()).isTrue();

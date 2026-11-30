@@ -147,7 +147,7 @@ public class UpdateProfileRequest {
         if (displayName == null) {
             return null;
         }
-        String name = WHITESPACE.matcher(displayName.strip()).replaceAll(" ");
+        String name = WHITESPACE.matcher(displayName).replaceAll(" ").strip();
         if (name.isEmpty()) {
             return null;
         }

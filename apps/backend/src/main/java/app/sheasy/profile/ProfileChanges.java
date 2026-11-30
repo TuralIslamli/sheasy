@@ -9,4 +9,10 @@ import java.util.List;
  */
 public record ProfileChanges(boolean setDisplayName, String displayName, boolean setContactPhone, String contactPhone,
                              List<Sector> sectors, Boolean bookingEnabled, Integer bufferMinutes, boolean completeOnboarding) {
+
+    /** Name and phone are PII: never part of a log line through {@code toString()}. */
+    @Override
+    public String toString() {
+        return "ProfileChanges[***]";
+    }
 }
