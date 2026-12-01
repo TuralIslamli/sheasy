@@ -61,7 +61,7 @@ jobs:
           version: 10
 
       # Pinned LTS major (Next.js 14 needs Node >= 18.17). Change deliberately, not by CI drift.
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: steps.detect.outputs.present == 'true'
         with:
           node-version: "24"
