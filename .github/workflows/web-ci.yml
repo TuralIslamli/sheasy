@@ -50,12 +50,12 @@ jobs:
           fi
 
       # pnpm version comes from "packageManager" in apps/web/package.json (preferred).
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         if: steps.detect.outputs.pm_field == 'true'
         with:
           package_json_file: apps/web/package.json
 
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
         if: steps.detect.outputs.present == 'true' && steps.detect.outputs.pm_field == 'false'
         with:
           version: 10
