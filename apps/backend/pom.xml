@@ -25,7 +25,7 @@
              which conflicts with swagger-parser 2.x used by openapi-diff (contract test). -->
         <springdoc.version>3.2.0</springdoc.version>
         <openapi-diff.version>2.1.7</openapi-diff.version>
-        <jacoco.version>0.8.12</jacoco.version>
+        <jacoco.version>0.8.16</jacoco.version>
         <!-- Directory with specs/api.openapi.yaml, used by contract tests -->
         <sheasy.spec.dir>${project.basedir}/../../specs</sheasy.spec.dir>
     </properties>
