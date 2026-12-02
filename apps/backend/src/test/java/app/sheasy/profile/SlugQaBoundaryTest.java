@@ -314,7 +314,9 @@ class SlugQaBoundaryTest extends IntegrationTest {
     @ValueSource(strings = {"asheasy", "sheasyb", "xbirbanky", "s-h-e-a-s-y", "kapitalbankaz", "a-kapitalbank", "b1rpay",
             "kapita1bank", "sh3a5y", "bi-rp-ay", "birpay1", "k4pit4lb4nk", "she4sy-nails",
             // D-78: adjacent whole words that are exactly the token
-            "she-asy", "sh-e-asy", "my-she-asy-az", "kapital-bank-az", "x-bir-pay"})
+            "she-asy", "sh-e-asy", "my-she-asy-az", "kapital-bank-az", "x-bir-pay",
+            // D-79: adjacent whole words that are the token with one extra letter at the start or the end
+            "kapital-banka", "akapital-bank", "ashe-asy", "kapital-bank1", "kapit-albanka", "she-asya"})
     void brandTokensAreReservedAnywhereIncludingBoundaries(String slug) {
         assertThat(slugs.isReserved(slug)).as(slug).isTrue();
     }
@@ -322,8 +324,8 @@ class SlugQaBoundaryTest extends IntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"pay-studio", "paylas", "payiz-nails", "bankir", "kapital-studio", "blogger", "admins", "supporter",
             "usta-aynur", "api-nails", "helpme", "sabir-nails", "she-nails", "easy-lash", "lash-studio", "aynur-easy",
-            // D-78: the token crosses a word boundary but does not start or end on one
-            "ashe-asy", "she-asya", "kapital-banka", "akapital-bank"})
+            // D-78, D-79: the token crosses a word boundary and the words are not the token ± one letter at an end
+            "sabir-bank", "sabir-pay", "lash-easy-2", "akapital-banka"})
     void reservedWordsBlockOnlyAsAWholeSlug(String slug) {
         assertThat(slugs.isReserved(slug)).as(slug).isFalse();
     }
@@ -334,7 +336,7 @@ class SlugQaBoundaryTest extends IntegrationTest {
      */
     @ParameterizedTest
     @ValueSource(strings = {"lash-easy", "polish-easy", "fresh-easy", "brow-lash-easy", "ayshe-asya", "sabir-payizova",
-            "cabir-paytaxt", "kebir-bank"})
+            "cabir-paytaxt", "kebir-bank", "sabir-bank", "sabir-pay", "lash-easy-2"})
     void realNamesAcrossWordsAreNotBrandTokens(String slug) throws Exception {
         assertThat(slugs.isReserved(slug)).as(slug).isFalse();
         release(slug);

@@ -193,7 +193,10 @@ public class SlugService implements SlugAutoRegeneration {
         return hasBrandToken(skeleton.replace('1', 'i').split("-")) || hasBrandToken(skeleton.replace('1', 'l').split("-"));
     }
 
-    /** D-78: a token inside one word, or two or more adjacent whole words that together are exactly the token. */
+    /**
+     * D-78, D-79: a token inside one word, or two or more adjacent whole words that together are exactly the token or the
+     * token with one extra letter at the start or the end.
+     */
     private static boolean hasBrandToken(String[] words) {
         for (int from = 0; from < words.length; from++) {
             if (BRAND_TOKENS.stream().anyMatch(words[from]::contains)) {
@@ -202,7 +205,8 @@ public class SlugService implements SlugAutoRegeneration {
             StringBuilder run = new StringBuilder(words[from]);
             for (int to = from + 1; to < words.length; to++) {
                 String joined = run.append(words[to]).toString();
-                if (BRAND_TOKENS.contains(joined)) {
+                if (BRAND_TOKENS.stream().anyMatch(t -> joined.equals(t) || joined.length() == t.length() + 1
+                        && (joined.startsWith(t) || joined.endsWith(t)))) {
                     return true;
                 }
             }
