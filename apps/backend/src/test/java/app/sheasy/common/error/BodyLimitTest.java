@@ -39,9 +39,9 @@ class BodyLimitTest extends IntegrationTest {
     }
 
     @Test
-    void profilePatchOver1MbIsRejected() throws Exception {
+    void profilePatchOverTheLimitIsRejected() throws Exception {
         MvcResult result = mvc.perform(patch("/v1/me/profile").header(HttpHeaders.AUTHORIZATION, token())
-                .contentType(MediaType.APPLICATION_JSON).content(padded("{\"displayName\":\"Ay\",", 1_100_000))).andReturn();
+                .contentType(MediaType.APPLICATION_JSON).content(padded("{\"displayName\":\"Ay\",", 300_000))).andReturn();
         assertRejected(result.getResponse().getStatus(), result.getResponse().getContentAsString());
     }
 

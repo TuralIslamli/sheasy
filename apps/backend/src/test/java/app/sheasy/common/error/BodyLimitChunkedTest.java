@@ -18,7 +18,7 @@ class BodyLimitChunkedTest extends RealServerTest {
     @Test
     void chunkedBodyOverTheLimitIsRejected() throws Exception {
         byte[] body = ("{\"email\":\"a@example.com\",\"padding\":\"" + "x".repeat(1_100_000) + "\"}").getBytes();
-        HttpResponse<String> response = HttpClient.newHttpClient().send(
+        HttpResponse<String> response = HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).build().send(
                 HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/v1/auth/email/start"))
                         .header("Content-Type", "application/json")
                         .POST(HttpRequest.BodyPublishers.ofInputStream(() -> new ByteArrayInputStream(body))).build(),
