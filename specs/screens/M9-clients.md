@@ -22,3 +22,7 @@ App bar: back + edit icon (44). Centre: avatar lg, name `titleXl`, phone, «Zən
 | `client_history` | Tarixçə | История | History |
 | `client_edit_title` | Müştərini redaktə et | Редактировать клиента | Edit client |
 | `client_notes_empty` | Qeyd yoxdur | Заметок нет | No notes |
+
+## Security note (Leyla, CLIENT-01 review, 2026-12-02)
+
+Client notes are shown only as plain text (no Markdown or HTML rendering).
