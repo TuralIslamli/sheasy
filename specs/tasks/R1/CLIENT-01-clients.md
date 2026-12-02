@@ -18,7 +18,7 @@ Appointment with `client {name:"Leyla", phoneNumber:"+994551112233"}` → client
 2. Concurrency: unique index `(business_id, phone_number)`; on unique violation re-read and link.
 3. `last_activity_at` = max(current, appointment `created_at`) on create; on status → `completed`, = max(current, `starts_at`).
 4. List: sort `last_activity_at` desc, then `name` asc; `page` ≥ 0 (default 0), `size` 1–100 (default 20).
-5. Search `query` 1–60 chars: case-insensitive substring of `name` (`ILIKE`, `%` and `_` escaped) OR, if `query` has ≥ 3 digits, substring of `phone_number` digits (non-digits removed from query).
+5. Search `query` 1–60 chars: case-insensitive substring of `name` (`ILIKE`, `%` and `_` escaped) OR, if `query` has ≥ 3 digits, substring of `phone_number` digits (non-digits removed from query; one leading `0` is dropped first, so `055 111 22 33` finds `+994551112233` — D-71; ≥ 3 digits are counted after dropping). Search that ignores Azerbaijani diacritics and `I/ı` (`memmedova` finds `Məmmədova`) — TECH-07 (D-70), not in CLIENT-01.
 6. Derived fields: `visitsCount` = count completed; `lastVisitAt` = max `startsAt` completed; `nextAppointmentAt` = min `startsAt` of scheduled with `startsAt > now`; `totalSpentAmount` = sum `priceAmount` completed (`"0.00"` if none); `currency = AZN`.
 7. PATCH: `name` 2–60 chars (same regex as display name); `phoneNumber` `^\+994[0-9]{9}$` or `null`; `notes` 0–1000 chars or `null`. Phone used by another client of the same master → `409 CLIENT_PHONE_EXISTS` with `details.clientId`.
 8. Client appointments: sorted `startsAt` desc, paginated as rule 4.
