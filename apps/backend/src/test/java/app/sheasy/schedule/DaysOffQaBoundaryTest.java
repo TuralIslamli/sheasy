@@ -55,6 +55,13 @@ class DaysOffQaBoundaryTest extends ScheduleTestBase {
         return items;
     }
 
+    /** Moves the clock and re-issues the caller's token, which would be expired months ahead. */
+    private void moveClockTo(String bakuDateTime) {
+        clock.startAt(baku(bakuDateTime));
+        UUID user = jdbc.queryForObject("SELECT user_id FROM business_members WHERE business_id = ?", UUID.class, business);
+        token = jwtService.issueAccessToken(user);
+    }
+
     private String id(MvcResult result, int status) throws Exception {
         return dayOff(result, status).path("id").asText();
     }
@@ -121,7 +128,7 @@ class DaysOffQaBoundaryTest extends ScheduleTestBase {
 
     @Test
     void leapDay2028IsTheHorizonOneYearBefore() throws Exception {
-        clock.startAt(baku("2027-03-01T09:00:00")); // today + 365 = 2028-02-29
+        moveClockTo("2027-03-01T09:00:00"); // today + 365 = 2028-02-29
         workingHours(token, EVERY_DAY);
         appointment(business, client(business, "Aysel Məmmədova", null), "scheduled", baku("2028-02-29T11:00:00"), 60);
 
@@ -138,7 +145,7 @@ class DaysOffQaBoundaryTest extends ScheduleTestBase {
 
     @Test
     void wholeLeapYearIs365DaysApartAnd366DaysOff() throws Exception {
-        clock.startAt(baku("2028-01-01T09:00:00")); // today + 365 = 2028-12-31
+        moveClockTo("2028-01-01T09:00:00"); // today + 365 = 2028-12-31
 
         assertReason(create(d("2028-01-01"), d("2029-01-01")), "too_long");
         String id = id(create(d("2028-01-01"), d("2028-12-31")), 201);
