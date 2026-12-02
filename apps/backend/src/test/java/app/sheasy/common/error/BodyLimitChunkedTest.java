@@ -3,7 +3,7 @@ package app.sheasy.common.error;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import app.sheasy.support.ErrorResponseContract;
-import app.sheasy.support.TestInfra;
+import app.sheasy.support.RealServerTest;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.io.ByteArrayInputStream;
 import java.net.URI;
@@ -11,24 +11,9 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
 
 /** TECH-04: a body without {@code Content-Length} (chunked) over 256 KB is rejected too. Real Tomcat: MockMvc always knows the length. */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@ActiveProfiles("test")
-class BodyLimitChunkedTest {
-
-    @Value("${local.server.port}")
-    int port;
-
-    @DynamicPropertySource
-    static void infra(DynamicPropertyRegistry registry) {
-        TestInfra.register(registry);
-    }
+class BodyLimitChunkedTest extends RealServerTest {
 
     @Test
     void chunkedBodyOverTheLimitIsRejected() throws Exception {
