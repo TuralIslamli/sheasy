@@ -107,12 +107,29 @@ CREATE TABLE business_slugs (
     CONSTRAINT business_slugs_pk PRIMARY KEY (slug),
     -- Target of the composite businesses_slug_fk (tenant FK rule, docs/SECURITY.md).
     CONSTRAINT business_slugs_business_slug_uq UNIQUE (business_id, slug),
-    CONSTRAINT business_slugs_business_fk FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE SET NULL,
+    -- Deferred: account creation inserts the slug row with its business_id before the business row (Leyla PROFILE-02 F-4).
+    CONSTRAINT business_slugs_business_fk FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE SET NULL
+        DEFERRABLE INITIALLY DEFERRED,
     CONSTRAINT business_slugs_slug_ck CHECK (slug ~ '^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$' AND slug !~ '--'),
     CONSTRAINT business_slugs_source_ck CHECK (source IN ('random', 'name', 'manual'))
 );
 CREATE INDEX business_slugs_business_created_idx ON business_slugs (business_id, created_at DESC);
 CREATE INDEX business_slugs_manual_idx ON business_slugs (business_id, created_at) WHERE source = 'manual';
+
+-- A slug row is never re-assigned (Leyla PROFILE-02 F-4): slug is immutable, business_id may only become NULL
+-- (ON DELETE SET NULL at account deletion).
+CREATE FUNCTION business_slugs_guard() RETURNS trigger
+    LANGUAGE plpgsql AS
+$$
+BEGIN
+    IF NEW.slug <> OLD.slug OR (NEW.business_id IS NOT NULL AND NEW.business_id IS DISTINCT FROM OLD.business_id) THEN
+        RAISE EXCEPTION 'business_slugs_guard: a slug is never re-assigned' USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+END
+$$;
+CREATE TRIGGER business_slugs_guard_trg BEFORE UPDATE ON business_slugs
+    FOR EACH ROW EXECUTE FUNCTION business_slugs_guard();
 
 ALTER TABLE businesses
     ADD CONSTRAINT businesses_slug_fk FOREIGN KEY (id, slug) REFERENCES business_slugs (business_id, slug)

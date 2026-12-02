@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.RowCallbackHandler;
@@ -130,6 +131,8 @@ class SchemaMigrationTest extends IntegrationTest {
                 .containsEntry("business_entitlements_business_fk", "c").containsEntry("domain_events_business_fk", "c")
                 .containsEntry("domain_events_actor_user_fk", "n");
         assertThat(jdbc.queryForObject("SELECT condeferrable AND condeferred FROM pg_constraint WHERE conname = 'businesses_slug_fk'",
+                Boolean.class)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT condeferrable AND condeferred FROM pg_constraint WHERE conname = 'business_slugs_business_fk'",
                 Boolean.class)).isTrue();
         assertThat(actions.keySet()).allMatch(name -> R1_TABLES.stream().anyMatch(table -> name.startsWith(table + "_")));
     }
@@ -285,6 +288,31 @@ class SchemaMigrationTest extends IntegrationTest {
         }));
         assertThat(error).isInstanceOf(DataIntegrityViolationException.class);
         assertThat(violatedConstraint(error)).isEqualTo("businesses_slug_fk");
+    }
+
+    /** Leyla PROFILE-02 F-4: the slug of a deleted account cannot be handed to another business. */
+    @Test
+    void slugOfADeletedAccountCannotBeReassigned() {
+        Throwable error = catchThrowable(() -> tx.executeWithoutResult(status -> {
+            Fixture gone = fixture();
+            Fixture other = fixture();
+            jdbc.update("DELETE FROM businesses WHERE id = ?", gone.business());
+            jdbc.update("UPDATE business_slugs SET business_id = ? WHERE slug = ?", other.business(), gone.slug());
+        }));
+        assertThat(error).isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("business_slugs_guard");
+    }
+
+    /** F-4: a slug row of a living business is not moved to another business and its slug is not renamed. */
+    @ParameterizedTest
+    @ValueSource(strings = {"UPDATE business_slugs SET business_id = :other_business WHERE slug = :slug",
+            "UPDATE business_slugs SET slug = 'renamed-' || substr(md5(random()::text), 1, 8) WHERE slug = :slug"})
+    void slugRowsAreNeverReassigned(String sql) {
+        Throwable error = catchThrowable(() -> tx.executeWithoutResult(status -> {
+            Fixture mine = fixture();
+            Fixture other = fixture();
+            jdbc.update(sql.replace(":other_business", "'" + other.business() + "'").replace(":slug", "'" + mine.slug() + "'"));
+        }));
+        assertThat(error).isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("business_slugs_guard");
     }
 
     /** Hard delete of a service clears only {@code service_id}; {@code business_id} is NOT NULL and must stay. */

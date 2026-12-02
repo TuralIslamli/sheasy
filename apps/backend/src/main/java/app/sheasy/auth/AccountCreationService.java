@@ -47,12 +47,11 @@ public class AccountCreationService {
                 now, now, now, account.termsVersion(), account.privacyPolicyVersion(), now, now);
 
         UUID businessId = UUID.randomUUID();
-        String slug = slugs.reserveRandom();
+        String slug = slugs.reserveRandom(businessId);
         jdbc.update("INSERT INTO businesses (id, display_name, contact_phone, sectors, slug, timezone, booking_enabled, "
                         + "buffer_minutes, subscription_tier, created_at, updated_at) "
                         + "VALUES (?, NULL, NULL, '{}', ?, 'Asia/Baku', true, 0, 'free', ?, ?)",
                 businessId, slug, now, now);
-        jdbc.update("UPDATE business_slugs SET business_id = ? WHERE slug = ?", businessId, slug);
         jdbc.update("INSERT INTO business_members (business_id, user_id, role, created_at, updated_at) "
                 + "VALUES (?, ?, 'owner', ?, ?)", businessId, userId, now, now);
 

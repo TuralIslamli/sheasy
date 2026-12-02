@@ -162,7 +162,12 @@ class SlugApiTest extends IntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"blog", "usta", "kapitalbank", "rasmi", "sheasy-support", "support-team", "SHEASY-x1", "birbank"})
+    @ValueSource(strings = {"blog", "usta", "kapitalbank", "rasmi", "sheasy-support", "support-team", "SHEASY-x1", "birbank",
+            // Leyla F-1: brand tokens anywhere, without '-', with look-alike digits
+            "sheasyaz", "official-sheasy", "my-sheasy", "kapital-bank", "kapitalbank-az", "bir-bank", "she4sy", "kap1talbank",
+            "birpay-az", "5he45y", "usta-sheasy",
+            // Leyla F-2
+            "destek", "no-reply", "pay", "podderzhka", "delete-account"})
     void reservedWordsAndPrefixesAreSlugReserved(String slug) throws Exception {
         Master master = master();
         error(change(master, slug), 400, "SLUG_RESERVED");
@@ -254,6 +259,18 @@ class SlugApiTest extends IntegrationTest {
         assertThat(slugOf(master)).isEqualTo("aynur-memmedova");
     }
 
+    /** Leyla F-7: «still random» is the source of the current slug, not the usta-xxxxxx pattern. */
+    @Test
+    void nameShapedLikeARandomSlugIsANameSlugAndIsNotRegeneratedAgain() throws Exception {
+        free("usta-abcdef");
+        Master master = master();
+        setName(master, "Usta Abcdef");
+        assertThat(slugOf(master)).isEqualTo("usta-abcdef");
+        assertThat(jdbc.queryForObject("SELECT source FROM business_slugs WHERE slug = 'usta-abcdef'", String.class)).isEqualTo("name");
+        setName(master, "Aynur Məmmədova");
+        assertThat(slugOf(master)).isEqualTo("usta-abcdef");
+    }
+
     @Test
     void nameAfterAManualChangeKeepsTheManualSlug() throws Exception {
         Master master = master();
@@ -264,7 +281,7 @@ class SlugApiTest extends IntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"Əə", "Sheasy Team", "Support Team"})
+    @ValueSource(strings = {"Əə", "Sheasy Team", "Support Team", "Kapital Bank"})
     void tooShortOrReservedByPrefixNameKeepsTheRandomSlug(String name) throws Exception {
         Master master = master();
         String random = slugOf(master);

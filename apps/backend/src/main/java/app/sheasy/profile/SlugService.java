@@ -37,7 +37,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class SlugService implements SlugAutoRegeneration {
 
     static final Pattern FORMAT = Pattern.compile("^[a-z0-9](?:[a-z0-9]|-(?!-)){1,28}[a-z0-9]$");
-    private static final Pattern RANDOM = Pattern.compile("^usta-[a-z0-9]{6}$");
+    /** Leyla F-1: forbidden anywhere in the slug, also without {@code -} and with look-alike digits. */
+    static final List<String> BRAND_TOKENS = List.of("sheasy", "birbank", "kapitalbank", "birpay");
+    /** Leyla F-3: a reserved list without these words is a configuration error. */
+    static final List<String> REQUIRED_RESERVED = List.of("sheasy", "birbank", "kapitalbank", "birpay", "admin", "api", "support");
     private static final String ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
     private static final int RANDOM_ATTEMPTS = 5;
     private static final int MAX_LENGTH = 30;
@@ -62,22 +65,38 @@ public class SlugService implements SlugAutoRegeneration {
         this.events = events;
         this.rateLimiter = rateLimiter;
         this.clock = clock;
-        this.reserved = Set.copyOf(reserved);
-        this.reservedPrefixes = List.copyOf(reservedPrefixes);
+        this.reserved = lowerCased(reserved);
+        this.reservedPrefixes = List.copyOf(lowerCased(reservedPrefixes));
+        if (this.reservedPrefixes.isEmpty() || !this.reserved.containsAll(REQUIRED_RESERVED)) {
+            throw new IllegalStateException("sheasy.slug.reserved must contain " + REQUIRED_RESERVED
+                    + " and sheasy.slug.reserved-prefixes must not be empty");
+        }
+    }
+
+    private static Set<String> lowerCased(java.util.Collection<String> values) {
+        Set<String> result = new java.util.LinkedHashSet<>();
+        for (String value : values) {
+            String entry = value.strip().toLowerCase(Locale.ROOT);
+            if (!entry.isEmpty()) {
+                result.add(entry);
+            }
+        }
+        return Set.copyOf(result);
     }
 
     /**
-     * Rule 4: reserves {@code usta-} + 6 SecureRandom {@code [a-z0-9]} with {@code business_id = NULL, source='random'};
-     * the caller (account creation) assigns it to the new business in the same transaction.
+     * Rule 4: reserves {@code usta-} + 6 SecureRandom {@code [a-z0-9]} for {@code businessId} ({@code source='random'}).
+     * The caller inserts the business with this slug in the same transaction ({@code business_slugs_business_fk} is
+     * deferred), so the slug row never exists without its owner (Leyla F-4).
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public String reserveRandom() {
+    public String reserveRandom(UUID businessId) {
         for (int attempt = 0; attempt < RANDOM_ATTEMPTS; attempt++) {
             StringBuilder slug = new StringBuilder("usta-");
             for (int i = 0; i < 6; i++) {
                 slug.append(ALPHABET.charAt(random.nextInt(ALPHABET.length())));
             }
-            if (insert(slug.toString(), null, "random")) {
+            if (insert(slug.toString(), businessId, "random")) {
                 return slug.toString();
             }
         }
@@ -91,9 +110,10 @@ public class SlugService implements SlugAutoRegeneration {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void regenerateFromName(UUID businessId, String displayName) {
-        Map<String, Object> business = jdbc.queryForMap(
-                "SELECT slug, slug_customized FROM businesses WHERE id = ? FOR UPDATE", businessId);
-        if ((Boolean) business.get("slug_customized") || !RANDOM.matcher((String) business.get("slug")).matches()) {
+        // «Still random» = source of the current slug (Leyla F-7), not the usta-xxxxxx pattern.
+        Boolean stillRandom = jdbc.queryForObject("SELECT NOT b.slug_customized AND s.source = 'random' FROM businesses b "
+                + "JOIN business_slugs s ON s.slug = b.slug WHERE b.id = ? FOR UPDATE OF b", Boolean.class, businessId);
+        if (!Boolean.TRUE.equals(stillRandom)) {
             return;
         }
         String base = cut(TextFold.fold(displayName).replaceAll("[^a-z0-9]+", "-").replaceAll("^-+", ""), MAX_LENGTH);
@@ -165,7 +185,14 @@ public class SlugService implements SlugAutoRegeneration {
     }
 
     boolean isReserved(String slug) {
-        return reserved.contains(slug) || reservedPrefixes.stream().anyMatch(slug::startsWith);
+        if (reserved.contains(slug) || reservedPrefixes.stream().anyMatch(slug::startsWith)) {
+            return true;
+        }
+        // Skeleton (Leyla F-1): no '-', look-alike digits as letters; 1 is tried both as i and as l.
+        String skeleton = slug.replace("-", "").replace('0', 'o').replace('3', 'e').replace('4', 'a').replace('5', 's');
+        String withI = skeleton.replace('1', 'i');
+        String withL = skeleton.replace('1', 'l');
+        return BRAND_TOKENS.stream().anyMatch(token -> withI.contains(token) || withL.contains(token));
     }
 
     /**

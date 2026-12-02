@@ -52,6 +52,22 @@ class DeployedProfileStartupTest {
                 .hasStackTraceContaining(variable);
     }
 
+    /** Leyla PROFILE-02 F-3: an env value replaces the whole reserved list; an empty or incomplete list stops startup. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", " ", "api,support,sheasy,birbank,kapitalbank,birpay"})
+    void prodFailsToStartWithEmptyOrIncompleteReservedSlugs(String value) {
+        Map<String, Object> config = fullConfig();
+        config.put("SLUG_RESERVED", value);
+        assertThatThrownBy(() -> start("prod", config).close()).hasStackTraceContaining("sheasy.slug.reserved must contain");
+    }
+
+    @Test
+    void prodFailsToStartWithEmptyReservedSlugPrefixes() {
+        Map<String, Object> config = fullConfig();
+        config.put("SLUG_RESERVED_PREFIXES", "");
+        assertThatThrownBy(() -> start("prod", config).close()).hasStackTraceContaining("sheasy.slug.reserved must contain");
+    }
+
     /** PROFILE-06 rule 5: a real email provider needs its API key; the stub does not. */
     @Test
     void prodFailsToStartWithRealEmailProviderWithoutApiKey() {
