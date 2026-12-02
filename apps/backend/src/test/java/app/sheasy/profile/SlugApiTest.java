@@ -45,7 +45,12 @@ class SlugApiTest extends IntegrationTest {
     @Autowired
     SlugService slugs;
 
-    record Master(UUID user, UUID business, String token) {
+    record Master(UUID user, UUID business) {
+    }
+
+    /** Issued per request: tests move the clock by days, past the access-token lifetime. */
+    String token(Master master) {
+        return jwtService.issueAccessToken(master.user());
     }
 
     /** A master created by the real sign-up path, so the slug is a fresh random {@code usta-xxxxxx}. */
@@ -53,7 +58,7 @@ class SlugApiTest extends IntegrationTest {
         UUID user = accountCreation.create(new NewAccount("s" + UUID.randomUUID().toString().replace("-", "") + "@example.com",
                 AppLocale.az, "2026-12-01", "2026-12-01", "email"));
         UUID business = jdbc.queryForObject("SELECT business_id FROM business_members WHERE user_id = ?", UUID.class, user);
-        return new Master(user, business, jwtService.issueAccessToken(user));
+        return new Master(user, business);
     }
 
     /** Unique valid slug for tests that do not need an exact value. */
@@ -77,7 +82,7 @@ class SlugApiTest extends IntegrationTest {
     }
 
     MvcResult putSlug(Master master, String body) throws Exception {
-        return mvc.perform(put("/v1/me/profile/slug").header(HttpHeaders.AUTHORIZATION, "Bearer " + master.token())
+        return mvc.perform(put("/v1/me/profile/slug").header(HttpHeaders.AUTHORIZATION, "Bearer " + token(master))
                 .contentType(MediaType.APPLICATION_JSON).content(body)).andReturn();
     }
 
@@ -86,14 +91,14 @@ class SlugApiTest extends IntegrationTest {
     }
 
     void setName(Master master, String name) throws Exception {
-        MvcResult result = mvc.perform(patch("/v1/me/profile").header(HttpHeaders.AUTHORIZATION, "Bearer " + master.token())
+        MvcResult result = mvc.perform(patch("/v1/me/profile").header(HttpHeaders.AUTHORIZATION, "Bearer " + token(master))
                 .contentType(MediaType.APPLICATION_JSON).content("{\"displayName\":\"" + name + "\"}")).andReturn();
         assertThat(result.getResponse().getStatus()).as(result.getResponse().getContentAsString()).isEqualTo(200);
     }
 
     MvcResult availability(Master master, String slug) throws Exception {
         return mvc.perform(get("/v1/me/profile/slug-availability").param("slug", slug)
-                .header(HttpHeaders.AUTHORIZATION, "Bearer " + master.token())).andReturn();
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token(master))).andReturn();
     }
 
     JsonNode available(Master master, String slug) throws Exception {
@@ -173,7 +178,7 @@ class SlugApiTest extends IntegrationTest {
             error(putSlug(master, body), 400, "VALIDATION_ERROR");
         }
         error(putSlug(master, "not json"), 400, "VALIDATION_ERROR");
-        error(mvc.perform(get("/v1/me/profile/slug-availability").header(HttpHeaders.AUTHORIZATION, "Bearer " + master.token()))
+        error(mvc.perform(get("/v1/me/profile/slug-availability").header(HttpHeaders.AUTHORIZATION, "Bearer " + token(master)))
                 .andReturn(), 400, "VALIDATION_ERROR");
     }
 
