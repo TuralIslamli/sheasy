@@ -44,8 +44,11 @@
 | AUTH-01 | Вход по коду на почту, сессии, выход — PR #29 (D-67) | Rufat | done |
 | PROFILE-03 | Недельный график с перерывами `GET/PUT /v1/me/working-hours` — PR #31 (D-69) | Ilgar → Rufat → Idrak | done |
 | PROFILE-01 | `GET /v1/me`, профиль, онбординг, `bookingReadiness` — PR #33 (slug-шов до PROFILE-02) | Ilgar → Rufat → Leyla → Idrak | done |
-| SERVICE-01 | Услуги CRUD | Ilgar → Rufat → Idrak | in-progress |
-| TECH-05 | Jackson `FAIL_ON_NUMBERS_FOR_ENUMS` глобально: `{"locale":1}` сейчас → 200 `ru` (Idrak D1, Low); снять `@Disabled` с `ProfileBoundaryTest.numericLocaleIsRejectedNotMappedToAnEnumIndex` | Rufat | todo |
+| SERVICE-01 | Услуги CRUD — PR #50 | Ilgar → Rufat → Idrak | done |
+| CLIENT-01 | Клиенты | Ilgar → Rufat → Leyla → Idrak | in-progress |
+| TECH-05 | Jackson глобально без приведения типов: `FAIL_ON_NUMBERS_FOR_ENUMS`, без `ACCEPT_FLOAT_AS_INT` и `ALLOW_COERCION_OF_SCALARS`, запрет Integer/Float/Boolean → String. Сейчас `{"locale":1}` → 200 `ru` (Idrak D1 PROFILE-01); снять `@Disabled` с `ProfileBoundaryTest.numericLocaleIsRejectedNotMappedToAnEnumIndex`; переписать `ServiceRequest` на типизированные поля. Меняет поведение смёрженных эндпоинтов (`"15"` → 400) — отдельный QA | Rufat → Idrak | todo |
+| TECH-07 | Уникальность имени услуги для `I/ı`: «Iş» и «ış» сейчас разные (Idrak D1 SERVICE-01, Medium) — свёртка `I/İ/ı/i` в ключе индекса; снять `@Disabled` с `ServiceBoundaryTest.dotlessCapitalIIsTheSameNameAsDotlessLowercaseI`. То же проверить для имён клиентов. До релиза | Rufat → Idrak | todo |
+| TECH-08 | Бэклог Idrak по SERVICE-01 (`docs/qa/SERVICE-01-qa.md`): Qabil — сверить `lower()` на прод-БД с CI (`postgres:16-alpine`, `en_US.utf8`); Sergei — ведущие нули в цене, порядок при равном `createdAt`, `?active=false` = все, NFC/zero-width в имени; Ivan — формат поля цены | Qabil / Sergei / Ivan | todo |
 | TECH-06 | Бэклог Idrak по PROFILE-01 (`docs/qa/PROFILE-01-qa.md`): тесты `Cache-Control: no-store` и параллельного первого `onboardingCompleted`; Ivan — mobile шлёт телефон без пробелов; Sergei — NFC и zero-width в имени | Rufat / Ivan / Sergei | todo |
 | TECH-04 | Лимит размера тела запроса для всего API: `StreamReadConstraints.maxDocumentLength` ~256 KB → `400 VALIDATION_ERROR`; тест > 1 MB на `PATCH /v1/me/profile` и публичный POST записи (Leyla F-1, `docs/security/PROFILE-01-review.md`). До BOOKING-02 | Rufat → Ilgar | todo |
 | SUP-02 | Чужой телефон мастера (Leyla F-2, 🟡): подсказка «номер увидят клиенты» под полем, пункт в Terms, адрес для жалоб, порядок отключения записи поддержкой | Nigar → Aleksandra / Sergei | todo |
