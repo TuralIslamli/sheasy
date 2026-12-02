@@ -37,7 +37,6 @@
 | TECH-02 | Бэклог Idrak по AUTH-00 (11 пунктов, `docs/qa/AUTH-00-qa.md`) и мелочи Leyla (IPv6 /64, typ/aud, sha256 wrapper, проверки RequiredConfigGuard) — по ходу AUTH-01/BOOKING | Rufat / Ilgar | todo |
 | R1-07 | Регресс и чеклист приёмки релиза | Idrak | todo |
 | R1-08 | Закрытый тест Google Play: ≥12 тестеров × 14 дней (D-64) | Nigar + Tural | todo |
-| AUTH-04 | Выйти на всех устройствах (`POST /v1/auth/logout-all`) | Ilgar | todo |
 | SUP-01 | Инструкция поддержки: проверка личности для смены почты и удаления (F-09) | Nigar → Leyla | todo |
 | CI-02 | backend-ci запускать и при изменении `specs/api.openapi.yaml` (после #26 main стал красным) | Rufat | done |
 | PROFILE-06 | Схема «бизнес» + участники + entitlements + события — PR #27 | Rufat | done |
@@ -58,7 +57,8 @@
 | NOTIFY-02 | Push мастеру о новой онлайн-записи (FCM, заглушка до аккаунта Firebase) — PR #80 (D-82) | Rufat → Leyla → Idrak | done |
 | TECH-25 | Бэклог Idrak по NOTIFY-02 (`docs/qa/NOTIFY-02-qa.md`): Rufat — «сегодня/завтра» пересчитывать на каждой попытке (ретрай после полуночи); Sergei/Rufat — метка дедупа ставится до отправки, после `push_failed` повторное событие push не пошлёт — решить; Sergei — p95 «до FCM» и «до устройства» в одном месте, длина в code points (составные эмодзи) | Rufat / Sergei | todo |
 | TECH-24 | Бэклог Idrak по NOTIFY-01 (`docs/qa/NOTIFY-01-qa.md`): Ivan (UI-29) — после повторного входа снова вызывать `POST /v1/devices` (reuse удаляет все устройства), `platform` в нижнем регистре; Sergei — длина в code points в спеке | Ivan / Sergei | todo |
-| TECH-21 | D-81: в `PersonName.normalize` типографский апостроф `’`/`ʼ` → `'` (iPhone Smart Punctuation, «O’Neil» → 400). Тест | Ilgar → Rufat | in-progress |
+| TECH-21 | D-81: в `PersonName.normalize` типографский апостроф `’`/`ʼ` → `'` (iPhone Smart Punctuation, «O’Neil» → 400). Тест — PR #83 | Ilgar → Rufat | done |
+| AUTH-04 | Выйти на всех устройствах (`POST /v1/auth/logout-all`) | Ilgar → Rufat → Leyla → Idrak | in-progress |
 | TECH-22 | Бэклог Idrak по BOOKING-02 (`docs/qa/BOOKING-02-qa.md`): Sergei — имена вида `www.casino.az` (§6.13 запрещает только `http`), OpenAPI 0.5.0 в AC, replay 24 ч отдаёт `confirmed` даже после отмены мастером и с другого устройства — записать в спеку; Fidan — 409 на свою же запись при повторе → «позвоните мастеру» | Sergei / Fidan | todo |
 | TECH-19 | Ежедневное обнуление `ip_hash`/`device_hash` в `online_bookings` старше 90 дней (§6.13 rule 8, data-models §10, SECURITY.md) — Leyla F-2 BOOKING-02. До беты | Ilgar → Rufat → Leyla | todo |
 | TECH-20 | По ревью Leyla BOOKING-02: Qabil — `HMAC_SECRET` 32 случайных байта, хранится отдельно от бэкапов БД, ротация в runbook R1-06 (F-5); Sergei — согласие хранит версию политики, показанную клиенту (F-6, после R1); Nigar/юрист — в сроках хранения Q-56 указать Redis-ответ идемпотентности до 24 ч (F-9) | Qabil / Sergei / Nigar | todo |
