@@ -37,7 +37,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class SlugService implements SlugAutoRegeneration {
 
     static final Pattern FORMAT = Pattern.compile("^[a-z0-9](?:[a-z0-9]|-(?!-)){1,28}[a-z0-9]$");
-    /** Leyla F-1: forbidden anywhere in the slug, also without {@code -} and with look-alike digits. */
+    /** Leyla F-1, D-78: forbidden inside a word or as adjacent whole words, also with look-alike digits. */
     static final List<String> BRAND_TOKENS = List.of("sheasy", "birbank", "kapitalbank", "birpay");
     /** Leyla F-3: a reserved list without these words is a configuration error. */
     static final List<String> REQUIRED_RESERVED = List.of("sheasy", "birbank", "kapitalbank", "birpay", "admin", "api", "support");
@@ -188,11 +188,30 @@ public class SlugService implements SlugAutoRegeneration {
         if (reserved.contains(slug) || reservedPrefixes.stream().anyMatch(slug::startsWith)) {
             return true;
         }
-        // Skeleton (Leyla F-1): no '-', look-alike digits as letters; 1 is tried both as i and as l.
-        String skeleton = slug.replace("-", "").replace('0', 'o').replace('3', 'e').replace('4', 'a').replace('5', 's');
-        String withI = skeleton.replace('1', 'i');
-        String withL = skeleton.replace('1', 'l');
-        return BRAND_TOKENS.stream().anyMatch(token -> withI.contains(token) || withL.contains(token));
+        // Skeleton (Leyla F-1): look-alike digits as letters; 1 is tried both as i and as l.
+        String skeleton = slug.replace('0', 'o').replace('3', 'e').replace('4', 'a').replace('5', 's');
+        return hasBrandToken(skeleton.replace('1', 'i').split("-")) || hasBrandToken(skeleton.replace('1', 'l').split("-"));
+    }
+
+    /**
+     * D-78, D-79: a token inside one word, or two or more adjacent whole words that together are exactly the token or the
+     * token with one extra letter at the start or the end.
+     */
+    private static boolean hasBrandToken(String[] words) {
+        for (int from = 0; from < words.length; from++) {
+            if (BRAND_TOKENS.stream().anyMatch(words[from]::contains)) {
+                return true;
+            }
+            StringBuilder run = new StringBuilder(words[from]);
+            for (int to = from + 1; to < words.length; to++) {
+                String joined = run.append(words[to]).toString();
+                if (BRAND_TOKENS.stream().anyMatch(t -> joined.equals(t) || joined.length() == t.length() + 1
+                        && (joined.startsWith(t) || joined.endsWith(t)))) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /**

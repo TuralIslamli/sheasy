@@ -308,40 +308,59 @@ class SlugQaBoundaryTest extends IntegrationTest {
         error(change(other, " " + unique("x")), 400, "SLUG_INVALID");
     }
 
-    // ───────────── reserved words vs brand tokens (rule 2, D-77) ─────────────
+    // ───────────── reserved words vs brand tokens (rule 2, D-77, D-78) ─────────────
 
     @ParameterizedTest
     @ValueSource(strings = {"asheasy", "sheasyb", "xbirbanky", "s-h-e-a-s-y", "kapitalbankaz", "a-kapitalbank", "b1rpay",
-            "kapita1bank", "sh3a5y", "bi-rp-ay", "birpay1", "k4pit4lb4nk", "she4sy-nails"})
+            "kapita1bank", "sh3a5y", "bi-rp-ay", "birpay1", "k4pit4lb4nk", "she4sy-nails",
+            // D-78: adjacent whole words that are exactly the token
+            "she-asy", "sh-e-asy", "my-she-asy-az", "kapital-bank-az", "x-bir-pay",
+            // D-79: adjacent whole words that are the token with one extra letter at the start or the end
+            "kapital-banka", "akapital-bank", "ashe-asy", "kapital-bank1", "kapit-albanka", "she-asya"})
     void brandTokensAreReservedAnywhereIncludingBoundaries(String slug) {
         assertThat(slugs.isReserved(slug)).as(slug).isTrue();
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"pay-studio", "paylas", "payiz-nails", "bankir", "kapital-studio", "blogger", "admins", "supporter",
-            "usta-aynur", "api-nails", "helpme", "sabir-nails", "she-nails", "easy-lash", "lash-studio", "aynur-easy"})
+            "usta-aynur", "api-nails", "helpme", "sabir-nails", "she-nails", "easy-lash", "lash-studio", "aynur-easy",
+            // D-78, D-79: the token crosses a word boundary and the words are not the token ± one letter at an end
+            "sabir-bank", "sabir-pay", "lash-easy-2", "akapital-banka"})
     void reservedWordsBlockOnlyAsAWholeSlug(String slug) {
         assertThat(slugs.isReserved(slug)).as(slug).isFalse();
     }
 
     /**
-     * Product finding (report PROFILE-02-qa.md): by D-77 these real business/person names are blocked because a brand
-     * token appears across a word boundary. Fixed here so that a change of the rule is a conscious one.
+     * Product finding (report PROFILE-02-qa.md), fixed by D-78: brand tokens are looked for in the words of the slug, so
+     * these real business/person names are allowed (no token inside a word, no adjacent whole words that make one).
      */
     @ParameterizedTest
     @ValueSource(strings = {"lash-easy", "polish-easy", "fresh-easy", "brow-lash-easy", "ayshe-asya", "sabir-payizova",
-            "cabir-paytaxt", "kebir-bank"})
-    void realNamesBlockedByBrandTokensAcrossWords(String slug) throws Exception {
+            "cabir-paytaxt", "kebir-bank", "sabir-bank", "sabir-pay", "lash-easy-2"})
+    void realNamesAcrossWordsAreNotBrandTokens(String slug) throws Exception {
+        assertThat(slugs.isReserved(slug)).as(slug).isFalse();
+        release(slug);
+        ok(change(master(), slug));
+    }
+
+    /**
+     * QA TECH-15: the accepted cost of D-79 rule 3. Two words that are a brand token plus one letter are blocked even when
+     * they read as a name ("Ash Easy", "Abir Pay", AZ "bir payı"). Found by a sweep of AZ/RU/EN names; no frequent AZ or
+     * RU master name was found in this class. Fixed here so that a change of the rule is a conscious one.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"ash-easy", "abir-pay", "abir-bank", "bir-payi", "bir-banka"})
+    void namesThatAreABrandTokenPlusOneLetterAcrossWordsAreBlocked(String slug) throws Exception {
         assertThat(slugs.isReserved(slug)).as(slug).isTrue();
         error(change(master(), slug), 400, "SLUG_RESERVED");
     }
 
     @Test
-    void aNameThatContainsABrandTokenAcrossWordsKeepsTheRandomSlug() throws Exception {
+    void aNameWithABrandTokenOnlyAcrossWordsGetsItsSlug() throws Exception {
+        release("lash-easy");
         Master master = master();
-        String random = slugOf(master);
         ok(setName(master, "Lash Easy"));
-        assertThat(slugOf(master)).isEqualTo(random);
+        assertThat(slugOf(master)).isEqualTo("lash-easy");
     }
 
     @Test
