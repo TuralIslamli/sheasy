@@ -6,6 +6,7 @@ import app.sheasy.event.DomainEventPublisher;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
@@ -33,6 +34,11 @@ public class ServiceCatalogService {
     @Transactional(readOnly = true)
     public List<ServiceView> list(UUID businessId, boolean activeOnly) {
         return repository.list(businessId, activeOnly);
+    }
+
+    /** A non-deleted service of the business, active or not; used by appointments (APPT-01 rule 2). */
+    public Optional<ServiceView> find(UUID businessId, UUID id) {
+        return repository.find(businessId, id);
     }
 
     /** @throws ApiException {@code 409 SERVICE_NAME_EXISTS} */
