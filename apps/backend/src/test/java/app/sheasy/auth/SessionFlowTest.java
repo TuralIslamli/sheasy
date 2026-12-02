@@ -198,6 +198,23 @@ class SessionFlowTest extends AuthIntegrationTest {
                 .getResponse().getStatus()).isEqualTo(204);
     }
 
+    /** QA NOTIFY-01: logout without {@code deviceId} revokes the session but keeps every push registration. */
+    @Test
+    void logoutWithoutDeviceIdKeepsTheDevices() throws Exception {
+        UUID user = createUserWithEmail(newEmail());
+        SessionService.Tokens tokens = sessions.issue(user);
+        for (int i = 0; i < 2; i++) {
+            jdbc.update("INSERT INTO devices (id, user_id, fcm_token, platform) VALUES (?, ?, ?, 'ios')", UUID.randomUUID(), user,
+                    "fcm-" + UUID.randomUUID() + "-xxxxxxxxxxxxxxxxxxxx");
+        }
+
+        assertThat(logout(tokens.accessToken(), "{\"refreshToken\":\"" + tokens.refreshToken() + "\"}")
+                .getResponse().getStatus()).isEqualTo(204);
+
+        assertError(refresh(tokens.refreshToken()), 401, "INVALID_REFRESH_TOKEN");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM devices WHERE user_id = ?", Integer.class, user)).isEqualTo(2);
+    }
+
     @Test
     void logoutDoesNotTouchAnotherUsersSessionOrDevice() throws Exception {
         UUID caller = createUserWithEmail(newEmail());

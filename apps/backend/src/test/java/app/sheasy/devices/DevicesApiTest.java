@@ -169,6 +169,17 @@ class DevicesApiTest extends IntegrationTest {
                 .isEqualTo(200);
     }
 
+    /** QA: the limit counts code points like {@code varchar(32)}, so 32 emoji (64 UTF-16 units) fit and are stored intact. */
+    @Test
+    void appVersionOfEmojiIsMeasuredInCodePoints() throws Exception {
+        String emoji = "🚀"; // 🚀, outside the BMP
+        assertThat(register(tokenA, body(fcm("e32"), "ios", emoji.repeat(32))).getResponse().getStatus()).isEqualTo(200);
+        assertThat(jdbc.queryForObject("SELECT app_version FROM devices WHERE fcm_token = ?", String.class, fcm("e32")))
+                .isEqualTo(emoji.repeat(32));
+        assertInvalid(register(tokenA, body(fcm("e33"), "ios", emoji.repeat(33))), "appVersion", "too_long");
+        assertThat(countToken(fcm("e33"))).isZero();
+    }
+
     @Test
     void blankAppVersionIsStoredAsNullAndAbsentOneOverwritesTheOldValue() throws Exception {
         register(tokenA, body(fcm("n"), "ios", "2.0"));
@@ -267,6 +278,21 @@ class DevicesApiTest extends IntegrationTest {
         assertThat(count(userA)).isEqualTo(10);
         assertThat(jdbc.queryForList("SELECT id FROM devices WHERE user_id = ?", UUID.class, userA))
                 .doesNotContain(ids.get(1)).contains(ids.get(0), eleventh);
+    }
+
+    /** QA: at the limit, refreshing an already registered token (even the oldest) deletes nothing. */
+    @Test
+    void reRegisteringAnExistingTokenAtTheLimitDeletesNothing() throws Exception {
+        List<UUID> ids = new ArrayList<>();
+        for (int i = 0; i < 10; i++) {
+            ids.add(ok(tokenA, fcm("full" + i)));
+            clock.advance(Duration.ofMinutes(1));
+        }
+        for (int i : List.of(0, 5, 9)) {
+            ok(tokenA, fcm("full" + i));
+        }
+        assertThat(jdbc.queryForList("SELECT id FROM devices WHERE user_id = ?", UUID.class, userA))
+                .containsExactlyInAnyOrderElementsOf(ids);
     }
 
     @Test
