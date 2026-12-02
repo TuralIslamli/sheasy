@@ -31,7 +31,7 @@
 | R1-03 | Backend: auth, профиль, услуги, рабочие часы, записи, свободные слоты, публичная запись, клиенты, push | Rufat / Ilgar | todo |
 | R1-04 | Web: страница записи `sheasy.app/<мастер>` | Fidan | todo |
 | R1-05 | Mobile: интеграция с API, услуги и часы, ссылка «поделиться», push | Ivan / Yuri | todo |
-| R1-06 | Окружения, деплой backend и web, CI — локальное окружение и CI done (#18); облако — в конце (D-39); добавить в чеклист TLS до БД/Redis и поведение health при недоступном Redis; WAF/лимит перед web (Leyla F-1 BOOKING-01), ротация `WEB_INTERNAL_KEY` в runbook, проверить CDN перед API и IPv6 | Qabil | in-progress |
+| R1-06 | Окружения, деплой backend и web, CI — локальное окружение и CI done (#18); облако — в конце (D-39); добавить в чеклист TLS до БД/Redis и поведение health при недоступном Redis; WAF/лимит перед web (Leyla F-1 BOOKING-01), ротация `WEB_INTERNAL_KEY` в runbook, проверить CDN перед API и IPv6; `FCM_CREDENTIALS` по Leyla F-2 NOTIFY-02 (проект и ключ на окружение, свой service account с минимальной ролью `cloudmessaging.messages.create`, только в секретах, ротация 90 дней и при утечке, алерт на всплеск `push_failed`) | Qabil | in-progress |
 | R1-03a | AUTH-00 фундамент backend — PR #19 | Rufat | done |
 | TECH-01 | Spring Boot 4.1.3 + сканер зависимостей в CI (D-52) — PR #24; сканеру нужен `NVD_API_KEY` от Tural | Rufat + Qabil | done |
 | TECH-02 | Бэклог Idrak по AUTH-00 (11 пунктов, `docs/qa/AUTH-00-qa.md`) и мелочи Leyla (IPv6 /64, typ/aud, sha256 wrapper, проверки RequiredConfigGuard) — по ходу AUTH-01/BOOKING | Rufat / Ilgar | todo |
