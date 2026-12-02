@@ -21,6 +21,7 @@ import java.util.function.Consumer;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -119,11 +120,37 @@ public class AppointmentService {
         checkOverlap(businessId, input.startsAt(), endsAt, null, input.allowOverlap());
         UUID id = UUID.randomUUID();
         repository.insert(businessId, id, clientId, input.serviceId(), serviceName, duration, price, input.startsAt(), endsAt,
-                input.notes(), now);
+                input.notes(), "manual", null, now);
         clients.onAppointmentCreated(businessId, clientId, now);
         // No name, phone or notes in the properties (D-59).
         events.publish(businessId, actorUserId, "appointment.created", id, Map.of("source", "manual", "durationMinutes", duration));
         return repository.find(businessId, id).orElseThrow();
+    }
+
+    /** The per-business lock for a caller that checks more than overlaps before {@link #createOnline} (BOOKING-02). */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockBusiness(UUID businessId) {
+        repository.lockBusiness(businessId);
+    }
+
+    /**
+     * BOOKING-02 rules 12–13, in the caller's transaction after {@link #lockBusiness} and the slot check: finds or creates
+     * the client by phone, inserts a scheduled online appointment with the service snapshot. A known client keeps its
+     * name; a different entered name goes to {@code booked_name}. No domain event here: the caller writes
+     * {@code booking.created}.
+     *
+     * @return the appointment id
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public UUID createOnline(UUID businessId, ServiceView service, String clientName, String clientPhone, Instant startsAt,
+                             Instant now) {
+        UUID clientId = clients.findOrCreate(businessId, clientName, clientPhone);
+        String bookedName = repository.clientName(businessId, clientId).strip().equalsIgnoreCase(clientName) ? null : clientName;
+        UUID id = UUID.randomUUID();
+        repository.insert(businessId, id, clientId, service.id(), service.name(), service.durationMinutes(), service.priceAmount(),
+                startsAt, startsAt.plus(service.durationMinutes(), ChronoUnit.MINUTES), null, "online", bookedName, now);
+        clients.onAppointmentCreated(businessId, clientId, now);
+        return id;
     }
 
     /**
