@@ -21,6 +21,7 @@ import java.util.Map;
 import java.util.regex.Pattern;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.MissingNode;
 
 /**
  * FCM HTTP v1 {@code messages:send} (push-matrix). OAuth access token from the service account key (JWT bearer grant,
@@ -74,6 +75,9 @@ class FcmPushSender implements PushSender {
         HttpResponse<String> response;
         try {
             response = post(sendUrl, "application/json", "Bearer " + accessToken(), mapper.writeValueAsString(body(message)));
+        } catch (OAuthFailed e) {
+            // Leyla F-4: a revoked or rotated key (4xx) is not «Google unreachable» and does not heal by retrying.
+            return new Result(e.status >= 500 ? Outcome.RETRY : Outcome.FAILED, "OAUTH_FAILED");
         } catch (HttpTimeoutException e) {
             return new Result(Outcome.RETRY, "TIMEOUT");
         } catch (IOException | RuntimeException e) {
@@ -86,9 +90,14 @@ class FcmPushSender implements PushSender {
         if (status / 100 == 2) {
             return new Result(Outcome.SENT, "OK");
         }
-        String code = errorCode(response.body(), status);
-        if (code.equals("UNREGISTERED") || code.equals("INVALID_ARGUMENT")) {
+        JsonNode error = errorOf(response.body());
+        String code = errorCode(error, status);
+        // Leyla F-1: INVALID_ARGUMENT also means a bug in our payload; only a violation on the token removes the device.
+        if (code.equals("UNREGISTERED") || (code.equals("INVALID_ARGUMENT") && tokenViolation(error))) {
             return new Result(Outcome.INVALID_TOKEN, code);
+        }
+        if (code.equals("THIRD_PARTY_AUTH_ERROR")) {
+            return new Result(Outcome.FAILED, code); // APNs key missing in Firebase (also 401): our OAuth token is fine
         }
         if (status == 401) {
             dropAccessToken(); // expired or revoked: fetch a new one on the retry
@@ -110,24 +119,39 @@ class FcmPushSender implements PushSender {
                         "payload", Map.of("aps", Map.of("sound", "default")))));
     }
 
-    /** FcmError detail code, else the status of the error, else {@code HTTP_<status>}; only values that look like a code. */
-    private String errorCode(String body, int status) {
+    /** The {@code error} object of an FCM answer; a missing node when the body is not JSON. */
+    private JsonNode errorOf(String body) {
         try {
-            JsonNode error = mapper.readTree(body).path("error");
-            for (JsonNode detail : error.path("details")) {
-                String code = detail.path("errorCode").asString("");
-                if (detail.path("@type").asString("").endsWith("FcmError") && ERROR_CODE.matcher(code).matches()) {
-                    return code;
-                }
-            }
-            String code = error.path("status").asString("");
-            if (ERROR_CODE.matcher(code).matches()) {
+            return mapper.readTree(body).path("error");
+        } catch (RuntimeException e) {
+            return MissingNode.getInstance();
+        }
+    }
+
+    /** FcmError detail code, else the status of the error, else {@code HTTP_<status>}; only values that look like a code. */
+    private static String errorCode(JsonNode error, int status) {
+        for (JsonNode detail : error.path("details")) {
+            String code = detail.path("errorCode").asString("");
+            if (detail.path("@type").asString("").endsWith("FcmError") && ERROR_CODE.matcher(code).matches()) {
                 return code;
             }
-        } catch (RuntimeException ignored) {
-            // not JSON: fall back to the HTTP status
         }
-        return "HTTP_" + status;
+        String code = error.path("status").asString("");
+        return ERROR_CODE.matcher(code).matches() ? code : "HTTP_" + status;
+    }
+
+    /** A {@code google.rpc.BadRequest} detail names {@code message.token} as the invalid field. */
+    private static boolean tokenViolation(JsonNode error) {
+        for (JsonNode detail : error.path("details")) {
+            if (detail.path("@type").asString("").endsWith("google.rpc.BadRequest")) {
+                for (JsonNode violation : detail.path("fieldViolations")) {
+                    if ("message.token".equals(violation.path("field").asString(""))) {
+                        return true;
+                    }
+                }
+            }
+        }
+        return false;
     }
 
     private synchronized String accessToken() throws IOException, InterruptedException {
@@ -142,12 +166,12 @@ class FcmPushSender implements PushSender {
                 + "&assertion=" + assertion;
         HttpResponse<String> response = post(tokenUrl, "application/x-www-form-urlencoded", null, form);
         if (response.statusCode() / 100 != 2) {
-            throw new IOException("token endpoint status " + response.statusCode());
+            throw new OAuthFailed(response.statusCode()); // the body is not used: it may echo the assertion
         }
         JsonNode json = mapper.readTree(response.body());
         String token = json.path("access_token").asString("");
         if (token.isBlank()) {
-            throw new IOException("token endpoint gave no access token");
+            throw new OAuthFailed(response.statusCode());
         }
         accessToken = token;
         accessTokenExpiresAt = now.plusSeconds(json.path("expires_in").asLong(3600)).minusSeconds(60);
@@ -166,5 +190,16 @@ class FcmPushSender implements PushSender {
             request.header("Authorization", authorization);
         }
         return http.send(request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    /** The token endpoint refused the assertion; carries the HTTP status only. */
+    private static final class OAuthFailed extends IOException {
+
+        private final int status;
+
+        OAuthFailed(int status) {
+            super("token endpoint status " + status);
+            this.status = status;
+        }
     }
 }

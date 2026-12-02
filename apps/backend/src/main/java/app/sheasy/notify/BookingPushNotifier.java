@@ -112,24 +112,33 @@ class BookingPushNotifier implements DisposableBean {
 
     private void attempt(PushMessage message, UUID deviceId, int retry) {
         try {
-            PushSender.Result result = sender.send(message);
-            switch (result.outcome()) {
-                case SENT -> log.info("push_sent appointmentId={} device={}", message.appointmentId(), deviceId);
-                case INVALID_TOKEN -> {
-                    devices.deleteInvalid(deviceId);
-                    log.info("push_device_removed appointmentId={} device={} code={}", message.appointmentId(), deviceId, result.code());
-                }
-                case RETRY -> {
-                    if (retry < retryDelays.size()) {
-                        scheduler.schedule(() -> attempt(message, deviceId, retry + 1), Instant.now().plus(retryDelays.get(retry)));
-                    } else {
-                        failed(message, deviceId, result.code());
-                    }
-                }
-                case FAILED -> failed(message, deviceId, result.code());
+            // D-82: every attempt, retries included, only while the appointment is still scheduled.
+            if (!jdbc.queryForList("SELECT 1 FROM appointments WHERE id = ? AND status = 'scheduled'", message.appointmentId()).isEmpty()) {
+                send(message, deviceId, retry);
+            } else {
+                log.info("push_skipped_cancelled appointmentId={} device={}", message.appointmentId(), deviceId);
             }
         } catch (RuntimeException e) {
             log.error("push_error appointmentId={} device={} {}", message.appointmentId(), deviceId, SafeThrowable.describe(e));
+        }
+    }
+
+    private void send(PushMessage message, UUID deviceId, int retry) {
+        PushSender.Result result = sender.send(message);
+        switch (result.outcome()) {
+            case SENT -> log.info("push_sent appointmentId={} device={}", message.appointmentId(), deviceId);
+            case INVALID_TOKEN -> {
+                devices.deleteInvalid(deviceId);
+                log.info("push_device_removed appointmentId={} device={} code={}", message.appointmentId(), deviceId, result.code());
+            }
+            case RETRY -> {
+                if (retry < retryDelays.size()) {
+                    scheduler.schedule(() -> attempt(message, deviceId, retry + 1), Instant.now().plus(retryDelays.get(retry)));
+                } else {
+                    failed(message, deviceId, result.code());
+                }
+            }
+            case FAILED -> failed(message, deviceId, result.code());
         }
     }
 

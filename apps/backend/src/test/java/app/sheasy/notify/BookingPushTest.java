@@ -66,6 +66,7 @@ class BookingPushTest extends IntegrationTest {
     private static final Deque<String[]> ANSWERS = new ConcurrentLinkedDeque<>(); // {status, body}, then 200 OK
     private static final List<Call> SENDS = new CopyOnWriteArrayList<>();
     private static final AtomicInteger TOKEN_CALLS = new AtomicInteger();
+    private static final AtomicInteger TOKEN_STATUS = new AtomicInteger(200);
     private static final AtomicLong SEND_DELAY_MILLIS = new AtomicLong();
     private static final HttpServer FCM = start();
     private static final String NOTES = "Qzxnotesmarker";
@@ -102,6 +103,7 @@ class BookingPushTest extends IntegrationTest {
         ANSWERS.clear();
         SENDS.clear();
         TOKEN_CALLS.set(0);
+        TOKEN_STATUS.set(200);
         SEND_DELAY_MILLIS.set(0);
     }
 
@@ -221,7 +223,7 @@ class BookingPushTest extends IntegrationTest {
         Master m = master("az");
         String token = device(m.owner());
         String kept = device(m.owner());
-        ANSWERS.add(new String[] {code.equals("UNREGISTERED") ? "404" : "400", error(code.equals("UNREGISTERED") ? 404 : 400, code)});
+        ANSWERS.add(code.equals("UNREGISTERED") ? new String[] {"404", error(404, code)} : new String[] {"400", badRequest("message.token")});
         // The one scripted answer goes to whichever device is sent first.
         publish(m, appointment(m, "2026-12-01T14:30", "Aysel"));
 
@@ -229,6 +231,91 @@ class BookingPushTest extends IntegrationTest {
         Thread.sleep(400);
         assertThat(calls(token, kept)).hasSize(2);
         assertThat(count("SELECT count(*) FROM devices WHERE user_id = ?", m.owner())).isEqualTo(1);
+    }
+
+    /** Leyla F-1: INVALID_ARGUMENT about another field (a bug in our payload) or without details never removes a device. */
+    @ParameterizedTest
+    @ValueSource(strings = {"field", "no-details", "not-json"})
+    void otherBadRequestKeepsTheDeviceAndFailsWithoutRetry(String variant, CapturedOutput output) throws Exception {
+        Master m = master("az");
+        String token = device(m.owner());
+        String body = switch (variant) {
+            case "field" -> badRequest("message.android.ttl");
+            case "no-details" -> "{\"error\":{\"code\":400,\"message\":\"x\",\"status\":\"INVALID_ARGUMENT\"}}";
+            default -> "Bad Request";
+        };
+        ANSWERS.add(new String[] {"400", body});
+        publish(m, appointment(m, "2026-12-01T14:30", "Aysel"));
+
+        await(1, token);
+        awaitLog(output, "push_failed");
+        Thread.sleep(400);
+        assertThat(calls(token)).hasSize(1);
+        assertThat(output.getAll()).contains(variant.equals("not-json") ? "code=HTTP_400" : "code=INVALID_ARGUMENT")
+                .doesNotContain("push_device_removed");
+        assertThat(count("SELECT count(*) FROM devices WHERE user_id = ?", m.owner())).isEqualTo(1);
+    }
+
+    /** Leyla F-4: a missing APNs key in Firebase is also 401, but our OAuth token is fine: no refresh, no retry. */
+    @Test
+    void thirdPartyAuthErrorFailsWithoutRetryOrTokenRefresh(CapturedOutput output) throws Exception {
+        Master m = master("az");
+        String token = device(m.owner());
+        ANSWERS.add(new String[] {"401", error(401, "THIRD_PARTY_AUTH_ERROR")});
+        publish(m, appointment(m, "2026-12-01T14:30", "Aysel"));
+
+        await(1, token);
+        awaitLog(output, "push_failed");
+        Thread.sleep(400);
+        assertThat(calls(token)).hasSize(1);
+        assertThat(TOKEN_CALLS.get()).isEqualTo(1);
+        assertThat(output.getAll()).contains("code=THIRD_PARTY_AUTH_ERROR");
+    }
+
+    /** Leyla F-4: a refused key (400 invalid_grant) is logged as OAUTH_FAILED, not as Google being unreachable. */
+    @Test
+    void refusedKeyIsOauthFailedWithoutRetry(CapturedOutput output) throws Exception {
+        TOKEN_STATUS.set(400);
+        Master m = master("az");
+        String token = device(m.owner());
+        publish(m, appointment(m, "2026-12-01T14:30", "Aysel"));
+
+        awaitLog(output, "push_failed");
+        Thread.sleep(400);
+        assertThat(calls(token)).isEmpty();
+        assertThat(TOKEN_CALLS.get()).isEqualTo(1);
+        assertThat(output.getAll()).contains("code=OAUTH_FAILED").doesNotContain("code=UNREACHABLE");
+    }
+
+    // ───────────── D-82: only while the appointment is scheduled ─────────────
+
+    @Test
+    void cancelledAppointmentIsNotPushed(CapturedOutput output) throws Exception {
+        Master m = master("az");
+        String token = device(m.owner());
+        UUID appointment = appointment(m, "2026-12-01T14:30", "Aysel");
+        jdbc.update("UPDATE appointments SET status = 'cancelled', cancelled_at = now() WHERE id = ?", appointment);
+        publish(m, appointment);
+
+        awaitLog(output, "push_skipped_cancelled");
+        Thread.sleep(200);
+        assertThat(calls(token)).isEmpty();
+    }
+
+    @Test
+    void appointmentCancelledBeforeARetryStopsTheRetries(CapturedOutput output) throws Exception {
+        ReflectionTestUtils.setField(notifier, "retryDelays", List.of(Duration.ofMillis(800), Duration.ofMillis(800), Duration.ofMillis(800)));
+        Master m = master("az");
+        String token = device(m.owner());
+        ANSWERS.add(new String[] {"503", error(503, "UNAVAILABLE")});
+        UUID appointment = appointment(m, "2026-12-01T14:30", "Aysel");
+        publish(m, appointment);
+
+        await(1, token);
+        jdbc.update("UPDATE appointments SET status = 'cancelled', cancelled_at = now() WHERE id = ?", appointment);
+        awaitLog(output, "push_skipped_cancelled");
+        assertThat(calls(token)).hasSize(1);
+        assertThat(output.getAll()).doesNotContain("push_sent appointmentId=" + appointment);
     }
 
     @Test
@@ -424,6 +511,14 @@ class BookingPushTest extends IntegrationTest {
                 + "\",\"details\":[{\"@type\":\"type.googleapis.com/google.firebase.fcm.v1.FcmError\",\"errorCode\":\"" + code + "\"}]}}";
     }
 
+    /** FCM's answer to an invalid field: FcmError INVALID_ARGUMENT plus google.rpc.BadRequest naming the field. */
+    private static String badRequest(String field) {
+        return "{\"error\":{\"code\":400,\"message\":\"x\",\"status\":\"INVALID_ARGUMENT\",\"details\":["
+                + "{\"@type\":\"type.googleapis.com/google.firebase.fcm.v1.FcmError\",\"errorCode\":\"INVALID_ARGUMENT\"},"
+                + "{\"@type\":\"type.googleapis.com/google.rpc.BadRequest\",\"fieldViolations\":[{\"field\":\"" + field
+                + "\",\"description\":\"x\"}]}]}}";
+    }
+
     private static HttpServer start() {
         try {
             HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
@@ -431,7 +526,9 @@ class BookingPushTest extends IntegrationTest {
             server.createContext("/token", exchange -> {
                 exchange.getRequestBody().readAllBytes();
                 TOKEN_CALLS.incrementAndGet();
-                respond(exchange, 200, "{\"access_token\":\"ya29.test-access\",\"expires_in\":3599,\"token_type\":\"Bearer\"}");
+                respond(exchange, TOKEN_STATUS.get(), TOKEN_STATUS.get() == 200
+                        ? "{\"access_token\":\"ya29.test-access\",\"expires_in\":3599,\"token_type\":\"Bearer\"}"
+                        : "{\"error\":\"invalid_grant\",\"error_description\":\"Invalid JWT Signature.\"}");
             });
             server.createContext("/v1/projects/" + TestFcmCredentials.PROJECT_ID + "/messages:send", exchange -> {
                 String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);

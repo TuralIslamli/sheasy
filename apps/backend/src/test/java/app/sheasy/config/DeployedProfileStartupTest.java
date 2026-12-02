@@ -222,6 +222,15 @@ class DeployedProfileStartupTest {
                 .satisfies(error -> assertThat(stackTrace(error)).doesNotContain("fcm-marker"));
     }
 
+    /** Leyla NOTIFY-02 F-3: the push endpoints cannot be pointed away from Google in a deployed profile. */
+    @Test
+    void prodRefusesANonGooglePushTokenUrl() {
+        Map<String, Object> config = fullConfig();
+        config.put("sheasy.push.token-url", "https://push-token.invalid/token");
+        assertThatThrownBy(() -> start("prod", config).close())
+                .hasStackTraceContaining("sheasy.push.token-url must be https://oauth2.googleapis.com");
+    }
+
     @Test
     void startingWithoutProfileFails() {
         assertThatThrownBy(() -> new SpringApplicationBuilder(SheasyApplication.class).properties(fullConfig()).run().close())
