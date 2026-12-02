@@ -55,6 +55,9 @@ Consumer of `booking.created` (from BOOKING-02), FCM HTTP v1 client, localized t
 |---|---|---|
 | — | (internal event consumer, FCM HTTP v1 outbound) | — |
 
+### 🔧 Notes from reviews
+- Leyla F-2 (NOTIFY-01 review): the push payload has no URL; tapping the push opens only the master's own appointment screen in the app.
+
 ### 📎 Dependencies
 BOOKING-02, NOTIFY-01. Firebase project for dev/stg/prod (R1-06, Qabil; creation of the project is an external account — Tural's consent).
 

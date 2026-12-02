@@ -86,6 +86,9 @@ Sequence diagram: `specs/release-1.md` §6.20.
 | POST | /v1/me/email/resend-new | Yes |
 | POST | /v1/me/email/confirm | Yes (+ refreshToken in body) |
 
+### 🔧 Notes from reviews
+- Leyla F-7 (NOTIFY-01 review): devices are not tied to sessions; when other sessions are revoked on email change, also delete the other devices — by `deviceId` from the request body (keep the caller's device) or delete all and let the app re-register. Sergei decides and updates the rules.
+
 ### 📎 Dependencies
 AUTH-01 (`EmailCodeService` incl. Lua verification and `restore`, `EmailSender`, `SessionService.revokeAllExcept` / `rotate`), PROFILE-01 (`MeResponse`). Support runbook (release-1 §8.2, Nigar) for masters without access to the current address.
 
