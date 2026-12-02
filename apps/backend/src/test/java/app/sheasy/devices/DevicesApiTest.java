@@ -86,7 +86,7 @@ class DevicesApiTest extends IntegrationTest {
         return UUID.fromString(json.path("id").asText());
     }
 
-    void assertInvalid(MvcResult result, String field, String code) {
+    void assertInvalid(MvcResult result, String field, String code) throws Exception {
         String content = result.getResponse().getContentAsString();
         assertThat(result.getResponse().getStatus()).as(content).isEqualTo(400);
         JsonNode json = ErrorResponseContract.assertConforms(content);
