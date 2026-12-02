@@ -3,6 +3,7 @@ package app.sheasy.devices;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
+import java.util.List;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -51,6 +52,16 @@ public class DeviceService {
     /** Every device of the user: refresh-token reuse, and later logout-all (AUTH-04) and account deletion. */
     public int deleteAll(UUID userId) {
         return repository.deleteAll(userId);
+    }
+
+    /** NOTIFY-02: recipients of a push about the business, with tokens (internal; {@link DeviceView} has no token). */
+    public List<PushTarget> pushTargets(UUID businessId) {
+        return repository.pushTargets(businessId);
+    }
+
+    /** NOTIFY-02 rule 8: FCM answered {@code UNREGISTERED} / {@code INVALID_ARGUMENT} for this device's token. */
+    public void deleteInvalid(UUID deviceId) {
+        repository.deleteById(deviceId);
     }
 
     /** Rule 4: someone else's or an unknown id changes nothing. */

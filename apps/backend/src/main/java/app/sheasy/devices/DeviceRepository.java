@@ -1,8 +1,10 @@
 package app.sheasy.devices;
 
+import app.sheasy.auth.AppLocale;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
@@ -53,6 +55,19 @@ class DeviceRepository {
 
     /** @param previousUserId owner before the call, {@code null} for a new token */
     record Upserted(DeviceView view, UUID previousUserId) {
+    }
+
+    /** NOTIFY-02 rule 2 (D-59): devices of every owner of the business. */
+    List<PushTarget> pushTargets(UUID businessId) {
+        return jdbc.query("SELECT d.id, d.fcm_token, u.locale FROM devices d "
+                        + "JOIN business_members m ON m.user_id = d.user_id AND m.role = 'owner' JOIN users u ON u.id = d.user_id "
+                        + "WHERE m.business_id = ?",
+                (rs, row) -> new PushTarget(rs.getObject("id", UUID.class), rs.getString("fcm_token"),
+                        AppLocale.valueOf(rs.getString("locale"))), businessId);
+    }
+
+    void deleteById(UUID deviceId) {
+        jdbc.update("DELETE FROM devices WHERE id = ?", deviceId);
     }
 
     void delete(UUID userId, UUID deviceId) {

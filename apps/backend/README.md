@@ -59,7 +59,8 @@ TEST_REDIS_URL=redis://127.0.0.1:6379 \
 |---|---|---|
 | `DB_URL`, `DB_USER`, `DB_PASSWORD`, `REDIS_URL` | local defaults | required |
 | `JWT_PRIVATE_KEY` (PKCS#8 PEM), `JWT_PUBLIC_KEY` (X.509 PEM), `JWT_KID` | generated / `dev` | required, RSA ≥ 2048 |
-| `HMAC_SECRET` (≥ 32 chars), `OTP_PEPPER`, `WEB_INTERNAL_KEY`, `FCM_CREDENTIALS` | dev values | required |
+| `HMAC_SECRET` (≥ 32 chars), `OTP_PEPPER`, `WEB_INTERNAL_KEY` | dev values | required |
+| `FCM_CREDENTIALS` (secret: the Firebase service account JSON key as text, not a path) | empty → push stub (nothing is sent) | required; an invalid key fails startup |
 | `TURNSTILE_SECRET_KEY` (secret) | empty | required only when `BOOKING_CAPTCHA_ENABLED=true` (startup fails otherwise) |
 | `TRUSTED_PROXY_HOPS` | `0` | required |
 | `EMAIL_PROVIDER` (`stub` in dev/test), `SUPPORT_EMAIL`, `TERMS_VERSION`, `PRIVACY_POLICY_VERSION` | dev values | required |
