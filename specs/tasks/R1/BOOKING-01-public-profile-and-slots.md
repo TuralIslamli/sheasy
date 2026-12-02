@@ -98,6 +98,8 @@ Test vectors (date = Wednesday 2026-12-02, weekday 3; "now" = 2026-11-30 12:00 B
 ### 🔧 Notes from CLIENT-01 review (Rufat, 2026-12-02)
 - First commit: remove the `GET /v1/public/masters/{slug}` stub from `TestEndpoints` (it silently shadows the real endpoint) and move its test to the real endpoint.
 
+- Moved from PROFILE-05 (2026-12-02): slots of a date inside a day off are empty (`/v1/public/masters/{slug}/slots`); schema tests for `PublicMaster` / `PublicSlotsResponse`; public responses never reveal day-off dates, `label` or the reason a date has no slots (Leyla F-3 PROFILE-05).
+
 ### 📎 Dependencies
 PROFILE-01, PROFILE-02, PROFILE-03, PROFILE-05 (`effectiveIntervals`), SERVICE-01, APPT-01. `WEB_INTERNAL_KEY` secret (R1-06).
 
