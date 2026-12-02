@@ -339,21 +339,6 @@ class ClientsApiTest extends ClientsTestBase {
         assertThat(Instant.parse(listed.path("nextAppointmentAt").asText())).isEqualTo(next);
     }
 
-    /** Defence in depth: V1 has no composite FK, so an appointment may carry another business id (Leyla F-3). */
-    @Test
-    void anAppointmentOfAnotherBusinessLinkedToMyClientIsNeitherCountedNorListed() throws Exception {
-        UUID id = client(business, "Leyla", null, Instant.now());
-        UUID mine = appointment(business, id, "completed", ago(Duration.ofDays(2)), "10.00");
-        appointment(createBusiness(createUser()), id, "completed", ago(Duration.ofDays(1)), "99.00");
-
-        JsonNode client = ok(send(get(URL + "/" + id), token), "Client");
-        assertThat(client.path("visitsCount").asInt()).isEqualTo(1);
-        assertThat(client.path("totalSpentAmount").asText()).isEqualTo("10.00");
-        JsonNode page = ok(send(get(URL + "/" + id + "/appointments"), token), "AppointmentPage");
-        assertThat(page.path("totalItems").asInt()).isEqualTo(1);
-        assertThat(page.path("items").get(0).path("id").asText()).isEqualTo(mine.toString());
-    }
-
     @Test
     void aClientWithoutAppointmentsHasZeroTotalsAndNullDates() throws Exception {
         UUID id = client(business, "Leyla", null, Instant.now());

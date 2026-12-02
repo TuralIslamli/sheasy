@@ -185,7 +185,9 @@ CREATE TABLE services (
     CONSTRAINT services_name_ck CHECK (char_length(name) >= 1),
     CONSTRAINT services_duration_ck CHECK (duration_minutes BETWEEN 15 AND 480 AND duration_minutes % 5 = 0),
     CONSTRAINT services_price_ck CHECK (price_amount BETWEEN 0 AND 10000),
-    CONSTRAINT services_currency_ck CHECK (currency = 'AZN')
+    CONSTRAINT services_currency_ck CHECK (currency = 'AZN'),
+    -- Target of the composite FK from appointments (APPT-01 review F-1).
+    CONSTRAINT services_business_id_uq UNIQUE (business_id, id)
 );
 CREATE UNIQUE INDEX services_business_name_uq ON services (business_id, lower(name)) WHERE deleted_at IS NULL;
 CREATE INDEX services_business_created_idx ON services (business_id, created_at) WHERE deleted_at IS NULL;
@@ -203,7 +205,9 @@ CREATE TABLE clients (
     CONSTRAINT clients_pk PRIMARY KEY (id),
     CONSTRAINT clients_business_fk FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE CASCADE,
     CONSTRAINT clients_name_ck CHECK (char_length(name) >= 2),
-    CONSTRAINT clients_phone_number_ck CHECK (phone_number IS NULL OR phone_number ~ '^\+994[0-9]{9}$')
+    CONSTRAINT clients_phone_number_ck CHECK (phone_number IS NULL OR phone_number ~ '^\+994[0-9]{9}$'),
+    -- Target of the composite FK from appointments: a client of another business cannot be linked (CLIENT-01 review F-3).
+    CONSTRAINT clients_business_id_uq UNIQUE (business_id, id)
 );
 CREATE UNIQUE INDEX clients_business_phone_uq ON clients (business_id, phone_number) WHERE phone_number IS NOT NULL;
 CREATE INDEX clients_business_last_activity_idx ON clients (business_id, last_activity_at DESC);
@@ -230,8 +234,8 @@ CREATE TABLE appointments (
     updated_at        timestamptz    NOT NULL DEFAULT now(),
     CONSTRAINT appointments_pk PRIMARY KEY (id),
     CONSTRAINT appointments_business_fk FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE CASCADE,
-    CONSTRAINT appointments_client_fk FOREIGN KEY (client_id) REFERENCES clients (id) ON DELETE CASCADE,
-    CONSTRAINT appointments_service_fk FOREIGN KEY (service_id) REFERENCES services (id) ON DELETE SET NULL,
+    CONSTRAINT appointments_client_fk FOREIGN KEY (business_id, client_id) REFERENCES clients (business_id, id) ON DELETE CASCADE,
+    CONSTRAINT appointments_service_fk FOREIGN KEY (business_id, service_id) REFERENCES services (business_id, id) ON DELETE SET NULL (service_id),
     CONSTRAINT appointments_duration_ck CHECK (duration_minutes BETWEEN 5 AND 720 AND duration_minutes % 5 = 0),
     CONSTRAINT appointments_price_ck CHECK (price_amount BETWEEN 0 AND 10000),
     CONSTRAINT appointments_currency_ck CHECK (currency = 'AZN'),

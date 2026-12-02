@@ -2,6 +2,8 @@ package app.sheasy.clients.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import app.sheasy.appointments.api.AppointmentPageResponse;
+import app.sheasy.appointments.api.AppointmentResponse;
 import app.sheasy.clients.AppointmentView;
 import app.sheasy.clients.ClientChanges;
 import app.sheasy.clients.ClientView;
