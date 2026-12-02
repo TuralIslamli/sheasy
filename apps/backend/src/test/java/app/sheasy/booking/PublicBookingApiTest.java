@@ -182,6 +182,9 @@ class PublicBookingApiTest extends BookingTestBase {
         Map<String, Object> foreign = body(m, WEDNESDAY_10);
         foreign.put("serviceId", other.service().toString());
         error(book(m, foreign), 404, "SERVICE_NOT_FOUND");
+        // Another active service keeps the master ready.
+        jdbc.update("INSERT INTO services (id, business_id, name, duration_minutes, price_amount, is_active) "
+                + "VALUES (?, ?, 'Pedikür', 60, 20, true)", UUID.randomUUID(), m.business());
         jdbc.update("UPDATE services SET is_active = false WHERE id = ?", m.service());
         error(book(m, body(m, WEDNESDAY_10)), 404, "SERVICE_NOT_FOUND");
     }

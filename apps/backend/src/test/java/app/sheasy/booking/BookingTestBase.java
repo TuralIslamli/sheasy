@@ -50,7 +50,8 @@ abstract class BookingTestBase extends IntegrationTest {
     }
 
     Master master() {
-        UUID owner = createUser();
+        // Tokens are issued at the fixed (earlier) clock: tokens_valid_after must be before it.
+        UUID owner = createUser("timestamptz '2026-01-01 00:00:00+00'");
         UUID business = createBusiness(owner);
         jdbc.update("UPDATE businesses SET display_name = 'Aynur Nails', contact_phone = '+994557771234', sectors = '{manicure}' "
                 + "WHERE id = ?", business);

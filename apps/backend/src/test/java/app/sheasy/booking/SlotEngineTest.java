@@ -182,8 +182,10 @@ class SlotEngineTest {
 
     private List<String> slots(LocalDate date, Instant now, int duration, int buffer, List<TimeRange> intervals, BusyTime... busy) {
         when(schedule.effectiveIntervals(BUSINESS, date, date)).thenReturn(Map.of(date, intervals));
-        when(appointments.busy(BUSINESS, date.atStartOfDay(TimeConfig.BUSINESS_ZONE).toInstant(),
-                date.plusDays(1).atStartOfDay(TimeConfig.BUSINESS_ZONE).toInstant())).thenReturn(List.of(busy));
+        // D-80: the read range is the day widened by the buffer on both sides.
+        Duration b = Duration.ofMinutes(buffer);
+        when(appointments.busy(BUSINESS, date.atStartOfDay(TimeConfig.BUSINESS_ZONE).toInstant().minus(b),
+                date.plusDays(1).atStartOfDay(TimeConfig.BUSINESS_ZONE).toInstant().plus(b))).thenReturn(List.of(busy));
         return engine.freeSlots(BUSINESS, duration, buffer, date, date, now).get(date).stream().map(SlotEngineTest::local).toList();
     }
 
