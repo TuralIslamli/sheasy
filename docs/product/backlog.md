@@ -46,7 +46,8 @@
 | PROFILE-01 | `GET /v1/me`, профиль, онбординг, `bookingReadiness` — PR #33 (slug-шов до PROFILE-02) | Ilgar → Rufat → Leyla → Idrak | done |
 | SERVICE-01 | Услуги CRUD — PR #50 | Ilgar → Rufat → Idrak | done |
 | CLIENT-01 | Клиенты — PR #52 | Ilgar → Rufat → Leyla → Idrak | done |
-| APPT-01 | Записи (ручные) | Ilgar → Rufat → Leyla → Idrak | in-progress |
+| APPT-01 | Записи (ручные) — PR #56 (D-73) | Ilgar → Rufat → Leyla → Idrak | done |
+| PROFILE-02 | Slug: автогенерация из имени (заменяет NoOp-шов PROFILE-01) и смена ссылки | Rufat → Idrak | in-progress |
 | TECH-11 | Бэклог Idrak по CLIENT-01 (`docs/qa/CLIENT-01-qa.md`): Sergei — смешанный запрос «Aysel 551» сейчас ИЛИ; `@Size` у `query` считает UTF-16 (31 эмодзи → 400); после очистки телефона следующая запись с ним создаёт нового клиента (история делится); Ivan — приложение шлёт телефон `+994XXXXXXXXX` | Sergei / Ivan | todo |
 | TECH-05 | Jackson глобально без приведения типов: `FAIL_ON_NUMBERS_FOR_ENUMS`, без `ACCEPT_FLOAT_AS_INT` и `ALLOW_COERCION_OF_SCALARS`, запрет Integer/Float/Boolean → String. Сейчас `{"locale":1}` → 200 `ru` (Idrak D1 PROFILE-01); снять `@Disabled` с `ProfileBoundaryTest.numericLocaleIsRejectedNotMappedToAnEnumIndex`; переписать `ServiceRequest` на типизированные поля. Меняет поведение смёрженных эндпоинтов (`"15"` → 400) — отдельный QA | Rufat → Idrak | todo |
 | TECH-07 | Свёртка az-букв (D-70) для уникальности имени услуги и поиска клиентов; алфавитная сортировка имён клиентов (сейчас байтовая — Idrak D1 CLIENT-01, снять `@Disabled` с `ClientBoundaryTest.clientsWithTheSameLastActivityAreSortedAlphabeticallyByName`, ICU-коллация); сейчас уникальность имени услуги для `I/ı`: «Iş» и «ış» сейчас разные (Idrak D1 SERVICE-01, Medium) — свёртка `I/İ/ı/i` в ключе индекса; снять `@Disabled` с `ServiceBoundaryTest.dotlessCapitalIIsTheSameNameAsDotlessLowercaseI`. То же проверить для имён клиентов. До релиза | Rufat → Idrak | todo |
@@ -56,6 +57,9 @@
 | TECH-06 | Бэклог Idrak по PROFILE-01 (`docs/qa/PROFILE-01-qa.md`): тесты `Cache-Control: no-store` и параллельного первого `onboardingCompleted`; Ivan — mobile шлёт телефон без пробелов; Sergei — NFC и zero-width в имени | Rufat / Ivan / Sergei | todo |
 | TECH-04 | Лимит размера тела запроса для всего API: `StreamReadConstraints.maxDocumentLength` ~256 KB → `400 VALIDATION_ERROR`; тест > 1 MB на `PATCH /v1/me/profile` и публичный POST записи (Leyla F-1, `docs/security/PROFILE-01-review.md`). До BOOKING-02 | Rufat → Ilgar | todo |
 | SUP-02 | Чужой телефон мастера (Leyla F-2, 🟡): подсказка «номер увидят клиенты» под полем, пункт в Terms, адрес для жалоб, порядок отключения записи поддержкой | Nigar → Aleksandra / Sergei | todo |
+| DOC-02 | После APPT-01: data-models §8/§9/§16 — составные FK `appointments → clients/services` и `UNIQUE (business_id, id)` на `clients`, `services`; OpenAPI `updateAppointment` 404 — ещё `CLIENT_NOT_FOUND`, `SERVICE_NOT_FOUND` (Leyla F-2); APPT-01 task — D-73 и `CLIENT_NOT_FOUND` в заметке ревью; решить код ошибки при `clientId`+`client` вместе (сейчас `format`) | Sergei | todo |
+| TECH-13 | Бэклог Idrak по APPT-01 (`docs/qa/APPT-01-qa.md`): Ivan — после `completed → scheduled` клиент остаётся наверху «Müştərilər» (GREATEST), учесть в UX; TECH-10 — `\u0000` в notes записи | Ivan / Rufat | todo |
+| TECH-12 | Перенести `AppointmentView` и `Paged` из `clients` в `appointments` (`refactor`) до BOOKING-02 | Rufat | todo |
 | DOC-01 | Синхронизировать задачу PROFILE-03 с кодом (`businessId`, OpenAPI 0.5.0, data-models §6.1–6.2, правило 9 про `breakIndex`), в OpenAPI PUT 200: «breaks sorted» | Sergei | todo |
 | TECH-03 | Бэклог Idrak по PROFILE-03 (`docs/qa/PROFILE-03-qa.md`): `weekday: 1.5` не должен усекаться до 1; тест правила 12 (Pro по тем же правилам); переиспользовать вектор правила 11 в PROFILE-05 | Rufat / Ilgar | todo |
 
