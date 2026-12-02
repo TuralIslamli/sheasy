@@ -43,7 +43,10 @@
 | PROFILE-06 | Схема «бизнес» + участники + entitlements + события — PR #27 | Rufat | done |
 | AUTH-01 | Вход по коду на почту, сессии, выход — PR #29 (D-67) | Rufat | done |
 | PROFILE-03 | Недельный график с перерывами `GET/PUT /v1/me/working-hours` — PR #31 (D-69) | Ilgar → Rufat → Idrak | done |
-| PROFILE-01 | `GET /v1/me`, профиль, онбординг, `bookingReadiness` | Ilgar → Rufat → Idrak | in-progress |
+| PROFILE-01 | `GET /v1/me`, профиль, онбординг, `bookingReadiness` — PR #33 (slug-шов до PROFILE-02) | Ilgar → Rufat → Leyla → Idrak | done |
+| SERVICE-01 | Услуги CRUD | Ilgar → Rufat → Idrak | in-progress |
+| TECH-05 | Jackson `FAIL_ON_NUMBERS_FOR_ENUMS` глобально: `{"locale":1}` сейчас → 200 `ru` (Idrak D1, Low); снять `@Disabled` с `ProfileBoundaryTest.numericLocaleIsRejectedNotMappedToAnEnumIndex` | Rufat | todo |
+| TECH-06 | Бэклог Idrak по PROFILE-01 (`docs/qa/PROFILE-01-qa.md`): тесты `Cache-Control: no-store` и параллельного первого `onboardingCompleted`; Ivan — mobile шлёт телефон без пробелов; Sergei — NFC и zero-width в имени | Rufat / Ivan / Sergei | todo |
 | TECH-04 | Лимит размера тела запроса для всего API: `StreamReadConstraints.maxDocumentLength` ~256 KB → `400 VALIDATION_ERROR`; тест > 1 MB на `PATCH /v1/me/profile` и публичный POST записи (Leyla F-1, `docs/security/PROFILE-01-review.md`). До BOOKING-02 | Rufat → Ilgar | todo |
 | SUP-02 | Чужой телефон мастера (Leyla F-2, 🟡): подсказка «номер увидят клиенты» под полем, пункт в Terms, адрес для жалоб, порядок отключения записи поддержкой | Nigar → Aleksandra / Sergei | todo |
 | DOC-01 | Синхронизировать задачу PROFILE-03 с кодом (`businessId`, OpenAPI 0.5.0, data-models §6.1–6.2, правило 9 про `breakIndex`), в OpenAPI PUT 200: «breaks sorted» | Sergei | todo |
