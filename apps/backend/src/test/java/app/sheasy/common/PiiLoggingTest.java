@@ -149,7 +149,7 @@ class PiiLoggingTest extends IntegrationTest {
         mvc.perform(get("/v1/public/masters/aysel").with(request -> {
             request.setRemoteAddr("203.0.113.77");
             return request;
-        })).andExpect(status().isOk());
+        })).andExpect(status().isNotFound());
 
         assertThat(output.getOut()).contains("\"ipHash\":\"").containsPattern("\"traceId\":\"[0-9a-f]{32}\"")
                 .doesNotContain("203.0.113.77");

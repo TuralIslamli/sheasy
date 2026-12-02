@@ -169,9 +169,10 @@ class JwtAuthenticationTest extends IntegrationTest {
     @Test
     void publicRoutesDoNotRequireAuthentication() throws Exception {
         mvc.perform(get("/actuator/health")).andExpect(status().isOk());
-        mvc.perform(get("/v1/public/masters/aysel")).andExpect(status().isOk());
+        // Unknown slug: the handler answers 404, not the security layer 401.
+        mvc.perform(get("/v1/public/masters/aysel")).andExpect(status().isNotFound());
         // An invalid token on a public route is ignored, not rejected.
-        mvc.perform(get("/v1/public/masters/aysel").header(HttpHeaders.AUTHORIZATION, "Bearer broken")).andExpect(status().isOk());
+        mvc.perform(get("/v1/public/masters/aysel").header(HttpHeaders.AUTHORIZATION, "Bearer broken")).andExpect(status().isNotFound());
     }
 
     private ResultActions withToken(String token) throws Exception {

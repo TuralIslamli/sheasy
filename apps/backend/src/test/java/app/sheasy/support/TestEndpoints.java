@@ -21,7 +21,6 @@ import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -30,14 +29,13 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Test-only endpoints exercising the foundation (no business endpoints exist in AUTH-00).
  * <p>
- * {@code GET /v1/public/masters/{slug}} stands in for the real endpoint of BOOKING-01. When it lands, delete the probe
- * mapping here and keep the test pointed at the real endpoint ({@code POST /v1/auth/email/start} was removed when AUTH-01
- * landed, {@code GET /v1/clients} when CLIENT-01 landed; a leftover stand-in silently shadows the real handler).
+ * No stand-ins for real endpoints here: a leftover stand-in silently shadows the real handler (removed: {@code POST
+ * /v1/auth/email/start} in AUTH-01, {@code GET /v1/clients} in CLIENT-01, {@code GET /v1/public/masters/{slug}} in BOOKING-01).
  * <p>
  * Also provides the {@link TestClock} (primary {@code Clock}) and a switchable {@link AccountCreationHook}.
  */
 @TestConfiguration
-@Import({TestEndpoints.ProbeController.class, TestEndpoints.StandInController.class})
+@Import(TestEndpoints.ProbeController.class)
 public class TestEndpoints {
 
     @Bean
@@ -120,15 +118,6 @@ public class TestEndpoints {
         public Map<String, Object> rateLimited(@RequestParam String key) {
             rateLimiter.enforce("test:" + key, 2, Duration.ofSeconds(60));
             return Map.of("ok", true);
-        }
-    }
-
-    @RestController
-    public static class StandInController {
-
-        @GetMapping("/v1/public/masters/{slug}")
-        public Map<String, Object> master(@PathVariable String slug) {
-            return Map.of("slug", slug);
         }
     }
 }

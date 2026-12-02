@@ -66,7 +66,8 @@ class RedisUnavailableTest {
 
     @Test
     void routesWithoutRedisKeepWorking() throws Exception {
-        mvc.perform(get("/v1/public/masters/aysel")).andExpect(status().isOk());
+        // The public master routes are rate-limited (BOOKING-01), so they fail closed like the probe above.
+        mvc.perform(get("/v1/public/nothing")).andExpect(status().isNotFound());
     }
 
     private static ServerSocket hungServer() {
