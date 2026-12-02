@@ -131,6 +131,17 @@ $$;
 CREATE TRIGGER business_slugs_guard_trg BEFORE UPDATE ON business_slugs
     FOR EACH ROW EXECUTE FUNCTION business_slugs_guard();
 
+-- Slug rows are never deleted (account deletion only sets business_id to NULL): delete + insert would re-assign a slug.
+CREATE FUNCTION business_slugs_no_delete() RETURNS trigger
+    LANGUAGE plpgsql AS
+$$
+BEGIN
+    RAISE EXCEPTION 'business_slugs_no_delete: slug rows are never deleted' USING ERRCODE = 'check_violation';
+END
+$$;
+CREATE TRIGGER business_slugs_no_delete_trg BEFORE DELETE ON business_slugs
+    FOR EACH ROW EXECUTE FUNCTION business_slugs_no_delete();
+
 ALTER TABLE businesses
     ADD CONSTRAINT businesses_slug_fk FOREIGN KEY (id, slug) REFERENCES business_slugs (business_id, slug)
         DEFERRABLE INITIALLY DEFERRED;

@@ -302,6 +302,35 @@ class SchemaMigrationTest extends IntegrationTest {
         assertThat(error).isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("business_slugs_guard");
     }
 
+    /** F-4 re-review: a slug row cannot be deleted (delete + insert would re-assign it), owned or reserved after deletion. */
+    @Test
+    void slugRowsCannotBeDeleted() {
+        for (boolean accountDeleted : new boolean[] {false, true}) {
+            Throwable error = catchThrowable(() -> tx.executeWithoutResult(status -> {
+                Fixture f = fixture();
+                if (accountDeleted) {
+                    jdbc.update("DELETE FROM businesses WHERE id = ?", f.business());
+                }
+                jdbc.update("DELETE FROM business_slugs WHERE slug = ?", f.slug());
+            }));
+            assertThat(error).as("account deleted: %s", accountDeleted).isInstanceOf(DataIntegrityViolationException.class)
+                    .hasMessageContaining("business_slugs_no_delete");
+        }
+    }
+
+    /** Account deletion still works with both slug triggers: business_id becomes NULL, the row stays (committed). */
+    @Test
+    void deletingABusinessKeepsItsSlugRowsWithoutOwner() {
+        UUID business = createBusiness(createUser());
+        String slug = jdbc.queryForObject("SELECT slug FROM businesses WHERE id = ?", String.class, business);
+        jdbc.update("INSERT INTO business_slugs (slug, business_id, source) VALUES (?, ?, 'manual')", "hist-" + slug, business);
+
+        assertThat(jdbc.update("DELETE FROM businesses WHERE id = ?", business)).isEqualTo(1);
+
+        assertThat(jdbc.queryForList("SELECT business_id FROM business_slugs WHERE slug IN (?, ?)", slug, "hist-" + slug))
+                .hasSize(2).allSatisfy(row -> assertThat(row.get("business_id")).isNull());
+    }
+
     /** F-4: a slug row of a living business is not moved to another business and its slug is not renamed. */
     @ParameterizedTest
     @ValueSource(strings = {"UPDATE business_slugs SET business_id = :other_business WHERE slug = :slug",

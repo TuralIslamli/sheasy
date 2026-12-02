@@ -32,6 +32,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** PROFILE-02 acceptance criteria: random slug, regeneration from the name, manual change, availability, resolution. */
 class SlugApiTest extends IntegrationTest {
@@ -66,10 +67,20 @@ class SlugApiTest extends IntegrationTest {
         return prefix + "-" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
     }
 
-    /** Frees slugs starting with {@code prefix} (and deletes their businesses), so exact-value ACs are repeatable. */
+    @Autowired
+    TransactionTemplate transactions;
+
+    /**
+     * Frees slugs starting with {@code prefix} (and deletes their businesses), so exact-value ACs are repeatable. Test only:
+     * slug rows are never deleted ({@code business_slugs_no_delete_trg}), so the triggers are switched off for this one
+     * transaction ({@code session_replication_role}, needs the superuser of the test database).
+     */
     void free(String prefix) {
-        jdbc.update("DELETE FROM businesses WHERE id IN (SELECT business_id FROM business_slugs WHERE slug LIKE ?)", prefix + "%");
-        jdbc.update("DELETE FROM business_slugs WHERE slug LIKE ?", prefix + "%");
+        transactions.executeWithoutResult(status -> {
+            jdbc.update("DELETE FROM businesses WHERE id IN (SELECT business_id FROM business_slugs WHERE slug LIKE ?)", prefix + "%");
+            jdbc.execute("SET LOCAL session_replication_role = replica");
+            jdbc.update("DELETE FROM business_slugs WHERE slug LIKE ?", prefix + "%");
+        });
     }
 
     String slugOf(Master master) {
