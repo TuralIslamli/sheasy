@@ -100,9 +100,18 @@ public class PublicBookingService {
             confirmation = writer.create(businessId, booking, hasher.hash(booking.clientPhone()), ipHash, hasher.hash(deviceId),
                     clock.instant());
         } catch (RuntimeException e) {
-            idempotency.release(idempotencyKey);
+            // Leyla F-8: a Redis failure here must not replace the original 4xx with a 500.
+            try {
+                idempotency.release(idempotencyKey);
+            } catch (RuntimeException redisError) {
+                log.warn("booking_idempotency_release_error {}", SafeThrowable.describe(redisError));
+            }
             if (e instanceof BookingLimitReached reached) {
-                limitReached(reached.limit(), businessId);
+                try {
+                    limitReached(reached.limit(), businessId);
+                } catch (RuntimeException redisError) {
+                    log.warn("booking_limit_alert_error {}", SafeThrowable.describe(redisError));
+                }
             }
             throw e;
         }
@@ -112,7 +121,12 @@ public class PublicBookingService {
             // The booking is committed: a failing listener (push) never changes the 201 (BOOKING-02 security AC).
             log.error("booking_created_listener_error {}", SafeThrowable.describe(e));
         }
-        idempotency.complete(idempotencyKey, requestHash, confirmation);
+        try {
+            idempotency.complete(idempotencyKey, requestHash, confirmation);
+        } catch (RuntimeException e) {
+            // Leyla F-1: the booking is committed, so the client gets its 201; a retry with this key then gives 409.
+            log.warn("booking_idempotency_store_error {}", SafeThrowable.describe(e));
+        }
         return confirmation;
     }
 
