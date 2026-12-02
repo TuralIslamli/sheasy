@@ -1,5 +1,6 @@
 package app.sheasy.security;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -61,6 +62,24 @@ class HeadersAndCorsTest extends IntegrationTest {
                         .header(HttpHeaders.ORIGIN, "https://sheasy.az")
                         .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET")
                         .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "Authorization"))
+                .andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN));
+    }
+
+    @Test
+    void internalKeyHeaderIsNotAllowedCrossOrigin() throws Exception {
+        // BOOKING-01 rule 10: X-Internal-Key is server-side only.
+        String allowed = mvc.perform(options("/v1/public/masters/x")
+                        .header(HttpHeaders.ORIGIN, "https://sheasy.az")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_METHOD, "GET")
+                        .header(HttpHeaders.ACCESS_CONTROL_REQUEST_HEADERS, "X-Internal-Key"))
+                .andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN))
+                .andReturn().getResponse().getHeader(HttpHeaders.ACCESS_CONTROL_ALLOW_HEADERS);
+        assertThat(allowed == null ? "" : allowed).doesNotContainIgnoringCase("X-Internal-Key");
+    }
+
+    @Test
+    void publicGetFromOtherOriginGetsNoCorsHeaders() throws Exception {
+        mvc.perform(get("/v1/public/masters/x").header(HttpHeaders.ORIGIN, "https://evil.example"))
                 .andExpect(header().doesNotExist(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN));
     }
 
