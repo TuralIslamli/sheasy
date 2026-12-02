@@ -120,6 +120,10 @@ sheasy:
     otp-verify-ip-hourly: ${OTP_VERIFY_IP_HOURLY:30}
     otp-user-daily: ${OTP_USER_DAILY:5}
     social-ip-15min: ${SOCIAL_IP_15MIN:20}
+  # PROFILE-02 rule 2: reserved slugs and anti-impersonation prefixes (D-48).
+  slug:
+    reserved: az,ru,en,api,app,www,admin,root,blog,legal,privacy,terms,support,help,faq,about,contact,pricing,qiymet,tseny,login,logout,register,signup,signin,account,settings,booking,book,bookings,master,masters,usta,sheasy,static,assets,public,images,img,cdn,mail,status,docs,dashboard,null,undefined,birbank,kapitalbank,kapital,official,rasmi
+    reserved-prefixes: sheasy-,support-
   # L6 bucket of public GET routes (release-1 §6.13): requests per IP per minute.
   public-get-per-minute: 120
   support-email: ${SUPPORT_EMAIL}

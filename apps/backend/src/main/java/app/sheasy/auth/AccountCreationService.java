@@ -1,7 +1,7 @@
 package app.sheasy.auth;
 
 import app.sheasy.event.DomainEventPublisher;
-import java.security.SecureRandom;
+import app.sheasy.profile.SlugService;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -22,19 +22,16 @@ import org.springframework.transaction.annotation.Transactional;
 public class AccountCreationService {
 
     static final String PRIVATE_RELAY_DOMAIN = "@privaterelay.appleid.com";
-    private static final String SLUG_PREFIX = "usta-";
-    private static final String SLUG_ALPHABET = "abcdefghijklmnopqrstuvwxyz0123456789";
-    private static final int SLUG_RANDOM_CHARS = 6;
-    private static final int SLUG_ATTEMPTS = 20;
 
     private final JdbcTemplate jdbc;
     private final DomainEventPublisher events;
+    private final SlugService slugs;
     private final Clock clock;
-    private final SecureRandom random = new SecureRandom();
 
-    public AccountCreationService(JdbcTemplate jdbc, DomainEventPublisher events, Clock clock) {
+    public AccountCreationService(JdbcTemplate jdbc, DomainEventPublisher events, SlugService slugs, Clock clock) {
         this.jdbc = jdbc;
         this.events = events;
+        this.slugs = slugs;
         this.clock = clock;
     }
 
@@ -50,7 +47,7 @@ public class AccountCreationService {
                 now, now, now, account.termsVersion(), account.privacyPolicyVersion(), now, now);
 
         UUID businessId = UUID.randomUUID();
-        String slug = reserveRandomSlug();
+        String slug = slugs.reserveRandom();
         jdbc.update("INSERT INTO businesses (id, display_name, contact_phone, sectors, slug, timezone, booking_enabled, "
                         + "buffer_minutes, subscription_tier, created_at, updated_at) "
                         + "VALUES (?, NULL, NULL, '{}', ?, 'Asia/Baku', true, 0, 'free', ?, ?)",
@@ -62,21 +59,5 @@ public class AccountCreationService {
         events.publish(businessId, userId, "account.created", null, Map.of("method", account.method()));
         events.publish(businessId, userId, "user.signed_in", null, Map.of("method", account.method(), "isNewUser", true));
         return userId;
-    }
-
-    /** {@code usta-} + 6 random {@code [a-z0-9]}, unique among all slugs ever used ({@code business_slugs}). */
-    private String reserveRandomSlug() {
-        for (int attempt = 0; attempt < SLUG_ATTEMPTS; attempt++) {
-            StringBuilder slug = new StringBuilder(SLUG_PREFIX);
-            for (int i = 0; i < SLUG_RANDOM_CHARS; i++) {
-                slug.append(SLUG_ALPHABET.charAt(random.nextInt(SLUG_ALPHABET.length())));
-            }
-            int inserted = jdbc.update("INSERT INTO business_slugs (slug, business_id, source) VALUES (?, NULL, 'random') "
-                    + "ON CONFLICT (slug) DO NOTHING", slug.toString());
-            if (inserted == 1) {
-                return slug.toString();
-            }
-        }
-        throw new IllegalStateException("No free random slug");
     }
 }

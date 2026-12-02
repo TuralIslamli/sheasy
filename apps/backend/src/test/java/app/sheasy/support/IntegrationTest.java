@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** {@link InfraTest} plus probe endpoints ({@link TestEndpoints}) and helpers. */
 @Import(TestEndpoints.class)
@@ -19,6 +20,9 @@ public abstract class IntegrationTest extends InfraTest {
 
     @Autowired
     protected TestClock clock;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     @BeforeEach
     void resetClock() {
@@ -40,15 +44,19 @@ public abstract class IntegrationTest extends InfraTest {
 
     /**
      * Inserts a business with a random slug and {@code owner} as its member with role {@code owner} (release-1 §6.18
-     * rule 2). Works with and without a surrounding transaction (the slug row exists before the business row).
+     * rule 2). Joins a surrounding transaction or runs in its own: the composite {@code businesses_slug_fk} is checked at
+     * commit, after the slug row got its {@code business_id}. The slug has 8 random characters, so it is not «still random»
+     * for PROFILE-02 rule 5 and setting a name does not regenerate it (PROFILE-02 tests create their own masters).
      */
     protected UUID createBusiness(UUID owner) {
         UUID business = UUID.randomUUID();
         String slug = "usta-" + business.toString().substring(0, 8);
-        jdbc.update("INSERT INTO business_slugs (slug, source) VALUES (?, 'random')", slug);
-        jdbc.update("INSERT INTO businesses (id, slug) VALUES (?, ?)", business, slug);
-        jdbc.update("UPDATE business_slugs SET business_id = ? WHERE slug = ?", business, slug);
-        jdbc.update("INSERT INTO business_members (business_id, user_id, role) VALUES (?, ?, 'owner')", business, owner);
+        transactions.executeWithoutResult(status -> {
+            jdbc.update("INSERT INTO business_slugs (slug, source) VALUES (?, 'random')", slug);
+            jdbc.update("INSERT INTO businesses (id, slug) VALUES (?, ?)", business, slug);
+            jdbc.update("UPDATE business_slugs SET business_id = ? WHERE slug = ?", business, slug);
+            jdbc.update("INSERT INTO business_members (business_id, user_id, role) VALUES (?, ?, 'owner')", business, owner);
+        });
         return business;
     }
 

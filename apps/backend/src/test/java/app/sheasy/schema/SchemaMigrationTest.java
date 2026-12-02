@@ -100,7 +100,7 @@ class SchemaMigrationTest extends IntegrationTest {
         List<String> indexes = jdbc.queryForList("SELECT indexname FROM pg_indexes WHERE schemaname = 'public'", String.class);
         assertThat(indexes).contains("users_email_uq", "auth_identities_provider_subject_uq", "auth_identities_user_provider_uq",
                 "businesses_slug_uq", "business_members_pk", "business_members_owner_uq", "business_members_user_idx",
-                "business_slugs_business_created_idx", "business_slugs_manual_idx", "working_breaks_business_weekday_start_idx",
+                "business_slugs_business_created_idx", "business_slugs_manual_idx", "business_slugs_business_slug_uq", "working_breaks_business_weekday_start_idx",
                 "days_off_business_end_date_idx", "services_business_name_uq", "services_business_created_idx",
                 "clients_business_phone_uq", "clients_business_last_activity_idx", "appointments_business_starts_idx",
                 "appointments_business_starts_active_idx", "appointments_client_starts_idx",
@@ -256,6 +256,35 @@ class SchemaMigrationTest extends IntegrationTest {
         }));
         assertThat(error).isInstanceOf(DataIntegrityViolationException.class);
         assertThat(violatedConstraint(error)).isEqualTo("appointments_service_fk");
+    }
+
+    /** PROFILE-02, tenant FK rule: the composite businesses_slug_fk refuses a current slug owned by another business. */
+    @Test
+    void rejectsABusinessWhoseCurrentSlugBelongsToAnotherBusiness() {
+        Throwable error = catchThrowable(() -> tx.executeWithoutResult(status -> {
+            Fixture mine = fixture();
+            Fixture foreign = fixture();
+            String historical = "hist-" + foreign.business().toString().substring(0, 8);
+            jdbc.update("INSERT INTO business_slugs (slug, business_id, source) VALUES (?, ?, 'manual')", historical, foreign.business());
+            jdbc.execute("SET CONSTRAINTS businesses_slug_fk IMMEDIATE"); // checked now, not at commit
+            jdbc.update("UPDATE businesses SET slug = ? WHERE id = ?", historical, mine.business());
+        }));
+        assertThat(error).isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(violatedConstraint(error)).isEqualTo("businesses_slug_fk");
+    }
+
+    /** The composite FK also refuses a slug that is reserved but not yet assigned ({@code business_id IS NULL}). */
+    @Test
+    void rejectsABusinessWhoseCurrentSlugIsUnassigned() {
+        Throwable error = catchThrowable(() -> tx.executeWithoutResult(status -> {
+            Fixture mine = fixture();
+            String unassigned = "free-" + mine.business().toString().substring(0, 8);
+            jdbc.update("INSERT INTO business_slugs (slug, source) VALUES (?, 'random')", unassigned);
+            jdbc.execute("SET CONSTRAINTS businesses_slug_fk IMMEDIATE"); // checked now, not at commit
+            jdbc.update("UPDATE businesses SET slug = ? WHERE id = ?", unassigned, mine.business());
+        }));
+        assertThat(error).isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(violatedConstraint(error)).isEqualTo("businesses_slug_fk");
     }
 
     /** Hard delete of a service clears only {@code service_id}; {@code business_id} is NOT NULL and must stay. */

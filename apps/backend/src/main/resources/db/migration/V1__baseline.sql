@@ -105,6 +105,8 @@ CREATE TABLE business_slugs (
     source      varchar(8)  NOT NULL,
     created_at  timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT business_slugs_pk PRIMARY KEY (slug),
+    -- Target of the composite businesses_slug_fk (tenant FK rule, docs/SECURITY.md).
+    CONSTRAINT business_slugs_business_slug_uq UNIQUE (business_id, slug),
     CONSTRAINT business_slugs_business_fk FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE SET NULL,
     CONSTRAINT business_slugs_slug_ck CHECK (slug ~ '^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$' AND slug !~ '--'),
     CONSTRAINT business_slugs_source_ck CHECK (source IN ('random', 'name', 'manual'))
@@ -113,7 +115,7 @@ CREATE INDEX business_slugs_business_created_idx ON business_slugs (business_id,
 CREATE INDEX business_slugs_manual_idx ON business_slugs (business_id, created_at) WHERE source = 'manual';
 
 ALTER TABLE businesses
-    ADD CONSTRAINT businesses_slug_fk FOREIGN KEY (slug) REFERENCES business_slugs (slug)
+    ADD CONSTRAINT businesses_slug_fk FOREIGN KEY (id, slug) REFERENCES business_slugs (business_id, slug)
         DEFERRABLE INITIALLY DEFERRED;
 
 -- §6.1 working_days (a missing weekday = non-working)
