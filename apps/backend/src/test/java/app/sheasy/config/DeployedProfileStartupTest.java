@@ -170,6 +170,25 @@ class DeployedProfileStartupTest {
                 .satisfies(error -> assertThat(stackTrace(error)).doesNotContain(shortKey));
     }
 
+    /** BOOKING-02: the Turnstile secret is needed only to switch the captcha on (keys are created by Tural, D-39). */
+    @Test
+    void prodStartsWithoutTurnstileSecretWhileCaptchaIsOff() {
+        assumeTrue(System.getenv("TURNSTILE_SECRET_KEY") == null);
+        Map<String, Object> config = fullConfig();
+        config.remove("TURNSTILE_SECRET_KEY");
+        start("prod", config).close();
+    }
+
+    @Test
+    void prodFailsToStartWithCaptchaOnAndNoTurnstileSecret() {
+        assumeTrue(System.getenv("TURNSTILE_SECRET_KEY") == null);
+        Map<String, Object> config = fullConfig();
+        config.remove("TURNSTILE_SECRET_KEY");
+        config.put("BOOKING_CAPTCHA_ENABLED", "true");
+        assertThatThrownBy(() -> start("prod", config).close())
+                .hasStackTraceContaining("TURNSTILE_SECRET_KEY is required when BOOKING_CAPTCHA_ENABLED=true");
+    }
+
     @Test
     void stgFailsToStartWithoutTrustedProxyHops() {
         assumeTrue(System.getenv("TRUSTED_PROXY_HOPS") == null);

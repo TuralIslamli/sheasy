@@ -134,11 +134,27 @@ class SlotEngineTest {
     }
 
     @Test
-    void appointmentOfAnotherDayDoesNotBlock() {
-        // Step 4: only appointments that intersect the local day; this one ends at 00:00 of the date, buffer 30.
-        BusyTime previousEvening = new BusyTime(baku("2026-12-01T23:00"), baku("2026-12-02T00:00"));
+    void appointmentOfAnotherDayBlocksThroughItsBuffer() {
+        // D-80: step 4 takes appointments that intersect the day together with the buffer.
+        BusyTime previousEvening = new BusyTime(baku("2026-12-01T23:00"), baku("2026-12-01T23:50"));
         assertThat(SlotEngine.free(WEDNESDAY, List.of(r("00:00", "01:00")), 30, 30, List.of(previousEvening), NOW))
-                .extracting(SlotEngineTest::local).containsExactly("00:00", "00:15", "00:30");
+                .extracting(SlotEngineTest::local).as("busy until 00:20").containsExactly("00:30");
+        assertThat(SlotEngine.free(WEDNESDAY, List.of(r("00:00", "01:00")), 30, 0, List.of(previousEvening), NOW))
+                .extracting(SlotEngineTest::local).as("no buffer").containsExactly("00:00", "00:15", "00:30");
+        BusyTime nextMorning = new BusyTime(baku("2026-12-03T00:10"), baku("2026-12-03T00:40"));
+        assertThat(SlotEngine.free(WEDNESDAY, List.of(r("23:00", "23:59")), 15, 30, List.of(nextMorning), NOW))
+                .extracting(SlotEngineTest::local).as("next day appointment, buffer 30").containsExactly("23:00", "23:15");
+    }
+
+    @Test
+    void appointmentsAreReadWithTheBufferAroundTheRange() {
+        LocalDate from = LocalDate.parse("2026-12-02");
+        when(schedule.effectiveIntervals(eq(BUSINESS), eq(from), eq(from))).thenReturn(Map.of(from, List.of(r("00:00", "01:00"))));
+        when(appointments.busy(eq(BUSINESS), any(), any())).thenReturn(List.of());
+
+        engine.freeSlots(BUSINESS, 30, 30, from, from, NOW);
+
+        org.mockito.Mockito.verify(appointments).busy(BUSINESS, baku("2026-12-01T23:30"), baku("2026-12-03T00:30"));
     }
 
     @Test
@@ -166,8 +182,10 @@ class SlotEngineTest {
 
     private List<String> slots(LocalDate date, Instant now, int duration, int buffer, List<TimeRange> intervals, BusyTime... busy) {
         when(schedule.effectiveIntervals(BUSINESS, date, date)).thenReturn(Map.of(date, intervals));
-        when(appointments.busy(BUSINESS, date.atStartOfDay(TimeConfig.BUSINESS_ZONE).toInstant(),
-                date.plusDays(1).atStartOfDay(TimeConfig.BUSINESS_ZONE).toInstant())).thenReturn(List.of(busy));
+        // D-80: the read range is the day widened by the buffer on both sides.
+        Duration b = Duration.ofMinutes(buffer);
+        when(appointments.busy(BUSINESS, date.atStartOfDay(TimeConfig.BUSINESS_ZONE).toInstant().minus(b),
+                date.plusDays(1).atStartOfDay(TimeConfig.BUSINESS_ZONE).toInstant().plus(b))).thenReturn(List.of(busy));
         return engine.freeSlots(BUSINESS, duration, buffer, date, date, now).get(date).stream().map(SlotEngineTest::local).toList();
     }
 

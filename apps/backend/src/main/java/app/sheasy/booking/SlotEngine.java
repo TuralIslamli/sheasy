@@ -60,7 +60,9 @@ public class SlotEngine {
         List<BusyTime> busy = List.of();
         if (!first.isAfter(last)) {
             intervals = schedule.effectiveIntervals(businessId, first, last);
-            busy = appointments.busy(businessId, startOf(first), startOf(last.plusDays(1)));
+            // D-80: an appointment just outside the range still blocks its edges through the buffer.
+            Duration buffer = Duration.ofMinutes(bufferMinutes);
+            busy = appointments.busy(businessId, startOf(first).minus(buffer), startOf(last.plusDays(1)).plus(buffer));
         }
         Map<LocalDate, List<Instant>> result = new LinkedHashMap<>();
         // from.plusDays(i), not a running date + 1: to may be the last representable date.
@@ -81,12 +83,13 @@ public class SlotEngine {
         if (date.isBefore(today) || date.isAfter(today.plusDays(HORIZON_DAYS))) {
             return List.of();
         }
-        Instant dayStart = startOf(date);
-        Instant dayEnd = startOf(date.plusDays(1));
-        List<BusyTime> blocking = busy.stream()
-                .filter(a -> a.startsAt().isBefore(dayEnd) && dayStart.isBefore(a.endsAt())).toList();
         Duration duration = Duration.ofMinutes(durationMinutes);
         Duration buffer = Duration.ofMinutes(bufferMinutes);
+        // D-80: appointments that intersect day D together with their buffer (yesterday 23:00–23:50 + 30 blocks 00:00–00:20).
+        Instant dayStart = startOf(date).minus(buffer);
+        Instant dayEnd = startOf(date.plusDays(1)).plus(buffer);
+        List<BusyTime> blocking = busy.stream()
+                .filter(a -> a.startsAt().isBefore(dayEnd) && dayStart.isBefore(a.endsAt())).toList();
         Instant earliest = now.plus(LEAD_TIME);
         TreeSet<Instant> free = new TreeSet<>();
         for (TimeRange interval : intervals) {

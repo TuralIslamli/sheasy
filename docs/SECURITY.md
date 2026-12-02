@@ -116,6 +116,17 @@ Source: `docs/security/BOOKING-01-review.md`.
 - `WEB_INTERNAL_KEY` is at least 32 bytes in `stg`/`prod` (startup fails otherwise), compared in constant time, never logged; it only selects the shared SSR bucket. Its rotation is described in the R1-06 runbook.
 - Web SSR (UI-10) must not let one visitor exhaust the shared SSR bucket: validate the slug format before calling the backend, cache `404` responses, apply its own per-client-IP limit and show a page for `429`; every `fetch` to the backend has an explicit `revalidate` (≤ 60 s), never the Next.js default.
 
+## Online booking creation (BOOKING-02 review, Leyla, 2026-12-02)
+
+Source: `docs/security/BOOKING-02-review.md`.
+
+- Once the booking transaction has committed, a later failure (event listener, storing the idempotent response in Redis) never changes the `201`; it is logged without key, body or PII.
+- L2/L3 are counted under the per-master lock; parallel bookings of one phone or device at different masters may exceed them by the number of masters booked in parallel. Accepted: L4, L5 and L7 still apply.
+- Redis keys of the flow hold no raw PII in the key: `idem:booking:{uuid}` (value holds the 201 body with client name and master phone, TTL ≤ 24 h, never logged), `rl:public:post:{ipHash}:h|d`, `booking:l5:alert:{businessId}` (TTL 24 h).
+- `HMAC_SECRET` is 32 random bytes (64 hex), kept only in the secret store and never next to database backups (phone hashes are brute-forceable with the secret). Rotation resets the hash-based limit windows for ≤ 24 h; the procedure is in the R1-06 runbook.
+- `TURNSTILE_SECRET_KEY` comes only from env and is required only when `BOOKING_CAPTCHA_ENABLED=true` (startup fails otherwise).
+- The daily job that nulls `online_bookings.ip_hash` and `device_hash` after 90 days must exist before beta.
+
 ## Logs (backend, agreed in AUTH-00 reviews, 2026-11-29)
 
 Source: `docs/security/AUTH-00-code-review.md` (Leyla), `docs/qa/AUTH-00-qa.md` (Idrak). Implemented in `apps/backend` (`logback-spring.xml`, `application.yml`) and covered by tests.

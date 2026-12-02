@@ -142,6 +142,7 @@ sheasy:
     privacy-policy-version: ${PRIVACY_POLICY_VERSION}
   booking:
     captcha-enabled: ${BOOKING_CAPTCHA_ENABLED:false}
-    turnstile-secret-key: ${TURNSTILE_SECRET_KEY}
+    # Secret; required only when captcha-enabled=true (TurnstileVerifier fails startup otherwise).
+    turnstile-secret-key: ${TURNSTILE_SECRET_KEY:}
   push:
     fcm-credentials: ${FCM_CREDENTIALS}

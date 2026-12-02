@@ -100,13 +100,19 @@ class AppointmentRepository {
                 businessId, Timestamp.from(endsAt), Timestamp.from(startsAt), exceptId);
     }
 
+    /** @param source {@code manual} or {@code online}; {@code bookedName} only for an online booking (BOOKING-02 rule 12) */
     void insert(UUID businessId, UUID id, UUID clientId, UUID serviceId, String serviceName, int durationMinutes,
-                BigDecimal price, Instant startsAt, Instant endsAt, String notes, Instant now) {
+                BigDecimal price, Instant startsAt, Instant endsAt, String notes, String source, String bookedName, Instant now) {
         Timestamp timestamp = Timestamp.from(now);
         jdbc.update("INSERT INTO appointments (id, business_id, client_id, service_id, service_name, duration_minutes, "
-                        + "price_amount, starts_at, ends_at, status, source, notes, created_at, updated_at) "
-                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', 'manual', ?, ?, ?)", id, businessId, clientId, serviceId,
-                serviceName, durationMinutes, price, Timestamp.from(startsAt), Timestamp.from(endsAt), notes, timestamp, timestamp);
+                        + "price_amount, starts_at, ends_at, status, source, booked_name, notes, created_at, updated_at) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'scheduled', ?, ?, ?, ?, ?)", id, businessId, clientId, serviceId,
+                serviceName, durationMinutes, price, Timestamp.from(startsAt), Timestamp.from(endsAt), source, bookedName, notes,
+                timestamp, timestamp);
+    }
+
+    String clientName(UUID businessId, UUID clientId) {
+        return jdbc.queryForObject("SELECT name FROM clients WHERE business_id = ? AND id = ?", String.class, businessId, clientId);
     }
 
     /** Writes the edited values of a scheduled appointment; {@code source} and {@code status} never change here. */

@@ -15,7 +15,11 @@ public class RateLimitExceededException extends ApiException {
     }
 
     public RateLimitExceededException(ErrorCode code, long retryAfterSeconds, Map<String, Object> details) {
-        super(HttpStatus.TOO_MANY_REQUESTS, code, "Too many requests", details);
+        this(code, "Too many requests", retryAfterSeconds, details);
+    }
+
+    public RateLimitExceededException(ErrorCode code, String message, long retryAfterSeconds, Map<String, Object> details) {
+        super(HttpStatus.TOO_MANY_REQUESTS, code, message, details);
         this.retryAfterSeconds = Math.max(1, retryAfterSeconds);
     }
 

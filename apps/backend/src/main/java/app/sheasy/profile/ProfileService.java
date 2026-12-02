@@ -75,7 +75,7 @@ public class ProfileService {
     public PublicProfile publicProfile(UUID businessId) {
         MeView.Business business = repository.findBusiness(businessId);
         return new PublicProfile(business.slug(), business.displayName(), business.sectors(), business.bufferMinutes(),
-                missing(businessId, business).isEmpty());
+                missing(businessId, business).isEmpty(), business.contactPhone());
     }
 
     private MeView view(UUID userId, UUID businessId) {

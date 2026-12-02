@@ -36,7 +36,7 @@ public class RequiredConfigGuard implements EnvironmentPostProcessor, Ordered {
     static final List<String> REQUIRED_IN_DEPLOYED = List.of(
             "DB_URL", "DB_USER", "DB_PASSWORD", "REDIS_URL",
             "JWT_PRIVATE_KEY", "JWT_PUBLIC_KEY", "JWT_KID",
-            "HMAC_SECRET", "OTP_PEPPER", "WEB_INTERNAL_KEY", "TURNSTILE_SECRET_KEY", "FCM_CREDENTIALS",
+            "HMAC_SECRET", "OTP_PEPPER", "WEB_INTERNAL_KEY", "FCM_CREDENTIALS",
             "TRUSTED_PROXY_HOPS",
             "EMAIL_PROVIDER", "SUPPORT_EMAIL", "GOOGLE_CLIENT_IDS",
             "APPLE_BUNDLE_ID", "APPLE_TEAM_ID", "APPLE_KEY_ID", "APPLE_PRIVATE_KEY", "APPLE_TOKEN_ENC_KEY",
