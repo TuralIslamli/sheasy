@@ -24,7 +24,7 @@ class ClientRepository {
             + "FROM clients c LEFT JOIN LATERAL (SELECT count(*) FILTER (WHERE status = 'completed') AS visits, "
             + "max(starts_at) FILTER (WHERE status = 'completed') AS last_visit, "
             + "min(starts_at) FILTER (WHERE status = 'scheduled' AND starts_at > ?) AS next_at, "
-            + "sum(price_amount) FILTER (WHERE status = 'completed') AS spent FROM appointments WHERE client_id = c.id) a ON true ";
+            + "sum(price_amount) FILTER (WHERE status = 'completed') AS spent FROM appointments WHERE client_id = c.id AND business_id = c.business_id) a ON true ";
 
     private static final RowMapper<ClientView> CLIENT = (rs, row) -> new ClientView(rs.getObject("id", UUID.class),
             rs.getString("name"), rs.getString("phone_number"), rs.getString("notes"), rs.getInt("visits"),
