@@ -54,7 +54,9 @@
 | TECH-15 | D-78: бренд-токены по словам ссылки вместо всей строки; тесты на ложные срабатывания (`lash-easy`, `ayshe-asya`, `sabir-payizova`) и на подмену; обновить SECURITY.md «Public slug». После PROFILE-05, до первого мастера | Rufat → Leyla → Idrak | done |
 | BOOKING-01 | Публичный профиль мастера и свободные слоты `/v1/public/masters/{slug}` — PR #70 | Rufat → Leyla → Idrak | done |
 | BOOKING-02 | Онлайн-запись клиента `POST /v1/public/masters/{slug}/bookings` (+ D-80) — PR #74 | Rufat → Leyla → Idrak | done |
-| NOTIFY-01 | Регистрация устройства для push | Ilgar → Rufat → Leyla → Idrak | in-progress |
+| NOTIFY-01 | Регистрация устройства для push — PR #77 | Ilgar → Rufat → Leyla → Idrak | done |
+| NOTIFY-02 | Push мастеру о новой онлайн-записи (FCM, заглушка до аккаунта Firebase) | Rufat → Leyla → Idrak | in-progress |
+| TECH-24 | Бэклог Idrak по NOTIFY-01 (`docs/qa/NOTIFY-01-qa.md`): Ivan (UI-29) — после повторного входа снова вызывать `POST /v1/devices` (reuse удаляет все устройства), `platform` в нижнем регистре; Sergei — длина в code points в спеке | Ivan / Sergei | todo |
 | TECH-21 | D-81: в `PersonName.normalize` типографский апостроф `’`/`ʼ` → `'` (iPhone Smart Punctuation, «O’Neil» → 400). Тест | Ilgar → Rufat | todo |
 | TECH-22 | Бэклог Idrak по BOOKING-02 (`docs/qa/BOOKING-02-qa.md`): Sergei — имена вида `www.casino.az` (§6.13 запрещает только `http`), OpenAPI 0.5.0 в AC, replay 24 ч отдаёт `confirmed` даже после отмены мастером и с другого устройства — записать в спеку; Fidan — 409 на свою же запись при повторе → «позвоните мастеру» | Sergei / Fidan | todo |
 | TECH-19 | Ежедневное обнуление `ip_hash`/`device_hash` в `online_bookings` старше 90 дней (§6.13 rule 8, data-models §10, SECURITY.md) — Leyla F-2 BOOKING-02. До беты | Ilgar → Rufat → Leyla | todo |
