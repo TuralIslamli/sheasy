@@ -178,6 +178,15 @@ class ClientsApiTest extends ClientsTestBase {
     }
 
     @Test
+    void patchWithATypographicApostropheStoresTheAsciiOne() throws Exception {
+        UUID id = client(business, "Leyla", "+994551112233", Instant.now());
+
+        JsonNode renamed = ok(patchClient(token, id, "{\"name\":\"O\u2019Neil\"}"), "Client");
+
+        assertThat(renamed.path("name").asText()).isEqualTo("O'Neil");
+    }
+
+    @Test
     void patchWithNullClearsPhoneAndNotes() throws Exception {
         UUID id = client(business, "Leyla", "+994551112233", Instant.now());
         jdbc.update("UPDATE clients SET notes = 'Allergic' WHERE id = ?", id);

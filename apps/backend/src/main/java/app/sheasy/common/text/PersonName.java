@@ -11,9 +11,12 @@ public final class PersonName {
     private PersonName() {
     }
 
-    /** Collapses inner whitespace first, then strips: NBSP is whitespace for the regex but not for {@code strip()}. */
+    /**
+     * Collapses inner whitespace first, then strips: NBSP is whitespace for the regex but not for {@code strip()}.
+     * iOS Smart Punctuation apostrophes (U+2018, U+2019, U+02BC) become {@code '} before the pattern check (D-81).
+     */
     public static String normalize(String raw) {
-        return WHITESPACE.matcher(raw).replaceAll(" ").strip();
+        return WHITESPACE.matcher(raw).replaceAll(" ").strip().replaceAll("[\u2018\u2019\u02BC]", "'");
     }
 
     /** @return {@code null} when the normalized name is valid, else the error code ({@code too_short, too_long, pattern}) */

@@ -177,6 +177,13 @@ class ProfileApiTest extends IntegrationTest {
     }
 
     @Test
+    void typographicApostropheInDisplayNameIsStoredAsAscii() throws Exception {
+        ok(patchProfile("{\"displayName\":\"G\u00fcl\u02BCnar\"}"));
+
+        assertThat(me().path("profile").path("displayName").asText()).isEqualTo("G\u00fcl'nar");
+    }
+
+    @Test
     void invalidRequestChangesNothing() throws Exception {
         ok(patchProfile("{\"displayName\":\"Aynur\",\"bufferMinutes\":10}"));
         assertInvalid(patchProfile("{\"displayName\":\"Leyla\",\"contactPhone\":\"0501234567\",\"bufferMinutes\":15}"), "contactPhone");

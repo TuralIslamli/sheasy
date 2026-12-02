@@ -190,6 +190,18 @@ class PublicBookingApiTest extends BookingTestBase {
     }
 
     @Test
+    void typographicApostropheInClientNameIsStoredAsAscii() throws Exception {
+        Master m = master();
+        String phone = phone();
+
+        JsonNode json = created(book(m, body(m, WEDNESDAY_10, "O\u2019Neil", phone)));
+
+        assertThat(json.path("clientName").asText()).isEqualTo("O'Neil");
+        assertThat(jdbc.queryForObject("SELECT name FROM clients WHERE business_id = ? AND phone_number = ?", String.class,
+                m.business(), phone)).isEqualTo("O'Neil");
+    }
+
+    @Test
     void existingPhoneKeepsTheClientNameAndStoresBookedName() throws Exception {
         Master m = master();
         String phone = phone();
