@@ -343,6 +343,18 @@ class SlugQaBoundaryTest extends IntegrationTest {
         ok(change(master(), slug));
     }
 
+    /**
+     * QA TECH-15: the accepted cost of D-79 rule 3. Two words that are a brand token plus one letter are blocked even when
+     * they read as a name ("Ash Easy", "Abir Pay", AZ "bir payı"). Found by a sweep of AZ/RU/EN names; no frequent AZ or
+     * RU master name was found in this class. Fixed here so that a change of the rule is a conscious one.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"ash-easy", "abir-pay", "abir-bank", "bir-payi", "bir-banka"})
+    void namesThatAreABrandTokenPlusOneLetterAcrossWordsAreBlocked(String slug) throws Exception {
+        assertThat(slugs.isReserved(slug)).as(slug).isTrue();
+        error(change(master(), slug), 400, "SLUG_RESERVED");
+    }
+
     @Test
     void aNameWithABrandTokenOnlyAcrossWordsGetsItsSlug() throws Exception {
         release("lash-easy");
