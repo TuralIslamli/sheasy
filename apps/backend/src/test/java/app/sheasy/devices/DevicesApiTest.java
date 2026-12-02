@@ -194,7 +194,8 @@ class DevicesApiTest extends IntegrationTest {
     @Test
     void lastSeenAtComesFromTheClock() throws Exception {
         clock.advance(Duration.ofDays(3));
-        MvcResult result = register(tokenA, body(fcm("clock"), "ios", null));
+        // The access token of the user (from setup) is 15 minutes old by the test clock: issue a fresh one.
+        MvcResult result = register(jwtService.issueAccessToken(userA), body(fcm("clock"), "ios", null));
         JsonNode json = SpecSchemaContract.assertConforms("Device", result.getResponse().getContentAsString());
         assertThat(java.time.Instant.parse(json.path("lastSeenAt").asText()))
                 .isAfter(java.time.Instant.now().plus(Duration.ofDays(2)));
