@@ -346,7 +346,7 @@ class PublicMastersApiTest extends IntegrationTest {
 
     private UUID appointment(UUID business, String status, String localStart, int minutes) {
         UUID client = UUID.randomUUID();
-        jdbc.update("INSERT INTO clients (id, business_id, name, phone_number) VALUES (?, ?, 'Aysel', '+994557771234')", client, business);
+        jdbc.update("INSERT INTO clients (id, business_id, name, phone_number) VALUES (?, ?, 'Aysel', NULL)", client, business);
         UUID id = UUID.randomUUID();
         Instant start = baku(localStart);
         jdbc.update("INSERT INTO appointments (id, business_id, client_id, service_name, duration_minutes, price_amount, "
