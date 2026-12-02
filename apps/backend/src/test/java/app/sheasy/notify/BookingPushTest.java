@@ -186,8 +186,9 @@ class BookingPushTest extends IntegrationTest {
 
     @Test
     void noDevicesAndMissingAppointmentSendNothingAndRaiseNothing(CapturedOutput output) throws Exception {
+        Master withoutDevices = master("az");
+        publish(withoutDevices, appointment(withoutDevices, "2026-12-01T14:30", "Aysel"));
         Master m = master("az");
-        publish(m, appointment(m, "2026-12-01T14:30", "Aysel")); // no device
         String token = device(m.owner());
         publish(m, UUID.randomUUID()); // appointment deleted meanwhile
 
