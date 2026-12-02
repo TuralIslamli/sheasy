@@ -69,6 +69,7 @@ The calendar is the core of R1: the master creates, edits and cancels appointmen
 
 ### 🔧 Notes from CLIENT-01 review (Rufat, 2026-12-02)
 - Call `ClientResolver.findOrCreate` and then `ClientResolver.onAppointmentCreated` in the same transaction for every new appointment (also when an existing `clientId` is passed); call `onAppointmentCompleted` on the transition to `completed`. `ClientResolver` methods require a transaction (`MANDATORY`); keep READ COMMITTED (REPEATABLE READ breaks `ON CONFLICT` find-or-create).
+- Leyla F-3 (CLIENT-01 security review): `clientId` from the request body must belong to the caller's business (else `404 NOT_FOUND`); in the APPT-01 migration make the appointment→client FK composite `(business_id, client_id)` → `clients (business_id, id)` (needs a unique `(business_id, id)` on `clients`).
 - First commit: `refactor` — move `AppointmentResponse`, `ClientRef`, `AppointmentPageResponse` from `clients.api` to `appointments.api`.
 
 ### 📎 Dependencies
