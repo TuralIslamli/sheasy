@@ -56,6 +56,8 @@
 | TECH-06 | Бэклог Idrak по PROFILE-01 (`docs/qa/PROFILE-01-qa.md`): тесты `Cache-Control: no-store` и параллельного первого `onboardingCompleted`; Ivan — mobile шлёт телефон без пробелов; Sergei — NFC и zero-width в имени | Rufat / Ivan / Sergei | todo |
 | TECH-04 | Лимит размера тела запроса для всего API: `StreamReadConstraints.maxDocumentLength` ~256 KB → `400 VALIDATION_ERROR`; тест > 1 MB на `PATCH /v1/me/profile` и публичный POST записи (Leyla F-1, `docs/security/PROFILE-01-review.md`). До BOOKING-02 | Rufat → Ilgar | todo |
 | SUP-02 | Чужой телефон мастера (Leyla F-2, 🟡): подсказка «номер увидят клиенты» под полем, пункт в Terms, адрес для жалоб, порядок отключения записи поддержкой | Nigar → Aleksandra / Sergei | todo |
+| DOC-02 | После APPT-01: data-models §8/§9/§16 — составные FK `appointments → clients/services` и `UNIQUE (business_id, id)` на `clients`, `services`; OpenAPI `updateAppointment` 404 — ещё `CLIENT_NOT_FOUND`, `SERVICE_NOT_FOUND` (Leyla F-2); APPT-01 task — D-73 и `CLIENT_NOT_FOUND` в заметке ревью; решить код ошибки при `clientId`+`client` вместе (сейчас `format`) | Sergei | todo |
+| TECH-12 | Перенести `AppointmentView` и `Paged` из `clients` в `appointments` (`refactor`) до BOOKING-02 | Rufat | todo |
 | DOC-01 | Синхронизировать задачу PROFILE-03 с кодом (`businessId`, OpenAPI 0.5.0, data-models §6.1–6.2, правило 9 про `breakIndex`), в OpenAPI PUT 200: «breaks sorted» | Sergei | todo |
 | TECH-03 | Бэклог Idrak по PROFILE-03 (`docs/qa/PROFILE-03-qa.md`): `weekday: 1.5` не должен усекаться до 1; тест правила 12 (Pro по тем же правилам); переиспользовать вектор правила 11 в PROFILE-05 | Rufat / Ilgar | todo |
 
