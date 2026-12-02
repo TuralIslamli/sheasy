@@ -2,6 +2,7 @@ package app.sheasy.auth.api;
 
 import app.sheasy.auth.EmailCodeService;
 import app.sheasy.auth.EmailSignInService;
+import app.sheasy.auth.LogoutAllService;
 import app.sheasy.auth.SessionService;
 import app.sheasy.common.error.ErrorResponse;
 import app.sheasy.common.web.RequestContext;
@@ -34,8 +35,11 @@ public class AuthController {
     private final EmailSignInService signIn;
     private final SessionService sessions;
     private final DeviceService devices;
+    private final LogoutAllService logoutAll;
 
-    public AuthController(EmailCodeService codes, EmailSignInService signIn, SessionService sessions, DeviceService devices) {
+    public AuthController(EmailCodeService codes, EmailSignInService signIn, SessionService sessions, DeviceService devices,
+                          LogoutAllService logoutAll) {
+        this.logoutAll = logoutAll;
         this.codes = codes;
         this.signIn = signIn;
         this.sessions = sessions;
@@ -106,6 +110,20 @@ public class AuthController {
         if (request.deviceId() != null) {
             devices.delete(user.userId(), request.deviceId());
         }
+        return ResponseEntity.noContent().build();
+    }
+
+    @Operation(operationId = "logoutAll", summary = "Log out on all devices (revoke every session of the caller)")
+    @ApiResponse(responseCode = "204", description = "All sessions and devices of the user revoked")
+    @ApiResponse(responseCode = "401", description = "UNAUTHORIZED",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "429", description = "RATE_LIMITED",
+            headers = @Header(name = "Retry-After", description = "Seconds until the request may be retried",
+                    schema = @Schema(type = "integer", minimum = "1")),
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
+    @PostMapping(path = "/v1/auth/logout-all", produces = MediaType.APPLICATION_JSON_VALUE)
+    public ResponseEntity<Void> logoutAll(@Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user) {
+        logoutAll.logoutAll(user.userId());
         return ResponseEntity.noContent().build();
     }
 }

@@ -25,6 +25,7 @@ import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Sessions (AUTH-01 rules 14–17, release-1 §6.4), reused by AUTH-02/03/04 and PROFILE-04.
@@ -168,11 +169,37 @@ public class SessionService {
         }
     }
 
-    /** Revokes every session and device of the user and every access token issued before now (reuse, AUTH-04, AUTH-03). */
+    /**
+     * Refresh-token reuse: Redis first (the thief's refresh token must die at once), then the database half. Logout-all
+     * (AUTH-04) calls the two halves itself: database in one transaction, Redis after commit with retries.
+     */
     public void revokeAll(UUID userId) {
-        redis.delete(USER + userId);
+        revokeAllInRedis(userId);
+        revokeAllInDb(userId);
+    }
+
+    /**
+     * Database half of the revocation: {@code tokens_valid_after = now} and all devices of the user (F-1: a stolen
+     * session must not keep receiving push), in one transaction when called through the bean (AUTH-04).
+     *
+     * @return number of devices deleted
+     */
+    @Transactional
+    public int revokeAllInDb(UUID userId) {
         jdbc.update("UPDATE users SET tokens_valid_after = ?, updated_at = ? WHERE id = ?", now(), now(), userId);
-        devices.deleteAll(userId); // F-1: a stolen session must not keep receiving push
+        return devices.deleteAll(userId);
+    }
+
+    /**
+     * Redis half: dropping {@code rt:user:{userId}} invalidates every family, including {@code superseded} children,
+     * because a token is valid only while its family is in that set. Idempotent.
+     *
+     * @return number of families that were active
+     */
+    public long revokeAllInRedis(UUID userId) {
+        Long families = redis.opsForZSet().zCard(USER + userId);
+        redis.delete(USER + userId);
+        return families == null ? 0 : families;
     }
 
     /** Revokes every session of the user except the family of {@code keepRefreshToken} (AUTH-03). */
