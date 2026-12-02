@@ -106,6 +106,15 @@ Source: `docs/security/PROFILE-05-review.md`.
 - **BOOKING-01:** public responses (`PublicMaster`, `PublicSlotsResponse`) never expose day-off dates, labels or why a date has no slots; a day off looks like any non-working day. Schema test.
 - **UI-31:** conflict items carry client name and phone; if cached on the device, only in the encrypted Hive box, cleared on logout. Labels and phones never in network logs or analytics.
 
+## Public booking endpoints (BOOKING-01 review, Leyla, 2026-12-02)
+
+Source: `docs/security/BOOKING-01-review.md`.
+
+- Responses `404` and `429` on `/v1/public/**` never carry `Cache-Control: public` (test).
+- IP-based limits aggregate IPv6 to the `/64` prefix; IPv4-mapped IPv6 counts as IPv4 (test).
+- `WEB_INTERNAL_KEY` is at least 32 bytes in `stg`/`prod` (startup fails otherwise), compared in constant time, never logged; it only selects the shared SSR bucket. Its rotation is described in the R1-06 runbook.
+- Web SSR (UI-10) must not let one visitor exhaust the shared SSR bucket: validate the slug format before calling the backend, cache `404` responses, apply its own per-client-IP limit and show a page for `429`; every `fetch` to the backend has an explicit `revalidate` (≤ 60 s), never the Next.js default.
+
 ## Logs (backend, agreed in AUTH-00 reviews, 2026-11-29)
 
 Source: `docs/security/AUTH-00-code-review.md` (Leyla), `docs/qa/AUTH-00-qa.md` (Idrak). Implemented in `apps/backend` (`logback-spring.xml`, `application.yml`) and covered by tests.

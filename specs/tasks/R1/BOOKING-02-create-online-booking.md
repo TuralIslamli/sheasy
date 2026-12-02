@@ -91,6 +91,8 @@ A client books a free slot with name + phone, without OTP (D-33); the booking is
 ### 🔧 Notes from reviews
 - Moved from PROFILE-05 (2026-12-02): BOOKING-02 takes the same per-business lock before the slot check and calls `ScheduleService.effectiveIntervals` after it, in one transaction; concurrency test «day off vs online booking», 20 runs (Leyla F-3 PROFILE-05).
 
+- Leyla F-5 (BOOKING-01 review): re-check master readiness (`bookingAvailable`) under the per-business lock before creating the booking.
+
 ### 📎 Dependencies
 BOOKING-01, PROFILE-05, CLIENT-01, APPT-01. NOTIFY-02 consumes the event. Privacy Policy published with a version (Q-56). Cloudflare account + Turnstile keys (Tural, D-39; R1-06 Qabil) — needed only to switch the flag on; development uses Cloudflare's public test keys.
 
