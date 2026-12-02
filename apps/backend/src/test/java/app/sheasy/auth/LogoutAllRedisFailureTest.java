@@ -2,9 +2,6 @@ package app.sheasy.auth;
 
 import static app.sheasy.auth.EmailCodeLimitsTest.assertError;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.Mockito.doCallRealMethod;
-import static org.mockito.Mockito.doThrow;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import java.time.Duration;
@@ -12,18 +9,33 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mockito;
+import org.junit.jupiter.api.AfterEach;
+import org.springframework.data.redis.RedisConnectionFailureException;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.test.util.AopTestUtils;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpHeaders;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.MvcResult;
 
 /** AUTH-04 rule 4: Redis fails after commit (4 attempts) → 500; the database half stays; a repeated call finishes it. */
 @ExtendWith(OutputCaptureExtension.class)
 class LogoutAllRedisFailureTest extends AuthIntegrationTest {
 
-    @MockitoSpyBean
+    @Autowired
     SessionService sessions;
+
+    /** Swaps Redis inside the shared SessionService bean for the test (no extra Spring context, as PublicBookingRedisFailureTest). */
+    private void swapRedis(StringRedisTemplate template) {
+        ReflectionTestUtils.setField(AopTestUtils.getTargetObject(sessions), "redis", template);
+    }
+
+    @AfterEach
+    void restoreRedis() {
+        swapRedis(redis);
+    }
 
     @Test
     void redisFailingFourTimesIsInternalErrorAndRepeatedCallCompletesTheRevocation(CapturedOutput output) throws Exception {
@@ -33,12 +45,14 @@ class LogoutAllRedisFailureTest extends AuthIntegrationTest {
         jdbc.update("INSERT INTO devices (id, user_id, fcm_token, platform) VALUES (?, ?, ?, 'ios')", UUID.randomUUID(), user,
                 "fcm-" + UUID.randomUUID() + "-xxxxxxxxxxxxxxxxxxxx");
         clock.advance(Duration.ofSeconds(2));
-        var down = new IllegalStateException("redis down");
-        doThrow(down).doThrow(down).doThrow(down).doThrow(down).doCallRealMethod().when(sessions).revokeAllInRedis(any());
+        StringRedisTemplate down = Mockito.mock(StringRedisTemplate.class);
+        Mockito.when(down.opsForZSet()).thenThrow(new RedisConnectionFailureException("down"));
+        swapRedis(down);
 
         assertError(logoutAll(a.accessToken()), 500, "INTERNAL_ERROR");
 
-        Mockito.verify(sessions, Mockito.times(4)).revokeAllInRedis(user);
+        Mockito.verify(down, Mockito.times(4)).opsForZSet();
+        swapRedis(redis);
         assertThat(output.getOut()).contains("logout_all_revoke_failed userId=" + user);
         assertThat(jdbc.queryForObject("SELECT tokens_valid_after > now() - interval '1 minute' FROM users WHERE id = ?",
                 Boolean.class, user)).isTrue();
