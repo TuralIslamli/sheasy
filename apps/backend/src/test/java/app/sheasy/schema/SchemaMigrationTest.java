@@ -228,6 +228,19 @@ class SchemaMigrationTest extends IntegrationTest {
         assertThat(violatedConstraint(error)).isEqualTo(constraint);
     }
 
+    /** CLIENT-01 review F-3: the composite FK (business_id, client_id) rejects a client of another business in the database. */
+    @Test
+    void rejectsAnAppointmentWithAClientOfAnotherBusiness() {
+        Throwable error = catchThrowable(() -> tx.executeWithoutResult(status -> {
+            Fixture mine = fixture();
+            Fixture foreign = fixture();
+            jdbc.update(mine.bind(APPOINTMENT.replace(":client", "'" + foreign.client() + "'")
+                    + "'2026-12-01T10:00:00Z', '2026-12-01T10:30:00Z', 'manual')"));
+        }));
+        assertThat(error).isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(violatedConstraint(error)).isEqualTo("appointments_client_fk");
+    }
+
     @Test
     void acceptsValidRows() {
         tx.executeWithoutResult(status -> {
