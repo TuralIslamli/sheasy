@@ -26,7 +26,9 @@ class PiiLoggingTest extends IntegrationTest {
 
     @Test
     void clientSearchQueryIsNotLogged(CapturedOutput output) throws Exception {
-        String token = jwtService.issueAccessToken(createUser());
+        java.util.UUID user = createUser();
+        createBusiness(user);
+        String token = jwtService.issueAccessToken(user);
         mvc.perform(get("/v1/clients").queryParam("query", "Aysel")
                         .header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                         .header("X-Device-Id", "device-123456")

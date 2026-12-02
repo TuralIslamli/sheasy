@@ -49,7 +49,8 @@ public class ClientsController {
     public ClientPageResponse list(
             @Parameter(description = "1–60 chars. Substring of name (case-insensitive); if it contains ≥ 3 digits, also substring of phone digits. Contains PII: never written to access logs (D-48).")
             @RequestParam(name = "query", required = false) @Size(min = 1, max = 60) String query,
-            @RequestParam(name = "page", required = false) @Min(0) Integer page,
+            @Parameter(schema = @Schema(type = "integer", minimum = "0")) @RequestParam(name = "page", required = false) @Min(0) Integer page,
+            @Parameter(schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20"))
             @RequestParam(name = "size", required = false, defaultValue = "20") @Min(1) @Max(100) int size) {
         return ClientPageResponse.of(service.list(business.currentBusinessId(), query, page == null ? 0 : page, size));
     }
@@ -80,7 +81,8 @@ public class ClientsController {
     @ApiResponse(responseCode = "404", description = "NOT_FOUND", content = @Content(mediaType = JSON, schema = @Schema(implementation = ErrorResponse.class)))
     @GetMapping(path = "/v1/clients/{clientId}/appointments", produces = JSON)
     public AppointmentPageResponse appointments(@PathVariable("clientId") UUID clientId,
-            @RequestParam(name = "page", required = false) @Min(0) Integer page,
+            @Parameter(schema = @Schema(type = "integer", minimum = "0")) @RequestParam(name = "page", required = false) @Min(0) Integer page,
+            @Parameter(schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20"))
             @RequestParam(name = "size", required = false, defaultValue = "20") @Min(1) @Max(100) int size) {
         return AppointmentPageResponse.of(service.appointments(business.currentBusinessId(), clientId, page == null ? 0 : page, size));
     }

@@ -13,7 +13,6 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -31,9 +30,9 @@ import org.springframework.web.bind.annotation.RestController;
 /**
  * Test-only endpoints exercising the foundation (no business endpoints exist in AUTH-00).
  * <p>
- * {@code GET /v1/clients} and {@code GET /v1/public/masters/{slug}} stand in for the real endpoints of CLIENT-01 and
- * BOOKING-01. When those land, the context fails with an ambiguous mapping: then delete the probe mapping here and keep the
- * test pointed at the real endpoint ({@code POST /v1/auth/email/start} was removed when AUTH-01 landed).
+ * {@code GET /v1/public/masters/{slug}} stands in for the real endpoint of BOOKING-01. When it lands, delete the probe
+ * mapping here and keep the test pointed at the real endpoint ({@code POST /v1/auth/email/start} was removed when AUTH-01
+ * landed, {@code GET /v1/clients} when CLIENT-01 landed; a leftover stand-in silently shadows the real handler).
  * <p>
  * Also provides the {@link TestClock} (primary {@code Clock}) and a switchable {@link AccountCreationHook}.
  */
@@ -126,11 +125,6 @@ public class TestEndpoints {
 
     @RestController
     public static class StandInController {
-
-        @GetMapping("/v1/clients")
-        public List<Object> clients(@RequestParam(required = false) String query) {
-            return List.of();
-        }
 
         @GetMapping("/v1/public/masters/{slug}")
         public Map<String, Object> master(@PathVariable String slug) {
