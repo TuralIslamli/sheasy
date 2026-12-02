@@ -103,3 +103,8 @@ Not drawn. Source of visual truth: HTML prototype by Aleksandra in `docs/design/
 
 ### 🚫 Out of Scope
 Landing, pricing, blog, SEO site (separate web release); master showcase, photos, reviews, map (D-34); client cancel / reschedule (D-44); showing the master's days off or vacation; analytics; Turnstile account and keys (R1-06).
+
+### 🔧 Notes from BOOKING-01 security review (Leyla, 2026-12-02)
+- F-1: validate slug format (`^[a-z0-9-]{3,30}$`) before calling the backend; cache `404` responses; own per-client-IP limit; a friendly page for `429` — so one visitor cannot exhaust the shared 600/min SSR bucket.
+- F-5: every backend `fetch` sets `revalidate: 60` (or less); never rely on the Next.js default cache.
+- `bookingAvailable=false`: the page shows name and sectors with a «booking is unavailable» message, not an error.
