@@ -153,8 +153,9 @@ class PublicBookingQaApiTest extends BookingTestBase {
                 .isEqualTo("O'Neil Şəhla-Nur");
         assertThat(created(book(m, body(m, "2026-12-02T12:00", " Ülviyyə Ağayeva ", phone()))).path("clientName").asText())
                 .isEqualTo("Ülviyyə Ağayeva");
-        // Observed: the typographic apostrophe (iOS Smart Punctuation) is outside the spec regex → 400 (backlog).
-        error(book(m, body(m, "2026-12-02T13:00", "O’Neil", phone())), 400, "VALIDATION_ERROR");
+        // D-81: the typographic apostrophe (iOS Smart Punctuation) is stored as the ASCII one.
+        assertThat(created(book(m, body(m, "2026-12-02T13:00", "O’Neil", phone()))).path("clientName").asText())
+                .isEqualTo("O'Neil");
         // NBSP is collapsed and stripped, so «Ə» + NBSP is one letter → too short.
         JsonNode json = error(book(m, body(m, "2026-12-02T13:00", "Ə ", phone())), 400, "VALIDATION_ERROR");
         assertThat(json.path("details").path("fields").findValuesAsText("field")).containsExactly("clientName");
