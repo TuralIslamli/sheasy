@@ -241,6 +241,44 @@ class SchemaMigrationTest extends IntegrationTest {
         assertThat(violatedConstraint(error)).isEqualTo("appointments_client_fk");
     }
 
+    /** APPT-01 review F-1: the composite FK rejects a service of another business in the database. */
+    @Test
+    void rejectsAnAppointmentWithAServiceOfAnotherBusiness() {
+        Throwable error = catchThrowable(() -> tx.executeWithoutResult(status -> {
+            Fixture mine = fixture();
+            Fixture foreign = fixture();
+            UUID service = UUID.randomUUID();
+            jdbc.update("INSERT INTO services (id, business_id, name, duration_minutes, price_amount) VALUES (?, ?, 'X', 30, 10)",
+                    service, foreign.business());
+            jdbc.update(mine.bind("INSERT INTO appointments (id, business_id, client_id, service_id, service_name, duration_minutes, "
+                    + "starts_at, ends_at, source) VALUES (gen_random_uuid(), :business, :client, '" + service
+                    + "', 'X', 30, '2026-12-01T10:00:00Z', '2026-12-01T10:30:00Z', 'manual')"));
+        }));
+        assertThat(error).isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(violatedConstraint(error)).isEqualTo("appointments_service_fk");
+    }
+
+    /** Hard delete of a service clears only {@code service_id}; {@code business_id} is NOT NULL and must stay. */
+    @Test
+    void deletingAServiceClearsOnlyTheServiceIdOfItsAppointments() {
+        tx.executeWithoutResult(status -> {
+            Fixture f = fixture();
+            UUID service = UUID.randomUUID();
+            UUID appointment = UUID.randomUUID();
+            jdbc.update("INSERT INTO services (id, business_id, name, duration_minutes, price_amount) VALUES (?, ?, 'X', 30, 10)",
+                    service, f.business());
+            jdbc.update(f.bind("INSERT INTO appointments (id, business_id, client_id, service_id, service_name, duration_minutes, "
+                    + "starts_at, ends_at, source) VALUES ('" + appointment + "', :business, :client, '" + service
+                    + "', 'X', 30, '2026-12-01T10:00:00Z', '2026-12-01T10:30:00Z', 'manual')"));
+
+            jdbc.update("DELETE FROM services WHERE id = ?", service);
+
+            assertThat(jdbc.queryForObject("SELECT service_id IS NULL AND business_id = ? FROM appointments WHERE id = ?", Boolean.class,
+                    f.business(), appointment)).isTrue();
+            status.setRollbackOnly();
+        });
+    }
+
     @Test
     void acceptsValidRows() {
         tx.executeWithoutResult(status -> {
