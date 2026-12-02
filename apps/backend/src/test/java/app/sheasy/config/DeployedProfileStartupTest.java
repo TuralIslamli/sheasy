@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import app.sheasy.SheasyApplication;
+import app.sheasy.support.TestFcmCredentials;
 import app.sheasy.support.TestInfra;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -210,6 +211,26 @@ class DeployedProfileStartupTest {
                         .doesNotContain((String) config.get("APPLE_TOKEN_ENC_KEY")));
     }
 
+    /** NOTIFY-02: FCM credentials come only from FCM_CREDENTIALS; a value that is not a service account key stops startup. */
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "not-json-fcm-marker", "{\"project_id\":\"sheasy-test\",\"client_email\":\"a@b.c\",\"private_key\":\"fcm-marker\"}"})
+    void invalidFcmCredentialsFailStartupWithoutPrintingThem(String value) {
+        Map<String, Object> config = fullConfig();
+        config.put("FCM_CREDENTIALS", value);
+        assertThatThrownBy(() -> start("prod", config).close())
+                .hasStackTraceContaining("FCM_CREDENTIALS must be a Firebase service account JSON key")
+                .satisfies(error -> assertThat(stackTrace(error)).doesNotContain("fcm-marker"));
+    }
+
+    /** Leyla NOTIFY-02 F-3: the push endpoints cannot be pointed away from Google in a deployed profile. */
+    @Test
+    void prodRefusesANonGooglePushTokenUrl() {
+        Map<String, Object> config = fullConfig();
+        config.put("sheasy.push.token-url", "https://push-token.invalid/token");
+        assertThatThrownBy(() -> start("prod", config).close())
+                .hasStackTraceContaining("sheasy.push.token-url must be https://oauth2.googleapis.com");
+    }
+
     @Test
     void startingWithoutProfileFails() {
         assertThatThrownBy(() -> new SpringApplicationBuilder(SheasyApplication.class).properties(fullConfig()).run().close())
@@ -268,7 +289,7 @@ class DeployedProfileStartupTest {
         config.put("OTP_PEPPER", "startup-test-otp-pepper-value");
         config.put("WEB_INTERNAL_KEY", "startup-test-web-internal-key-32-bytes-long");
         config.put("TURNSTILE_SECRET_KEY", "startup-test-turnstile");
-        config.put("FCM_CREDENTIALS", "{}");
+        config.put("FCM_CREDENTIALS", TestFcmCredentials.json(pair.getPrivate()));
         config.put("TRUSTED_PROXY_HOPS", "1");
         config.put("EMAIL_PROVIDER", "postmark");
         config.put("EMAIL_PROVIDER_API_KEY", "startup-test-email-api-key");
