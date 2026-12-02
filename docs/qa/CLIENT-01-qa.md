@@ -63,7 +63,11 @@ last_activity_at может быть байтовым, а не алфавитн�
 | Клиент без записей в списке | элемент списка: `visitsCount 0`, `"0.00"`, `AZN`, `lastVisitAt`/`nextAppointmentAt` = `null`, схема `ClientPage` | `aClientWithoutAppointmentsIsListedWithZeroTotalsAndNullDates` (QA); в `GET` по id — Ilgar |
 | Будущая `cancelled` | не «следующая»: при cancelled +1д, no_show +2д, scheduled +3д → `nextAppointmentAt` = +3д; только cancelled в будущем → `null` | `aCancelledFutureAppointmentIsNotTheNextAppointment` (QA) |
 
-## Гипотеза H1 [Low, AC не нарушает]: тай-брейк «name asc» может быть байтовым
+## D1 [Low, AC не нарушает]: тай-брейк «name asc» байтовый (подтверждено CI run 46846899191, 02.12.2026)
+
+Тест `clientsWithTheSameLastActivityAreSortedAlphabeticallyByName` упал на CI и отключён через `@Disabled` (коммит Nigar). Исправление — в TECH-07 (Rufat), коллация прода — TECH-08 (Qabil).
+
+### Исходная гипотеза H1
 
 Что проверяет `clientsWithTheSameLastActivityAreSortedAlphabeticallyByName`: при одинаковом `last_activity_at` ожидаю `aysel, Bakir, Çingiz, Ələkbər, Zaur` (алфавит без учёта регистра).
 Почему сомневаюсь (допущение, не наблюдение): тестовая и dev-БД — `postgres:16-alpine` (musl), `datcollate = en_US.utf8` (наблюдалось в SERVICE-01). В musl `strcoll` для этой локали, насколько я знаю, сравнивает байты. Тогда порядок будет `Bakir, Zaur, aysel, Çingiz, Ələkbər`. Тест Ilgar это не ловит: у него только латиница с заглавной.
