@@ -1,0 +1,30 @@
+package app.sheasy.common.text;
+
+import java.util.regex.Pattern;
+
+/** Name rules shared by the master's {@code displayName} (PROFILE-01 rule 1) and client names (CLIENT-01 rule 7). */
+public final class PersonName {
+
+    private static final Pattern WHITESPACE = Pattern.compile("\\s+", Pattern.UNICODE_CHARACTER_CLASS);
+    private static final Pattern LETTERS = Pattern.compile("^[\\p{L}][\\p{L} .'-]*$");
+
+    private PersonName() {
+    }
+
+    /** Collapses inner whitespace first, then strips: NBSP is whitespace for the regex but not for {@code strip()}. */
+    public static String normalize(String raw) {
+        return WHITESPACE.matcher(raw).replaceAll(" ").strip();
+    }
+
+    /** @return {@code null} when the normalized name is valid, else the error code ({@code too_short, too_long, pattern}) */
+    public static String violation(String normalized) {
+        int length = normalized.codePointCount(0, normalized.length());
+        if (length < 2) {
+            return "too_short";
+        }
+        if (length > 60) {
+            return "too_long";
+        }
+        return LETTERS.matcher(normalized).matches() ? null : "pattern";
+    }
+}

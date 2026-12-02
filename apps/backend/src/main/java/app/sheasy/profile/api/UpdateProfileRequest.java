@@ -1,5 +1,6 @@
 package app.sheasy.profile.api;
 
+import app.sheasy.common.text.PersonName;
 import app.sheasy.profile.ProfileChanges;
 import app.sheasy.profile.Sector;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
@@ -20,8 +21,6 @@ import java.util.regex.Pattern;
  */
 public class UpdateProfileRequest {
 
-    private static final Pattern WHITESPACE = Pattern.compile("\\s+", Pattern.UNICODE_CHARACTER_CLASS);
-    private static final Pattern NAME = Pattern.compile("^[\\p{L}][\\p{L} .'-]*$");
     private static final Pattern PHONE = Pattern.compile("^\\+994[0-9]{9}$");
     private static final Set<Integer> BUFFERS = Set.of(0, 5, 10, 15, 20, 30);
 
@@ -147,17 +146,13 @@ public class UpdateProfileRequest {
         if (displayName == null) {
             return null;
         }
-        String name = WHITESPACE.matcher(displayName).replaceAll(" ").strip();
+        String name = PersonName.normalize(displayName);
         if (name.isEmpty()) {
             return null;
         }
-        int length = name.codePointCount(0, name.length());
-        if (length < 2) {
-            errors.add("displayName", "too_short");
-        } else if (length > 60) {
-            errors.add("displayName", "too_long");
-        } else if (!NAME.matcher(name).matches()) {
-            errors.add("displayName", "pattern");
+        String violation = PersonName.violation(name);
+        if (violation != null) {
+            errors.add("displayName", violation);
         }
         return name;
     }

@@ -1,0 +1,300 @@
+package app.sheasy.clients;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+
+import app.sheasy.support.ErrorResponseContract;
+import app.sheasy.support.SpecSchemaContract;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.sql.Timestamp;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.junit.jupiter.api.Disabled;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/** CLIENT-01 boundary cases requested for QA (Idrak). Clients and appointments are inserted directly. */
+class ClientBoundaryTest extends ClientsTestBase {
+
+    private static final String URL = "/v1/clients";
+    private static final ObjectMapper JSON = new ObjectMapper();
+
+    @Autowired
+    ClientResolver resolver;
+
+    @Autowired
+    PlatformTransactionManager transactionManager;
+
+    // ───────────── helpers ─────────────
+
+    MvcResult send(MockHttpServletRequestBuilder request) throws Exception {
+        return mvc.perform(request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token)).andReturn();
+    }
+
+    MvcResult list(String... params) throws Exception {
+        MockHttpServletRequestBuilder request = get(URL);
+        for (int i = 0; i < params.length; i += 2) {
+            request.param(params[i], params[i + 1]);
+        }
+        return send(request);
+    }
+
+    MvcResult patchClient(UUID id, String body) throws Exception {
+        return send(patch(URL + "/" + id).contentType(MediaType.APPLICATION_JSON).content(body));
+    }
+
+    JsonNode ok(MvcResult result, String schema) throws Exception {
+        String content = result.getResponse().getContentAsString();
+        assertThat(result.getResponse().getStatus()).as(content).isEqualTo(200);
+        return SpecSchemaContract.assertConforms(schema, content);
+    }
+
+    /** Also checks that the error body carries no internals (stack trace, SQL, index names). */
+    JsonNode error(MvcResult result, int status, String code) throws Exception {
+        String content = result.getResponse().getContentAsString();
+        assertThat(result.getResponse().getStatus()).as(content).isEqualTo(status);
+        assertThat(content).doesNotContain("Exception", "app.sheasy", "jackson", "\tat ", "SQL", "clients_business_phone_uq",
+                "duplicate key");
+        JsonNode json = ErrorResponseContract.assertConforms(content);
+        assertThat(json.path("code").asText()).isEqualTo(code);
+        return json;
+    }
+
+    void assertInvalid(MvcResult result, String field) throws Exception {
+        List<String> fields = new ArrayList<>();
+        error(result, 400, "VALIDATION_ERROR").path("details").path("fields").forEach(f -> fields.add(f.path("field").asText()));
+        assertThat(fields).contains(field);
+    }
+
+    List<String> names(MvcResult result) throws Exception {
+        List<String> names = new ArrayList<>();
+        ok(result, "ClientPage").path("items").forEach(item -> names.add(item.path("name").asText()));
+        return names;
+    }
+
+    static String json(Object value) {
+        return JSON.valueToTree(value).toString();
+    }
+
+    String storedPhone(UUID id) {
+        return jdbc.queryForObject("SELECT phone_number FROM clients WHERE id = ?", String.class, id);
+    }
+
+    // ───────────── page and size ─────────────
+
+    @Test
+    void sizeOneReturnsOneItemPerPageWithTheRealTotal() throws Exception {
+        client(business, "Aydin", null, ago(Duration.ofDays(1)));
+        client(business, "Bakir", null, ago(Duration.ofDays(2)));
+        client(business, "Zaur", null, ago(Duration.ofDays(3)));
+
+        assertThat(names(list("size", "1"))).containsExactly("Aydin");
+        assertThat(names(list("size", "1", "page", "2"))).containsExactly("Zaur");
+        JsonNode page = ok(list("size", "1", "page", "1"), "ClientPage");
+        assertThat(page.path("items")).hasSize(1);
+        assertThat(page.path("size").asInt()).isEqualTo(1);
+        assertThat(page.path("totalItems").asInt()).isEqualTo(3);
+    }
+
+    @Test
+    void aPageBeyondTheEndIsEmptyAndKeepsTheTotal() throws Exception {
+        client(business, "Aydin", null, ago(Duration.ofDays(1)));
+        client(business, "Bakir", null, ago(Duration.ofDays(2)));
+
+        JsonNode beyond = ok(list("size", "2", "page", "5"), "ClientPage");
+        assertThat(beyond.path("items")).isEmpty();
+        assertThat(beyond.path("page").asInt()).isEqualTo(5);
+        assertThat(beyond.path("totalItems").asInt()).isEqualTo(2);
+        // The largest int page must not overflow the offset into a negative number or a 500.
+        assertThat(ok(list("size", "100", "page", String.valueOf(Integer.MAX_VALUE)), "ClientPage").path("items")).isEmpty();
+        assertInvalid(list("page", "2147483648"), "page");
+        assertInvalid(list("size", "2147483648"), "size");
+    }
+
+    @Test
+    void clientAppointmentsAcceptSizeOneAndHundredAndAPageBeyondTheEnd() throws Exception {
+        UUID id = client(business, "Leyla", null, Instant.now());
+        UUID newest = appointment(business, id, "scheduled", ago(Duration.ofDays(-1)), "10");
+        appointment(business, id, "completed", ago(Duration.ofDays(1)), "10");
+
+        JsonNode one = ok(send(get(URL + "/" + id + "/appointments").param("size", "1")), "AppointmentPage");
+        assertThat(one.path("items")).hasSize(1);
+        assertThat(one.path("items").get(0).path("id").asText()).isEqualTo(newest.toString());
+        assertThat(one.path("totalItems").asInt()).isEqualTo(2);
+        assertThat(ok(send(get(URL + "/" + id + "/appointments").param("size", "100")), "AppointmentPage").path("items")).hasSize(2);
+        JsonNode beyond = ok(send(get(URL + "/" + id + "/appointments").param("page", "3")), "AppointmentPage");
+        assertThat(beyond.path("items")).isEmpty();
+        assertThat(beyond.path("totalItems").asInt()).isEqualTo(2);
+    }
+
+    // ───────────── query ─────────────
+
+    @Test
+    void queryOfSixtyAzerbaijaniLettersIsAcceptedAndSixtyOneIsNot() throws Exception {
+        client(business, "Şəhla", null, Instant.now());
+
+        assertThat(list("query", "ə".repeat(60)).getResponse().getStatus()).isEqualTo(200);
+        assertThat(list("query", "1".repeat(60)).getResponse().getStatus()).isEqualTo(200);
+        assertInvalid(list("query", "ə".repeat(61)), "query");
+        assertInvalid(list("query", "1".repeat(61)), "query");
+    }
+
+    @Test
+    void aQueryWithTwoDigitsSearchesOnlyTheName() throws Exception {
+        client(business, "Leyla", "+994551212121", Instant.now());
+
+        assertThat(names(list("query", "12"))).isEmpty();
+        assertThat(names(list("query", "21"))).isEmpty();
+        assertThat(names(list("query", "012"))).isEmpty(); // D-71: «12» after the leading 0 is dropped
+        assertThat(names(list("query", "121"))).containsExactly("Leyla");
+    }
+
+    /** Rule 5 is an OR: letters go to the name, digits to the phone; either match is enough. */
+    @Test
+    void aQueryOfLettersAndDigitsMatchesByNameOrByThePhoneDigits() throws Exception {
+        client(business, "Leyla", "+994551112233", Instant.now());
+        client(business, "Aysel", "+994709998877", Instant.now());
+
+        assertThat(names(list("query", "Leyla 551"))).containsExactly("Leyla");
+        assertThat(names(list("query", "Aysel 551"))).containsExactly("Leyla"); // phone digits win, name does not match
+        assertThat(names(list("query", "ley55"))).isEmpty(); // 2 digits: name only, and «ley55» is not in a name
+        assertThat(names(list("query", "a7b0c9"))).containsExactly("Aysel");
+    }
+
+    // ───────────── PATCH ─────────────
+
+    @Test
+    void aPhoneClearedByPatchCanBeTakenByAnotherClient() throws Exception {
+        String phone = "+994551112233";
+        UUID leyla = client(business, "Leyla", phone, Instant.now());
+        UUID aysel = client(business, "Aysel", null, Instant.now());
+
+        ok(patchClient(leyla, "{\"phoneNumber\":null}"), "Client");
+        JsonNode taken = ok(patchClient(aysel, "{\"phoneNumber\":\"" + phone + "\"}"), "Client");
+
+        assertThat(taken.path("phoneNumber").asText()).isEqualTo(phone);
+        assertThat(storedPhone(leyla)).isNull();
+        // The number now belongs to Aysel: an appointment with it links to her, and Leyla cannot take it back.
+        UUID linked = new TransactionTemplate(transactionManager).execute(s -> resolver.findOrCreate(business, "Leyla", phone));
+        assertThat(linked).isEqualTo(aysel);
+        JsonNode conflict = error(patchClient(leyla, "{\"phoneNumber\":\"" + phone + "\"}"), 409, "CLIENT_PHONE_EXISTS");
+        assertThat(conflict.path("details").path("clientId").asText()).isEqualTo(aysel.toString());
+    }
+
+    @Test
+    void aPhoneClearedByPatchGivesANewClientOnTheNextAppointment() throws Exception {
+        String phone = "+994551112233";
+        UUID leyla = client(business, "Leyla", phone, Instant.now());
+
+        ok(patchClient(leyla, "{\"phoneNumber\":null}"), "Client");
+        UUID created = new TransactionTemplate(transactionManager).execute(s -> resolver.findOrCreate(business, "Leyla M.", phone));
+
+        assertThat(created).isNotEqualTo(leyla);
+        assertThat(storedPhone(created)).isEqualTo(phone);
+        assertThat(storedPhone(leyla)).isNull();
+    }
+
+    @Test
+    void nonBreakingSpacesInTheNameAreNormalizedLikeSpaces() throws Exception {
+        UUID id = client(business, "Leyla", null, Instant.now());
+
+        assertThat(ok(patchClient(id, "{\"name\":" + json("Leyla Məmmədova") + "}"), "Client").path("name").asText())
+                .isEqualTo("Leyla Məmmədova");
+        assertThat(ok(patchClient(id, "{\"name\":" + json(" Aysel  Quliyeva ") + "}"), "Client")
+                .path("name").asText()).isEqualTo("Aysel Quliyeva");
+        assertThat(ok(patchClient(id, "{\"name\":" + json(" Şəhla ") + "}"), "Client").path("name").asText())
+                .isEqualTo("Şəhla");
+        assertInvalid(patchClient(id, "{\"name\":" + json("  ") + "}"), "name");
+        assertInvalid(patchClient(id, "{\"name\":" + json(" A ") + "}"), "name");
+        assertThat(jdbc.queryForObject("SELECT name FROM clients WHERE id = ?", String.class, id)).isEqualTo("Şəhla");
+        assertThat(names(list("query", "şəh"))).containsExactly("Şəhla");
+    }
+
+    @Test
+    void notesOfExactlyThousandCharactersAreCountedAsCharactersNotBytes() throws Exception {
+        UUID id = client(business, "Leyla", null, Instant.now());
+        String emoji = new String(Character.toChars(0x1F485)); // 💅, two UTF-16 units
+
+        assertThat(ok(patchClient(id, "{\"notes\":" + json("ə".repeat(1000)) + "}"), "Client").path("notes").asText())
+                .isEqualTo("ə".repeat(1000));
+        assertThat(ok(patchClient(id, "{\"notes\":" + json(emoji.repeat(1000)) + "}"), "Client").path("notes").asText())
+                .isEqualTo(emoji.repeat(1000));
+        assertThat(jdbc.queryForObject("SELECT char_length(notes) FROM clients WHERE id = ?", Integer.class, id)).isEqualTo(1000);
+        assertInvalid(patchClient(id, "{\"notes\":" + json("ə".repeat(1001)) + "}"), "notes");
+        assertInvalid(patchClient(id, "{\"notes\":" + json(emoji.repeat(1001)) + "}"), "notes");
+        assertThat(ok(patchClient(id, "{\"notes\":\"\"}"), "Client").path("notes").asText()).isEmpty();
+    }
+
+    // ───────────── list ─────────────
+
+    /** Rule 4 tie-break «name asc»: an Azerbaijani master expects alphabetical order regardless of case. */
+    @Test
+    @Disabled("CLIENT-01 D1 (TECH-07): name tie-break is byte order on postgres:16-alpine, needs ICU collation")
+    void clientsWithTheSameLastActivityAreSortedAlphabeticallyByName() throws Exception {
+        Instant same = ago(Duration.ofDays(1));
+        for (String name : List.of("Zaur", "Ələkbər", "aysel", "Çingiz", "Bakir")) {
+            client(business, name, null, same);
+        }
+
+        assertThat(names(list())).containsExactly("aysel", "Bakir", "Çingiz", "Ələkbər", "Zaur");
+    }
+
+    @Test
+    void aClientWithoutAppointmentsIsListedWithZeroTotalsAndNullDates() throws Exception {
+        UUID busy = client(business, "Busy", null, ago(Duration.ofDays(1)));
+        appointment(business, busy, "completed", ago(Duration.ofDays(2)), "20");
+        client(business, "Quiet", null, ago(Duration.ofDays(3)));
+
+        JsonNode items = ok(list(), "ClientPage").path("items");
+
+        assertThat(items).hasSize(2);
+        JsonNode quiet = items.get(1);
+        assertThat(quiet.path("name").asText()).isEqualTo("Quiet");
+        assertThat(quiet.path("visitsCount").asInt()).isZero();
+        assertThat(quiet.path("totalSpentAmount").asText()).isEqualTo("0.00");
+        assertThat(quiet.path("currency").asText()).isEqualTo("AZN");
+        assertThat(quiet.path("lastVisitAt").isNull()).isTrue();
+        assertThat(quiet.path("nextAppointmentAt").isNull()).isTrue();
+        assertThat(items.get(0).path("visitsCount").asInt()).isEqualTo(1);
+    }
+
+    @Test
+    void aCancelledFutureAppointmentIsNotTheNextAppointment() throws Exception {
+        UUID id = client(business, "Leyla", null, Instant.now());
+        Instant scheduled = ago(Duration.ofDays(-3));
+        appointment(business, id, "cancelled", ago(Duration.ofDays(-1)), "10");
+        appointment(business, id, "no_show", ago(Duration.ofDays(-2)), "10");
+        appointment(business, id, "scheduled", scheduled, "10");
+        UUID onlyCancelled = client(business, "Aysel", null, Instant.now());
+        appointment(business, onlyCancelled, "cancelled", ago(Duration.ofDays(-1)), "10");
+
+        JsonNode leyla = ok(send(get(URL + "/" + id)), "Client");
+        assertThat(Instant.parse(leyla.path("nextAppointmentAt").asText())).isEqualTo(scheduled);
+        assertThat(leyla.path("visitsCount").asInt()).isZero();
+        JsonNode aysel = ok(send(get(URL + "/" + onlyCancelled)), "Client");
+        assertThat(aysel.path("nextAppointmentAt").isNull()).isTrue();
+        assertThat(aysel.path("totalSpentAmount").asText()).isEqualTo("0.00");
+    }
+
+    @Test
+    void notFoundAndConflictBodiesCarryNoInternals() throws Exception {
+        UUID leyla = client(business, "Leyla", "+994551112233", Instant.now());
+        client(business, "Aysel", "+994709998877", Instant.now());
+
+        error(patchClient(leyla, "{\"phoneNumber\":\"+994709998877\"}"), 409, "CLIENT_PHONE_EXISTS");
+        error(send(get(URL + "/" + UUID.randomUUID())), 404, "NOT_FOUND");
+        error(patchClient(leyla, "{\"notes\":"), 400, "VALIDATION_ERROR");
+        assertThat(jdbc.queryForObject("SELECT last_activity_at FROM clients WHERE id = ?", Timestamp.class, leyla)).isNotNull();
+    }
+}
