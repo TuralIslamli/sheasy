@@ -1,5 +1,6 @@
 package app.sheasy.clients.api;
 
+import app.sheasy.appointments.api.AppointmentPageResponse;
 import app.sheasy.business.BusinessContext;
 import app.sheasy.clients.ClientService;
 import app.sheasy.common.error.ErrorResponse;

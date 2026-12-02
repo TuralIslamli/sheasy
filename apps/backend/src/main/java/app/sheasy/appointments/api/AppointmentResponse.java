@@ -1,4 +1,4 @@
-package app.sheasy.clients.api;
+package app.sheasy.appointments.api;
 
 import app.sheasy.clients.AppointmentView;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -41,7 +41,7 @@ public record AppointmentResponse(
         }
     }
 
-    static AppointmentResponse of(AppointmentView view) {
+    public static AppointmentResponse of(AppointmentView view) {
         return new AppointmentResponse(view.id(), new ClientRef(view.clientId(), view.clientName(), view.clientPhone()),
                 view.serviceId(), view.serviceName(), view.durationMinutes(), view.priceAmount().toPlainString(), "AZN",
                 view.startsAt(), view.endsAt(), view.status(), view.source(), view.bookedName(), view.notes(),
