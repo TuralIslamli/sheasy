@@ -127,6 +127,14 @@ Source: `docs/security/BOOKING-02-review.md`.
 - `TURNSTILE_SECRET_KEY` comes only from env and is required only when `BOOKING_CAPTCHA_ENABLED=true` (startup fails otherwise).
 - The daily job that nulls `online_bookings.ip_hash` and `device_hash` after 90 days must exist before beta.
 
+## Push devices (NOTIFY-01 review, Leyla, 2026-12-02)
+
+Source: `docs/security/NOTIFY-01-review.md`.
+
+- Revoking all sessions of a user (refresh-token reuse, logout-all AUTH-04, email change AUTH-03) also deletes all of the user's `devices` rows. Devices are not bound to sessions, so a device registered during a stolen session would otherwise keep receiving push.
+- Reassigning an FCM token to another user (NOTIFY-01 rule 2) is counted in the metric `device_reassigned_total` and logged without the token.
+- Tapping a push opens only an in-app appointment screen, and only for an appointment of the current user; the push payload carries no URL.
+
 ## Logs (backend, agreed in AUTH-00 reviews, 2026-11-29)
 
 Source: `docs/security/AUTH-00-code-review.md` (Leyla), `docs/qa/AUTH-00-qa.md` (Idrak). Implemented in `apps/backend` (`logback-spring.xml`, `application.yml`) and covered by tests.
