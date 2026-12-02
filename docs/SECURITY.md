@@ -16,6 +16,7 @@ Sheasy handles PII including the master's email and contact phone, client names 
 - Rate limiting on sign-in (codes, Google, Apple), public booking, and payment endpoints.
 - PII masked in logs and Sentry.
 - No stack traces returned to clients.
+- Request body size (TECH-04, PROFILE-01 F-1): every JSON request body is capped at 256 KB through Jackson `StreamReadConstraints.maxDocumentLength` (`JsonLimitsConfig`), chunked bodies included; over the limit → `400 VALIDATION_ERROR` without details. Request bodies are read only through typed DTOs and the Spring JSON converter: no `@RequestBody String`/`byte[]`/`InputStream` and no filter that buffers the body (they would bypass the limit). A task that adds file upload sets its own `spring.servlet.multipart.*` limits and gets a security review; a task that adds a non-JSON body (e.g. a payment webhook with a raw body for signature checks) sets its own size limit.
 - CORS restricted by environment.
 - Mobile tokens stored in Keychain/Keystore through `flutter_secure_storage`; iOS Keychain items use `KeychainAccessibility.first_unlock_this_device`.
 - Web server-side secrets must not enter the client bundle.
