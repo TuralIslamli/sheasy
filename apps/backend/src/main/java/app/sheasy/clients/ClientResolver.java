@@ -42,17 +42,24 @@ public class ClientResolver {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public UUID findOrCreate(UUID businessId, String name, String phoneNumber) {
-        UUID id = UUID.randomUUID();
         Timestamp now = Timestamp.from(clock.instant());
-        List<UUID> inserted = jdbc.queryForList("INSERT INTO clients (id, business_id, name, phone_number, last_activity_at, "
-                + "created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT (business_id, phone_number) "
-                + "WHERE phone_number IS NOT NULL DO NOTHING RETURNING id", UUID.class, id, businessId, name, phoneNumber,
-                now, now, now);
-        if (!inserted.isEmpty()) {
-            return id;
+        // Two attempts: a parallel PATCH can move the phone away between the losing insert and the select.
+        for (int attempt = 0; attempt < 2; attempt++) {
+            UUID id = UUID.randomUUID();
+            List<UUID> inserted = jdbc.queryForList("INSERT INTO clients (id, business_id, name, phone_number, "
+                    + "last_activity_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT "
+                    + "(business_id, phone_number) WHERE phone_number IS NOT NULL DO NOTHING RETURNING id", UUID.class, id,
+                    businessId, name, phoneNumber, now, now, now);
+            if (!inserted.isEmpty()) {
+                return id;
+            }
+            List<UUID> existing = jdbc.queryForList("SELECT id FROM clients WHERE business_id = ? AND phone_number = ?",
+                    UUID.class, businessId, phoneNumber);
+            if (!existing.isEmpty()) {
+                return existing.get(0);
+            }
         }
-        return jdbc.queryForObject("SELECT id FROM clients WHERE business_id = ? AND phone_number = ?", UUID.class,
-                businessId, phoneNumber);
+        throw new IllegalStateException("Client phone changed concurrently twice");
     }
 
     /** Rule 3, create: {@code last_activity_at = max(current, appointment created_at)}. */

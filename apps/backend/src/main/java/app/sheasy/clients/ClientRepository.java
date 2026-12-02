@@ -51,10 +51,11 @@ class ClientRepository {
         StringBuilder where = new StringBuilder("c.business_id = ?");
         List<Object> filter = new ArrayList<>(List.of(businessId));
         if (query != null) {
-            // Rule 5: name substring, case-insensitive; phone substring only when the query has at least 3 digits.
+            // Rule 5: name substring, case-insensitive; phone substring only when at least 3 digits remain after dropping one leading 0.
             where.append(" AND (c.name ILIKE ? ESCAPE '\\'");
             filter.add("%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
-            String digits = query.replaceAll("[^0-9]", "");
+            // D-71: a leading 0 is the national trunk prefix (055 111 22 33), the stored number has +994 instead.
+            String digits = query.replaceAll("[^0-9]", "").replaceFirst("^0", "");
             if (digits.length() >= 3) {
                 where.append(" OR c.phone_number LIKE ?");
                 filter.add("%" + digits + "%");

@@ -14,6 +14,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -248,6 +249,39 @@ class ClientsApiTest extends ClientsTestBase {
         assertThat(names(list(token, "query", "LEY"))).containsExactly("Leyla Məmmədova");
         assertThat(names(list(token, "query", "yeva"))).containsExactly("Aysel Quliyeva");
         assertThat(names(list(token, "query", "nobody"))).isEmpty();
+    }
+
+    /** Pins how the CI database folds case for Azerbaijani letters (TECH-07 covers the rest). */
+    @Test
+    void searchFoldsCaseOfAzerbaijaniLettersLikeTheCiDatabase() throws Exception {
+        client(business, "LEYLA MƏMMƏDOVA", null, Instant.now());
+        client(business, "ŞƏHLA", null, Instant.now());
+        client(business, "İlqar", null, Instant.now());
+        client(business, "ILQAR", null, Instant.now());
+
+        assertThat(names(list(token, "query", "məm"))).containsExactly("LEYLA MƏMMƏDOVA");
+        assertThat(names(list(token, "query", "şəh"))).containsExactly("ŞƏHLA");
+        assertThat(names(list(token, "query", "ilqar"))).containsExactlyInAnyOrder("İlqar", "ILQAR");
+    }
+
+    @Test
+    @Disabled("TECH-07: lower() maps I to i, so the dotless «ı» does not match «I»")
+    void dotlessILowerCaseFindsUpperCaseI() throws Exception {
+        client(business, "ILQAR", null, Instant.now());
+
+        assertThat(names(list(token, "query", "ılqar"))).containsExactly("ILQAR");
+    }
+
+    @Test
+    void phoneSearchDropsOneLeadingZeroOfTheNationalFormat() throws Exception {
+        client(business, "Leyla Məmmədova", "+994551112233", Instant.now());
+        client(business, "Aysel Quliyeva", "+994709998877", Instant.now());
+
+        assertThat(names(list(token, "query", "055 111 22 33"))).containsExactly("Leyla Məmmədova");
+        assertThat(names(list(token, "query", "0551"))).containsExactly("Leyla Məmmədova");
+        assertThat(names(list(token, "query", "070 999"))).containsExactly("Aysel Quliyeva");
+        assertThat(names(list(token, "query", "055"))).isEmpty(); // 2 digits left after the 0
+        assertThat(names(list(token, "query", "0 55"))).isEmpty();
     }
 
     @Test
