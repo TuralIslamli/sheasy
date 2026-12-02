@@ -62,6 +62,9 @@ class PublicBookingQaApiTest extends BookingTestBase {
 
     @Test
     void leadTimeIsInclusiveAtExactly60MinutesAndExcludesAt59() throws Exception {
+        // TestClock keeps running: start 0.5 s before 12:00, so 13:00 is 60 min + ≤ 0.5 s away (exact 60:00 is the unit test
+        // SlotEngineQaBoundaryTest.leadTimeIsInclusiveAtExactly60MinutesAndExcludesAt59).
+        clock.startAt(baku("2026-11-30T12:00").minusMillis(500));
         Master exact = master();
         created(book(exact, body(exact, "2026-11-30T13:00")));
 
@@ -90,12 +93,14 @@ class PublicBookingQaApiTest extends BookingTestBase {
         jdbc.update("INSERT INTO clients (id, business_id, name, phone_number, last_activity_at) VALUES (?, ?, 'Nərgiz', ?, ?)",
                 UUID.randomUUID(), m.business(), phone(), Timestamp.from(baku("2026-11-20T10:00")));
 
+        Instant before = clock.instant();
         String id = created(book(m, body(m, WEDNESDAY_10, "Aysel", phone))).path("bookingId").asText();
+        Instant after = clock.instant();
 
         assertThat(count("SELECT count(*) FROM clients WHERE business_id = ?", m.business())).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT name FROM clients WHERE id = ?", String.class, leyla)).isEqualTo("Leyla");
         assertThat(jdbc.queryForObject("SELECT last_activity_at FROM clients WHERE id = ?", Timestamp.class, leyla).toInstant())
-                .isEqualTo(clock.instant());
+                .isBetween(before.truncatedTo(java.time.temporal.ChronoUnit.MICROS), after);
 
         JsonNode clients = master(m, get("/v1/clients"));
         assertThat(clients.path("items").get(0).path("name").asText()).isEqualTo("Leyla");
