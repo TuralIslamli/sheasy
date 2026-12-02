@@ -3,7 +3,19 @@
 Ревьюер: Leyla (инфосек) · Дата: 2026-12-02 · Ветка `feat/NOTIFY-02`, head `4c0a8fb` · CI run 46915938492 — success, head_sha совпадает (проверено через `gh api`).
 Источники: `specs/tasks/R1/NOTIFY-02-push-new-online-booking.md` (с заметкой F-2 из NOTIFY-01), `specs/push-matrix.md`, `docs/SECURITY.md` («Push devices», «Logs»), D-32, D-48, D-51, D-59, документация FCM HTTP v1 (коды ошибок) и Google Cloud IAM (роли FCM).
 
-## Итог: 🟡 есть замечания (критичного нет)
+## Итог (повторное ревью, head `e7eb494`): 🟢 рисков в коде нет
+
+Повторное ревью 2026-12-02: дифф `0293fde..e7eb494`, CI run 46918342331 — success, head_sha `e7eb494` совпадает (проверено через `gh api`).
+- **F-1 закрыта.** Устройство удаляется только при `UNREGISTERED` или при `INVALID_ARGUMENT` с `google.rpc.BadRequest` → `fieldViolations[].field == "message.token"` (`FcmPushSender.tokenViolation`). Другой 400, в том числе без `details`, даёт `FAILED`: устройство остаётся, ретрая нет. Тесты: `invalidTokenDeletesTheDeviceWithoutRetry` (с `message.token`), `otherBadRequestKeepsTheDeviceAndFailsWithoutRetry`.
+- **F-3 закрыта.** В stg/prod `PushSenderConfig` останавливает старт, если пусто само свойство `sheasy.push.fcm-credentials`, а также если URL не `https`, хост не `oauth2.googleapis.com` / `fcm.googleapis.com`, задан порт или user info. В сообщении об ошибке есть только имя свойства, значения нет. Тесты (`PushSenderConfigTest`, `DeployedProfileStartupTest`) покрывают `http`, суффикс-домен `…googleapis.com.evil.example`, чужой хост, порт и `user@`.
+- **F-4 закрыта.** Отказ token endpoint даёт `OAUTH_FAILED`: при 4xx без ретрая, при 5xx с ретраем. Тело ответа не используется и не логируется. `THIRD_PARTY_AUTH_ERROR` даёт `FAILED` без сброса OAuth-токена. Тесты `refusedKeyIsOauthFailedWithoutRetry` и `thirdPartyAuthErrorFailsWithoutRetryOrTokenRefresh`.
+- **D-82** (проверка статуса перед каждой попыткой) не добавляет рисков. Запрос параметризован, `appointmentId` берётся из нашего события, лог `push_skipped_cancelled` без PII. Отменённая запись не уходит ни при первой попытке, ни при ретрае (тесты `cancelledAppointmentIsNotPushed` и `appointmentCancelledBeforeARetryStopsTheRetries`). F-6 этим тоже снят.
+- **F-2** — не код, а настройка. Её согласовала Nigar, делает Qabil (devops) в R1-06 до первой отправки push на stg. Требования F-1, F-2 и F-3 внесены в `docs/SECURITY.md`, раздел «Push sending».
+- F-5 и F-7 — Info, без изменений.
+
+Пункт 3 из блока «Для Tural» (Privacy Policy называет Google и Apple, Q-56) остаётся в чеклисте релиза.
+
+## Итог первого ревью (head `4c0a8fb`): 🟡 есть замечания (критичного нет)
 
 PR сделан аккуратно. В push уходят только имя клиента (до 30 символов), услуга, дата и время, как решено в D-48. Телефона, заметок, цены, ссылок и токенов в push нет. В логи не попадают ни токен, ни имя, ни текст уведомления. Ключ Google не печатается даже при ошибке. Новых библиотек нет.
 Одну находку (F-1) советую исправить **до merge**: из-за неё ошибка в нашем коде может разом отключить уведомления у всех мастеров. Исправление небольшое. Остальное — до беты или без действий.

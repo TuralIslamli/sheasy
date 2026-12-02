@@ -135,6 +135,19 @@ Source: `docs/security/NOTIFY-01-review.md`.
 - Reassigning an FCM token to another user (NOTIFY-01 rule 2) is counted in the metric `device_reassigned_total` and logged without the token.
 - Tapping a push opens only an in-app appointment screen, and only for an appointment of the current user; the push payload carries no URL.
 
+## Push sending (NOTIFY-02 review, Leyla, 2026-12-02)
+
+Source: `docs/security/NOTIFY-02-review.md`. F-1 and F-3 are implemented in `apps/backend` (`FcmPushSender`, `PushSenderConfig`) and covered by tests (`BookingPushTest`, `PushSenderConfigTest`); F-2 is done by devops in R1-06.
+
+- **Device removal only on a token error (F-1).** A device row is deleted only when FCM answers `UNREGISTERED`, or `INVALID_ARGUMENT` with a `google.rpc.BadRequest` detail whose `fieldViolations[].field` is `message.token`. Any other `INVALID_ARGUMENT` or 400 (for example, a bug in our payload) ends with `push_failed` and keeps the device: a payload bug must never unregister every master.
+- **FCM service account key `FCM_CREDENTIALS` (F-2, devops, R1-06).**
+  - A separate Firebase/GCP project and key for each of dev, stg and prod; a key of one environment does not work in another.
+  - A dedicated service account for the backend, not the auto-created `firebase-adminsdk-…` account. Role: `roles/firebasecloudmessaging.admin` (Firebase Cloud Messaging API Admin) on the project, or a custom role with only `cloudmessaging.messages.create`. No Editor, Owner or Firebase Admin.
+  - The value lives only in the hosting/CI secret store (masked): never in the repository, a Docker image, build args or CI logs. Developers do not hold the prod key; dev uses the stub or the dev key.
+  - Rotation: immediately on a suspected leak or when a person with access leaves; planned every 90 days. Order: create the new key → update the secret → restart the backend (the key is read only at startup) → confirm `push_sent` → delete the old key in IAM. No unused keys are kept on the service account.
+  - An alert on a spike of `push_failed`; `code=OAUTH_FAILED` means the key was refused (revoked or rotated), not that Google is unreachable.
+- **Push endpoints are pinned in stg/prod (F-3).** In `stg` and `prod` startup fails unless the bound property `sheasy.push.fcm-credentials` is non-blank (no override can bring the stub back), `sheasy.push.token-url` is `https://oauth2.googleapis.com/…` and `sheasy.push.fcm-url` is `https://fcm.googleapis.com`, with no other port and no user info. The token endpoint is never taken from the key's `token_uri`; redirects are not followed.
+
 ## Logs (backend, agreed in AUTH-00 reviews, 2026-11-29)
 
 Source: `docs/security/AUTH-00-code-review.md` (Leyla), `docs/qa/AUTH-00-qa.md` (Idrak). Implemented in `apps/backend` (`logback-spring.xml`, `application.yml`) and covered by tests.
