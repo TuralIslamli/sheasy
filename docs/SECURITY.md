@@ -86,6 +86,15 @@ Source: `docs/security/R1-spec-review.md`. Recommended by Leyla; adoption into s
 - External database dumps are encrypted before upload, never stored as CI artifacts or printed to logs, kept in the EU for ≤ 30 days; backup retention is stated in the Privacy Policy.
 
 
+## Public slug (PROFILE-02 review, Leyla, 2026-12-02)
+
+Source: `docs/security/PROFILE-02-review.md`.
+
+- **Brand tokens.** A slug is reserved if its skeleton contains `sheasy`, `birbank`, `kapitalbank` or `birpay` anywhere. Skeleton = slug without `-`, with `0→o`, `3→e`, `4→a`, `5→s`, and `1` tried both as `i` and as `l`. The tokens are a constant in code (`SlugService.BRAND_TOKENS`) and cannot be removed by configuration. The same check applies to slugs generated from the name.
+- **Reserved list is configuration with a guard.** `SLUG_RESERVED` and `SLUG_RESERVED_PREFIXES` replace the whole default list. Entries are stripped and lower-cased at startup. Startup fails if the reserved list is empty or lacks `sheasy, birbank, kapitalbank, birpay, admin, api, support`, or if the prefix list is empty. New reserved words do not apply to slugs already taken, so they are added before the slug can be claimed.
+- **Slugs are never re-assigned, also in the database.** A `business_slugs` row is inserted with its `business_id`; trigger `business_slugs_guard_trg` forbids changing `slug` and allows `business_id` to change only to `NULL` (account deletion). Rows of deleted accounts stay and keep the slug taken. Pending (Low): forbid `DELETE` on `business_slugs` too.
+- **Slug of a deleted account is kept** to prevent link hijacking; the Privacy Policy states this.
+
 ## Logs (backend, agreed in AUTH-00 reviews, 2026-11-29)
 
 Source: `docs/security/AUTH-00-code-review.md` (Leyla), `docs/qa/AUTH-00-qa.md` (Idrak). Implemented in `apps/backend` (`logback-spring.xml`, `application.yml`) and covered by tests.
