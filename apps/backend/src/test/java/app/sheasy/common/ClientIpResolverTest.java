@@ -10,6 +10,37 @@ import org.springframework.mock.web.MockHttpServletRequest;
 
 class ClientIpResolverTest {
 
+    /** TECH-02, Leyla BOOKING-01 F-2: the rate-limit key of an IPv6 address is its /64. */
+    @Test
+    void ipv6AddressesOfOneSlash64ShareTheLimitKey() {
+        String key = ClientIpResolver.limitKey("2001:db8:1:2::1");
+        assertThat(key).isEqualTo("2001:db8:1:2:0:0:0:0/64");
+        assertThat(ClientIpResolver.limitKey("2001:db8:1:2:ffff:eeee:dddd:cccc")).isEqualTo(key);
+        assertThat(ClientIpResolver.limitKey("2001:DB8:1:2::9")).as("letter case").isEqualTo(key);
+        assertThat(ClientIpResolver.limitKey("2001:db8:0001:0002:0:0:0:1")).as("leading zeros, no ::").isEqualTo(key);
+        assertThat(ClientIpResolver.limitKey("2001:DB8::1")).isEqualTo(ClientIpResolver.limitKey("2001:db8:0::1"));
+    }
+
+    @Test
+    void ipv6AddressesOfDifferentSlash64HaveDifferentKeys() {
+        assertThat(ClientIpResolver.limitKey("2001:db8:1:2::1")).isNotEqualTo(ClientIpResolver.limitKey("2001:db8:1:3::1"));
+        assertThat(ClientIpResolver.limitKey("2001:db8:1:2::1")).isNotEqualTo(ClientIpResolver.limitKey("2001:db9:1:2::1"));
+    }
+
+    @Test
+    void ipv4StaysAsIsAndIpv4MappedIpv6CountsAsIpv4() {
+        assertThat(ClientIpResolver.limitKey("203.0.113.7")).isEqualTo("203.0.113.7");
+        assertThat(ClientIpResolver.limitKey("::ffff:203.0.113.7")).isEqualTo("203.0.113.7");
+        assertThat(ClientIpResolver.limitKey("::FFFF:cb00:7107")).isEqualTo("203.0.113.7");
+        assertThat(ClientIpResolver.limitKey("203.0.113.8")).isNotEqualTo("203.0.113.7");
+    }
+
+    @Test
+    void nonLiteralIsReturnedUnchanged() {
+        assertThat(ClientIpResolver.limitKey(null)).isNull();
+        assertThat(ClientIpResolver.limitKey("not:an:ip:zz")).isEqualTo("not:an:ip:zz");
+    }
+
     private static final List<String> CLOUDFLARE = List.of("173.245.48.0/20", "2400:cb00::/32");
 
     @Test

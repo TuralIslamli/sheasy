@@ -69,7 +69,7 @@ public class PublicGetLimit implements HandlerInterceptor, WebMvcConfigurer {
             Counter.builder(INTERNAL_KEY_INVALID).register(registry).increment();
         }
         // Same bucket as GET /v1/public/legal (data-models §14 rl:public:get:{ipHash}).
-        rateLimiter.enforce("rl:public:get:" + hasher.hash(RequestContext.clientIp(request)), perMinute, Duration.ofMinutes(1));
+        rateLimiter.enforce("rl:public:get:" + hasher.hash(RequestContext.limitIp(request)), perMinute, Duration.ofMinutes(1));
         return true;
     }
 

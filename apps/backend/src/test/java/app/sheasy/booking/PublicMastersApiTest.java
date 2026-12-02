@@ -95,7 +95,9 @@ class PublicMastersApiTest extends IntegrationTest {
         jdbc.update("INSERT INTO business_slugs (slug, business_id, source) VALUES (?, NULL, 'manual')", gone);
 
         for (String slug : List.of("no-such-master", gone)) {
-            error(send(get("/v1/public/masters/" + slug)), 404, "MASTER_NOT_FOUND");
+            MvcResult notFound = send(get("/v1/public/masters/" + slug));
+            error(notFound, 404, "MASTER_NOT_FOUND");
+            assertNotPublic(notFound);
             error(send(slots(slug, m.service, WEDNESDAY, WEDNESDAY)), 404, "MASTER_NOT_FOUND");
         }
     }
@@ -277,6 +279,7 @@ class PublicMastersApiTest extends IntegrationTest {
         MvcResult limited = send(slots(m.slug, m.service, WEDNESDAY, WEDNESDAY), ip, null);
 
         error(limited, 429, "RATE_LIMITED");
+        assertNotPublic(limited);
         assertThat(Integer.parseInt(limited.getResponse().getHeader(HttpHeaders.RETRY_AFTER))).isBetween(1, 60);
         // Invalid requests count too (the limit runs before parameter parsing).
         error(send(slots(m.slug, "not-a-uuid", WEDNESDAY, WEDNESDAY), ip, null), 429, "RATE_LIMITED");
@@ -319,7 +322,44 @@ class PublicMastersApiTest extends IntegrationTest {
         assertThat(output.getAll()).doesNotContain(wrongKey);
     }
 
+    @Test
+    void ipv6IsLimitedPerSlash64() throws Exception {
+        // TECH-02, Leyla F-2: a subscriber's whole /64 is one client; the next /64 is another.
+        Master m = master("10:00", "14:00", 0);
+        int group = ThreadLocalRandom.current().nextInt(1, 0xfffe);
+        String prefix = "2001:db8:" + Integer.toHexString(group) + ":" + Integer.toHexString(group);
+        String nextPrefix = "2001:db8:" + Integer.toHexString(group) + ":" + Integer.toHexString(group + 1);
+        for (int i = 1; i <= 120; i++) {
+            assertThat(send(get("/v1/public/masters/" + m.slug), prefix + "::" + Integer.toHexString(i), null).getResponse().getStatus())
+                    .isEqualTo(200);
+        }
+
+        error(send(get("/v1/public/masters/" + m.slug), prefix + ":ffff:1:2:3", null), 429, "RATE_LIMITED");
+        assertThat(send(get("/v1/public/masters/" + m.slug), nextPrefix + "::1", null).getResponse().getStatus())
+                .as("another /64").isEqualTo(200);
+    }
+
+    @Test
+    void masterNameIsNeverLogged(CapturedOutput output) throws Exception {
+        // Leyla F-4, docs/SECURITY.md: a BOOKING task that shows the master name has a log-capture test with a name marker.
+        Master m = master("10:00", "14:00", 0);
+        String marker = "Qzxnamemarker Usta";
+        jdbc.update("UPDATE businesses SET display_name = ? WHERE id = ?", marker, m.business);
+
+        assertThat(master(send(get("/v1/public/masters/" + m.slug))).path("displayName").asText()).isEqualTo(marker);
+        slotsOk(send(slots(m.slug, m.service, WEDNESDAY, WEDNESDAY)));
+        error(send(slots(m.slug, UUID.randomUUID(), WEDNESDAY, WEDNESDAY)), 404, "SERVICE_NOT_FOUND");
+
+        assertThat(output.getAll()).contains("\"path\":\"/v1/public/masters/" + m.slug + "\"").doesNotContain("Qzxnamemarker");
+    }
+
     // ───────────── helpers ─────────────
+
+    /** Leyla F-4: an error on a public route is never cacheable by a CDN. */
+    private static void assertNotPublic(MvcResult result) {
+        assertThat(String.valueOf(result.getResponse().getHeader(HttpHeaders.CACHE_CONTROL))).doesNotContain("public");
+    }
+
 
     record Master(UUID business, String slug, UUID service) {
     }

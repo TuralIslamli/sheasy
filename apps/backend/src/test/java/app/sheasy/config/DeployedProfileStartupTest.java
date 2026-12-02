@@ -158,6 +158,18 @@ class DeployedProfileStartupTest {
         assertThat(fullConfig()).doesNotContainKey("SMS_PROVIDER");
     }
 
+    /** Leyla BOOKING-01 F-3: release-1 §6.13 rule 11 needs ≥ 32 random bytes; the value is never printed. */
+    @ParameterizedTest
+    @ValueSource(strings = {"stg", "prod"})
+    void shortWebInternalKeyFailsStartup(String profile) {
+        Map<String, Object> config = fullConfig();
+        String shortKey = "short-internal-key-31-bytes-xyz";
+        config.put("WEB_INTERNAL_KEY", shortKey);
+        assertThatThrownBy(() -> start(profile, config).close())
+                .hasStackTraceContaining("WEB_INTERNAL_KEY must have at least 32 bytes")
+                .satisfies(error -> assertThat(stackTrace(error)).doesNotContain(shortKey));
+    }
+
     @Test
     void stgFailsToStartWithoutTrustedProxyHops() {
         assumeTrue(System.getenv("TRUSTED_PROXY_HOPS") == null);
@@ -235,7 +247,7 @@ class DeployedProfileStartupTest {
         config.put("JWT_KID", "prod-test-1");
         config.put("HMAC_SECRET", "startup-test-hmac-secret-0123456789abcdef");
         config.put("OTP_PEPPER", "startup-test-otp-pepper-value");
-        config.put("WEB_INTERNAL_KEY", "startup-test-web-internal-key");
+        config.put("WEB_INTERNAL_KEY", "startup-test-web-internal-key-32-bytes-long");
         config.put("TURNSTILE_SECRET_KEY", "startup-test-turnstile");
         config.put("FCM_CREDENTIALS", "{}");
         config.put("TRUSTED_PROXY_HOPS", "1");

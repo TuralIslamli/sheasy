@@ -50,7 +50,7 @@ public class LegalController {
     @GetMapping(path = "/v1/public/legal", produces = MediaType.APPLICATION_JSON_VALUE)
     public ResponseEntity<LegalVersions> legal(HttpServletRequest request) {
         // L6 bucket shared by public GET routes (data-models §14 rl:public:get:{ipHash}).
-        rateLimiter.enforce("rl:public:get:" + hasher.hash(RequestContext.clientIp(request)), perMinute, Duration.ofMinutes(1));
+        rateLimiter.enforce("rl:public:get:" + hasher.hash(RequestContext.limitIp(request)), perMinute, Duration.ofMinutes(1));
         AuthProperties.Legal legal = properties.legal();
         return ResponseEntity.ok().cacheControl(CacheControl.maxAge(Duration.ofSeconds(300)).cachePublic())
                 .body(new LegalVersions(legal.termsVersion(), legal.privacyPolicyVersion()));

@@ -2,9 +2,11 @@ package app.sheasy.common.web;
 
 import app.sheasy.config.SheasyProperties;
 import jakarta.servlet.http.HttpServletRequest;
+import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -86,6 +88,27 @@ public class ClientIpResolver {
 
     private boolean isCloudflare(String address) {
         return isIpLiteral(address) && cloudflareRanges.stream().anyMatch(range -> range.matches(address));
+    }
+
+    /**
+     * Key of IP-based rate limits (TECH-02, Leyla BOOKING-01 F-2): IPv4 as is, IPv4-mapped IPv6 as its IPv4, other IPv6
+     * as the canonical /64 prefix (a subscriber usually owns a whole /64). Anything else is returned unchanged.
+     */
+    public static String limitKey(String ip) {
+        if (ip == null || ip.indexOf(':') < 0 || !isIpLiteral(ip)) {
+            return ip;
+        }
+        try {
+            InetAddress address = InetAddress.getByName(ip);
+            if (address instanceof Inet4Address) {
+                return address.getHostAddress();
+            }
+            byte[] bytes = address.getAddress();
+            Arrays.fill(bytes, 8, 16, (byte) 0);
+            return InetAddress.getByAddress(bytes).getHostAddress() + "/64";
+        } catch (UnknownHostException e) {
+            return ip;
+        }
     }
 
     static boolean isIpLiteral(String value) {
