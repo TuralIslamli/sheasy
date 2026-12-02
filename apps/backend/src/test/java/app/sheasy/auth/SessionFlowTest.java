@@ -51,6 +51,26 @@ class SessionFlowTest extends AuthIntegrationTest {
         assertThat(secure(other.accessToken())).isEqualTo(401);
     }
 
+    /** Security review NOTIFY-01 F-1: reuse of a refresh token also removes the push registrations. */
+    @Test
+    void refreshTokenReuseDeletesAllDevicesOfTheUserOnly() throws Exception {
+        UUID user = createUserWithEmail(newEmail());
+        UUID bystander = createUserWithEmail(newEmail());
+        SessionService.Tokens first = sessions.issue(user);
+        sessions.issue(user);
+        for (UUID owner : List.of(user, user, bystander)) {
+            jdbc.update("INSERT INTO devices (id, user_id, fcm_token, platform) VALUES (?, ?, ?, 'ios')", UUID.randomUUID(), owner,
+                    "fcm-" + UUID.randomUUID() + "-xxxxxxxxxxxxxxxxxxxx");
+        }
+        assertThat(refresh(first.refreshToken()).getResponse().getStatus()).isEqualTo(200);
+        clock.advance(Duration.ofSeconds(31));
+
+        assertError(refresh(first.refreshToken()), 401, "INVALID_REFRESH_TOKEN");
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM devices WHERE user_id = ?", Integer.class, user)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM devices WHERE user_id = ?", Integer.class, bystander)).isEqualTo(1);
+    }
+
     @Test
     void retryInsideGraceGetsNewPairAndMarksThePreviousChildSuperseded() throws Exception {
         UUID user = createUserWithEmail(newEmail());

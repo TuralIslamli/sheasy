@@ -3,6 +3,7 @@ package app.sheasy.auth;
 import app.sheasy.common.error.ApiException;
 import app.sheasy.common.error.ErrorCode;
 import app.sheasy.config.SheasyProperties;
+import app.sheasy.devices.DeviceService;
 import app.sheasy.security.JwtService;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -106,10 +107,12 @@ public class SessionService {
     private final JdbcTemplate jdbc;
     private final Clock clock;
     private final long accessTtlSeconds;
+    private final DeviceService devices;
     private final SecureRandom random = new SecureRandom();
 
     public SessionService(StringRedisTemplate redis, JwtService jwtService, JdbcTemplate jdbc, Clock clock,
-                          SheasyProperties properties) {
+                          SheasyProperties properties, DeviceService devices) {
+        this.devices = devices;
         this.redis = redis;
         this.jwtService = jwtService;
         this.jdbc = jdbc;
@@ -165,10 +168,11 @@ public class SessionService {
         }
     }
 
-    /** Revokes every session of the user and every access token issued before now (reuse, AUTH-04, AUTH-03). */
+    /** Revokes every session and device of the user and every access token issued before now (reuse, AUTH-04, AUTH-03). */
     public void revokeAll(UUID userId) {
         redis.delete(USER + userId);
         jdbc.update("UPDATE users SET tokens_valid_after = ?, updated_at = ? WHERE id = ?", now(), now(), userId);
+        devices.deleteAll(userId); // F-1: a stolen session must not keep receiving push
     }
 
     /** Revokes every session of the user except the family of {@code keepRefreshToken} (AUTH-03). */

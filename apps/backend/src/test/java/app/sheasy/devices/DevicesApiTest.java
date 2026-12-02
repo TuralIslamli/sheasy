@@ -42,6 +42,9 @@ class DevicesApiTest extends IntegrationTest {
     @Autowired
     JwtService jwtService;
 
+    @Autowired
+    DeviceService devices;
+
     UUID userA;
     UUID userB;
     String tokenA;
@@ -212,6 +215,38 @@ class DevicesApiTest extends IntegrationTest {
         assertThat(count(userB)).isEqualTo(1);
         // A can no longer delete it, B can.
         assertThat(remove(tokenA, id).getResponse().getStatus()).isEqualTo(204);
+        assertThat(count(userB)).isEqualTo(1);
+    }
+
+    private double reassigned() {
+        io.micrometer.core.instrument.Counter counter = devices.metrics().find(DeviceService.REASSIGNED).counter();
+        return counter == null ? 0 : counter.count();
+    }
+
+    /** F-2: only a move to another user counts; new tokens and refreshes of the own token do not. */
+    @Test
+    void reassignmentIsCountedAndLoggedWithoutTokenOrUserIds(CapturedOutput output) throws Exception {
+        String secret = "Qzxreassign" + "q".repeat(30);
+        double before = reassigned();
+        ok(tokenA, secret);
+        ok(tokenA, secret);
+        assertThat(reassigned()).isEqualTo(before);
+
+        ok(tokenB, secret);
+
+        assertThat(reassigned()).isEqualTo(before + 1);
+        assertThat(output.getOut()).contains("device_reassigned").doesNotContain("Qzxreassign")
+                .doesNotContain(userA.toString()).doesNotContain(userB.toString());
+        assertThat(output.getErr()).doesNotContain("Qzxreassign");
+    }
+
+    @Test
+    void deleteAllRemovesOnlyTheUsersDevices() throws Exception {
+        ok(tokenA, fcm("a1"));
+        ok(tokenA, fcm("a2"));
+        ok(tokenB, fcm("b1"));
+        assertThat(devices.deleteAll(userA)).isEqualTo(2);
+        assertThat(count(userA)).isZero();
         assertThat(count(userB)).isEqualTo(1);
     }
 
