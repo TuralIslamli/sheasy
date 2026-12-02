@@ -3,9 +3,11 @@ package app.sheasy.profile.api;
 import app.sheasy.business.BusinessContext;
 import app.sheasy.common.error.ErrorResponse;
 import app.sheasy.profile.ProfileService;
+import app.sheasy.profile.SlugService;
 import app.sheasy.security.AuthenticatedUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -16,7 +18,9 @@ import org.springframework.http.MediaType;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
@@ -28,11 +32,14 @@ import org.springframework.web.bind.annotation.RestController;
 public class MeController {
 
     private final ProfileService service;
+    private final SlugService slugs;
     private final BusinessContext business;
     private final String webDomain;
 
-    public MeController(ProfileService service, BusinessContext business, @Value("${sheasy.web-domain}") String webDomain) {
+    public MeController(ProfileService service, SlugService slugs, BusinessContext business,
+                        @Value("${sheasy.web-domain}") String webDomain) {
         this.service = service;
+        this.slugs = slugs;
         this.business = business;
         this.webDomain = webDomain;
     }
@@ -73,5 +80,45 @@ public class MeController {
                                     @Valid @RequestBody UpdateProfileRequest request) {
         var changes = request.toChanges();
         return MeResponse.of(service.updateProfile(user.userId(), business.currentBusinessId(), changes), webDomain);
+    }
+
+    @Operation(operationId = "changeSlug", summary = "Change the public slug",
+            description = "Max 3 manual changes per rolling 30 days. Old slugs keep resolving (redirect) and are never given to anyone else.")
+    @ApiResponse(responseCode = "200", description = "Changed (or unchanged if equal to current)",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = MeResponse.class)))
+    @ApiResponse(responseCode = "400", description = "VALIDATION_ERROR | SLUG_INVALID | SLUG_RESERVED",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "401", description = "UNAUTHORIZED",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "409", description = "SLUG_TAKEN",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "429", description = "SLUG_CHANGE_LIMIT",
+            headers = @Header(name = "Retry-After", description = "Seconds until the request may be retried",
+                    schema = @Schema(type = "integer", minimum = "1")),
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
+    @PutMapping(path = "/v1/me/profile/slug", consumes = MediaType.APPLICATION_JSON_VALUE, produces = MediaType.APPLICATION_JSON_VALUE)
+    public MeResponse changeSlug(@Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user,
+                                 @RequestBody ChangeSlugRequest request) {
+        String slug = request.requireSlug();
+        var businessId = business.currentBusinessId();
+        slugs.change(user.userId(), businessId, slug);
+        return MeResponse.of(service.me(user.userId(), businessId), webDomain);
+    }
+
+    @Operation(operationId = "checkSlugAvailability", summary = "Check whether a slug can be taken by the current master",
+            description = "Rate limit 30 requests per minute per user. The current slug of the caller is reported as available.")
+    @ApiResponse(responseCode = "200", description = "Result",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = SlugAvailabilityResponse.class)))
+    @ApiResponse(responseCode = "401", description = "UNAUTHORIZED",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "429", description = "RATE_LIMITED",
+            headers = @Header(name = "Retry-After", description = "Seconds until the request may be retried",
+                    schema = @Schema(type = "integer", minimum = "1")),
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
+    @GetMapping(path = "/v1/me/profile/slug-availability", produces = MediaType.APPLICATION_JSON_VALUE)
+    public SlugAvailabilityResponse slugAvailability(@Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user,
+            @Parameter(schema = @Schema(type = "string", minLength = 1, maxLength = 30)) @RequestParam(name = "slug") String slug) {
+        String normalized = SlugService.normalize(slug);
+        return SlugAvailabilityResponse.of(normalized, slugs.check(user.userId(), business.currentBusinessId(), normalized));
     }
 }

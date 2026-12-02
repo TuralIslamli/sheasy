@@ -105,15 +105,45 @@ CREATE TABLE business_slugs (
     source      varchar(8)  NOT NULL,
     created_at  timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT business_slugs_pk PRIMARY KEY (slug),
-    CONSTRAINT business_slugs_business_fk FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE SET NULL,
+    -- Target of the composite businesses_slug_fk (tenant FK rule, docs/SECURITY.md).
+    CONSTRAINT business_slugs_business_slug_uq UNIQUE (business_id, slug),
+    -- Deferred: account creation inserts the slug row with its business_id before the business row (Leyla PROFILE-02 F-4).
+    CONSTRAINT business_slugs_business_fk FOREIGN KEY (business_id) REFERENCES businesses (id) ON DELETE SET NULL
+        DEFERRABLE INITIALLY DEFERRED,
     CONSTRAINT business_slugs_slug_ck CHECK (slug ~ '^[a-z0-9][a-z0-9-]{1,28}[a-z0-9]$' AND slug !~ '--'),
     CONSTRAINT business_slugs_source_ck CHECK (source IN ('random', 'name', 'manual'))
 );
 CREATE INDEX business_slugs_business_created_idx ON business_slugs (business_id, created_at DESC);
 CREATE INDEX business_slugs_manual_idx ON business_slugs (business_id, created_at) WHERE source = 'manual';
 
+-- A slug row is never re-assigned (Leyla PROFILE-02 F-4): slug is immutable, business_id may only become NULL
+-- (ON DELETE SET NULL at account deletion).
+CREATE FUNCTION business_slugs_guard() RETURNS trigger
+    LANGUAGE plpgsql AS
+$$
+BEGIN
+    IF NEW.slug <> OLD.slug OR (NEW.business_id IS NOT NULL AND NEW.business_id IS DISTINCT FROM OLD.business_id) THEN
+        RAISE EXCEPTION 'business_slugs_guard: a slug is never re-assigned' USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+END
+$$;
+CREATE TRIGGER business_slugs_guard_trg BEFORE UPDATE ON business_slugs
+    FOR EACH ROW EXECUTE FUNCTION business_slugs_guard();
+
+-- Slug rows are never deleted (account deletion only sets business_id to NULL): delete + insert would re-assign a slug.
+CREATE FUNCTION business_slugs_no_delete() RETURNS trigger
+    LANGUAGE plpgsql AS
+$$
+BEGIN
+    RAISE EXCEPTION 'business_slugs_no_delete: slug rows are never deleted' USING ERRCODE = 'check_violation';
+END
+$$;
+CREATE TRIGGER business_slugs_no_delete_trg BEFORE DELETE ON business_slugs
+    FOR EACH ROW EXECUTE FUNCTION business_slugs_no_delete();
+
 ALTER TABLE businesses
-    ADD CONSTRAINT businesses_slug_fk FOREIGN KEY (slug) REFERENCES business_slugs (slug)
+    ADD CONSTRAINT businesses_slug_fk FOREIGN KEY (id, slug) REFERENCES business_slugs (business_id, slug)
         DEFERRABLE INITIALLY DEFERRED;
 
 -- §6.1 working_days (a missing weekday = non-working)

@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.RowCallbackHandler;
@@ -100,7 +101,7 @@ class SchemaMigrationTest extends IntegrationTest {
         List<String> indexes = jdbc.queryForList("SELECT indexname FROM pg_indexes WHERE schemaname = 'public'", String.class);
         assertThat(indexes).contains("users_email_uq", "auth_identities_provider_subject_uq", "auth_identities_user_provider_uq",
                 "businesses_slug_uq", "business_members_pk", "business_members_owner_uq", "business_members_user_idx",
-                "business_slugs_business_created_idx", "business_slugs_manual_idx", "working_breaks_business_weekday_start_idx",
+                "business_slugs_business_created_idx", "business_slugs_manual_idx", "business_slugs_business_slug_uq", "working_breaks_business_weekday_start_idx",
                 "days_off_business_end_date_idx", "services_business_name_uq", "services_business_created_idx",
                 "clients_business_phone_uq", "clients_business_last_activity_idx", "appointments_business_starts_idx",
                 "appointments_business_starts_active_idx", "appointments_client_starts_idx",
@@ -130,6 +131,8 @@ class SchemaMigrationTest extends IntegrationTest {
                 .containsEntry("business_entitlements_business_fk", "c").containsEntry("domain_events_business_fk", "c")
                 .containsEntry("domain_events_actor_user_fk", "n");
         assertThat(jdbc.queryForObject("SELECT condeferrable AND condeferred FROM pg_constraint WHERE conname = 'businesses_slug_fk'",
+                Boolean.class)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT condeferrable AND condeferred FROM pg_constraint WHERE conname = 'business_slugs_business_fk'",
                 Boolean.class)).isTrue();
         assertThat(actions.keySet()).allMatch(name -> R1_TABLES.stream().anyMatch(table -> name.startsWith(table + "_")));
     }
@@ -256,6 +259,89 @@ class SchemaMigrationTest extends IntegrationTest {
         }));
         assertThat(error).isInstanceOf(DataIntegrityViolationException.class);
         assertThat(violatedConstraint(error)).isEqualTo("appointments_service_fk");
+    }
+
+    /** PROFILE-02, tenant FK rule: the composite businesses_slug_fk refuses a current slug owned by another business. */
+    @Test
+    void rejectsABusinessWhoseCurrentSlugBelongsToAnotherBusiness() {
+        Throwable error = catchThrowable(() -> tx.executeWithoutResult(status -> {
+            Fixture mine = fixture();
+            Fixture foreign = fixture();
+            String historical = "hist-" + foreign.business().toString().substring(0, 8);
+            jdbc.update("INSERT INTO business_slugs (slug, business_id, source) VALUES (?, ?, 'manual')", historical, foreign.business());
+            jdbc.execute("SET CONSTRAINTS businesses_slug_fk IMMEDIATE"); // checked now, not at commit
+            jdbc.update("UPDATE businesses SET slug = ? WHERE id = ?", historical, mine.business());
+        }));
+        assertThat(error).isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(violatedConstraint(error)).isEqualTo("businesses_slug_fk");
+    }
+
+    /** The composite FK also refuses a slug that is reserved but not yet assigned ({@code business_id IS NULL}). */
+    @Test
+    void rejectsABusinessWhoseCurrentSlugIsUnassigned() {
+        Throwable error = catchThrowable(() -> tx.executeWithoutResult(status -> {
+            Fixture mine = fixture();
+            String unassigned = "free-" + mine.business().toString().substring(0, 8);
+            jdbc.update("INSERT INTO business_slugs (slug, source) VALUES (?, 'random')", unassigned);
+            jdbc.execute("SET CONSTRAINTS businesses_slug_fk IMMEDIATE"); // checked now, not at commit
+            jdbc.update("UPDATE businesses SET slug = ? WHERE id = ?", unassigned, mine.business());
+        }));
+        assertThat(error).isInstanceOf(DataIntegrityViolationException.class);
+        assertThat(violatedConstraint(error)).isEqualTo("businesses_slug_fk");
+    }
+
+    /** Leyla PROFILE-02 F-4: the slug of a deleted account cannot be handed to another business. */
+    @Test
+    void slugOfADeletedAccountCannotBeReassigned() {
+        Throwable error = catchThrowable(() -> tx.executeWithoutResult(status -> {
+            Fixture gone = fixture();
+            Fixture other = fixture();
+            jdbc.update("DELETE FROM businesses WHERE id = ?", gone.business());
+            jdbc.update("UPDATE business_slugs SET business_id = ? WHERE slug = ?", other.business(), gone.slug());
+        }));
+        assertThat(error).isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("business_slugs_guard");
+    }
+
+    /** F-4 re-review: a slug row cannot be deleted (delete + insert would re-assign it), owned or reserved after deletion. */
+    @Test
+    void slugRowsCannotBeDeleted() {
+        for (boolean accountDeleted : new boolean[] {false, true}) {
+            Throwable error = catchThrowable(() -> tx.executeWithoutResult(status -> {
+                Fixture f = fixture();
+                if (accountDeleted) {
+                    jdbc.update("DELETE FROM businesses WHERE id = ?", f.business());
+                }
+                jdbc.update("DELETE FROM business_slugs WHERE slug = ?", f.slug());
+            }));
+            assertThat(error).as("account deleted: %s", accountDeleted).isInstanceOf(DataIntegrityViolationException.class)
+                    .hasMessageContaining("business_slugs_no_delete");
+        }
+    }
+
+    /** Account deletion still works with both slug triggers: business_id becomes NULL, the row stays (committed). */
+    @Test
+    void deletingABusinessKeepsItsSlugRowsWithoutOwner() {
+        UUID business = createBusiness(createUser());
+        String slug = jdbc.queryForObject("SELECT slug FROM businesses WHERE id = ?", String.class, business);
+        jdbc.update("INSERT INTO business_slugs (slug, business_id, source) VALUES (?, ?, 'manual')", "hist-" + slug, business);
+
+        assertThat(jdbc.update("DELETE FROM businesses WHERE id = ?", business)).isEqualTo(1);
+
+        assertThat(jdbc.queryForList("SELECT business_id FROM business_slugs WHERE slug IN (?, ?)", slug, "hist-" + slug))
+                .hasSize(2).allSatisfy(row -> assertThat(row.get("business_id")).isNull());
+    }
+
+    /** F-4: a slug row of a living business is not moved to another business and its slug is not renamed. */
+    @ParameterizedTest
+    @ValueSource(strings = {"UPDATE business_slugs SET business_id = :other_business WHERE slug = :slug",
+            "UPDATE business_slugs SET slug = 'renamed-' || substr(md5(random()::text), 1, 8) WHERE slug = :slug"})
+    void slugRowsAreNeverReassigned(String sql) {
+        Throwable error = catchThrowable(() -> tx.executeWithoutResult(status -> {
+            Fixture mine = fixture();
+            Fixture other = fixture();
+            jdbc.update(sql.replace(":other_business", "'" + other.business() + "'").replace(":slug", "'" + mine.slug() + "'"));
+        }));
+        assertThat(error).isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("business_slugs_guard");
     }
 
     /** Hard delete of a service clears only {@code service_id}; {@code business_id} is NOT NULL and must stay. */
