@@ -188,3 +188,8 @@ DNS — Cloudflare (бесплатный план). Редирект `308` — R
 - Render Deploy Hooks (параметры `ref`, `imgURL`), проверено 29.11.2026: https://render.com/docs/deploy-hooks
 - Cloudflare R2 Data location (jurisdiction `eu`, endpoint), проверено 29.11.2026: https://developers.cloudflare.com/r2/reference/data-location/
 - Цены и бэкапы Render, Vercel — `docs/infra/hosting-options.md` §7 (28.11.2026).
+
+## Before the first shared database (APPT-01 review, 2026-12-02)
+
+- `V1__baseline.sql` has been edited in place until now. From the first `dev`/`stg` database on, it is frozen: every schema change is a new `V2+` migration.
+- Local databases created before the last V1 edit must be recreated (`docker compose -f infra/docker-compose.dev.yml down -v`), or Flyway fails on the checksum.
