@@ -5,6 +5,7 @@ import app.sheasy.auth.EmailSignInService;
 import app.sheasy.auth.SessionService;
 import app.sheasy.common.error.ErrorResponse;
 import app.sheasy.common.web.RequestContext;
+import app.sheasy.devices.DeviceService;
 import app.sheasy.security.AuthenticatedUser;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
@@ -19,7 +20,6 @@ import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -33,13 +33,13 @@ public class AuthController {
     private final EmailCodeService codes;
     private final EmailSignInService signIn;
     private final SessionService sessions;
-    private final JdbcTemplate jdbc;
+    private final DeviceService devices;
 
-    public AuthController(EmailCodeService codes, EmailSignInService signIn, SessionService sessions, JdbcTemplate jdbc) {
+    public AuthController(EmailCodeService codes, EmailSignInService signIn, SessionService sessions, DeviceService devices) {
         this.codes = codes;
         this.signIn = signIn;
         this.sessions = sessions;
-        this.jdbc = jdbc;
+        this.devices = devices;
     }
 
     @Operation(operationId = "startEmailSignIn", summary = "Send a 6-digit sign-in code to an email")
@@ -104,7 +104,7 @@ public class AuthController {
                                        @Valid @RequestBody LogoutRequest request) {
         sessions.revoke(user.userId(), request.refreshToken());
         if (request.deviceId() != null) {
-            jdbc.update("DELETE FROM devices WHERE id = ? AND user_id = ?", request.deviceId(), user.userId());
+            devices.delete(user.userId(), request.deviceId());
         }
         return ResponseEntity.noContent().build();
     }
