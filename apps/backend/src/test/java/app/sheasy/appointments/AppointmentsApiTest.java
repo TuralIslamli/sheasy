@@ -91,7 +91,7 @@ class AppointmentsApiTest extends AppointmentsTestBase {
     @ParameterizedTest
     @ValueSource(strings = {"{\"name\":null}", "{}", "{\"name\":\"A\"}", "{\"name\":\"Aysel 7\"}", "{\"name\":[\"Aysel\"]}", "{\"name\":{}}",
             "{\"name\":\"Aysel\",\"phoneNumber\":\"+99450123456\"}", "{\"name\":\"Aysel\",\"phoneNumber\":\"0501234567\"}",
-            "{\"name\":\"Aysel\",\"phoneNumber\":[]}", "{\"name\":\"" + "a".repeat(61) + "\"}"})
+            "{\"name\":\"Aysel\",\"phoneNumber\":[]}", "{\"name\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}"})
     void aBadNewClientIs400Not500(String client) throws Exception {
         String at = slot(Duration.ofDays(2)).toString();
 

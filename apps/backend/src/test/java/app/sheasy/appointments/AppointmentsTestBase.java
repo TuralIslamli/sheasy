@@ -95,10 +95,10 @@ abstract class AppointmentsTestBase extends IntegrationTest {
     }
 
     MvcResult list(String from, String to, String... more) throws Exception {
-        return list(token, from, to, more);
+        return listAs(token, from, to, more);
     }
 
-    MvcResult list(String bearer, String from, String to, String... more) throws Exception {
+    MvcResult listAs(String bearer, String from, String to, String... more) throws Exception {
         MockHttpServletRequestBuilder request = get(URL).param("from", from).param("to", to);
         for (int i = 0; i < more.length; i += 2) {
             request.param(more[i], more[i + 1]);

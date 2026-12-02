@@ -73,7 +73,7 @@ class AppointmentsIsolationTest extends AppointmentsTestBase {
         String from = at.atZone(TimeConfig.BUSINESS_ZONE).toLocalDate().toString();
 
         assertThat(ids(list(from, from))).containsExactly(own.toString());
-        assertThat(ids(list(otherToken, from, from))).containsExactly(foreignAppointment.toString());
+        assertThat(ids(listAs(otherToken, from, from))).containsExactly(foreignAppointment.toString());
     }
 
     @Test
