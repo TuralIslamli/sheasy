@@ -2,11 +2,10 @@ package app.sheasy.schedule.api;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import app.sheasy.clients.AppointmentView;
+import app.sheasy.appointments.ScheduledAppointment;
 import app.sheasy.schedule.DayOffChanges;
 import app.sheasy.schedule.DayOffView;
 import app.sheasy.schedule.ScheduleConflicts;
-import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
@@ -51,13 +50,14 @@ class SchedulePiiToStringTest {
 
     @Test
     void conflictObjects() {
-        AppointmentView appointment = new AppointmentView(UUID.randomUUID(), UUID.randomUUID(), NAME, PHONE, null, "Manikür", 60,
-                new BigDecimal("30.00"), NOW, NOW.plusSeconds(3600), "scheduled", "manual", null, null, NOW, NOW);
+        ScheduledAppointment appointment = new ScheduledAppointment(UUID.randomUUID(), UUID.randomUUID(), NAME, PHONE, "Manikür",
+                "manual", NOW, NOW.plusSeconds(3600));
         ScheduleConflicts.Conflict conflict = new ScheduleConflicts.Conflict(appointment, "day_off");
         ScheduleConflicts conflicts = new ScheduleConflicts(DAY, DAY, 1, List.of(conflict));
         ScheduleConflictsResponse response = ScheduleConflictsResponse.of(conflicts);
 
         assertThat(response.items().get(0).client().name()).isEqualTo(NAME);
+        assertNoPii(appointment);
         assertNoPii(conflict);
         assertNoPii(conflicts);
         assertNoPii(response);

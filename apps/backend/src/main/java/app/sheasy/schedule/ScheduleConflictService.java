@@ -2,7 +2,7 @@ package app.sheasy.schedule;
 
 import app.sheasy.appointments.AppointmentService;
 import app.sheasy.appointments.FieldErrors;
-import app.sheasy.clients.AppointmentView;
+import app.sheasy.appointments.ScheduledAppointment;
 import app.sheasy.common.error.ApiException;
 import app.sheasy.config.TimeConfig;
 import java.time.Clock;
@@ -21,7 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Appointments that fall outside the current schedule (PROFILE-05 rules 12–14, D-49): shown only, never changed. Computed
- * on request from one snapshot (REPEATABLE READ) of the week, the days off and the scheduled appointments.
+ * on request from one snapshot (REPEATABLE READ) of the week, the days off and the scheduled appointments, which are
+ * streamed: memory stays at 100 items whatever the number of appointments.
  */
 @Service
 public class ScheduleConflictService {
@@ -56,6 +57,10 @@ public class ScheduleConflictService {
         if (from.isBefore(today)) {
             throw FieldErrors.invalid("from", "min");
         }
+        // Same horizon as to; also keeps the date arithmetic below far from LocalDate.MAX (Leyla F-2).
+        if (from.isAfter(today.plusDays(MAX_DAYS))) {
+            throw FieldErrors.invalid("from", "max");
+        }
         if (to.isBefore(from)) {
             throw FieldErrors.invalid("to", "min");
         }
@@ -68,19 +73,20 @@ public class ScheduleConflictService {
         List<DayOffView> ranges = daysOff.listCurrent(businessId, today);
         Instant start = from.atStartOfDay(TimeConfig.BUSINESS_ZONE).toInstant();
         Instant end = to.plusDays(1).atStartOfDay(TimeConfig.BUSINESS_ZONE).toInstant();
-        // shortcut: loads all scheduled appointments of up to a year into memory; fine for one master, move to SQL for salons.
-        List<ScheduleConflicts.Conflict> conflicts = new ArrayList<>();
-        for (AppointmentView appointment : appointments.scheduled(businessId, start.isAfter(now) ? start : now, end)) {
+        // Streamed (Leyla F-1): only the first 100 conflicts are kept, the rest are counted.
+        List<ScheduleConflicts.Conflict> items = new ArrayList<>();
+        int[] total = {0};
+        appointments.forEachScheduled(businessId, start.isAfter(now) ? start : now, end, appointment -> {
             String reason = reason(appointment, ranges, week);
-            if (reason != null) {
-                conflicts.add(new ScheduleConflicts.Conflict(appointment, reason));
+            if (reason != null && total[0]++ < MAX_ITEMS) {
+                items.add(new ScheduleConflicts.Conflict(appointment, reason));
             }
-        }
-        return new ScheduleConflicts(from, to, conflicts.size(), List.copyOf(conflicts.subList(0, Math.min(MAX_ITEMS, conflicts.size()))));
+        });
+        return new ScheduleConflicts(from, to, total[0], List.copyOf(items));
     }
 
     /** Rule 12: a day off wins over the weekly schedule; {@code null} = no conflict. */
-    private static String reason(AppointmentView appointment, List<DayOffView> ranges, Map<Integer, List<TimeRange>> week) {
+    private static String reason(ScheduledAppointment appointment, List<DayOffView> ranges, Map<Integer, List<TimeRange>> week) {
         ZonedDateTime starts = appointment.startsAt().atZone(TimeConfig.BUSINESS_ZONE);
         ZonedDateTime ends = appointment.endsAt().atZone(TimeConfig.BUSINESS_ZONE);
         LocalDate date = starts.toLocalDate();

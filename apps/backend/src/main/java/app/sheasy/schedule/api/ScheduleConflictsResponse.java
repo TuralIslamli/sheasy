@@ -1,7 +1,7 @@
 package app.sheasy.schedule.api;
 
 import app.sheasy.appointments.api.AppointmentResponse.ClientRef;
-import app.sheasy.clients.AppointmentView;
+import app.sheasy.appointments.ScheduledAppointment;
 import app.sheasy.config.TimeConfig;
 import app.sheasy.schedule.ScheduleConflicts;
 import com.fasterxml.jackson.annotation.JsonInclude;
@@ -49,7 +49,7 @@ public record ScheduleConflictsResponse(
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"day_off", "outside_working_hours"}) String reason) {
 
         static Item of(ScheduleConflicts.Conflict conflict) {
-            AppointmentView a = conflict.appointment();
+            ScheduledAppointment a = conflict.appointment();
             ZonedDateTime local = a.startsAt().atZone(TimeConfig.BUSINESS_ZONE);
             return new Item(a.id(), a.startsAt(), a.endsAt(), local.toLocalDate(), local.format(HH_MM), a.serviceName(), a.source(),
                     new ClientRef(a.clientId(), a.clientName(), a.clientPhone()), conflict.reason());

@@ -140,10 +140,28 @@ class ScheduleConflictsApiTest extends ScheduleTestBase {
         assertInvalid(conflicts(token, "from", today().minusDays(1).toString()), "from", "min");
         assertInvalid(conflicts(token, "from", today().toString(), "to", today().plusDays(366).toString()), "to", "max");
         assertInvalid(conflicts(token, "from", today().plusDays(2).toString(), "to", today().plusDays(1).toString()), "to", "min");
-        assertInvalid(conflicts(token, "from", today().plusDays(400).toString()), "to", "min"); // default to = today + 365
+        assertInvalid(conflicts(token, "from", today().plusDays(366).toString()), "from", "max");
+        assertInvalid(conflicts(token, "from", today().plusDays(366).toString(), "to", today().plusDays(366).toString()), "from", "max");
+        ok(conflicts(token, "from", today().plusDays(365).toString())); // default to = today + 365
         assertInvalid(conflicts(token, "from", "2026-13-01"), "from", "format");
         assertInvalid(conflicts(token, "to", "tomorrow"), "to", "format");
         ok(conflicts(token, "from", today().toString(), "to", today().plusDays(365).toString()));
+    }
+
+    private void assertField(MvcResult result, String field) throws Exception {
+        List<String> fields = new ArrayList<>();
+        error(result, 400, "VALIDATION_ERROR").path("details").path("fields").forEach(f -> fields.add(f.path("field").asText()));
+        assertThat(fields).containsExactly(field);
+    }
+
+    @Test
+    void extremeDatesAreValidationErrorsNot500() throws Exception {
+        // Leyla F-2: to.plusDays(1) on LocalDate.MAX threw DateTimeException → 500. Field-level code (max or format)
+        // depends on whether the converter accepts the 9-digit year; either way it must be a 400 on that field.
+        assertField(conflicts(token, "from", "+999999999-12-30", "to", "+999999999-12-31"), "from");
+        assertField(conflicts(token, "from", "+999999999-12-31"), "from");
+        assertField(conflicts(token, "to", "+999999999-12-31"), "to");
+        assertField(conflicts(token, "from", "-999999999-01-01"), "from");
     }
 
     @Test

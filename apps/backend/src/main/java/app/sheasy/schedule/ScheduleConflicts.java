@@ -1,6 +1,6 @@
 package app.sheasy.schedule;
 
-import app.sheasy.clients.AppointmentView;
+import app.sheasy.appointments.ScheduledAppointment;
 import java.time.LocalDate;
 import java.util.List;
 
@@ -8,7 +8,7 @@ import java.util.List;
 public record ScheduleConflicts(LocalDate from, LocalDate to, int total, List<Conflict> items) {
 
     /** {@code reason} = {@code day_off} | {@code outside_working_hours}. */
-    public record Conflict(AppointmentView appointment, String reason) {
+    public record Conflict(ScheduledAppointment appointment, String reason) {
 
         /** The appointment carries the client's name and phone (SECURITY.md): never printed. */
         @Override
