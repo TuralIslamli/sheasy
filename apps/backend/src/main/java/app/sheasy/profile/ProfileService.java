@@ -70,6 +70,14 @@ public class ProfileService {
         return view(userId, businessId);
     }
 
+    /** BOOKING-01: the public master data; {@code bookingAvailable} = the same readiness as {@code GET /v1/me}. */
+    @Transactional(readOnly = true)
+    public PublicProfile publicProfile(UUID businessId) {
+        MeView.Business business = repository.findBusiness(businessId);
+        return new PublicProfile(business.slug(), business.displayName(), business.sectors(), business.bufferMinutes(),
+                missing(businessId, business).isEmpty());
+    }
+
     private MeView view(UUID userId, UUID businessId) {
         MeView.Account account = repository.findAccount(userId);
         MeView.Business business = repository.findBusiness(businessId);

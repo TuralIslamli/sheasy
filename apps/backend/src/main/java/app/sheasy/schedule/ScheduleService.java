@@ -3,7 +3,10 @@ package app.sheasy.schedule;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +32,24 @@ public class ScheduleService {
     @Transactional(readOnly = true)
     public List<TimeRange> effectiveIntervals(UUID businessId, LocalDate date) {
         return daysOff.covers(businessId, date) ? List.of() : weeklyIntervals(businessId, date.getDayOfWeek().getValue());
+    }
+
+    /**
+     * {@link #effectiveIntervals(UUID, LocalDate)} for every date of {@code [from, to]} (keys in date order) in two
+     * queries: the week and the days off that end on or after {@code from} (at most 100, PROFILE-05 rule 4).
+     */
+    @Transactional(readOnly = true)
+    public Map<LocalDate, List<TimeRange>> effectiveIntervals(UUID businessId, LocalDate from, LocalDate to) {
+        Map<Integer, List<TimeRange>> week = new HashMap<>();
+        repository.findWeek(businessId).forEach(day -> week.put(day.weekday(), intervalsOf(day)));
+        List<DayOffView> ranges = daysOff.listCurrent(businessId, from);
+        Map<LocalDate, List<TimeRange>> result = new LinkedHashMap<>();
+        for (LocalDate date = from; !date.isAfter(to); date = date.plusDays(1)) {
+            LocalDate day = date;
+            boolean off = ranges.stream().anyMatch(range -> !day.isBefore(range.startDate()) && !day.isAfter(range.endDate()));
+            result.put(date, off ? List.of() : week.getOrDefault(date.getDayOfWeek().getValue(), List.of()));
+        }
+        return result;
     }
 
     /**

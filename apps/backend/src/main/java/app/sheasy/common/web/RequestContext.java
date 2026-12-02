@@ -28,9 +28,14 @@ public final class RequestContext {
         return traceId;
     }
 
-    /** Client IP resolved by {@link ClientIpResolver}. Never log it raw: use {@code PiiHasher}. */
+    /** Client IP resolved by {@link ClientIpResolver}. Never log it raw: use {@code PiiHasher}. Limits use {@link #limitIp}. */
     public static String clientIp(HttpServletRequest request) {
         Object value = request.getAttribute(CLIENT_IP_ATTRIBUTE);
         return value instanceof String ip ? ip : request.getRemoteAddr();
+    }
+
+    /** The client IP as the key of IP-based rate limits: IPv6 aggregated to /64 ({@link ClientIpResolver#limitKey}). */
+    public static String limitIp(HttpServletRequest request) {
+        return ClientIpResolver.limitKey(clientIp(request));
     }
 }

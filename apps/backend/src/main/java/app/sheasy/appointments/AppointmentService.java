@@ -77,6 +77,13 @@ public class AppointmentService {
         repository.forEachScheduled(businessId, from, to, action);
     }
 
+    /** Non-cancelled appointments of any source that overlap {@code [from, to)} (release-1 §6.12 step 4). */
+    @Transactional(readOnly = true)
+    public List<BusyTime> busy(UUID businessId, Instant from, Instant to) {
+        return repository.conflicts(businessId, from, to, null).stream()
+                .map(conflict -> new BusyTime(conflict.startsAt(), conflict.endsAt())).toList();
+    }
+
     /** @throws ApiException {@code 404 NOT_FOUND} */
     @Transactional(readOnly = true)
     public AppointmentView get(UUID businessId, UUID id) {

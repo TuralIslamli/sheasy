@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
@@ -94,5 +95,41 @@ class ScheduleServiceTest {
         when(repository.findDay(BUSINESS, 7)).thenReturn(Optional.empty());
 
         assertThat(service.effectiveIntervals(BUSINESS, LocalDate.parse("2026-12-27"))).isEmpty();
+    }
+
+    @Test
+    void rangeGivesEveryDateWithDaysOffAndNonWorkingWeekdaysEmpty() {
+        // BOOKING-01 V9, V13, V14: Wednesday 2026-12-02; Thursday is not a working day.
+        when(repository.findWeek(BUSINESS)).thenReturn(List.of(
+                new DaySchedule(1, t("10:00"), t("12:00"), List.of()),
+                new DaySchedule(2, t("10:00"), t("12:00"), List.of()),
+                new DaySchedule(3, t("10:00"), t("18:00"), List.of(range("13:00", "14:00")))));
+        LocalDate from = LocalDate.parse("2026-11-30");
+        when(daysOff.listCurrent(BUSINESS, from)).thenReturn(List.of(dayOff("2026-11-28", "2026-11-30")));
+
+        var result = service.effectiveIntervals(BUSINESS, from, LocalDate.parse("2026-12-03"));
+
+        assertThat(result.keySet()).containsExactly(from, from.plusDays(1), from.plusDays(2), from.plusDays(3));
+        assertThat(result.get(from)).as("inside a day off").isEmpty();
+        assertThat(result.get(from.plusDays(1))).as("day off ended the day before").containsExactly(range("10:00", "12:00"));
+        assertThat(result.get(from.plusDays(2))).containsExactly(range("10:00", "13:00"), range("14:00", "18:00"));
+        assertThat(result.get(from.plusDays(3))).as("non-working weekday").isEmpty();
+    }
+
+    @Test
+    void rangeDayOffBoundsAreInclusive() {
+        when(repository.findWeek(BUSINESS)).thenReturn(List.of(new DaySchedule(3, t("10:00"), t("12:00"), List.of()),
+                new DaySchedule(4, t("10:00"), t("12:00"), List.of())));
+        LocalDate wednesday = LocalDate.parse("2026-12-02");
+        when(daysOff.listCurrent(BUSINESS, wednesday)).thenReturn(List.of(dayOff("2026-12-01", "2026-12-02")));
+
+        var result = service.effectiveIntervals(BUSINESS, wednesday, wednesday.plusDays(1));
+
+        assertThat(result.get(wednesday)).isEmpty();
+        assertThat(result.get(wednesday.plusDays(1))).containsExactly(range("10:00", "12:00"));
+    }
+
+    private static DayOffView dayOff(String start, String end) {
+        return new DayOffView(UUID.randomUUID(), LocalDate.parse(start), LocalDate.parse(end), "Məzuniyyət", Instant.EPOCH, Instant.EPOCH);
     }
 }

@@ -1,5 +1,6 @@
 package app.sheasy.config;
 
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
@@ -20,6 +21,8 @@ import org.springframework.core.env.ConfigurableEnvironment;
  *       (PROFILE-06 rule 5);</li>
  *   <li>{@code EMAIL_PROVIDER}, when set, is a lower-case provider name ({@code [a-z][a-z0-9-]*}, no spaces), so the provider
  *       is always selected by exact match (Leyla PROFILE-06 F-3);</li>
+ *   <li>in {@code stg}/{@code prod} {@code WEB_INTERNAL_KEY} has at least 32 bytes (release-1 §6.13 rule 11, Leyla
+ *       BOOKING-01 F-3);</li>
  *   <li>in {@code prod} {@code EMAIL_PROVIDER=stub} is forbidden in any letter case: sign-in codes would never be
  *       delivered (D-66).</li>
  * </ul>
@@ -41,6 +44,7 @@ public class RequiredConfigGuard implements EnvironmentPostProcessor, Ordered {
 
     static final String EMAIL_PROVIDER_API_KEY = "EMAIL_PROVIDER_API_KEY";
     static final String STUB_EMAIL_PROVIDER = "stub";
+    static final int WEB_INTERNAL_KEY_MIN_BYTES = 32;
     static final Pattern EMAIL_PROVIDER_FORMAT = Pattern.compile("^[a-z][a-z0-9-]*$");
 
     @Override
@@ -67,6 +71,10 @@ public class RequiredConfigGuard implements EnvironmentPostProcessor, Ordered {
         }
         if ("prod".equals(active.get(0)) && !isBlank(emailProvider) && STUB_EMAIL_PROVIDER.equalsIgnoreCase(emailProvider.trim())) {
             throw new IllegalStateException("EMAIL_PROVIDER=stub is not allowed in profile 'prod'");
+        }
+        String internalKey = environment.getProperty("WEB_INTERNAL_KEY");
+        if (!isBlank(internalKey) && internalKey.getBytes(StandardCharsets.UTF_8).length < WEB_INTERNAL_KEY_MIN_BYTES) {
+            throw new IllegalStateException("WEB_INTERNAL_KEY must have at least " + WEB_INTERNAL_KEY_MIN_BYTES + " bytes");
         }
         if (!missing.isEmpty()) {
             throw new IllegalStateException(

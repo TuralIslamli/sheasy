@@ -59,7 +59,7 @@ public class AuthController {
     public ResponseEntity<OtpChallengeResponse> start(@Valid @RequestBody EmailStartRequest request,
                                                       HttpServletRequest http) {
         EmailCodeService.StartedChallenge started = codes.startSignIn(request.email(), request.locale(),
-                RequestContext.clientIp(http));
+                RequestContext.limitIp(http));
         return ResponseEntity.status(HttpStatus.ACCEPTED).body(new OtpChallengeResponse(started.challengeId(),
                 started.expiresInSeconds(), started.resendAvailableInSeconds()));
     }
@@ -78,7 +78,7 @@ public class AuthController {
             produces = MediaType.APPLICATION_JSON_VALUE)
     public AuthSessionResponse verify(@Valid @RequestBody EmailVerifyRequest request, HttpServletRequest http) {
         EmailSignInService.Result result = signIn.verify(request.challengeId(), request.code(), request.locale(),
-                request.acceptedTermsVersion(), request.acceptedPrivacyPolicyVersion(), RequestContext.clientIp(http));
+                request.acceptedTermsVersion(), request.acceptedPrivacyPolicyVersion(), RequestContext.limitIp(http));
         return AuthSessionResponse.of(result.tokens(), result.isNewUser());
     }
 
