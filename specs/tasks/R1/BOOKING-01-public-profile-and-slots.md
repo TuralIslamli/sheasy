@@ -95,6 +95,9 @@ Test vectors (date = Wednesday 2026-12-02, weekday 3; "now" = 2026-11-30 12:00 B
 | GET | /v1/public/masters/{slug} | No |
 | GET | /v1/public/masters/{slug}/slots | No |
 
+### 🔧 Notes from CLIENT-01 review (Rufat, 2026-12-02)
+- First commit: remove the `GET /v1/public/masters/{slug}` stub from `TestEndpoints` (it silently shadows the real endpoint) and move its test to the real endpoint.
+
 ### 📎 Dependencies
 PROFILE-01, PROFILE-02, PROFILE-03, PROFILE-05 (`effectiveIntervals`), SERVICE-01, APPT-01. `WEB_INTERNAL_KEY` secret (R1-06).
 

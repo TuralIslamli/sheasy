@@ -67,6 +67,10 @@ The calendar is the core of R1: the master creates, edits and cancels appointmen
 | PATCH | /v1/appointments/{appointmentId} | Yes |
 | POST | /v1/appointments/{appointmentId}/status | Yes |
 
+### 🔧 Notes from CLIENT-01 review (Rufat, 2026-12-02)
+- Call `ClientResolver.findOrCreate` and then `ClientResolver.onAppointmentCreated` in the same transaction for every new appointment (also when an existing `clientId` is passed); call `onAppointmentCompleted` on the transition to `completed`. `ClientResolver` methods require a transaction (`MANDATORY`); keep READ COMMITTED (REPEATABLE READ breaks `ON CONFLICT` find-or-create).
+- First commit: `refactor` — move `AppointmentResponse`, `ClientRef`, `AppointmentPageResponse` from `clients.api` to `appointments.api`.
+
 ### 📎 Dependencies
 AUTH-01, PROFILE-06, SERVICE-01, CLIENT-01.
 
