@@ -2,6 +2,7 @@ package app.sheasy.appointments;
 
 import app.sheasy.clients.AppointmentView;
 import java.math.BigDecimal;
+import java.sql.PreparedStatement;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -10,7 +11,9 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.core.RowCallbackHandler;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
 
@@ -63,6 +66,29 @@ class AppointmentRepository {
             statuses.forEach(status -> args.add(status.name()));
         }
         return jdbc.query(sql.append(" ORDER BY a.starts_at, a.id").toString(), VIEW, args.toArray());
+    }
+
+    /**
+     * Streams scheduled appointments with {@code startsAt} in {@code [from, to)}, sorted by {@code startsAt}, one row at a
+     * time (PROFILE-05, Leyla F-1): only the needed columns, and the driver fetches 500 rows per round trip, so memory does
+     * not grow with the number of appointments. Must run inside a transaction (the PostgreSQL cursor needs autocommit off).
+     */
+    void forEachScheduled(UUID businessId, Instant from, Instant to, Consumer<ScheduledAppointment> action) {
+        jdbc.query(connection -> {
+            PreparedStatement statement = connection.prepareStatement("SELECT a.id, a.client_id, c.name, c.phone_number, "
+                    + "a.service_name, a.source, a.starts_at, a.ends_at FROM appointments a "
+                    + "JOIN clients c ON c.id = a.client_id AND c.business_id = a.business_id "
+                    + "WHERE a.business_id = ? AND a.status = 'scheduled' AND a.starts_at >= ? AND a.starts_at < ? "
+                    + "ORDER BY a.starts_at, a.id");
+            statement.setObject(1, businessId);
+            statement.setTimestamp(2, Timestamp.from(from));
+            statement.setTimestamp(3, Timestamp.from(to));
+            statement.setFetchSize(500);
+            return statement;
+        }, (RowCallbackHandler) rs -> action.accept(new ScheduledAppointment(rs.getObject("id", UUID.class),
+                rs.getObject("client_id", UUID.class), rs.getString("name"), rs.getString("phone_number"),
+                rs.getString("service_name"), rs.getString("source"), rs.getObject("starts_at", OffsetDateTime.class).toInstant(),
+                rs.getObject("ends_at", OffsetDateTime.class).toInstant())));
     }
 
     /** Non-cancelled appointments that overlap {@code [startsAt, endsAt)}, except {@code exceptId} (may be {@code null}). */

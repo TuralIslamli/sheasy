@@ -5,19 +5,21 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import java.time.LocalDate;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
-/** PROFILE-03 rule 11: effective intervals = working period minus breaks. */
+/** PROFILE-03 rule 11: weekly intervals = working period minus breaks; PROFILE-05 rule 11: a day off empties a date. */
 class ScheduleServiceTest {
 
     private static final UUID BUSINESS = UUID.randomUUID();
 
     private final WorkingHoursRepository repository = mock(WorkingHoursRepository.class);
-    private final ScheduleService service = new ScheduleService(repository);
+    private final DayOffRepository daysOff = mock(DayOffRepository.class);
+    private final ScheduleService service = new ScheduleService(repository, daysOff);
 
     private static LocalTime t(String time) {
         return LocalTime.parse(time);
@@ -62,5 +64,35 @@ class ScheduleServiceTest {
     void weekdayOutsideOneToSevenIsRejected() {
         assertThatThrownBy(() -> service.weeklyIntervals(BUSINESS, 0)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> service.weeklyIntervals(BUSINESS, 8)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void effectiveIntervalsAreEmptyInsideADayOffAndWeeklyAroundIt() {
+        // Day off Mon 2026-12-21 .. Wed 2026-12-23; every weekday has the rule 11 vector of PROFILE-03.
+        LocalDate first = LocalDate.parse("2026-12-21");
+        LocalDate last = LocalDate.parse("2026-12-23");
+        for (int weekday = 1; weekday <= 7; weekday++) {
+            when(repository.findDay(BUSINESS, weekday)).thenReturn(Optional.of(new DaySchedule(weekday, t("10:00"), t("19:00"),
+                    List.of(range("13:00", "14:00"), range("16:00", "16:30")))));
+        }
+        for (LocalDate date = first.minusDays(1); !date.isAfter(last.plusDays(1)); date = date.plusDays(1)) {
+            when(daysOff.covers(BUSINESS, date)).thenReturn(!date.isBefore(first) && !date.isAfter(last));
+        }
+
+        for (LocalDate date = first; !date.isAfter(last); date = date.plusDays(1)) {
+            assertThat(service.effectiveIntervals(BUSINESS, date)).as(date.toString()).isEmpty();
+        }
+        assertThat(service.effectiveIntervals(BUSINESS, first.minusDays(1)))
+                .containsExactly(range("10:00", "13:00"), range("14:00", "16:00"), range("16:30", "19:00"));
+        assertThat(service.effectiveIntervals(BUSINESS, last.plusDays(1)))
+                .containsExactly(range("10:00", "13:00"), range("14:00", "16:00"), range("16:30", "19:00"));
+    }
+
+    @Test
+    void effectiveIntervalsUseTheWeekdayOfTheDate() {
+        // 2026-12-27 is a Sunday (weekday 7), non-working.
+        when(repository.findDay(BUSINESS, 7)).thenReturn(Optional.empty());
+
+        assertThat(service.effectiveIntervals(BUSINESS, LocalDate.parse("2026-12-27"))).isEmpty();
     }
 }

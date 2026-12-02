@@ -17,6 +17,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Consumer;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
@@ -68,6 +69,12 @@ public class AppointmentService {
         }
         return repository.list(businessId, from.atStartOfDay(TimeConfig.BUSINESS_ZONE).toInstant(),
                 to.plusDays(1).atStartOfDay(TimeConfig.BUSINESS_ZONE).toInstant(), statusFilter(statuses));
+    }
+
+    /** Streams scheduled appointments with {@code startsAt} in {@code [from, to)}, sorted by {@code startsAt} (PROFILE-05 conflicts). */
+    @Transactional(readOnly = true)
+    public void forEachScheduled(UUID businessId, Instant from, Instant to, Consumer<ScheduledAppointment> action) {
+        repository.forEachScheduled(businessId, from, to, action);
     }
 
     /** @throws ApiException {@code 404 NOT_FOUND} */

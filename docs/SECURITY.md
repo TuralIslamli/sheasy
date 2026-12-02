@@ -95,6 +95,17 @@ Source: `docs/security/PROFILE-02-review.md`.
 - **Slugs are never re-assigned, also in the database.** A `business_slugs` row is inserted with its `business_id`; trigger `business_slugs_guard_trg` forbids changing `slug` and allows `business_id` to change only to `NULL` (account deletion). Rows of deleted accounts stay and keep the slug taken. Pending (Low): forbid `DELETE` on `business_slugs` too.
 - **Slug of a deleted account is kept** to prevent link hijacking; the Privacy Policy states this.
 
+## Days off and schedule conflicts (PROFILE-05 review, Leyla, 2026-12-02)
+
+Source: `docs/security/PROFILE-05-review.md`.
+
+- **Day-off `label` is private free text** of the master: visible only to the owner, masked in logs (`label` in the field list), never in `domain_events` properties, never in public responses.
+- **Lists built from all rows of a period are not held in memory.** An endpoint that scans many rows to return a few (e.g. `GET /v1/me/schedule-conflicts`, up to a year of appointments) reads only the needed columns and streams rows, keeping the count and the returned page only.
+- **Date parameters are bounded before date arithmetic**, so extreme ISO dates (`+999999999-12-31`) give `400`, not `500`.
+- **BOOKING-02:** creating an online booking takes the per-business lock (`SELECT … FROM businesses WHERE id = ? FOR UPDATE`) before checking the slot and calls `effectiveIntervals` after the lock in the same transaction. Test: a day off and a booking for the same date in parallel never leave a booking that the slot check would reject without it showing as a conflict.
+- **BOOKING-01:** public responses (`PublicMaster`, `PublicSlotsResponse`) never expose day-off dates, labels or why a date has no slots; a day off looks like any non-working day. Schema test.
+- **UI-31:** conflict items carry client name and phone; if cached on the device, only in the encrypted Hive box, cleared on logout. Labels and phones never in network logs or analytics.
+
 ## Logs (backend, agreed in AUTH-00 reviews, 2026-11-29)
 
 Source: `docs/security/AUTH-00-code-review.md` (Leyla), `docs/qa/AUTH-00-qa.md` (Idrak). Implemented in `apps/backend` (`logback-spring.xml`, `application.yml`) and covered by tests.
