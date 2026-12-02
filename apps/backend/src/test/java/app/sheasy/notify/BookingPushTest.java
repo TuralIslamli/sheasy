@@ -9,6 +9,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import app.sheasy.booking.BookingCreated;
 import app.sheasy.config.TimeConfig;
+import app.sheasy.security.JwtService;
 import app.sheasy.support.IntegrationTest;
 import app.sheasy.support.TestFcmCredentials;
 import com.sun.net.httpserver.HttpServer;
@@ -86,6 +87,9 @@ class BookingPushTest extends IntegrationTest {
 
     @Autowired
     ObjectMapper mapper;
+
+    @Autowired
+    JwtService jwtService;
 
     record Call(String authorization, JsonNode message) {
     }
@@ -413,6 +417,89 @@ class BookingPushTest extends IntegrationTest {
         assertThat(message.toString()).isEqualTo("PushMessage[***]");
         assertThat(new app.sheasy.devices.PushTarget(UUID.randomUUID(), "tok-secret", app.sheasy.auth.AppLocale.az).toString())
                 .isEqualTo("PushTarget[***]");
+    }
+
+    // ───────────── QA (Idrak): edge cases ─────────────
+
+    @Test
+    void bookedAt2358ForTheNextDay0005SaysTomorrow() throws Exception {
+        clock.startAt(baku("2026-11-30T23:58"));
+        Master m = master("az");
+        String token = device(m.owner());
+        publish(m, appointment(m, "2026-12-01T00:05", "Aysel"));
+
+        assertThat(await(1, token).get(0).message().path("notification").path("body").asString())
+                .isEqualTo("Aysel · Manikür + Örtük · sabah, 00:05");
+    }
+
+    @Test
+    void withoutBookedNameTheSavedClientNameIsShown() throws Exception {
+        Master m = master("az");
+        String token = device(m.owner());
+        publish(m, appointment(m, "2026-12-01T14:30", null));
+
+        assertThat(await(1, token).get(0).message().path("notification").path("body").asString())
+                .isEqualTo("Saved name · Manikür + Örtük · sabah, 14:30");
+    }
+
+    @Test
+    void tenDevicesOneUnregisteredTheOtherNineStillGetThePush() throws Exception {
+        Master m = master("az");
+        String[] tokens = new String[10];
+        for (int i = 0; i < tokens.length; i++) {
+            tokens[i] = device(m.owner());
+        }
+        ANSWERS.add(new String[] {"404", error(404, "UNREGISTERED")}); // whichever device is sent first
+        publish(m, appointment(m, "2026-12-01T14:30", "Aysel"));
+
+        await(10, tokens);
+        Thread.sleep(400);
+        assertThat(calls(tokens)).extracting(call -> call.message().path("token").asString())
+                .containsExactlyInAnyOrder(tokens);
+        assertThat(count("SELECT count(*) FROM devices WHERE user_id = ?", m.owner())).isEqualTo(9);
+    }
+
+    @Test
+    void manualAppointmentByTheMasterIsNotPushed() throws Exception {
+        Master m = master("az");
+        String token = device(m.owner());
+        String body = "{\"client\":{\"name\":\"Aysel\",\"phoneNumber\":\"+994501112233\"},\"serviceName\":\"Manikür\","
+                + "\"durationMinutes\":60,\"startsAt\":\"" + baku("2026-12-01T14:30") + "\"}";
+        MvcResult result = mvc.perform(post("/v1/appointments").contentType(MediaType.APPLICATION_JSON).content(body)
+                .header("Authorization", "Bearer " + jwtService.issueAccessToken(m.owner()))).andReturn();
+        assertThat(result.getResponse().getStatus()).as(result.getResponse().getContentAsString()).isEqualTo(201);
+        assertThat(count("SELECT count(*) FROM appointments WHERE business_id = ? AND source = 'manual'", m.business())).isEqualTo(1);
+
+        Thread.sleep(800);
+        assertThat(calls(token)).isEmpty();
+    }
+
+    @Test
+    void replayedOnlineBookingWithTheSameIdempotencyKeyPushesOnce() throws Exception {
+        Master m = master("az");
+        String token = device(m.owner());
+        String slug = jdbc.queryForObject("SELECT slug FROM businesses WHERE id = ?", String.class, m.business());
+        String body = "{\"serviceId\":\"" + m.service() + "\",\"startsAt\":\"" + baku("2026-12-01T14:30")
+                + "\",\"clientName\":\"Aysel\",\"clientPhone\":\"+99450" + ThreadLocalRandom.current().nextInt(1_000_000, 10_000_000)
+                + "\",\"consentAccepted\":true,\"locale\":\"az\"}";
+        String key = uniqueKey();
+        String deviceId = uniqueKey();
+        String ip = "10.8." + ThreadLocalRandom.current().nextInt(256) + "." + ThreadLocalRandom.current().nextInt(1, 255);
+        for (int i = 0; i < 2; i++) {
+            MvcResult result = mvc.perform(post("/v1/public/masters/" + slug + "/bookings").contentType(MediaType.APPLICATION_JSON)
+                    .content(body).header("Idempotency-Key", key).header("X-Device-Id", deviceId).with(r -> {
+                        r.setRemoteAddr(ip);
+                        return r;
+                    })).andReturn();
+            assertThat(result.getResponse().getStatus()).as(result.getResponse().getContentAsString()).isEqualTo(201);
+            if (i == 0) {
+                await(1, token);
+            }
+        }
+
+        Thread.sleep(800);
+        assertThat(calls(token)).hasSize(1);
+        assertThat(count("SELECT count(*) FROM appointments WHERE business_id = ?", m.business())).isEqualTo(1);
     }
 
     // ───────────── helpers ─────────────
