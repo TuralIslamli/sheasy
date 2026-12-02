@@ -58,4 +58,20 @@ class BodyLimitTest extends IntegrationTest {
                 .content(padded("{\"email\":\"a@example.com\",", 1_100_000))).andReturn();
         assertRejected(result.getResponse().getStatus(), result.getResponse().getContentAsString());
     }
+
+    @Test
+    void truncatedBodyOverTheLimitIsRejectedNot500() throws Exception {
+        // Cut off mid-string: the parser hits the length limit before the missing end.
+        MvcResult result = mvc.perform(post("/v1/auth/email/start").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"a@example.com\",\"padding\":\"" + "x".repeat(300_000))).andReturn();
+        assertRejected(result.getResponse().getStatus(), result.getResponse().getContentAsString());
+    }
+
+    @Test
+    void truncatedBodyBelowTheLimitIsRejectedNot500() throws Exception {
+        // Same cut, but under the limit: the parser hits the end of input first.
+        MvcResult result = mvc.perform(post("/v1/auth/email/start").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"email\":\"a@example.com\",\"padding\":\"" + "x".repeat(200_000))).andReturn();
+        assertRejected(result.getResponse().getStatus(), result.getResponse().getContentAsString());
+    }
 }
