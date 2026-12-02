@@ -70,6 +70,12 @@ public class AppointmentService {
                 to.plusDays(1).atStartOfDay(TimeConfig.BUSINESS_ZONE).toInstant(), statusFilter(statuses));
     }
 
+    /** Scheduled appointments with {@code startsAt} in {@code [from, to)}, sorted by {@code startsAt} (PROFILE-05 conflicts). */
+    @Transactional(readOnly = true)
+    public List<AppointmentView> scheduled(UUID businessId, Instant from, Instant to) {
+        return repository.list(businessId, from, to, EnumSet.of(AppointmentStatus.scheduled));
+    }
+
     /** @throws ApiException {@code 404 NOT_FOUND} */
     @Transactional(readOnly = true)
     public AppointmentView get(UUID businessId, UUID id) {
