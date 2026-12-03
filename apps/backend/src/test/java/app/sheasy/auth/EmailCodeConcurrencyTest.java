@@ -197,7 +197,7 @@ class EmailCodeConcurrencyTest extends AuthIntegrationTest {
         }
     }
 
-    private static <T> List<T> parallel(int threads, Callable<T> call) throws Exception {
+    static <T> List<T> parallel(int threads, Callable<T> call) throws Exception {
         ExecutorService pool = Executors.newFixedThreadPool(threads);
         CyclicBarrier barrier = new CyclicBarrier(threads);
         try {
