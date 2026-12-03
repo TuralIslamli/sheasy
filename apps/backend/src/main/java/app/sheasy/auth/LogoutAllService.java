@@ -41,20 +41,21 @@ public class LogoutAllService {
                 return sessions.revokeAllInRedis(userId);
             } catch (RuntimeException e) {
                 if (attempt == RETRY_DELAYS_MILLIS.length) {
-                    // tokens_valid_after already blocks access tokens; a repeated call finishes the revocation.
-                    log.error("logout_all_revoke_failed userId={}", userId);
-                    throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.INTERNAL_ERROR, "Internal error");
+                    throw revokeFailed(userId);
                 }
-                sleep(RETRY_DELAYS_MILLIS[attempt]);
+                try {
+                    Thread.sleep(RETRY_DELAYS_MILLIS[attempt]);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw revokeFailed(userId);
+                }
             }
         }
     }
 
-    private static void sleep(long millis) {
-        try {
-            Thread.sleep(millis);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-        }
+    /** tokens_valid_after already blocks access and refresh tokens; a repeated call finishes the revocation. */
+    private static ApiException revokeFailed(UUID userId) {
+        log.error("logout_all_revoke_failed userId={}", userId);
+        return new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, ErrorCode.INTERNAL_ERROR, "Internal error");
     }
 }

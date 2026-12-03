@@ -54,6 +54,7 @@ class LogoutAllTest extends AuthIntegrationTest {
             assertError(me(t.accessToken()), 401, "UNAUTHORIZED");
         }
         // Superseded token: plain 401, no second revocation (tokens_valid_after unchanged, no reuse log).
+        clock.advance(Duration.ofSeconds(2));
         assertError(refresh(superseded), 401, "INVALID_REFRESH_TOKEN");
         assertThat(jdbc.queryForObject("SELECT tokens_valid_after FROM users WHERE id = ?", java.sql.Timestamp.class, user))
                 .isEqualTo(validAfter);

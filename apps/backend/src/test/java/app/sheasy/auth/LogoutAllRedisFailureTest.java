@@ -68,6 +68,42 @@ class LogoutAllRedisFailureTest extends AuthIntegrationTest {
                 .content("{\"refreshToken\":\"" + b.refreshToken() + "\"}")).andReturn(), 401, "INVALID_REFRESH_TOKEN");
     }
 
+    /** Leyla AUTH-04: Redis half failed, so old families are still in rt:user; refresh must check tokens_valid_after. */
+    @Test
+    void afterFailedRedisHalfOldRefreshTokensAreRejectedAndNewSessionKeepsWorking(CapturedOutput output) throws Exception {
+        UUID user = createUserWithEmail(newEmail());
+        SessionService.Tokens thief = sessions.issue(user);
+        SessionService.Tokens parent = sessions.issue(user);
+        String child = json(refresh(parent.refreshToken())).path("refreshToken").asText();
+        clock.advance(Duration.ofSeconds(31)); // past the grace: the parent becomes a reuse
+        StringRedisTemplate down = Mockito.mock(StringRedisTemplate.class);
+        Mockito.when(down.opsForZSet()).thenThrow(new RedisConnectionFailureException("down"));
+        swapRedis(down);
+
+        assertError(logoutAll(thief.accessToken()), 500, "INTERNAL_ERROR");
+
+        swapRedis(redis);
+        assertThat(redis.opsForZSet().zCard("rt:user:" + user)).isEqualTo(2);
+        var validAfter = jdbc.queryForObject("SELECT tokens_valid_after FROM users WHERE id = ?", java.sql.Timestamp.class, user);
+        SessionService.Tokens fresh = sessions.issue(user); // the master signs in again after logout-all
+
+        assertError(refresh(thief.refreshToken()), 401, "INVALID_REFRESH_TOKEN"); // would rotate
+        // Old reuse (parent past the grace): plain 401 without revokeAll, so the new session survives.
+        assertError(refresh(parent.refreshToken()), 401, "INVALID_REFRESH_TOKEN");
+        assertError(refresh(child), 401, "INVALID_REFRESH_TOKEN");
+        assertThat(output.getOut()).doesNotContain("refresh_token_reuse");
+        assertThat(jdbc.queryForObject("SELECT tokens_valid_after FROM users WHERE id = ?", java.sql.Timestamp.class, user))
+                .isEqualTo(validAfter);
+        assertThat(redis.opsForZSet().zCard("rt:user:" + user)).isEqualTo(1); // old families dropped, only the new one
+
+        assertThat(refresh(fresh.refreshToken()).getResponse().getStatus()).isEqualTo(200);
+    }
+
+    private MvcResult refresh(String refreshToken) throws Exception {
+        return mvc.perform(post("/v1/auth/refresh").contentType("application/json")
+                .content("{\"refreshToken\":\"" + refreshToken + "\"}")).andReturn();
+    }
+
     private MvcResult logoutAll(String accessToken) throws Exception {
         return mvc.perform(post("/v1/auth/logout-all").header(HttpHeaders.AUTHORIZATION, "Bearer " + accessToken)).andReturn();
     }
