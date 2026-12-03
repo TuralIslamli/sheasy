@@ -93,6 +93,15 @@ Masters can enter with one tap: Google on iOS and Android, Apple on iOS (App Sto
 | POST | /v1/auth/google | No (provider token) |
 | POST | /v1/auth/apple | No (provider token) |
 
+### ↪️ Taken over from PROFILE-04 (D-85) — release gate for App Store 5.1.1(v)
+Account deletion (`DELETE /v1/me`, PR #91) must be completed here; replace the `shortcut:` points in `AccountDeletionService`:
+- [ ] Code variant: the stored Apple refresh token is revoked before the delete; Apple revoke unavailable → still `204`, `apple_revoke{result=failed}` logged (PROFILE-04 C3, C4).
+- [ ] Apple variant: identity token verified (`sub` = linked identity, nonce, expiry, known key), `authorizationCode` exchanged, fresh token revoked → `204`; exchange failure → stored token revoked (PROFILE-04 C7, C8).
+- [ ] `sub` of another identity, wrong nonce, expired token, unknown key → `400 REAUTH_FAILED`, nothing deleted; JWKS unavailable → `503`, nothing deleted (PROFILE-04 E4, E5, E8).
+- [ ] The fresh Apple token is never written to the DB or Redis; logs of the full Apple path hold only ids (PROFILE-04 S2, S3).
+- [ ] The 21st social attempt from one IP across sign-in and deletion → `429` (PROFILE-04 E9, shared `SOCIAL_IP_15MIN`).
+- [ ] From AUTH-03 (C6, C7): after an email change, Google/Apple sign-in still reaches the same user; an Apple-relay user who changed to a trusted Gmail address links on Google sign-in.
+
 ### 📎 Dependencies
 - AUTH-01 (`AccountCreationService`, `SessionService`), PROFILE-06 (`auth_identities`, config keys).
 - For staging/prod and for UI-21 on real devices: Google Cloud OAuth clients and the Apple Developer Program account with a Sign in with Apple key (Tural — Q-66; Qabil configures). Tests use mocked JWKS / Apple endpoints and need no accounts.

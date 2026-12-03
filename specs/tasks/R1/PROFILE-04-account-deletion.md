@@ -73,6 +73,9 @@ App Store and Google Play require in-app account deletion for apps with account 
 | POST | /v1/me/deletion-code | Yes |
 | DELETE | /v1/me | Yes (+ code or Apple re-authentication) |
 
+### ↪️ Moved to AUTH-02 (D-85)
+Implemented in PR #91 without AUTH-02: request format, `SOCIAL_IP_15MIN` limit, `REAUTH_FAILED` without an Apple identity, fail-closed `503 PROVIDER_UNAVAILABLE` when an Apple identity exists. Moved to AUTH-02 (code points marked `shortcut:` in `AccountDeletionService.revokeStoredAppleTokens` / `deleteByApple`): AC C3, C4 (revoke of the stored Apple token on code deletion, `apple_revoke{result}`), C7, C8 (Apple variant: exchange → revoke fresh → 204; exchange failure → stored token), E4, E5 (`sub`, nonce, expired, unknown key → `REAUTH_FAILED`), E8 JWKS scenario, S3 (fresh Apple token never stored), the Apple part of S2 (logs), and the mixed E9 counter shared with Google/Apple sign-in. Redis failure after commit → `204` + `ERROR account_deletion_redis_cleanup_failed` (Leyla ✅).
+
 ### 📎 Dependencies
 AUTH-01 (`EmailCodeService`, `SessionService`), AUTH-02 (`AppleIdentityTokenVerifier`, `AppleTokenClient`, `AppleTokenRevoker`), PROFILE-02 (slugs), PROFILE-06 (schema). Backup encryption and retention — R1-06 (Qabil).
 
