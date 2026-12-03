@@ -192,7 +192,8 @@ class AccountDeletionTest extends AuthIntegrationTest {
 
         assertRateLimited(third, "OTP_ATTEMPTS_EXCEEDED");
         assertThat(retryAfter(third)).isBetween(590L, 600L);
-        assertError(delete(a.token(), codeBody(challengeId, lastCode(a.email()))), 400, "OTP_EXPIRED");
+        // Even the right code is refused now: the lock is checked first (data-models §14, atomic check step 1).
+        assertRateLimited(delete(a.token(), codeBody(challengeId, lastCode(a.email()))), "OTP_ATTEMPTS_EXCEEDED");
         assertThat(userExists(a.id())).isTrue();
     }
 
