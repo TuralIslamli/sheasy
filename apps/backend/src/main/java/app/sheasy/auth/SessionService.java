@@ -98,15 +98,6 @@ public class SessionService {
             return {'rotated', userId, familyId, score}
             """, List.class);
 
-    private static final RedisScript<Long> REVOKE_ALL_BUT = new DefaultRedisScript<>("""
-            local members = redis.call('ZRANGE', KEYS[1], 0, -1)
-            local removed = 0
-            for _, m in ipairs(members) do
-              if m ~= ARGV[1] then redis.call('ZREM', KEYS[1], m); removed = removed + 1 end
-            end
-            return removed
-            """, Long.class);
-
     private final StringRedisTemplate redis;
     private final JwtService jwtService;
     private final JdbcTemplate jdbc;
@@ -218,10 +209,28 @@ public class SessionService {
         return families == null ? 0 : families;
     }
 
-    /** Revokes every session of the user except the family of {@code keepRefreshToken} (AUTH-03). */
-    public void revokeAllExcept(UUID userId, String keepRefreshToken) {
-        Object family = redis.opsForHash().get(TOKEN + sha256(keepRefreshToken), "familyId");
-        redis.execute(REVOKE_ALL_BUT, List.of(USER + userId), family == null ? "" : family.toString());
+    /**
+     * Read-only check that {@code refreshToken} is an active token of {@code userId}: known, not rotated, not
+     * {@code superseded}, its family still in {@code rt:user:{userId}} and not older than {@code tokens_valid_after}
+     * (D-83). Nothing is rotated or removed (AUTH-03 rule 11.2).
+     *
+     * @throws ApiException {@code 401 INVALID_REFRESH_TOKEN}
+     */
+    public void requireActive(UUID userId, String refreshToken) {
+        if (refreshToken.length() > MAX_TOKEN_LENGTH) {
+            throw invalid();
+        }
+        List<Object> fields = redis.opsForHash().multiGet(TOKEN + sha256(refreshToken),
+                List.<Object>of("userId", "familyId", "rotatedAt", "superseded"));
+        if (!userId.toString().equals(fields.get(0)) || fields.get(1) == null || fields.get(2) != null
+                || fields.get(3) != null) {
+            throw invalid();
+        }
+        Double started = redis.opsForZSet().score(USER + userId, fields.get(1));
+        Optional<Instant> validAfter = users.findTokensValidAfterById(userId);
+        if (started == null || validAfter.isEmpty() || started.longValue() < validAfter.get().toEpochMilli()) {
+            throw invalid();
+        }
     }
 
     private Tokens tokens(UUID userId, String refreshToken) {

@@ -54,6 +54,11 @@ public class DeviceService {
         return repository.deleteAll(userId);
     }
 
+    /** AUTH-03 rule 12: every device of the user except {@code keepDeviceId}; an unknown or foreign id keeps nothing. */
+    public int deleteAllExcept(UUID userId, UUID keepDeviceId) {
+        return keepDeviceId == null ? repository.deleteAll(userId) : repository.deleteAllExcept(userId, keepDeviceId);
+    }
+
     /** NOTIFY-02: recipients of a push about the business, with tokens (internal; {@link DeviceView} has no token). */
     public List<PushTarget> pushTargets(UUID businessId) {
         return repository.pushTargets(businessId);

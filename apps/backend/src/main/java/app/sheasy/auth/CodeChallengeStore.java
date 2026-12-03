@@ -210,6 +210,21 @@ public class CodeChallengeStore {
         }
     }
 
+    /**
+     * Reads a challenge without consuming it (AUTH-03 pre-checks): all stored fields, or an empty map when it is missing
+     * or past its {@code expiresAt}. A code-less lock marker (after the 3rd wrong code) is returned as is.
+     */
+    public Map<String, String> peek(UUID challengeId) {
+        Map<Object, Object> raw = redis.opsForHash().entries(CHALLENGE + challengeId);
+        Map<String, String> fields = new LinkedHashMap<>();
+        raw.forEach((name, value) -> fields.put(String.valueOf(name), String.valueOf(value)));
+        String expiresAt = fields.get("expiresAt");
+        if (fields.containsKey("codeHash") && (expiresAt == null || Long.parseLong(expiresAt) <= clock.millis())) {
+            return Map.of();
+        }
+        return fields;
+    }
+
     /** Number of code-hash comparisons performed by the verify script (test hook, AUTH-01 AC F-02). */
     public long comparisons() {
         return comparisons.get();

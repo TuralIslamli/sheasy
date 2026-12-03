@@ -53,6 +53,10 @@ class DeviceRepository {
         return jdbc.update("DELETE FROM devices WHERE user_id = ?", userId);
     }
 
+    int deleteAllExcept(UUID userId, UUID keepDeviceId) {
+        return jdbc.update("DELETE FROM devices WHERE user_id = ? AND id <> ?", userId, keepDeviceId);
+    }
+
     /** @param previousUserId owner before the call, {@code null} for a new token */
     record Upserted(DeviceView view, UUID previousUserId) {
     }
