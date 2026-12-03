@@ -1,5 +1,6 @@
 package app.sheasy.auth;
 
+import app.sheasy.auth.email.EmailMessage;
 import app.sheasy.auth.email.EmailSender;
 import app.sheasy.auth.email.EmailTemplates;
 import app.sheasy.common.crypto.PiiHasher;
@@ -18,6 +19,7 @@ import java.util.HexFormat;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.UUID;
+import java.util.function.Function;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -101,6 +103,77 @@ public class EmailCodeService {
         log.info("Sign-in code sent to {}", PiiMasker.maskEmail(email));
         return new StartedChallenge(challengeId, CodeChallengeStore.CHALLENGE_TTL.toSeconds(),
                 CodeChallengeStore.RESEND_COOLDOWN.toSeconds());
+    }
+
+    /**
+     * Limits of rules 4–7 and the lock for a code to {@code toEmail}, and the atomic resend cooldown, taken before
+     * anything is sent (AUTH-03). Give the claim back with {@link #release} when no email goes out.
+     *
+     * @throws RateLimitExceededException the matching {@code 429}
+     */
+    public SendClaim claimSend(CodePurpose purpose, String toEmail, String clientIp) {
+        String emailHash = hasher.hash(toEmail);
+        try {
+            return new SendClaim(purpose, emailHash, checkSendLimits(purpose, emailHash, hasher.hash(clientIp)));
+        } catch (RateLimitExceededException e) {
+            metrics.codeRequest(purpose, "rejected");
+            throw e;
+        }
+    }
+
+    public void release(SendClaim claim) {
+        store.releaseCooldown(claim.purpose(), claim.emailHash(), claim.cooldown());
+    }
+
+    /**
+     * Creates a challenge with {@code fields} (userId, newEmail, locale, …) and sends the email built from the code.
+     * On a provider error the challenge is deleted, the claim is given back and counters stay as they were (rule 9).
+     *
+     * @throws ApiException {@code 503 EMAIL_SEND_FAILED}
+     */
+    public StartedChallenge send(SendClaim claim, String toEmail, Map<String, String> fields,
+                                 Function<String, EmailMessage> message) {
+        UUID challengeId = UUID.randomUUID();
+        try {
+            String code = newCode();
+            store.create(challengeId, claim.purpose(), claim.emailHash(), codeHash(code, challengeId), fields);
+            sender.send(message.apply(code));
+        } catch (RuntimeException e) {
+            store.delete(challengeId);
+            store.releaseCooldown(claim.purpose(), claim.emailHash(), claim.cooldown());
+            metrics.codeRequest(claim.purpose(), "send_failed");
+            log.warn("Code email ({}) to {} not sent: {}", claim.purpose(), PiiMasker.maskEmail(toEmail), SafeThrowable.describe(e));
+            throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, ErrorCode.EMAIL_SEND_FAILED, "Email could not be sent");
+        }
+        rateLimits.record(addrKey("h", claim.emailHash()), HOUR);
+        rateLimits.record(addrKey("d", claim.emailHash()), DAY);
+        dailyCap.recordSent();
+        store.markSent(challengeId, claim.purpose(), claim.emailHash());
+        metrics.codeRequest(claim.purpose(), "sent");
+        log.info("Code ({}) sent to {}", claim.purpose(), PiiMasker.maskEmail(toEmail));
+        return new StartedChallenge(challengeId, CodeChallengeStore.CHALLENGE_TTL.toSeconds(),
+                CodeChallengeStore.RESEND_COOLDOWN.toSeconds());
+    }
+
+    /**
+     * Reads a live challenge of {@code purpose} and {@code userId} without consuming it (pre-checks of AUTH-03).
+     *
+     * @throws ApiException {@code 400 OTP_EXPIRED} for a missing, expired, foreign or other-purpose challenge
+     * @throws RateLimitExceededException {@code 429 OTP_ATTEMPTS_EXCEEDED} when the challenge died of 3 wrong codes
+     */
+    public Map<String, String> peek(UUID challengeId, CodePurpose purpose, UUID userId) {
+        Map<String, String> fields = store.peek(challengeId);
+        if (!purpose.name().equals(fields.get("purpose")) || !userId.toString().equals(fields.get("userId"))) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.OTP_EXPIRED, "Code expired or unknown");
+        }
+        if (!fields.containsKey("codeHash")) {
+            long locked = store.lockRemainingSeconds(purpose, fields.get("emailHash"));
+            if (locked > 0) {
+                throw rateLimits.reject(RateLimitReason.ATTEMPTS_LOCKED, ErrorCode.OTP_ATTEMPTS_EXCEEDED, locked);
+            }
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.OTP_EXPIRED, "Code expired or unknown");
+        }
+        return fields;
     }
 
     /** Rules 4–7 and the lock; the last step atomically takes the resend cooldown (R-1) and returns it. */
@@ -192,6 +265,10 @@ public class EmailCodeService {
 
     private static String addrKey(String window, String emailHash) {
         return "otp:mail:" + window + ":" + emailHash;
+    }
+
+    /** A resend cooldown taken for {@code emailHash} + {@code purpose} by {@link #claimSend}. */
+    public record SendClaim(CodePurpose purpose, String emailHash, CodeChallengeStore.CooldownClaim cooldown) {
     }
 
     public record StartedChallenge(UUID challengeId, long expiresInSeconds, long resendAvailableInSeconds) {

@@ -19,12 +19,73 @@ public final class EmailTemplates {
             AppLocale.en, "Your Sheasy sign-in code: {code}. It is valid for 10 minutes. Do not share it with anyone. "
                     + "If this was not you, ignore this email.");
 
+    private static final Map<AppLocale, String> CHANGE_CURRENT_SUBJECT = Map.of(
+            AppLocale.az, "Sheasy: e-poçtun dəyişdirilməsi",
+            AppLocale.ru, "Sheasy: смена e-mail",
+            AppLocale.en, "Sheasy: change of your email");
+
+    private static final Map<AppLocale, String> CHANGE_CURRENT_BODY = Map.of(
+            AppLocale.az, "Hesabınızın e-poçtunu {newEmailMasked} ünvanına dəyişmək üçün kod: {code}. Kod 10 dəqiqə etibarlıdır. "
+                    + "Əgər bunu siz etmirsinizsə, kodu heç kimə deməyin və tətbiqdə Ayarlar → «Bütün cihazlardan çıx» seçin.",
+            AppLocale.ru, "Код для смены e-mail вашего аккаунта на {newEmailMasked}: {code}. Код действует 10 минут. "
+                    + "Если это не вы, никому не сообщайте код и выберите в приложении Настройки → «Выйти на всех устройствах».",
+            AppLocale.en, "Code to change your account email to {newEmailMasked}: {code}. It is valid for 10 minutes. "
+                    + "If this was not you, do not share the code and choose Settings → “Log out on all devices” in the app.");
+
+    private static final Map<AppLocale, String> CHANGE_NEW_SUBJECT = Map.of(
+            AppLocale.az, "Sheasy: yeni e-poçtun təsdiqi",
+            AppLocale.ru, "Sheasy: подтверждение нового e-mail",
+            AppLocale.en, "Sheasy: confirm your new email");
+
+    private static final Map<AppLocale, String> CHANGE_NEW_BODY = Map.of(
+            AppLocale.az, "Yeni e-poçtu təsdiqləmək üçün kod: {code}. Kod 10 dəqiqə etibarlıdır. "
+                    + "Əgər bu siz deyilsinizsə, bu məktubu nəzərə almayın.",
+            AppLocale.ru, "Код для подтверждения нового e-mail: {code}. Код действует 10 минут. "
+                    + "Если это были не вы, проигнорируйте письмо.",
+            AppLocale.en, "Code to confirm your new email: {code}. It is valid for 10 minutes. "
+                    + "If this was not you, ignore this email.");
+
+    private static final Map<AppLocale, String> CHANGED_SUBJECT = Map.of(
+            AppLocale.az, "Sheasy hesabınızın e-poçtu dəyişdirildi",
+            AppLocale.ru, "E-mail вашего аккаунта Sheasy изменён",
+            AppLocale.en, "The email of your Sheasy account was changed");
+
+    private static final Map<AppLocale, String> CHANGED_BODY = Map.of(
+            AppLocale.az, "Hesabınızın e-poçtu {newEmailMasked} ünvanına dəyişdirildi. "
+                    + "Əgər bunu siz etməmisinizsə, dərhal bizə yazın: {supportEmail}.",
+            AppLocale.ru, "E-mail вашего аккаунта изменён на {newEmailMasked}. Если это были не вы, срочно напишите нам: {supportEmail}.",
+            AppLocale.en, "Your account email was changed to {newEmailMasked}. If this was not you, write to us right away: {supportEmail}.");
+
     private EmailTemplates() {
     }
 
     public static EmailMessage signInCode(String to, AppLocale locale, String code) {
         String text = CODE_BODY.get(locale).replace("{code}", code);
         return new EmailMessage(to, CODE_SUBJECT.get(locale), text, "<p>" + escape(text) + "</p>", "sign_in");
+    }
+
+    /** Step 1 of the email change: to the CURRENT address, with the masked new one (release-1 §9, tag {@code email_change_current}). */
+    public static EmailMessage emailChangeCurrent(String to, AppLocale locale, String code, String newEmailMasked) {
+        return message(to, CHANGE_CURRENT_SUBJECT.get(locale),
+                CHANGE_CURRENT_BODY.get(locale).replace("{code}", code).replace("{newEmailMasked}", newEmailMasked),
+                "email_change_current");
+    }
+
+    /** Step 2 of the email change: to the NEW address (tag {@code email_change_new}). */
+    public static EmailMessage emailChangeNew(String to, AppLocale locale, String code) {
+        return message(to, CHANGE_NEW_SUBJECT.get(locale), CHANGE_NEW_BODY.get(locale).replace("{code}", code),
+                "email_change_new");
+    }
+
+    /** Notice to the OLD address after the change (tag {@code email_changed}); no code. */
+    public static EmailMessage emailChanged(String to, AppLocale locale, String newEmailMasked, String supportEmail) {
+        return message(to, CHANGED_SUBJECT.get(locale),
+                CHANGED_BODY.get(locale).replace("{newEmailMasked}", newEmailMasked).replace("{supportEmail}", supportEmail),
+                "email_changed");
+    }
+
+    private static EmailMessage message(String to, String subject, String text, String tag) {
+        return new EmailMessage(to, subject, text, "<p>" + escape(text) + "</p>", tag);
     }
 
     static String escape(String text) {
