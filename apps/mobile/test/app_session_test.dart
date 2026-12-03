@@ -45,7 +45,8 @@ void main() {
     final container = await _pumpApp(tester, cache);
     expect(find.byType(LoginFlow), findsNothing);
 
-    container.read(sessionProvider.notifier).expire();
+    await tester.runAsync(() => container.read(sessionProvider.notifier).expire());
+    expect(container.read(sessionProvider), SessionStatus.expired);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
