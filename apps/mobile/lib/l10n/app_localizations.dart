@@ -585,6 +585,150 @@ abstract class AppLocalizations {
   /// In az, this message translates to:
   /// **'Yanvar,Fevral,Mart,Aprel,May,İyun,İyul,Avqust,Sentyabr,Oktyabr,Noyabr,Dekabr'**
   String get cal_month_names;
+
+  /// No description provided for @error_generic.
+  ///
+  /// In az, this message translates to:
+  /// **'Xəta baş verdi. Yenidən cəhd edin'**
+  String get error_generic;
+
+  /// No description provided for @offline.
+  ///
+  /// In az, this message translates to:
+  /// **'İnternet bağlantısı yoxdur'**
+  String get offline;
+
+  /// No description provided for @session_expired.
+  ///
+  /// In az, this message translates to:
+  /// **'Sessiyanın vaxtı bitib. Yenidən daxil olun'**
+  String get session_expired;
+
+  /// No description provided for @err_rate_limited.
+  ///
+  /// In az, this message translates to:
+  /// **'Çox sayda sorğu. Sonra yenidən cəhd edin'**
+  String get err_rate_limited;
+
+  /// No description provided for @err_otp_invalid.
+  ///
+  /// In az, this message translates to:
+  /// **'Kod yanlışdır'**
+  String get err_otp_invalid;
+
+  /// No description provided for @err_otp_expired.
+  ///
+  /// In az, this message translates to:
+  /// **'Kodun vaxtı bitib. Yenidən göndərin'**
+  String get err_otp_expired;
+
+  /// No description provided for @err_otp_attempts.
+  ///
+  /// In az, this message translates to:
+  /// **'Çox sayda cəhd. 10 dəqiqə sonra yenidən cəhd edin'**
+  String get err_otp_attempts;
+
+  /// No description provided for @err_otp_send_limit.
+  ///
+  /// In az, this message translates to:
+  /// **'Çox sayda kod istənilib. Bir az sonra yenidən cəhd edin'**
+  String get err_otp_send_limit;
+
+  /// No description provided for @err_email_send_failed.
+  ///
+  /// In az, this message translates to:
+  /// **'Məktubu göndərmək alınmadı. Yenidən cəhd edin'**
+  String get err_email_send_failed;
+
+  /// No description provided for @err_social_failed.
+  ///
+  /// In az, this message translates to:
+  /// **'Giriş alınmadı. Yenidən cəhd edin'**
+  String get err_social_failed;
+
+  /// No description provided for @err_social_email_unverified.
+  ///
+  /// In az, this message translates to:
+  /// **'Bu hesabın e-poçtu təsdiqlənməyib. E-poçt ilə daxil olun'**
+  String get err_social_email_unverified;
+
+  /// No description provided for @err_email_sign_in_required.
+  ///
+  /// In az, this message translates to:
+  /// **'Bu e-poçtla hesab artıq var. E-poçt ilə daxil olun'**
+  String get err_email_sign_in_required;
+
+  /// No description provided for @err_email_taken.
+  ///
+  /// In az, this message translates to:
+  /// **'Bu e-poçt başqa hesabda istifadə olunur'**
+  String get err_email_taken;
+
+  /// No description provided for @err_reauth_failed.
+  ///
+  /// In az, this message translates to:
+  /// **'Təsdiq alınmadı. Yenidən cəhd edin və ya kodu e-poçta göndərin'**
+  String get err_reauth_failed;
+
+  /// No description provided for @err_legal_version.
+  ///
+  /// In az, this message translates to:
+  /// **'Şərtlər yeniləndi. Zəhmət olmasa yenidən baxın'**
+  String get err_legal_version;
+
+  /// No description provided for @err_phone_not_allowed.
+  ///
+  /// In az, this message translates to:
+  /// **'Yalnız Azərbaycan mobil nömrələri qəbul edilir'**
+  String get err_phone_not_allowed;
+
+  /// No description provided for @err_service_exists.
+  ///
+  /// In az, this message translates to:
+  /// **'Bu adda xidmət artıq var'**
+  String get err_service_exists;
+
+  /// No description provided for @err_day_off_overlap.
+  ///
+  /// In az, this message translates to:
+  /// **'Bu tarixlər artıq istirahət günlərinə daxildir'**
+  String get err_day_off_overlap;
+
+  /// No description provided for @err_day_off_limit.
+  ///
+  /// In az, this message translates to:
+  /// **'İstirahət günlərinin sayı çox böyükdür'**
+  String get err_day_off_limit;
+
+  /// No description provided for @appt_overlap_confirm.
+  ///
+  /// In az, this message translates to:
+  /// **'Bu vaxtda artıq qeyd var. Yenə də saxlansın?'**
+  String get appt_overlap_confirm;
+
+  /// No description provided for @slug_taken.
+  ///
+  /// In az, this message translates to:
+  /// **'Bu link artıq tutulub'**
+  String get slug_taken;
+
+  /// No description provided for @slug_invalid.
+  ///
+  /// In az, this message translates to:
+  /// **'3–30 simvol: latın hərfləri, rəqəmlər, «-»'**
+  String get slug_invalid;
+
+  /// No description provided for @slug_reserved.
+  ///
+  /// In az, this message translates to:
+  /// **'Bu link istifadə edilə bilməz'**
+  String get slug_reserved;
+
+  /// No description provided for @err_slug_limit.
+  ///
+  /// In az, this message translates to:
+  /// **'Linki 30 gündə 3 dəfədən çox dəyişmək olmaz'**
+  String get err_slug_limit;
 }
 
 class _AppLocalizationsDelegate

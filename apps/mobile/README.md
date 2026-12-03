@@ -12,3 +12,16 @@ lib/
   main.dart
 ```
 
+
+## Run (UI-20)
+
+```bash
+flutter pub get
+dart run build_runner build --delete-conflicting-outputs   # freezed / json models
+# local backend (scripts/run-backend-local.sh), iOS simulator:
+flutter run --dart-define=API_BASE_URL=http://localhost:8080
+# UI work on mocks (debug only, ignored in release):
+flutter run --dart-define=USE_MOCKS=true
+```
+
+`API_BASE_URL` is the host only (OpenAPI paths include `/v1`); default `https://api.sheasy.az`.

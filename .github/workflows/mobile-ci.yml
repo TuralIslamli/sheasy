@@ -35,6 +35,8 @@ jobs:
       - run: flutter --version
       - run: flutter pub get
       - run: flutter gen-l10n
+      - name: Code generation (freezed, json_serializable)
+        run: dart run build_runner build --delete-conflicting-outputs
 
       - name: Analyze
         run: flutter analyze --no-fatal-infos
@@ -45,3 +47,35 @@ jobs:
         run: |
           files=$(find test -name '*_test.dart' ! -name '*_golden_test.dart')
           flutter test $files
+
+  # UI-20 / F-11: a release build made with USE_MOCKS=true must not contain the
+  # mock adapter. iOS only: the repo has no Android platform project yet.
+  release-no-mocks:
+    runs-on: macos-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.38.x
+          cache: true
+      - run: flutter pub get
+      - run: flutter gen-l10n
+      - run: dart run build_runner build --delete-conflicting-outputs
+      - name: iOS release build with USE_MOCKS=true
+        run: >
+          flutter build ios --release --no-codesign
+          --dart-define=USE_MOCKS=true
+          --split-debug-info=build/symbols
+      - name: No MockAdapter in release AOT
+        run: |
+          app=build/ios/iphoneos/Runner.app/Frameworks/App.framework/App
+          test -f "$app"
+          # Control: the symbols really describe our code.
+          grep -rqa AuthInterceptor build/symbols
+          if grep -qa MockAdapter "$app"; then echo "MockAdapter in App binary"; exit 1; fi
+          if grep -rqa MockAdapter build/symbols; then echo "MockAdapter in symbols"; exit 1; fi
+          echo "OK: no MockAdapter in release build"

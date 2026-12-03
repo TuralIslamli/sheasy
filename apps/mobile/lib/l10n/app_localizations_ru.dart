@@ -251,4 +251,76 @@ class AppLocalizationsRu extends AppLocalizations {
   @override
   String get cal_month_names =>
       'Январь,Февраль,Март,Апрель,Май,Июнь,Июль,Август,Сентябрь,Октябрь,Ноябрь,Декабрь';
+
+  @override
+  String get error_generic => 'Произошла ошибка. Попробуйте снова';
+
+  @override
+  String get offline => 'Нет подключения к интернету';
+
+  @override
+  String get session_expired => 'Сессия истекла. Войдите снова';
+
+  @override
+  String get err_rate_limited => 'Слишком много запросов. Попробуйте позже';
+
+  @override
+  String get err_otp_invalid => 'Неверный код';
+
+  @override
+  String get err_otp_expired => 'Срок действия кода истёк. Отправьте снова';
+
+  @override
+  String get err_otp_attempts => 'Слишком много попыток. Повторите через 10 минут';
+
+  @override
+  String get err_otp_send_limit => 'Запрошено слишком много кодов. Попробуйте позже';
+
+  @override
+  String get err_email_send_failed => 'Не удалось отправить письмо. Попробуйте снова';
+
+  @override
+  String get err_social_failed => 'Не удалось войти. Попробуйте снова';
+
+  @override
+  String get err_social_email_unverified => 'E-mail этого аккаунта не подтверждён. Войдите через e-mail';
+
+  @override
+  String get err_email_sign_in_required => 'Аккаунт с этим e-mail уже есть. Войдите через e-mail';
+
+  @override
+  String get err_email_taken => 'Этот e-mail используется в другом аккаунте';
+
+  @override
+  String get err_reauth_failed => 'Подтверждение не удалось. Попробуйте снова или получите код на e-mail';
+
+  @override
+  String get err_legal_version => 'Условия обновились. Пожалуйста, ознакомьтесь снова';
+
+  @override
+  String get err_phone_not_allowed => 'Принимаются только мобильные номера Азербайджана';
+
+  @override
+  String get err_service_exists => 'Услуга с таким названием уже есть';
+
+  @override
+  String get err_day_off_overlap => 'Эти даты уже входят в выходные';
+
+  @override
+  String get err_day_off_limit => 'Слишком много выходных периодов';
+
+  @override
+  String get appt_overlap_confirm => 'На это время уже есть запись. Всё равно сохранить?';
+
+  @override
+  String get slug_taken => 'Эта ссылка уже занята';
+
+  @override
+  String get slug_invalid => '3–30 символов: латиница, цифры, «-»';
+
+  @override
+  String get slug_reserved => 'Эту ссылку нельзя использовать';
+
+  @override
+  String get err_slug_limit => 'Ссылку можно менять не чаще 3 раз за 30 дней';
 }

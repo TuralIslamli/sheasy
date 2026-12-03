@@ -1,0 +1,106 @@
+import 'package:dio/dio.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
+
+/// Typed failure for every API call: `ErrorResponse.code` from the server,
+/// or [ApiError.network] when there was no response at all.
+class ApiError implements Exception {
+  const ApiError(this.code, {this.status, this.details, this.retryAfter});
+
+  static const network = 'NETWORK';
+  static const unknown = 'UNKNOWN';
+
+  final String code;
+  final int? status;
+  final Map<String, dynamic>? details;
+  final Duration? retryAfter;
+
+  bool get isOffline => code == network;
+  String get messageKey => apiErrorMessageKey(code);
+
+  factory ApiError.from(DioException e) {
+    final res = e.response;
+    if (res == null) {
+      return const ApiError(network);
+    }
+    final data = res.data;
+    final code = data is Map && data['code'] is String
+        ? data['code'] as String
+        : unknown;
+    final details = data is Map && data['details'] is Map
+        ? Map<String, dynamic>.from(data['details'] as Map)
+        : null;
+    final seconds = int.tryParse(res.headers.value('retry-after') ?? '');
+    return ApiError(
+      code,
+      status: res.statusCode,
+      details: details,
+      retryAfter: seconds == null ? null : Duration(seconds: seconds),
+    );
+  }
+
+  @override
+  String toString() => 'ApiError($code, $status)';
+}
+
+/// release-1 §9 + feature specs. Field-level codes (VALIDATION_ERROR,
+/// WORKING_HOURS_INVALID, DAY_OFF_INVALID) get `error_generic` here; screens
+/// refine them by `details`. Web-only codes map to `error_generic` (UI-20 AC).
+const apiErrorMessageKeys = <String, String>{
+  ApiError.network: 'offline',
+  'UNAUTHORIZED': 'session_expired',
+  'INVALID_REFRESH_TOKEN': 'session_expired',
+  'RATE_LIMITED': 'err_rate_limited',
+  'OTP_RESEND_TOO_EARLY': 'err_rate_limited',
+  'PHONE_NOT_ALLOWED': 'err_phone_not_allowed',
+  'OTP_INVALID': 'err_otp_invalid',
+  'OTP_EXPIRED': 'err_otp_expired',
+  'OTP_ATTEMPTS_EXCEEDED': 'err_otp_attempts',
+  'OTP_SEND_LIMIT': 'err_otp_send_limit',
+  'EMAIL_SEND_FAILED': 'err_email_send_failed',
+  'SOCIAL_TOKEN_INVALID': 'err_social_failed',
+  'PROVIDER_UNAVAILABLE': 'err_social_failed',
+  'SOCIAL_EMAIL_UNVERIFIED': 'err_social_email_unverified',
+  'EMAIL_SIGN_IN_REQUIRED': 'err_email_sign_in_required',
+  'EMAIL_TAKEN': 'err_email_taken',
+  'REAUTH_FAILED': 'err_reauth_failed',
+  'LEGAL_VERSION_MISMATCH': 'err_legal_version',
+  'SLUG_INVALID': 'slug_invalid',
+  'SLUG_RESERVED': 'slug_reserved',
+  'SLUG_TAKEN': 'slug_taken',
+  'SLUG_CHANGE_LIMIT': 'err_slug_limit',
+  'DAY_OFF_OVERLAP': 'err_day_off_overlap',
+  'DAY_OFF_LIMIT': 'err_day_off_limit',
+  'SERVICE_NAME_EXISTS': 'err_service_exists',
+  'APPOINTMENT_OVERLAP': 'appt_overlap_confirm',
+};
+
+String apiErrorMessageKey(String code) =>
+    apiErrorMessageKeys[code] ?? 'error_generic';
+
+/// Localized text for a key from [apiErrorMessageKeys].
+String apiErrorText(AppLocalizations l, String key) => switch (key) {
+      'offline' => l.offline,
+      'session_expired' => l.session_expired,
+      'err_rate_limited' => l.err_rate_limited,
+      'err_phone_not_allowed' => l.err_phone_not_allowed,
+      'err_otp_invalid' => l.err_otp_invalid,
+      'err_otp_expired' => l.err_otp_expired,
+      'err_otp_attempts' => l.err_otp_attempts,
+      'err_otp_send_limit' => l.err_otp_send_limit,
+      'err_email_send_failed' => l.err_email_send_failed,
+      'err_social_failed' => l.err_social_failed,
+      'err_social_email_unverified' => l.err_social_email_unverified,
+      'err_email_sign_in_required' => l.err_email_sign_in_required,
+      'err_email_taken' => l.err_email_taken,
+      'err_reauth_failed' => l.err_reauth_failed,
+      'err_legal_version' => l.err_legal_version,
+      'slug_invalid' => l.slug_invalid,
+      'slug_reserved' => l.slug_reserved,
+      'slug_taken' => l.slug_taken,
+      'err_slug_limit' => l.err_slug_limit,
+      'err_day_off_overlap' => l.err_day_off_overlap,
+      'err_day_off_limit' => l.err_day_off_limit,
+      'err_service_exists' => l.err_service_exists,
+      'appt_overlap_confirm' => l.appt_overlap_confirm,
+      _ => l.error_generic,
+    };

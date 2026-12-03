@@ -8,6 +8,8 @@ import 'package:sheasy/core/theme/app_theme.dart';
 import 'package:sheasy/features/home/presentation/home_screen.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
+import '../../test_me.dart';
+
 Future<void> _pumpHome(
   WidgetTester tester, {
   required ThemeMode mode,
@@ -19,6 +21,7 @@ Future<void> _pumpHome(
 
   await tester.pumpWidget(
     ProviderScope(
+      overrides: [meOverride],
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
         locale: const Locale('az'),
