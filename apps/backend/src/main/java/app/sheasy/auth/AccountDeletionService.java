@@ -1,0 +1,143 @@
+package app.sheasy.auth;
+
+import app.sheasy.auth.email.EmailTemplates;
+import app.sheasy.common.crypto.PiiHasher;
+import app.sheasy.common.error.ApiException;
+import app.sheasy.common.error.ErrorCode;
+import java.time.Duration;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
+
+/**
+ * Permanent account deletion (PROFILE-04, release-1 §6.15, D-46): confirmation, one database transaction, then Redis
+ * after commit with retries as {@link LogoutAllService}. Logs only user and business ids.
+ */
+@Service
+public class AccountDeletionService {
+
+    private static final Logger log = LoggerFactory.getLogger(AccountDeletionService.class);
+
+    private static final Duration DAY = Duration.ofHours(24);
+    private static final Duration SOCIAL_WINDOW = Duration.ofMinutes(15);
+    /** Pauses before the 2nd, 3rd and 4th Redis attempt after commit, as {@link LogoutAllService}. */
+    static final long[] RETRY_DELAYS_MILLIS = {100, 500, 2000};
+
+    private final EmailCodeService codes;
+    private final AuthRateLimitService rateLimits;
+    private final AuthLimits limits;
+    private final SessionService sessions;
+    private final PiiHasher hasher;
+    private final StringRedisTemplate redis;
+    private final JdbcTemplate jdbc;
+    private final TransactionTemplate tx;
+
+    public AccountDeletionService(EmailCodeService codes, AuthRateLimitService rateLimits, AuthLimits limits,
+                                  SessionService sessions, PiiHasher hasher, StringRedisTemplate redis, JdbcTemplate jdbc,
+                                  TransactionTemplate tx) {
+        this.codes = codes;
+        this.rateLimits = rateLimits;
+        this.limits = limits;
+        this.sessions = sessions;
+        this.hasher = hasher;
+        this.redis = redis;
+        this.jdbc = jdbc;
+        this.tx = tx;
+    }
+
+    /** Rule 1: a code to the account email; the challenge stores the caller's id. */
+    public EmailCodeService.StartedChallenge requestCode(UUID userId, AppLocale locale, String clientIp) {
+        rateLimits.hit("otp:user:account_deletion:" + userId, limits.userDaily(), DAY, RateLimitReason.USER_DAILY,
+                ErrorCode.OTP_SEND_LIMIT);
+        String email = jdbc.query("SELECT email FROM users WHERE id = ?", (rs, row) -> rs.getString("email"), userId)
+                .stream().findFirst().orElseThrow(AccountDeletionService::unauthorized);
+        EmailCodeService.SendClaim claim = codes.claimSend(CodePurpose.account_deletion, email, clientIp);
+        return codes.send(claim, email, Map.of("userId", userId.toString()),
+                code -> EmailTemplates.accountDeletion(email, locale, code));
+    }
+
+    /** Rules 2, 3, 4, 5: code variant. Nothing is deleted unless the code is right. */
+    public void deleteByCode(UUID userId, UUID challengeId, String code, String clientIp) {
+        codes.verify(challengeId, code, CodePurpose.account_deletion, userId, clientIp); // consumes the challenge
+        revokeStoredAppleTokens(userId);
+        delete(userId);
+    }
+
+    /**
+     * Rules 2a, 2b: Apple variant. Rate limit and «no Apple identity» are checked here; the token checks, the exchange of
+     * {@code authorizationCode} and the revocation come with AUTH-02.
+     */
+    public void deleteByApple(UUID userId, String identityToken, String authorizationCode, String rawNonce, String clientIp) {
+        rateLimits.hit("social:ip:" + hasher.hash(clientIp), limits.socialIp15Min(), SOCIAL_WINDOW, RateLimitReason.SOCIAL_IP,
+                ErrorCode.RATE_LIMITED);
+        if (jdbc.queryForList("SELECT 1 FROM auth_identities WHERE user_id = ? AND provider = 'apple'", userId).isEmpty()) {
+            log.warn("deletion_reauth_failed reason=no_identity userId={}", userId);
+            throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.REAUTH_FAILED, "Re-authentication failed");
+        }
+        // shortcut: AUTH-02 verifies the token (AppleIdentityTokenVerifier), exchanges and revokes, then calls delete(userId).
+        // Until AUTH-02 no Apple identity can be created, so this fail-closed branch is unreachable in production.
+        throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, ErrorCode.PROVIDER_UNAVAILABLE, "Provider unavailable");
+    }
+
+    /** Rule 3 (best effort, never fails the deletion). */
+    private void revokeStoredAppleTokens(UUID userId) {
+        // shortcut: AUTH-02 adds AppleTokenRevoker.revoke(userId) here and logs apple_revoke{result}; before AUTH-02 no
+        // Apple identity or token can exist.
+    }
+
+    /** Rules 4, 5, 8. */
+    private void delete(UUID userId) {
+        List<UUID> businesses = tx.execute(status -> {
+            List<UUID> owned = jdbc.query("SELECT b.id FROM businesses b JOIN business_members m ON m.business_id = b.id "
+                    + "WHERE m.user_id = ? AND m.role = 'owner' FOR UPDATE OF b", (rs, row) -> rs.getObject("id", UUID.class),
+                    userId);
+            // FK cascades remove the business data; business_slugs.business_id becomes NULL (slugs stay reserved, D-76).
+            owned.forEach(id -> jdbc.update("DELETE FROM businesses WHERE id = ?", id));
+            if (jdbc.update("DELETE FROM users WHERE id = ?", userId) == 0) {
+                throw unauthorized(); // already deleted by a parallel request; rolled back
+            }
+            return owned;
+        });
+        cleanRedis(userId);
+        log.info("user_deleted userId={} businessId={}", userId,
+                String.join(",", businesses.stream().map(UUID::toString).toList()));
+    }
+
+    /**
+     * Rule 5 after commit. When all attempts fail the deletion still answers 204: without the users row every access and
+     * refresh token is already rejected (JWT filter, D-83), and a repeated call would only get 401.
+     */
+    private void cleanRedis(UUID userId) {
+        for (int attempt = 0; ; attempt++) {
+            try {
+                sessions.revokeAllInRedis(userId);
+                redis.delete(List.of("otp:user:account_deletion:" + userId, "otp:user:email_change:" + userId,
+                        "logoutall:user:" + userId));
+                return;
+            } catch (RuntimeException e) {
+                if (attempt == RETRY_DELAYS_MILLIS.length) {
+                    log.error("account_deletion_redis_cleanup_failed userId={}", userId);
+                    return;
+                }
+                try {
+                    Thread.sleep(RETRY_DELAYS_MILLIS[attempt]);
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    log.error("account_deletion_redis_cleanup_failed userId={}", userId);
+                    return;
+                }
+            }
+        }
+    }
+
+    private static ApiException unauthorized() {
+        return new ApiException(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHORIZED, "Authentication required");
+    }
+}
