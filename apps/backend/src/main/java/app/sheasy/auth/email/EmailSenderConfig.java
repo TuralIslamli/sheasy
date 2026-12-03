@@ -24,6 +24,10 @@ public class EmailSenderConfig {
     @Bean
     public EmailSender emailSender(AuthProperties properties, ObjectMapper objectMapper, Environment environment) {
         AuthProperties.Email email = properties.email();
+        if (environment.acceptsProfiles(Profiles.of(MailpitEmailSender.PROFILE))) {
+            // Local acceptance mailbox (D-72); RequiredConfigGuard allows this profile only together with dev.
+            return new MailpitEmailSender(MailpitEmailSender.URL, objectMapper);
+        }
         String provider = email.provider();
         if (STUB.equals(provider)) {
             return new StubEmailSender();
