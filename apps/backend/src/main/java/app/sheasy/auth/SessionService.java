@@ -5,17 +5,20 @@ import app.sheasy.common.error.ErrorCode;
 import app.sheasy.config.SheasyProperties;
 import app.sheasy.devices.DeviceService;
 import app.sheasy.security.JwtService;
+import app.sheasy.user.UserRepository;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.Base64;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Optional;
 import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -25,6 +28,7 @@ import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Sessions (AUTH-01 rules 14–17, release-1 §6.4), reused by AUTH-02/03/04 and PROFILE-04.
@@ -73,12 +77,13 @@ public class SessionService {
             local userId, familyId, rotatedAt, childHash, superseded = f[1], f[2], f[3], f[4], f[5]
             if not userId then return {'invalid'} end
             local userKey = ARGV[6] .. userId
-            if not redis.call('ZSCORE', userKey, familyId) then return {'invalid'} end
-            if superseded == 'true' then return {'reuse', userId} end
+            local score = redis.call('ZSCORE', userKey, familyId)
+            if not score then return {'invalid'} end
+            if superseded == 'true' then return {'reuse', userId, familyId, score} end
             local now = tonumber(ARGV[2])
             if rotatedAt then
-              if now - tonumber(rotatedAt) > tonumber(ARGV[3]) then return {'reuse', userId} end
-              if childHash and redis.call('HEXISTS', ARGV[5] .. childHash, 'rotatedAt') == 1 then return {'reuse', userId} end
+              if now - tonumber(rotatedAt) > tonumber(ARGV[3]) then return {'reuse', userId, familyId, score} end
+              if childHash and redis.call('HEXISTS', ARGV[5] .. childHash, 'rotatedAt') == 1 then return {'reuse', userId, familyId, score} end
               if childHash and redis.call('EXISTS', ARGV[5] .. childHash) == 1 then
                 redis.call('HSET', ARGV[5] .. childHash, 'superseded', 'true')
               end
@@ -90,7 +95,7 @@ public class SessionService {
             redis.call('HSET', child, 'userId', userId, 'familyId', familyId)
             redis.call('PEXPIRE', child, ARGV[4])
             redis.call('PEXPIRE', userKey, ARGV[4])
-            return {'rotated', userId}
+            return {'rotated', userId, familyId, score}
             """, List.class);
 
     private static final RedisScript<Long> REVOKE_ALL_BUT = new DefaultRedisScript<>("""
@@ -108,11 +113,13 @@ public class SessionService {
     private final Clock clock;
     private final long accessTtlSeconds;
     private final DeviceService devices;
+    private final UserRepository users;
     private final SecureRandom random = new SecureRandom();
 
     public SessionService(StringRedisTemplate redis, JwtService jwtService, JdbcTemplate jdbc, Clock clock,
-                          SheasyProperties properties, DeviceService devices) {
+                          SheasyProperties properties, DeviceService devices, UserRepository users) {
         this.devices = devices;
+        this.users = users;
         this.redis = redis;
         this.jwtService = jwtService;
         this.jdbc = jdbc;
@@ -133,7 +140,9 @@ public class SessionService {
      * Rotates a refresh token (rule 15).
      *
      * @throws ApiException {@code 401 INVALID_REFRESH_TOKEN} for unknown, expired, revoked or reused tokens; on reuse all
-     *                      sessions of the user are revoked and {@code tokens_valid_after} moves to now
+     *                      sessions of the user are revoked and {@code tokens_valid_after} moves to now; a family started
+     *                      before {@code tokens_valid_after} is dropped without that revocation (it survived a failed Redis
+     *                      half of logout-all or reuse, and its old token must not end the sessions started after it)
      */
     public Tokens refresh(String refreshToken) {
         if (refreshToken.length() > MAX_TOKEN_LENGTH) {
@@ -144,14 +153,22 @@ public class SessionService {
                 Long.toString(clock.millis()), Long.toString(REUSE_GRACE.toMillis()), Long.toString(REFRESH_TTL.toMillis()),
                 TOKEN, USER);
         String status = String.valueOf(result.get(0));
+        if (!"rotated".equals(status) && !"reuse".equals(status)) {
+            throw invalid();
+        }
+        UUID userId = UUID.fromString(String.valueOf(result.get(1)));
+        long familyStartedAt = (long) Double.parseDouble(String.valueOf(result.get(3))); // ZSCORE is a double string
+        Optional<Instant> validAfter = users.findTokensValidAfterById(userId);
+        // Strict < in ms: tokens_valid_after has µs, and sign-up writes it and issues the first family in the same ms.
+        if (validAfter.isEmpty() || familyStartedAt < validAfter.get().toEpochMilli()) {
+            redis.opsForZSet().remove(USER + userId, String.valueOf(result.get(2)));
+            throw invalid();
+        }
         if ("rotated".equals(status)) {
-            return tokens(UUID.fromString(String.valueOf(result.get(1))), newToken);
+            return tokens(userId, newToken);
         }
-        if ("reuse".equals(status)) {
-            UUID userId = UUID.fromString(String.valueOf(result.get(1)));
-            revokeAll(userId);
-            log.warn("refresh_token_reuse userId={}", userId);
-        }
+        revokeAll(userId);
+        log.warn("refresh_token_reuse userId={}", userId);
         throw invalid();
     }
 
@@ -168,11 +185,37 @@ public class SessionService {
         }
     }
 
-    /** Revokes every session and device of the user and every access token issued before now (reuse, AUTH-04, AUTH-03). */
+    /**
+     * Refresh-token reuse: Redis first (the thief's refresh token must die at once), then the database half. Logout-all
+     * (AUTH-04) calls the two halves itself: database in one transaction, Redis after commit with retries.
+     */
     public void revokeAll(UUID userId) {
-        redis.delete(USER + userId);
+        revokeAllInRedis(userId);
+        revokeAllInDb(userId);
+    }
+
+    /**
+     * Database half of the revocation: {@code tokens_valid_after = now} and all devices of the user (F-1: a stolen
+     * session must not keep receiving push), in one transaction when called through the bean (AUTH-04).
+     *
+     * @return number of devices deleted
+     */
+    @Transactional
+    public int revokeAllInDb(UUID userId) {
         jdbc.update("UPDATE users SET tokens_valid_after = ?, updated_at = ? WHERE id = ?", now(), now(), userId);
-        devices.deleteAll(userId); // F-1: a stolen session must not keep receiving push
+        return devices.deleteAll(userId);
+    }
+
+    /**
+     * Redis half: dropping {@code rt:user:{userId}} invalidates every family, including {@code superseded} children,
+     * because a token is valid only while its family is in that set. Idempotent.
+     *
+     * @return number of families that were active
+     */
+    public long revokeAllInRedis(UUID userId) {
+        Long families = redis.opsForZSet().zCard(USER + userId);
+        redis.delete(USER + userId);
+        return families == null ? 0 : families;
     }
 
     /** Revokes every session of the user except the family of {@code keepRefreshToken} (AUTH-03). */
