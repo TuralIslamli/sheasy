@@ -29,7 +29,8 @@ class LogoutAllRedisFailureTest extends AuthIntegrationTest {
 
     /** Swaps Redis inside the shared SessionService bean for the test (no extra Spring context, as PublicBookingRedisFailureTest). */
     private void swapRedis(StringRedisTemplate template) {
-        ReflectionTestUtils.setField(AopTestUtils.getTargetObject(sessions), "redis", template);
+        Object target = AopTestUtils.getTargetObject(sessions); // Object: otherwise javac picks setField(Class, ...)
+        ReflectionTestUtils.setField(target, "redis", template);
     }
 
     @AfterEach
