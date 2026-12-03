@@ -24,7 +24,8 @@ import org.springframework.core.env.ConfigurableEnvironment;
  *   <li>in {@code stg}/{@code prod} {@code WEB_INTERNAL_KEY} has at least 32 bytes (release-1 §6.13 rule 11, Leyla
  *       BOOKING-01 F-3);</li>
  *   <li>in {@code prod} {@code EMAIL_PROVIDER=stub} is forbidden in any letter case: sign-in codes would never be
- *       delivered (D-66).</li>
+ *       delivered (D-66);</li>
+ *   <li>the local mailbox profile {@code mailpit} is allowed only together with {@code dev} (local acceptance, D-72).</li>
  * </ul>
  * The error lists variable names only, never values.
  */
@@ -32,6 +33,7 @@ public class RequiredConfigGuard implements EnvironmentPostProcessor, Ordered {
 
     static final Set<String> KNOWN_PROFILES = Set.of("dev", "test", "stg", "prod");
     static final Set<String> DEPLOYED_PROFILES = Set.of("stg", "prod");
+    static final String MAILPIT_PROFILE = "mailpit";
 
     static final List<String> REQUIRED_IN_DEPLOYED = List.of(
             "DB_URL", "DB_USER", "DB_PASSWORD", "REDIS_URL",
@@ -53,6 +55,9 @@ public class RequiredConfigGuard implements EnvironmentPostProcessor, Ordered {
         if (active.size() != 1) {
             throw new IllegalStateException(
                     "Exactly one of the profiles " + KNOWN_PROFILES + " must be active, got " + active);
+        }
+        if (Arrays.asList(environment.getActiveProfiles()).contains(MAILPIT_PROFILE) && !"dev".equals(active.get(0))) {
+            throw new IllegalStateException("Profile 'mailpit' is allowed only together with 'dev'");
         }
         if (!DEPLOYED_PROFILES.contains(active.get(0))) {
             return;

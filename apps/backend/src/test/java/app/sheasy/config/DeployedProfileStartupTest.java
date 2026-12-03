@@ -231,6 +231,15 @@ class DeployedProfileStartupTest {
                 .hasStackTraceContaining("sheasy.push.token-url must be https://oauth2.googleapis.com");
     }
 
+    /** D-72: the local mailbox profile cannot be switched on outside dev, even with full configuration. */
+    @ParameterizedTest
+    @ValueSource(strings = {"prod", "stg", "test"})
+    void mailpitProfileFailsStartupOutsideDev(String profile) {
+        assertThatThrownBy(() -> new SpringApplicationBuilder(SheasyApplication.class)
+                .profiles(profile, "mailpit").properties(fullConfig()).run().close())
+                .hasStackTraceContaining("Profile 'mailpit' is allowed only together with 'dev'");
+    }
+
     @Test
     void startingWithoutProfileFails() {
         assertThatThrownBy(() -> new SpringApplicationBuilder(SheasyApplication.class).properties(fullConfig()).run().close())

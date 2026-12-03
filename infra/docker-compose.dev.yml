@@ -1,4 +1,4 @@
-# Local development: PostgreSQL 16 + Redis 7.
+# Local development: PostgreSQL 16 + Redis 7 + Mailpit (local mailbox, D-72).
 # Usage (from repo root):
 #   cp infra/.env.example infra/.env      # once; local-only values, never commit infra/.env
 #   docker compose -f infra/docker-compose.dev.yml up -d
@@ -37,6 +37,15 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+    restart: unless-stopped
+
+  # Catches every email of the backend started with SPRING_PROFILES_ACTIVE=dev,mailpit; nothing leaves the Mac.
+  # Mailbox in the browser: http://localhost:8025 (docs/infra/local-mailbox.md). Messages live in memory only.
+  mailpit:
+    image: axllent/mailpit:v1.34.1
+    container_name: sheasy-mailpit-dev
+    ports:
+      - "127.0.0.1:8025:8025"
     restart: unless-stopped
 
 volumes:
