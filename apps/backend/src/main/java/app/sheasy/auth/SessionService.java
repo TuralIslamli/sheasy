@@ -98,15 +98,6 @@ public class SessionService {
             return {'rotated', userId, familyId, score}
             """, List.class);
 
-    private static final RedisScript<Long> REVOKE_ALL_BUT = new DefaultRedisScript<>("""
-            local members = redis.call('ZRANGE', KEYS[1], 0, -1)
-            local removed = 0
-            for _, m in ipairs(members) do
-              if m ~= ARGV[1] then redis.call('ZREM', KEYS[1], m); removed = removed + 1 end
-            end
-            return removed
-            """, Long.class);
-
     private final StringRedisTemplate redis;
     private final JwtService jwtService;
     private final JdbcTemplate jdbc;
@@ -216,12 +207,6 @@ public class SessionService {
         Long families = redis.opsForZSet().zCard(USER + userId);
         redis.delete(USER + userId);
         return families == null ? 0 : families;
-    }
-
-    /** Revokes every session of the user except the family of {@code keepRefreshToken} (AUTH-03). */
-    public void revokeAllExcept(UUID userId, String keepRefreshToken) {
-        Object family = redis.opsForHash().get(TOKEN + sha256(keepRefreshToken), "familyId");
-        redis.execute(REVOKE_ALL_BUT, List.of(USER + userId), family == null ? "" : family.toString());
     }
 
     /**
