@@ -1,0 +1,449 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:permission_handler/permission_handler.dart';
+import 'package:share_plus/share_plus.dart';
+import 'package:sheasy/core/theme/text_styles.dart';
+import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
+import 'package:sheasy/features/online_booking/presentation/widgets/buffer_picker.dart';
+import 'package:sheasy/features/online_booking/presentation/widgets/readiness_checklist.dart';
+import 'package:sheasy/features/online_booking/presentation/widgets/share_link_card.dart';
+import 'package:sheasy/features/online_booking/presentation/widgets/slug_edit_sheet.dart';
+import 'package:sheasy/features/services/presentation/services_screen.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
+
+/// Placeholder route name for the «İş qrafiki» shortcut. UI-24 ships
+/// ScheduleScreen but navigates to it via MaterialPageRoute (no named route),
+/// so this is not registered anywhere yet. See TODO(UI-24) in
+/// [_Body._navigateToSchedule].
+const kScheduleRoute = '/settings/schedule';
+
+/// Entry point: Settings → «Online qeyd» (UI-28).
+class OnlineBookingScreen extends ConsumerWidget {
+  const OnlineBookingScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(profileNotifierProvider);
+
+    return Scaffold(
+      backgroundColor: context.tokens.bgScreen,
+      appBar: AppBar(
+        backgroundColor: context.tokens.bgScreen,
+        elevation: 0,
+        title: Text(
+          AppLocalizations.of(context).ob_title,
+          style: AppTextStyles.titleSm()
+              .copyWith(color: context.tokens.textPrimary),
+        ),
+        leading: BackButton(color: context.tokens.textPrimary),
+      ),
+      body: state.isLoading && state.me == null
+          ? const _Skeleton()
+          : state.me == null
+              ? _ErrorState(
+                  errorCode: state.errorCode,
+                  onRetry: () =>
+                      ref.read(profileNotifierProvider.notifier).refresh(),
+                )
+              : _Body(state: state),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Body
+// ---------------------------------------------------------------------------
+
+class _Body extends ConsumerWidget {
+  const _Body({required this.state});
+
+  final ProfileState state;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final me = state.me!;
+    final l10n = AppLocalizations.of(context);
+    final notifier = ref.read(profileNotifierProvider.notifier);
+    final profile = me.profile;
+    final isReady = me.bookingReadiness.ready;
+
+    return RefreshIndicator(
+      onRefresh: () => notifier.refresh(),
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 112),
+        children: [
+          // Push notifications warning
+          if (!_pushEnabled()) ...[
+            _PushWarningBanner(onOpenSettings: () => openAppSettings()),
+            const SizedBox(height: AppSpace.s5),
+          ],
+
+          if (isReady) ...[
+            // --- READY STATE ---
+            ShareLinkCard(
+              publicUrl: profile.publicUrl,
+              onCopy: () => _copyLink(context, profile.publicUrl, l10n),
+              onShare: () => _shareLink(context, profile.publicUrl, l10n),
+              onEdit: () async {
+                final changed = await showSlugEditSheet(
+                  context,
+                  currentSlug: profile.slug,
+                );
+                if (changed) {
+                  await notifier.refresh();
+                }
+              },
+            ),
+            const SizedBox(height: AppSpace.s3),
+
+            // Phone shown to client
+            _InfoRow(
+              label: l10n.ob_phone_shown,
+              value: profile.contactPhone != null
+                  ? _formatPhone(profile.contactPhone!)
+                  : '—',
+              onTap: () => _navigateToProfileEdit(context),
+            ),
+            const SizedBox(height: AppSpace.s5),
+
+            // Booking enabled switch
+            _SwitchRow(
+              label: l10n.ob_booking_enabled,
+              value: profile.bookingEnabled,
+              onChanged: (v) => notifier.updateBookingSettings(bookingEnabled: v),
+            ),
+            const SizedBox(height: AppSpace.s5),
+
+            // Buffer picker
+            BufferPicker(
+              value: profile.bufferMinutes,
+              onChanged: (v) =>
+                  notifier.updateBookingSettings(bufferMinutes: v),
+            ),
+            const SizedBox(height: AppSpace.s5),
+
+            // Working hours shortcut
+            _NavRow(
+              label: l10n.ob_schedule_row,
+              onTap: () => _navigateToSchedule(context),
+            ),
+          ] else ...[
+            // --- NOT READY STATE ---
+            ReadinessChecklist(
+              missing: me.bookingReadiness.missing,
+              onItem: (key) => _handleChecklistItem(context, ref, key),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  // TODO(UI-29): replace with real permission check (permission_handler).
+  // Returns true so the warning banner stays hidden until UI-29 lands.
+  bool _pushEnabled() => true;
+
+  void _copyLink(
+      BuildContext context, String url, AppLocalizations l10n) async {
+    await Clipboard.setData(ClipboardData(text: url));
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(l10n.ob_copied),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    }
+  }
+
+  void _shareLink(BuildContext context, String url, AppLocalizations l10n) {
+    // spec business-rule 1: share text in the UI locale.
+    final locale = Localizations.localeOf(context).languageCode;
+    final text = switch (locale) {
+      'ru' => 'Запишитесь ко мне онлайн: $url',
+      'en' => 'Book with me online: $url',
+      _ => 'Mənə online yazılın: $url',
+    };
+    // Opens the native share sheet with the localized text + publicUrl.
+    Share.share(text);
+  }
+
+  String _formatPhone(String phone) {
+    // +994501234567 → +994 50 123-45-67
+    if (phone.startsWith('+994') && phone.length == 13) {
+      return '+994 ${phone.substring(4, 6)} ${phone.substring(6, 9)}-${phone.substring(9, 11)}-${phone.substring(11)}';
+    }
+    return phone;
+  }
+
+  void _navigateToProfileEdit(BuildContext context) {
+    // TODO(UI-30): navigate to the profile edit screen (focus the phone field
+    // for the contact_phone shortcut). Placeholder pops back for now.
+    Navigator.of(context).pop();
+  }
+
+  void _navigateToSchedule(BuildContext context) {
+    // TODO(UI-24): replace with a direct push to ScheduleScreen once the
+    // feat/UI-24-working-hours-settings branch is merged (it navigates via
+    // MaterialPageRoute → const ScheduleScreen(), not a named route). Until
+    // then there is no registered route, so we surface a placeholder and log
+    // the attempt instead of failing silently.
+    try {
+      Navigator.of(context).pushNamed(kScheduleRoute);
+    } catch (e, st) {
+      debugPrint('OnlineBooking: schedule route "$kScheduleRoute" not '
+          'registered yet (UI-24 pending): $e\n$st');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(AppLocalizations.of(context).ob_schedule_soon)),
+      );
+    }
+  }
+
+  void _handleChecklistItem(
+      BuildContext context, WidgetRef ref, String key) {
+    switch (key) {
+      case 'display_name':
+        _navigateToProfileEdit(context);
+      case 'contact_phone':
+        _navigateToProfileEdit(context);
+      case 'services':
+        Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const ServicesScreen()));
+      case 'working_hours':
+        _navigateToSchedule(context);
+      case 'booking_disabled':
+        // scroll to the switch — for now toggle it
+        ref
+            .read(profileNotifierProvider.notifier)
+            .updateBookingSettings(bookingEnabled: true);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Sub-widgets
+// ---------------------------------------------------------------------------
+
+class _SwitchRow extends StatelessWidget {
+  const _SwitchRow({
+    required this.label,
+    required this.value,
+    required this.onChanged,
+  });
+
+  final String label;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: AppTextStyles.labelLg().copyWith(color: t.textPrimary),
+          ),
+        ),
+        Switch(
+          value: value,
+          onChanged: onChanged,
+          activeThumbColor: t.textOnAccent,
+          activeTrackColor: t.accentFill,
+        ),
+      ],
+    );
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({
+    required this.label,
+    required this.value,
+    this.onTap,
+  });
+
+  final String label;
+  final String value;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: AppSpace.s2),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    label,
+                    style: AppTextStyles.bodySm()
+                        .copyWith(color: t.textSecondary),
+                  ),
+                  Text(
+                    value,
+                    style: AppTextStyles.labelLg()
+                        .copyWith(color: t.textPrimary),
+                  ),
+                ],
+              ),
+            ),
+            if (onTap != null)
+              Icon(LucideIcons.chevronRight,
+                  size: AppSize.iconMd, color: t.textSecondary),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _NavRow extends StatelessWidget {
+  const _NavRow({required this.label, required this.onTap});
+
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Material(
+      color: t.bgSurface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        side: BorderSide(color: t.borderDefault),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.s4),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    label,
+                    style: AppTextStyles.labelLg()
+                        .copyWith(color: t.textPrimary),
+                  ),
+                ),
+                Icon(LucideIcons.chevronRight,
+                    size: AppSize.iconMd, color: t.textSecondary),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PushWarningBanner extends StatelessWidget {
+  const _PushWarningBanner({required this.onOpenSettings});
+
+  final VoidCallback onOpenSettings;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final l10n = AppLocalizations.of(context);
+    return Container(
+      padding: const EdgeInsets.all(AppSpace.s3),
+      decoration: BoxDecoration(
+        color: t.statusWarningSubtle,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+        border: Border.all(color: t.statusWarning.withValues(alpha: 0.4)),
+      ),
+      child: Row(
+        children: [
+          Icon(LucideIcons.bellOff, size: AppSize.iconMd, color: t.statusWarning),
+          const SizedBox(width: AppSpace.s3),
+          Expanded(
+            child: Text(
+              l10n.ob_push_disabled,
+              style: AppTextStyles.bodySm().copyWith(color: t.textPrimary),
+            ),
+          ),
+          const SizedBox(width: AppSpace.s2),
+          GestureDetector(
+            onTap: onOpenSettings,
+            child: Text(
+              l10n.ob_open_settings,
+              style: AppTextStyles.labelSm().copyWith(color: t.textAccent),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Loading / error states
+// ---------------------------------------------------------------------------
+
+class _Skeleton extends StatelessWidget {
+  const _Skeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    Widget block(double h) => Container(
+          height: h,
+          margin: const EdgeInsets.only(bottom: 12),
+          decoration: BoxDecoration(
+            color: t.bgSurface,
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+          ),
+        );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+      child: Column(
+          children: [block(80), block(56), block(96), block(56)]),
+    );
+  }
+}
+
+class _ErrorState extends StatelessWidget {
+  const _ErrorState({this.errorCode, required this.onRetry});
+
+  final String? errorCode;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final l10n = AppLocalizations.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              l10n.cal_error_title,
+              style: AppTextStyles.titleSm().copyWith(color: t.textPrimary),
+            ),
+            const SizedBox(height: 8),
+            TextButton(
+              onPressed: onRetry,
+              child: Text(l10n.retry),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

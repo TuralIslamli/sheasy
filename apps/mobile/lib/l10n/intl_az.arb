@@ -225,5 +225,26 @@
   "a11y_edit_day": "Redaktə et",
   "a11y_delete_break": "Fasiləni sil {time}",
   "@a11y_delete_break": {"placeholders": {"time": {"type": "String"}}},
-  "a11y_time_picker": "Vaxt seçimi, 15 dəqiqə addımı"
+  "a11y_time_picker": "Vaxt seçimi, 15 dəqiqə addımı",
+
+  "ob_title": "Online qeyd",
+  "ob_copy": "Kopyala",
+  "ob_share": "Paylaş",
+  "ob_copied": "Kopyalandı",
+  "ob_booking_enabled": "Online qeyd aktivdir",
+  "ob_buffer_title": "Qeydlər arasında fasilə",
+  "ob_slug_change": "Linki dəyiş",
+  "ob_slug_edit_title": "Linki dəyiş",
+  "ob_slug_old_works": "Köhnə link də işləyəcək",
+  "ob_phone_shown": "Nömrəniz qeydiyyatdan sonra müştəriyə göstərilir",
+  "ob_schedule_row": "İş qrafiki",
+  "ob_readiness_title": "Online qeydi aktivləşdirin",
+  "ob_missing_display_name": "Adınızı yazın",
+  "ob_missing_contact_phone": "Telefon nömrənizi yazın",
+  "ob_missing_services": "Ən azı 1 xidmət əlavə edin",
+  "ob_missing_working_hours": "İş saatlarını təyin edin",
+  "ob_missing_booking_disabled": "Online qeydi aktiv edin",
+  "ob_push_disabled": "Bildirişlər söndürülüb — yeni qeydlər haqqında xəbərdarlıq almayacaqsınız",
+  "ob_open_settings": "Ayarları aç",
+  "ob_schedule_soon": "İş qrafiki ekranı tezliklə hazır olacaq"
 }

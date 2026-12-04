@@ -1,0 +1,202 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sheasy/core/api/api_error.dart';
+import 'package:sheasy/core/api/api_models.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
+import 'package:sheasy/features/online_booking/data/online_booking_repository.dart';
+
+/// Shared profile provider used by UI-22 (onboarding) and UI-28.
+/// UI-22 defines its own provider; here we re-expose the same session-backed
+/// data, resolved from [sessionProvider].
+///
+/// For UI-28 we add booking-specific mutation methods on [ProfileNotifier].
+/// Note: [meProvider] fetches `GET /v1/me` on first use.
+final onlineBookingRepositoryProvider =
+    Provider<OnlineBookingRepository>((ref) {
+  return OnlineBookingRepository(ref.watch(apiClientProvider));
+});
+
+// ---------------------------------------------------------------------------
+// Profile notifier (booking settings mutations)
+// ---------------------------------------------------------------------------
+
+/// Thin state wrapper around the most recent [MeResponse].
+/// Loading → data → data (after PATCH) or error.
+class ProfileState {
+  const ProfileState({this.me, this.isLoading = false, this.errorCode});
+
+  final MeResponse? me;
+  final bool isLoading;
+  final String? errorCode;
+
+  ProfileState copyWith({
+    MeResponse? me,
+    bool? isLoading,
+    String? errorCode,
+    bool clearError = false,
+  }) {
+    return ProfileState(
+      me: me ?? this.me,
+      isLoading: isLoading ?? this.isLoading,
+      errorCode: clearError ? null : (errorCode ?? this.errorCode),
+    );
+  }
+}
+
+class ProfileNotifier extends StateNotifier<ProfileState> {
+  ProfileNotifier(this._repo, this._dio) : super(const ProfileState()) {
+    _load();
+  }
+
+  final OnlineBookingRepository _repo;
+
+  /// Raw Dio client needed to call GET /v1/me (reuses [apiClientProvider]).
+  final dynamic _dio;
+
+  Future<void> _load() async {
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      final r = await _dio.get<Map<String, dynamic>>('/v1/me');
+      state = state.copyWith(
+          isLoading: false,
+          me: MeResponse.fromJson(r.data as Map<String, dynamic>));
+    } on ApiError catch (e) {
+      state = state.copyWith(isLoading: false, errorCode: e.code);
+    } catch (_) {
+      state = state.copyWith(isLoading: false, errorCode: ApiError.network);
+    }
+  }
+
+  Future<void> refresh() => _load();
+
+  Future<void> updateBookingSettings({
+    bool? bookingEnabled,
+    int? bufferMinutes,
+  }) async {
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      final me = await _repo.updateBookingSettings(
+          bookingEnabled: bookingEnabled, bufferMinutes: bufferMinutes);
+      state = state.copyWith(isLoading: false, me: me);
+    } on ApiError catch (e) {
+      state = state.copyWith(isLoading: false, errorCode: e.code);
+    }
+  }
+}
+
+final profileNotifierProvider =
+    StateNotifierProvider<ProfileNotifier, ProfileState>((ref) {
+  return ProfileNotifier(
+    ref.watch(onlineBookingRepositoryProvider),
+    ref.watch(apiClientProvider),
+  );
+});
+
+// ---------------------------------------------------------------------------
+// Slug availability notifier
+// ---------------------------------------------------------------------------
+
+enum SlugCheckStatus { idle, loading, available, invalid, reserved, taken, limitReached }
+
+class SlugAvailabilityState {
+  const SlugAvailabilityState({
+    this.status = SlugCheckStatus.idle,
+    this.saving = false,
+    this.saveError,
+  });
+
+  final SlugCheckStatus status;
+  final bool saving;
+  final String? saveError;
+
+  SlugAvailabilityState copyWith({
+    SlugCheckStatus? status,
+    bool? saving,
+    String? saveError,
+    bool clearSaveError = false,
+  }) =>
+      SlugAvailabilityState(
+        status: status ?? this.status,
+        saving: saving ?? this.saving,
+        saveError: clearSaveError ? null : (saveError ?? this.saveError),
+      );
+}
+
+class SlugAvailabilityNotifier extends StateNotifier<SlugAvailabilityState> {
+  SlugAvailabilityNotifier(this._repo) : super(const SlugAvailabilityState());
+
+  final OnlineBookingRepository _repo;
+  Timer? _debounce;
+
+  /// Triggers debounced availability check (400 ms, spec §business-rules 2).
+  void onValueChanged(String value) {
+    _debounce?.cancel();
+    if (value.isEmpty) {
+      state = const SlugAvailabilityState();
+      return;
+    }
+    state = state.copyWith(status: SlugCheckStatus.loading, clearSaveError: true);
+    _debounce = Timer(const Duration(milliseconds: 400), () => _check(value));
+  }
+
+  Future<void> _check(String value) async {
+    try {
+      final result = await _repo.checkSlugAvailability(value);
+      if (!mounted) return;
+      if (result.available) {
+        state = state.copyWith(status: SlugCheckStatus.available);
+      } else {
+        final s = switch (result.reason) {
+          'invalid' => SlugCheckStatus.invalid,
+          'reserved' => SlugCheckStatus.reserved,
+          'taken' => SlugCheckStatus.taken,
+          _ => SlugCheckStatus.invalid,
+        };
+        state = state.copyWith(status: s);
+      }
+    } on ApiError catch (e) {
+      if (!mounted) return;
+      if (e.code == 'SLUG_CHANGE_LIMIT') {
+        state = state.copyWith(status: SlugCheckStatus.limitReached);
+      } else {
+        state = state.copyWith(status: SlugCheckStatus.idle);
+      }
+    }
+  }
+
+  Future<bool> save(String slug) async {
+    state = state.copyWith(saving: true, clearSaveError: true);
+    try {
+      await _repo.updateSlug(slug);
+      if (!mounted) return false;
+      state = state.copyWith(saving: false);
+      return true;
+    } on ApiError catch (e) {
+      if (!mounted) return false;
+      if (e.code == 'SLUG_CHANGE_LIMIT') {
+        state = state.copyWith(
+            saving: false, status: SlugCheckStatus.limitReached);
+      } else {
+        state = state.copyWith(saving: false, saveError: e.code);
+      }
+      return false;
+    }
+  }
+
+  void reset() {
+    _debounce?.cancel();
+    state = const SlugAvailabilityState();
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    super.dispose();
+  }
+}
+
+final slugAvailabilityProvider =
+    StateNotifierProvider.autoDispose<SlugAvailabilityNotifier, SlugAvailabilityState>(
+  (ref) => SlugAvailabilityNotifier(ref.watch(onlineBookingRepositoryProvider)),
+);

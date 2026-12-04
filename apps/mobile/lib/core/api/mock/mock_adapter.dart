@@ -56,7 +56,13 @@ class MockAdapter implements HttpClientAdapter {
     'PATCH /v1/me/profile': (o) {
       final b = Map<String, dynamic>.from(o.data as Map);
       final profile = _me['profile'] as Map<String, Object?>;
-      for (final k in ['displayName', 'contactPhone', 'sectors']) {
+      for (final k in [
+        'displayName',
+        'contactPhone',
+        'sectors',
+        'bookingEnabled',
+        'bufferMinutes',
+      ]) {
         if (b.containsKey(k)) profile[k] = b[k];
       }
       if (b['onboardingCompleted'] == true) {
@@ -65,6 +71,30 @@ class MockAdapter implements HttpClientAdapter {
       return (200, _me, null);
     },
     'GET /v1/me/working-hours': (_) => (200, _workingHours(), null),
+    // UI-28 slug management. A few reserved/taken examples for manual QA.
+    'GET /v1/me/profile/slug-availability': (o) {
+      final value = (o.uri.queryParameters['value'] ?? '').toLowerCase();
+      if (value.length < 3 || value.length > 30 ||
+          !RegExp(r'^[a-z0-9-]+$').hasMatch(value)) {
+        return (200, {'available': false, 'reason': 'invalid'}, null);
+      }
+      if (['admin', 'sheasy', 'api', 'www'].contains(value)) {
+        return (200, {'available': false, 'reason': 'reserved'}, null);
+      }
+      if (value == 'taken') {
+        return (200, {'available': false, 'reason': 'taken'}, null);
+      }
+      return (200, {'available': true}, null);
+    },
+    'PUT /v1/me/profile/slug': (o) {
+      final slug = (o.data as Map)['slug'] as String;
+      final profile = _me['profile'] as Map<String, Object?>;
+      profile
+        ..['slug'] = slug
+        ..['slugCustomized'] = true
+        ..['publicUrl'] = 'https://sheasy.az/$slug';
+      return (200, {'slug': slug}, null);
+    },
     'PUT /v1/me/working-hours': (o) => (200, o.data as Object, null),
     'GET /v1/me/schedule-conflicts': (_) => (200, {'total': 0, 'items': <Object>[]}, null),
     'POST /v1/auth/refresh': (_) => (200, _tokens, null),

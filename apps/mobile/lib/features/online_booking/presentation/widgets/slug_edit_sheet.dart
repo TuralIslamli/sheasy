@@ -1,0 +1,200 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/theme/text_styles.dart';
+import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/labeled_text_field.dart';
+import 'package:sheasy/core/widgets/primary_button.dart';
+import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
+
+/// Bottom sheet for editing the master's public slug.
+/// Spec business-rule 2: lower-case a–z 0–9 -, length 3–30.
+Future<bool> showSlugEditSheet(
+    BuildContext context, {required String currentSlug}) async {
+  final result = await showModalBottomSheet<bool>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    builder: (_) => _SlugEditSheet(currentSlug: currentSlug),
+  );
+  return result ?? false;
+}
+
+class _SlugEditSheet extends ConsumerStatefulWidget {
+  const _SlugEditSheet({required this.currentSlug});
+
+  final String currentSlug;
+
+  @override
+  ConsumerState<_SlugEditSheet> createState() => _SlugEditSheetState();
+}
+
+class _SlugEditSheetState extends ConsumerState<_SlugEditSheet> {
+  late final TextEditingController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = TextEditingController(text: widget.currentSlug);
+    // Trigger an initial check for the current slug value.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      ref.read(slugAvailabilityProvider.notifier).onValueChanged(widget.currentSlug);
+    });
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final l10n = AppLocalizations.of(context);
+    final slugState = ref.watch(slugAvailabilityProvider);
+    final notifier = ref.read(slugAvailabilityProvider.notifier);
+
+    final canSave = slugState.status == SlugCheckStatus.available &&
+        !slugState.saving;
+
+    return Padding(
+      padding:
+          EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: Container(
+        decoration: BoxDecoration(
+          color: t.bgSurface,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        ),
+        padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: t.borderStrong,
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: AppSpace.s4),
+            Text(
+              l10n.ob_slug_edit_title,
+              style: AppTextStyles.titleSm().copyWith(color: t.textPrimary),
+            ),
+            const SizedBox(height: AppSpace.s4),
+            LabeledTextField(
+              controller: _ctrl,
+              label: 'sheasy.az/',
+              hint: 'your-slug',
+              onChanged: (v) {
+                // spec rule 2: lowercase, strip disallowed chars
+                final clean = v.toLowerCase().replaceAll(
+                    RegExp(r'[^a-z0-9\-]'), '');
+                if (clean != v) {
+                  _ctrl
+                    ..text = clean
+                    ..selection = TextSelection.collapsed(
+                        offset: clean.length);
+                }
+                notifier.onValueChanged(clean);
+              },
+              suffix: _statusIcon(t, slugState.status),
+            ),
+            const SizedBox(height: AppSpace.s1),
+            _StatusLine(status: slugState.status, l10n: l10n, t: t),
+            if (slugState.status == SlugCheckStatus.available) ...[
+              const SizedBox(height: AppSpace.s1),
+              Text(
+                l10n.ob_slug_old_works,
+                style: AppTextStyles.bodySm()
+                    .copyWith(color: t.textSecondary),
+              ),
+            ],
+            if (slugState.saveError != null) ...[
+              const SizedBox(height: AppSpace.s2),
+              Text(
+                l10n.error_generic,
+                style: AppTextStyles.bodySm()
+                    .copyWith(color: t.statusError),
+              ),
+            ],
+            const SizedBox(height: AppSpace.s5),
+            PrimaryButton(
+              label: l10n.save,
+              onPressed: canSave
+                  ? () async {
+                      final saved = await notifier.save(_ctrl.text);
+                      if (saved && context.mounted) {
+                        Navigator.of(context).pop(true);
+                      }
+                    }
+                  : null,
+              busy: slugState.saving,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget? _statusIcon(AppTokens t, SlugCheckStatus status) {
+    return switch (status) {
+      SlugCheckStatus.loading => SizedBox(
+          width: 16,
+          height: 16,
+          child: CircularProgressIndicator(
+            strokeWidth: 2,
+            color: t.textSecondary,
+          ),
+        ),
+      SlugCheckStatus.available => Icon(
+          LucideIcons.circleCheck,
+          size: AppSize.iconMd,
+          color: t.statusSuccess,
+        ),
+      SlugCheckStatus.invalid ||
+      SlugCheckStatus.reserved ||
+      SlugCheckStatus.taken =>
+        Icon(
+          LucideIcons.circleX,
+          size: AppSize.iconMd,
+          color: t.statusError,
+        ),
+      _ => null,
+    };
+  }
+}
+
+class _StatusLine extends StatelessWidget {
+  const _StatusLine({
+    required this.status,
+    required this.l10n,
+    required this.t,
+  });
+
+  final SlugCheckStatus status;
+  final AppLocalizations l10n;
+  final AppTokens t;
+
+  @override
+  Widget build(BuildContext context) {
+    final (text, color) = switch (status) {
+      SlugCheckStatus.invalid => (l10n.slug_invalid, t.statusError),
+      SlugCheckStatus.reserved => (l10n.slug_reserved, t.statusError),
+      SlugCheckStatus.taken => (l10n.slug_taken, t.statusError),
+      SlugCheckStatus.limitReached => (l10n.err_slug_limit, t.statusError),
+      _ => ('', t.textSecondary),
+    };
+    if (text.isEmpty) return const SizedBox.shrink();
+    return Text(
+      text,
+      style: AppTextStyles.bodySm().copyWith(color: color),
+    );
+  }
+}

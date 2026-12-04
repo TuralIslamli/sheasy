@@ -6,6 +6,7 @@ import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
+import 'package:sheasy/features/online_booking/presentation/online_booking_screen.dart';
 import 'package:sheasy/features/schedule/presentation/schedule_screen.dart';
 import 'package:sheasy/features/services/presentation/services_screen.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
@@ -53,6 +54,15 @@ class SettingsScreen extends ConsumerWidget {
             label: l10n.schedule_title,
             onTap: () => Navigator.of(context).push(
                 MaterialPageRoute<void>(builder: (_) => const ScheduleScreen())),
+          ),
+          const SizedBox(height: AppSpace.s3),
+          // UI-28: Online booking settings.
+          _SettingsRow(
+            icon: LucideIcons.link,
+            label: l10n.ob_title,
+            onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                    builder: (_) => const OnlineBookingScreen())),
           ),
           const Spacer(),
           SizedBox(
