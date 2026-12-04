@@ -1,15 +1,18 @@
-import 'package:flutter/widgets.dart';
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sheasy/app.dart';
 import 'package:sheasy/core/api/api_client.dart';
 import 'package:sheasy/core/api/api_models.dart';
+import 'package:sheasy/core/api/mock/mock_adapter.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/storage/secure_cache.dart';
 import 'package:sheasy/core/storage/session_store.dart';
 import 'package:sheasy/core/navigation/main_shell.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
+import 'package:pinput/pinput.dart';
+import 'package:sheasy/features/onboarding/presentation/name_step.dart';
 import 'package:sheasy/features/onboarding/presentation/sector_step.dart';
 import 'package:sheasy/features/settings/presentation/settings_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -138,6 +141,69 @@ void main() {
   testWidgets('restart mid-onboarding → resumes at Sector (UI-22 rule 4)',
       (tester) async {
     await _pumpApp(tester, _NoDiskCache(), me: testMe); // onboardingCompletedAt null
+    expect(find.byType(SectorStep), findsOneWidget);
+    expect(find.byType(MainShell), findsNothing);
+    await _drain(tester);
+  });
+
+  testWidgets('mock code 111111: empty profile in onboarding; restart '
+      'mid-onboarding → Sector again', (tester) async {
+    SharedPreferences.setMockInitialValues({'sheasy_dark': true});
+    FlutterSecureStorage.setMockInitialValues({});
+    final mock = MockAdapter(); // one backend for both app starts
+
+    Future<void> startApp() async {
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          secureCacheProvider.overrideWithValue(_NoDiskCache()),
+          apiClientProvider.overrideWith((ref) => buildApiDio(
+              store: ref.watch(sessionStoreProvider),
+              onSessionExpired: () async {},
+              adapter: mock,
+              debug: false)),
+        ],
+        child: const SheasyApp(),
+      ));
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 100)); // splash + /me
+      }
+    }
+
+    Future<void> wait() async {
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+    }
+
+    await startApp();
+    await tester.tap(find.text('E-poçt ilə davam et'));
+    await wait();
+    await tester.enterText(find.byType(TextField), 'new@salon.az');
+    await tester.pump();
+    await tester.tap(find.text('Kodu göndər'));
+    await wait();
+    await tester.enterText(find.byType(Pinput), '111111');
+    await wait();
+    await wait();
+
+    expect(find.byType(SectorStep), findsOneWidget);
+    expect(
+        tester
+            .widget<FilledButton>(
+                find.widgetWithText(FilledButton, 'Saxla və davam et'))
+            .onPressed,
+        isNull,
+        reason: 'no sector pre-selected');
+    await tester.tap(find.text('Keç'));
+    await wait();
+    final fields = find.descendant(
+        of: find.byType(NameStep), matching: find.byType(TextField));
+    expect(tester.widget<TextField>(fields.at(0)).controller!.text, isEmpty);
+    expect(tester.widget<TextField>(fields.at(1)).controller!.text, isEmpty);
+
+    // Restart before Welcome: same device storage, same backend.
+    await tester.pumpWidget(const SizedBox());
+    await startApp();
     expect(find.byType(SectorStep), findsOneWidget);
     expect(find.byType(MainShell), findsNothing);
     await _drain(tester);

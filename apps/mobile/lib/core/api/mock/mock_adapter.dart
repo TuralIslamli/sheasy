@@ -7,7 +7,7 @@ import 'package:dio/dio.dart';
 /// OpenAPI 0.5.0. Feature tasks add their endpoints to [_routes].
 /// Never referenced outside a `kDebugMode` branch (F-11).
 /// Sign-in (UI-21): any email; code `123456` → existing master,
-/// `111111` → new master (onboarding), anything else → `OTP_INVALID`;
+/// `111111` → new master (empty profile until onboarding fills it), anything else → `OTP_INVALID`;
 /// the 3rd wrong code → `429 OTP_ATTEMPTS_EXCEEDED` (Retry-After 600).
 class MockAdapter implements HttpClientAdapter {
   int _wrongCodes = 0;
@@ -33,7 +33,11 @@ class MockAdapter implements HttpClientAdapter {
     'POST /v1/auth/email/verify': (o) {
       final code = (o.data as Map)['code'];
       if (code == '123456' || code == '111111') {
-        return (200, {..._tokens, 'isNewUser': code == '111111'}, null);
+        final isNew = code == '111111';
+        (_me['profile'] as Map<String, Object?>)
+          ..clear()
+          ..addAll(isNew ? _newProfile() : _demoProfile());
+        return (200, {..._tokens, 'isNewUser': isNew}, null);
       }
       _wrongCodes++;
       if (_wrongCodes >= 3) {
@@ -73,7 +77,11 @@ class MockAdapter implements HttpClientAdapter {
           'locale': 'az',
           'subscriptionTier': 'free',
           'createdAt': '2026-12-01T08:00:00Z',
-          'profile': <String, Object?>{
+          'profile': _demoProfile(),
+          'bookingReadiness': {'ready': true, 'missing': <String>[]},
+        };
+
+  static Map<String, Object?> _demoProfile() => <String, Object?>{
             'displayName': 'Əli M.',
             'contactPhone': '+994501234567',
             'sectors': ['barber'],
@@ -84,9 +92,16 @@ class MockAdapter implements HttpClientAdapter {
             'bookingEnabled': true,
             'bufferMinutes': 0,
             'onboardingCompletedAt': '2026-12-01T08:05:00Z',
-          },
-          'bookingReadiness': {'ready': true, 'missing': <String>[]},
-        };
+          };
+
+  /// Right after sign-up: nothing filled, onboarding not done (UI-22).
+  static Map<String, Object?> _newProfile() => {
+        ..._demoProfile(),
+        'displayName': null,
+        'contactPhone': null,
+        'sectors': <String>[],
+        'onboardingCompletedAt': null,
+      };
 
   static const _tokens = {
     'accessToken': 'mock-access',
