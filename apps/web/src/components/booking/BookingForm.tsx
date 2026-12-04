@@ -1,0 +1,301 @@
+'use client';
+
+import { useState } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
+import { AlertTriangle, Check, WifiOff } from 'lucide-react';
+import type { PublicService, PublicSlot } from '@/lib/types';
+import type { Locale } from '@/i18n/config';
+import { formatDuration, formatLongDate, formatMoney } from '@/lib/format';
+import { maskNational, normalizeNationalDigits } from '@/lib/phone';
+import {
+  validateBookingForm,
+  isBookingFormValid,
+  type BookingFormValues,
+} from '@/lib/validation';
+import { TurnstileWidget } from './TurnstileWidget';
+
+export type SubmitBanner = 'limit' | 'captcha_failed' | 'network' | null;
+
+interface Props {
+  service: PublicService;
+  slot: PublicSlot;
+  date: string;
+  captchaRequired: boolean;
+  submitting: boolean;
+  banner: SubmitBanner;
+  /** Bump to reset the Turnstile widget (after CAPTCHA_INVALID). */
+  captchaResetToken: number;
+  onChangeTime: () => void;
+  onSubmit: (values: {
+    name: string;
+    national: string;
+    consent: boolean;
+    captchaToken: string | null;
+    website: string;
+  }) => void;
+}
+
+export function BookingForm({
+  service,
+  slot,
+  date,
+  captchaRequired,
+  submitting,
+  banner,
+  captchaResetToken,
+  onChangeTime,
+  onSubmit,
+}: Props) {
+  const t = useTranslations();
+  const locale = useLocale() as Locale;
+
+  const [name, setName] = useState('');
+  const [national, setNational] = useState('');
+  const [consent, setConsent] = useState(false); // not pre-ticked (D-48)
+  const [captchaToken, setCaptchaToken] = useState<string | null>(null);
+  const [website, setWebsite] = useState(''); // honeypot
+  const [touched, setTouched] = useState(false);
+
+  const values: BookingFormValues = { name, national, consent };
+  const errors = validateBookingForm(values);
+  const formValid = isBookingFormValid(values);
+  const ctaDisabled = submitting || !formValid || banner === 'limit';
+  const showErrors = touched;
+
+  const handleSubmit = () => {
+    setTouched(true);
+    if (!formValid) return;
+    onSubmit({ name, national, consent, captchaToken, website });
+  };
+
+  const ctaLabel = banner === 'network' ? t('form.retry') : t('form.cta');
+
+  return (
+    <div>
+      <div className="mt-2 flex items-center justify-between">
+        <h2 className="text-lg font-bold">{t('steps.step_details')}</h2>
+        <span className="text-xs text-secondary">
+          {t('steps.counter', { step: 3 })}
+        </span>
+      </div>
+
+      {/* summary */}
+      <div className="mt-3 flex items-center gap-3 rounded-lg border border-border-default bg-surface-raised p-4">
+        <span className="flex min-w-0 flex-1 flex-col">
+          <span className="truncate text-[15px] font-bold">
+            {service.name} · {formatMoney(service.priceAmount)}
+          </span>
+          <span className="text-[13px] text-secondary">
+            {formatLongDate(date, locale)} · {slot.localTime} ·{' '}
+            {formatDuration(service.durationMinutes, locale)}
+          </span>
+        </span>
+        <button
+          type="button"
+          onClick={onChangeTime}
+          className="inline-flex min-h-touch items-center px-3 text-accent"
+        >
+          {t('steps.change')}
+        </button>
+      </div>
+
+      <form
+        className="mt-5"
+        onSubmit={(e) => {
+          e.preventDefault();
+          handleSubmit();
+        }}
+        noValidate
+      >
+        {/* name (optional) */}
+        <label className="block">
+          <span className="mb-2 block text-xs uppercase tracking-wide text-secondary">
+            {t('form.name')}
+          </span>
+          <input
+            type="text"
+            autoComplete="name"
+            value={name}
+            disabled={submitting}
+            onChange={(e) => setName(e.target.value)}
+            aria-invalid={showErrors && !!errors.name}
+            className={`h-14 w-full rounded-lg border bg-surface-raised px-4 text-primary outline-none ${
+              showErrors && errors.name ? 'border-error' : 'border-border-strong'
+            }`}
+          />
+          {showErrors && errors.name && (
+            <span
+              role="alert"
+              className="mt-1.5 flex items-start gap-1.5 text-xs text-error"
+            >
+              <AlertTriangle className="mt-px h-4 w-4 shrink-0" aria-hidden />
+              {t('form.err_name')}
+            </span>
+          )}
+        </label>
+
+        {/* phone */}
+        <label className="mt-4 block">
+          <span className="mb-2 block text-xs uppercase tracking-wide text-secondary">
+            {t('form.phone')}
+          </span>
+          <div
+            className={`flex h-14 w-full items-center gap-2 rounded-lg border bg-surface-raised px-4 ${
+              showErrors && errors.phone
+                ? 'border-error'
+                : 'border-border-strong'
+            }`}
+          >
+            <span className="border-r border-border-strong pr-2 text-primary">
+              +994
+            </span>
+            <input
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel-national"
+              placeholder={t('form.phone_placeholder')}
+              value={maskNational(national)}
+              disabled={submitting}
+              onChange={(e) =>
+                setNational(normalizeNationalDigits(e.target.value))
+              }
+              aria-label={t('form.phone')}
+              aria-invalid={showErrors && !!errors.phone}
+              className="h-full min-w-0 flex-1 bg-transparent text-primary outline-none"
+            />
+          </div>
+          {showErrors && errors.phone && (
+            <span
+              role="alert"
+              className="mt-1.5 flex items-start gap-1.5 text-xs text-error"
+            >
+              <AlertTriangle className="mt-px h-4 w-4 shrink-0" aria-hidden />
+              {t('form.err_phone')}
+            </span>
+          )}
+        </label>
+
+        {/* honeypot — off-screen, not announced, not tabbable */}
+        <div
+          aria-hidden="true"
+          style={{
+            position: 'absolute',
+            left: '-9999px',
+            width: '1px',
+            height: '1px',
+            overflow: 'hidden',
+          }}
+        >
+          <label>
+            Website
+            <input
+              type="text"
+              name="website"
+              tabIndex={-1}
+              autoComplete="off"
+              value={website}
+              onChange={(e) => setWebsite(e.target.value)}
+            />
+          </label>
+        </div>
+
+        {/* consent */}
+        <button
+          type="button"
+          role="checkbox"
+          aria-checked={consent}
+          onClick={() => setConsent((v) => !v)}
+          className="mt-3 flex w-full items-start gap-3 py-2 text-left"
+        >
+          <span
+            className={`mt-px grid h-6 w-6 shrink-0 place-items-center rounded-sm border-2 ${
+              consent
+                ? 'border-accent-fill bg-accent-fill text-on-accent'
+                : showErrors && errors.consent
+                  ? 'border-error'
+                  : 'border-border-strong'
+            }`}
+          >
+            {consent && <Check className="h-4 w-4" strokeWidth={3} aria-hidden />}
+          </span>
+          <span className="text-[13px]">
+            {t('form.consent')}{' '}
+            <a
+              href={`/${locale}/legal/privacy`}
+              className="text-accent underline underline-offset-2"
+              onClick={(e) => e.stopPropagation()}
+            >
+              {t('form.consent_link')}
+            </a>
+          </span>
+        </button>
+        {showErrors && errors.consent && (
+          <span
+            role="alert"
+            className="flex items-start gap-1.5 text-xs text-error"
+          >
+            <AlertTriangle className="mt-px h-4 w-4 shrink-0" aria-hidden />
+            {t('form.err_consent')}
+          </span>
+        )}
+
+        {captchaRequired && (
+          <TurnstileWidget
+            onToken={setCaptchaToken}
+            resetToken={captchaResetToken}
+          />
+        )}
+
+        {/* banners */}
+        {banner === 'captcha_failed' && (
+          <Banner icon="alert" text={t('errors.captcha_failed')} />
+        )}
+        {banner === 'limit' && (
+          <Banner icon="alert" text={t('errors.limit_generic')} />
+        )}
+        {banner === 'network' && (
+          <Banner icon="wifi" text={t('errors.error_generic')} />
+        )}
+
+        {/* sticky CTA */}
+        <div className="sticky bottom-0 -mx-5 mt-6 border-t border-border-default bg-screen px-5 pb-6 pt-3">
+          <button
+            type="submit"
+            disabled={ctaDisabled}
+            aria-busy={submitting}
+            className={`flex min-h-14 w-full items-center justify-center rounded-lg px-6 font-semibold ${
+              ctaDisabled
+                ? 'bg-surface-raised text-tertiary'
+                : 'bg-accent-fill text-on-accent'
+            }`}
+          >
+            {submitting ? (
+              <span
+                aria-hidden="true"
+                className="h-5 w-5 animate-spin rounded-full border-2 border-on-accent border-r-transparent"
+              />
+            ) : (
+              ctaLabel
+            )}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+function Banner({ icon, text }: { icon: 'alert' | 'wifi'; text: string }) {
+  return (
+    <div
+      role="alert"
+      className="mt-3 flex items-start gap-3 rounded-lg border border-error bg-error-subtle p-4"
+    >
+      {icon === 'wifi' ? (
+        <WifiOff className="mt-px h-5 w-5 shrink-0 text-error" aria-hidden />
+      ) : (
+        <AlertTriangle className="mt-px h-5 w-5 shrink-0 text-error" aria-hidden />
+      )}
+      <span className="text-[13px]">{text}</span>
+    </div>
+  );
+}

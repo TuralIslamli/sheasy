@@ -1,0 +1,105 @@
+import type { Locale } from '@/i18n/config';
+
+const NBSP = ' ';
+const MANAT = '₼';
+
+/**
+ * Format an AZN money string ("30.00", "30.50") as "30 ₼" / "30,50 ₼".
+ * No decimals when the fraction is .00; comma as decimal separator;
+ * non-breaking spaces for thousands grouping and before the currency sign.
+ */
+export function formatMoney(amount: string): string {
+  const num = Number(amount);
+  const [intPart, fracPart] = num.toFixed(2).split('.');
+  const grouped = intPart.replace(/\B(?=(\d{3})+(?!\d))/g, NBSP);
+  const body = fracPart === '00' ? grouped : `${grouped},${fracPart}`;
+  return `${body}${NBSP}${MANAT}`;
+}
+
+const DURATION_UNITS: Record<Locale, { h: string; m: string }> = {
+  az: { h: 'saat', m: 'dəq' },
+  ru: { h: 'ч', m: 'мин' },
+  en: { h: 'h', m: 'min' },
+};
+
+/**
+ * Format a duration in minutes, e.g. 45 → "45 dəq", 90 → "1 saat 30 dəq".
+ */
+export function formatDuration(minutes: number, locale: Locale): string {
+  const units = DURATION_UNITS[locale];
+  const h = Math.floor(minutes / 60);
+  const m = minutes % 60;
+  if (h === 0) return `${m} ${units.m}`;
+  if (m === 0) return `${h} ${units.h}`;
+  return `${h} ${units.h} ${m} ${units.m}`;
+}
+
+const INTL_LOCALE: Record<Locale, string> = {
+  az: 'az-AZ',
+  ru: 'ru-RU',
+  en: 'en-US',
+};
+
+/**
+ * Format a local date (YYYY-MM-DD) as "1 dekabr, çərşənbə axşamı" style.
+ * The date is interpreted as a calendar day; no timezone conversion is applied
+ * (the backend already returns Asia/Baku local dates).
+ */
+export function formatLongDate(date: string, locale: Locale): string {
+  const [y, m, d] = date.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+    day: 'numeric',
+    month: 'long',
+    weekday: 'long',
+    timeZone: 'UTC',
+  }).format(dt);
+}
+
+/** Short date for the date strip, e.g. "1 dek" / "1 Dec". */
+export function formatShortDate(date: string, locale: Locale): string {
+  const [y, m, d] = date.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+    day: 'numeric',
+    month: 'short',
+    timeZone: 'UTC',
+  }).format(dt);
+}
+
+/** Day-of-month number for a local date. */
+export function dayOfMonth(date: string): number {
+  return Number(date.split('-')[2]);
+}
+
+/** Short weekday label for the date strip, e.g. "çər" / "Tue". */
+export function formatWeekday(date: string, locale: Locale): string {
+  const [y, m, d] = date.split('-').map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  return new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+    weekday: 'short',
+    timeZone: 'UTC',
+  }).format(dt);
+}
+
+/** Month range header for the date strip, e.g. "Noyabr – Dekabr 2026". */
+export function formatMonthRange(
+  firstDate: string,
+  lastDate: string,
+  locale: Locale,
+): string {
+  const fmt = (date: string, opts: Intl.DateTimeFormatOptions) => {
+    const [y, m, d] = date.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+      ...opts,
+      timeZone: 'UTC',
+    }).format(dt);
+  };
+  const firstMonth = fmt(firstDate, { month: 'long' });
+  const lastMonth = fmt(lastDate, { month: 'long' });
+  const year = fmt(lastDate, { year: 'numeric' });
+  const monthPart =
+    firstMonth === lastMonth ? firstMonth : `${firstMonth} – ${lastMonth}`;
+  return `${monthPart} ${year}`;
+}
