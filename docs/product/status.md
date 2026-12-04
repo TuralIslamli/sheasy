@@ -1,6 +1,6 @@
 # Статус проекта
 
-**Обновлено:** 03.12.2026 · Nigar (PO)
+**Обновлено:** 04.12.2026 · Nigar (PO)
 
 ## Где мы сейчас
 
@@ -42,14 +42,22 @@ Figma экспортирована в `docs/design/figma-export/`, аудит Al
 - **UI-21 вход по коду в mobile (#101) — в `main`** (04.12): экраны входа вариант A (D-88), выход в настройках чистит сессию на устройстве.
 - **UI-22 онбординг (#105) — в `main`** (04.12): сфера, имя и телефон, часы, Welcome в стиле A2 (D-91).
 - **UI-23 услуги (#107) — в `main`** (04.12): Настройки → «Xidmətlər».
-- Mobile дальше: UI-24 график работы, затем UI-25…32.
-- Backend-хвосты: TECH-05, 07, 09, 10, 12, 19, 23, 25–28; затем mobile (Ivan/Yuri) и web (Fidan).
-- Дальше Rufat: TECH-05, TECH-07, TECH-12, TECH-09; Ilgar: TECH-21 → AUTH-04 → AUTH-03 → PROFILE-04; затем TECH-05, TECH-07, TECH-12; AUTH-02 ждёт аккаунтов Google/Apple; потом Rufat: BOOKING-01/02, NOTIFY-02.
+- **UI-24 график работы — ветка готова к merge** (04.12): `feat/UI-24-working-hours-settings`, Idrak ✅, PR: https://github.com/TuralIslamli/sheasy/compare/main...feat/UI-24-working-hours-settings?expand=1
+- **UI-25 календарь и Home на реальных данных — ветка готова к merge** (04.12): `feat/UI-25-calendar-home-integration`, Idrak ✅, PR: https://github.com/TuralIslamli/sheasy/compare/main...feat/UI-25-calendar-home-integration?expand=1
+- **UI-28 Online qeyd — ветка готова к merge** (04.12): `feat/UI-28-online-booking-link`, Idrak ✅, PR: https://github.com/TuralIslamli/sheasy/compare/main...feat/UI-28-online-booking-link?expand=1
+- **UI-10 web-страница записи — ветка готова к merge** (04.12): `feat/UI-10-web-booking-page`, Leyla ✅, Idrak ✅, PR: https://github.com/TuralIslamli/sheasy/compare/main...feat/UI-10-web-booking-page?expand=1
 - Технически: смёрженные ветки из этой сессии удалить нельзя (прокси запрещает удаление), их можно удалить в GitHub или включить «Automatically delete head branches».
+- **Открытый вопрос (Sergei):** добавить поле `profile.onlineBookingCount` в `GET /v1/me` — нужно чтобы баннер «Поделитесь ссылкой» на Home скрывался после первой онлайн-записи (D-54).
 
 ## Первая приёмка Tural (D-72)
 
-После всего R1: локальный запуск backend + web + iOS-симулятор, чеклист Idrak, инструкция Nigar в 3–4 шага. Для этого нужен безопасный локальный способ видеть код входа (только `dev`), задача Rufat перед mobile-интеграцией.
+Когда все 4 PR выше смёржены — основной flow для теста готов:
+- Локальный запуск backend: `docker compose -f infra/docker-compose.dev.yml up -d && cd apps/backend && ./mvnw spring-boot:run`
+- Локальный запуск web: `cd apps/web && pnpm dev`
+- Mobile на iOS-симуляторе: `./scripts/run-mobile-ios.sh`
+- Коды входа на email: видны на `localhost:8025` (Mailpit, DEV-01)
+
+Оставшиеся mobile-задачи до полного R1: UI-26 (форма записи), UI-27 (клиенты), UI-29 (push), UI-30 (настройки аккаунта), UI-31 (выходные и конфликты), UI-32 (звонок и WhatsApp).
 
 ## Очередь работ (D-68: один агент за раз — колонки ниже идут последовательно)
 
