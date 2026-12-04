@@ -189,6 +189,7 @@
   "duration_h": "{h} h",
   "@duration_h": {"placeholders": {"h": {"type": "int"}}},
   "save": "Save",
+  "profile_edit_title": "Profile",
   "delete": "Delete",
   "back": "Back",
   "close": "Close",

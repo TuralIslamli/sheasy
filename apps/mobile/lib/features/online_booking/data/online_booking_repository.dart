@@ -26,6 +26,24 @@ class OnlineBookingRepository {
     }
   }
 
+  /// Updates editable profile fields (name, contact phone). Empty string clears
+  /// a field (API: null or empty). Sends only the keys provided.
+  Future<MeResponse> updateProfile({
+    String? displayName,
+    String? contactPhone,
+  }) async {
+    final body = <String, Object?>{};
+    if (displayName != null) body['displayName'] = displayName;
+    if (contactPhone != null) body['contactPhone'] = contactPhone;
+    try {
+      final r =
+          await _dio.patch<Map<String, dynamic>>('/v1/me/profile', data: body);
+      return MeResponse.fromJson(r.data!);
+    } on DioException catch (e) {
+      throw ApiError.from(e);
+    }
+  }
+
   Future<SlugAvailabilityResult> checkSlugAvailability(String value) async {
     try {
       final r = await _dio.get<Map<String, dynamic>>(
