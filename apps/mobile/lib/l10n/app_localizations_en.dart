@@ -251,4 +251,76 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get cal_month_names =>
       'January,February,March,April,May,June,July,August,September,October,November,December';
+
+  @override
+  String get error_generic => 'Something went wrong. Try again';
+
+  @override
+  String get offline => 'No internet connection';
+
+  @override
+  String get session_expired => 'Session expired. Log in again';
+
+  @override
+  String get err_rate_limited => 'Too many requests. Try again later';
+
+  @override
+  String get err_otp_invalid => 'Incorrect code';
+
+  @override
+  String get err_otp_expired => 'The code has expired. Send again';
+
+  @override
+  String get err_otp_attempts => 'Too many attempts. Try again in 10 minutes';
+
+  @override
+  String get err_otp_send_limit => 'Too many codes requested. Try again later';
+
+  @override
+  String get err_email_send_failed => 'We could not send the email. Try again';
+
+  @override
+  String get err_social_failed => 'Sign-in failed. Try again';
+
+  @override
+  String get err_social_email_unverified => 'This account\'s email is not verified. Continue with email';
+
+  @override
+  String get err_email_sign_in_required => 'An account with this email already exists. Continue with email';
+
+  @override
+  String get err_email_taken => 'This email is used by another account';
+
+  @override
+  String get err_reauth_failed => 'Confirmation failed. Try again or get a code by email';
+
+  @override
+  String get err_legal_version => 'The terms have been updated. Please review them again';
+
+  @override
+  String get err_phone_not_allowed => 'Only Azerbaijani mobile numbers are accepted';
+
+  @override
+  String get err_service_exists => 'A service with this name already exists';
+
+  @override
+  String get err_day_off_overlap => 'These dates are already in your days off';
+
+  @override
+  String get err_day_off_limit => 'Too many day-off periods';
+
+  @override
+  String get appt_overlap_confirm => 'There is already an appointment at this time. Save anyway?';
+
+  @override
+  String get slug_taken => 'This link is taken';
+
+  @override
+  String get slug_invalid => '3–30 characters: latin letters, digits, “-”';
+
+  @override
+  String get slug_reserved => 'This link cannot be used';
+
+  @override
+  String get err_slug_limit => 'You can change the link up to 3 times in 30 days';
 }

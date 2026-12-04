@@ -1,8 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/providers/theme_provider.dart';
-import 'package:sheasy/core/providers/user_provider.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
@@ -14,7 +14,7 @@ class HomeHeader extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final user = ref.watch(userProvider);
+    final name = ref.watch(meProvider).valueOrNull?.profile.displayName ?? '';
     final isDark = ref.watch(isDarkModeProvider);
 
     return Padding(
@@ -22,7 +22,7 @@ class HomeHeader extends ConsumerWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          _Avatar(initials: user.initials),
+          _Avatar(initials: name.isEmpty ? '' : name[0].toUpperCase()),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -35,7 +35,7 @@ class HomeHeader extends ConsumerWidget {
                       .copyWith(color: context.textSecondary),
                 ),
                 Text(
-                  user.displayName,
+                  name,
                   style: AppTextStyles.nameTitle()
                       .copyWith(color: context.textPrimary),
                 ),

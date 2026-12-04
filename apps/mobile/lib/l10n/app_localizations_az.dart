@@ -254,4 +254,76 @@ class AppLocalizationsAz extends AppLocalizations {
   @override
   String get cal_month_names =>
       'Yanvar,Fevral,Mart,Aprel,May,İyun,İyul,Avqust,Sentyabr,Oktyabr,Noyabr,Dekabr';
+
+  @override
+  String get error_generic => 'Xəta baş verdi. Yenidən cəhd edin';
+
+  @override
+  String get offline => 'İnternet bağlantısı yoxdur';
+
+  @override
+  String get session_expired => 'Sessiyanın vaxtı bitib. Yenidən daxil olun';
+
+  @override
+  String get err_rate_limited => 'Çox sayda sorğu. Sonra yenidən cəhd edin';
+
+  @override
+  String get err_otp_invalid => 'Kod yanlışdır';
+
+  @override
+  String get err_otp_expired => 'Kodun vaxtı bitib. Yenidən göndərin';
+
+  @override
+  String get err_otp_attempts => 'Çox sayda cəhd. 10 dəqiqə sonra yenidən cəhd edin';
+
+  @override
+  String get err_otp_send_limit => 'Çox sayda kod istənilib. Bir az sonra yenidən cəhd edin';
+
+  @override
+  String get err_email_send_failed => 'Məktubu göndərmək alınmadı. Yenidən cəhd edin';
+
+  @override
+  String get err_social_failed => 'Giriş alınmadı. Yenidən cəhd edin';
+
+  @override
+  String get err_social_email_unverified => 'Bu hesabın e-poçtu təsdiqlənməyib. E-poçt ilə daxil olun';
+
+  @override
+  String get err_email_sign_in_required => 'Bu e-poçtla hesab artıq var. E-poçt ilə daxil olun';
+
+  @override
+  String get err_email_taken => 'Bu e-poçt başqa hesabda istifadə olunur';
+
+  @override
+  String get err_reauth_failed => 'Təsdiq alınmadı. Yenidən cəhd edin və ya kodu e-poçta göndərin';
+
+  @override
+  String get err_legal_version => 'Şərtlər yeniləndi. Zəhmət olmasa yenidən baxın';
+
+  @override
+  String get err_phone_not_allowed => 'Yalnız Azərbaycan mobil nömrələri qəbul edilir';
+
+  @override
+  String get err_service_exists => 'Bu adda xidmət artıq var';
+
+  @override
+  String get err_day_off_overlap => 'Bu tarixlər artıq istirahət günlərinə daxildir';
+
+  @override
+  String get err_day_off_limit => 'İstirahət günlərinin sayı çox böyükdür';
+
+  @override
+  String get appt_overlap_confirm => 'Bu vaxtda artıq qeyd var. Yenə də saxlansın?';
+
+  @override
+  String get slug_taken => 'Bu link artıq tutulub';
+
+  @override
+  String get slug_invalid => '3–30 simvol: latın hərfləri, rəqəmlər, «-»';
+
+  @override
+  String get slug_reserved => 'Bu link istifadə edilə bilməz';
+
+  @override
+  String get err_slug_limit => 'Linki 30 gündə 3 dəfədən çox dəyişmək olmaz';
 }
