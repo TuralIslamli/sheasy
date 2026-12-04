@@ -195,4 +195,59 @@ class AppTextStyles {
         fontWeight: FontWeight.w600,
         height: 16 / 12,
       );
+
+  // tokens.json font.style (UI-21 sign-in)
+  static TextStyle wordmark({double size = 44}) =>
+      GoogleFonts.bricolageGrotesque(
+        fontSize: size,
+        fontWeight: FontWeight.w800,
+        height: 1,
+        letterSpacing: -1,
+      );
+
+  static TextStyle titleXl() => GoogleFonts.inter(
+        fontSize: 24,
+        fontWeight: FontWeight.w700,
+        height: 32 / 24,
+        letterSpacing: -0.5,
+      );
+
+  static TextStyle titleLg() => GoogleFonts.inter(
+        fontSize: 18,
+        fontWeight: FontWeight.w700,
+        height: 28 / 18,
+        letterSpacing: -0.44,
+      );
+
+  static TextStyle labelLg() => GoogleFonts.inter(
+        fontSize: 16,
+        fontWeight: FontWeight.w600,
+        height: 20 / 16,
+      );
+
+  static TextStyle bodyMd() => GoogleFonts.inter(
+        fontSize: 14,
+        fontWeight: FontWeight.w400,
+        height: 20 / 14,
+        letterSpacing: -0.15,
+      );
+
+  static TextStyle bodySm() => GoogleFonts.inter(
+        fontSize: 13,
+        fontWeight: FontWeight.w400,
+        height: 18 / 13,
+      );
+
+  static TextStyle labelSm() => GoogleFonts.inter(
+        fontSize: 12,
+        fontWeight: FontWeight.w500,
+        height: 16 / 12,
+      );
+
+  static TextStyle labelSmStrong() => GoogleFonts.inter(
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
+        height: 16 / 12,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      );
 }

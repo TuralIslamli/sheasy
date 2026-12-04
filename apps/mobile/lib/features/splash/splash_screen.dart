@@ -1,5 +1,7 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:sheasy/core/widgets/two_anchors_icon.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
 import 'package:flutter/scheduler.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -247,12 +249,12 @@ class _SplashScreenState extends State<SplashScreen>
     );
   }
 
+  // A2 §8: same text as the sign-in slogan, upper-case. Dart's toUpperCase
+  // is not locale-aware, so the Azerbaijani dotted i is mapped first.
   String _tagline(BuildContext ctx) {
-    switch (Localizations.localeOf(ctx).languageCode) {
-      case 'az': return 'SİZ — PEŞƏKAR. QALANI BİZDƏ.';
-      case 'ru': return 'РАЗВИВАЙТЕ ДЕЛО. ОСТАЛЬНОЕ — НА НАС.';
-      default:   return 'MASTER YOUR BUSINESS. WE HANDLE THE REST.';
-    }
+    final text = AppLocalizations.of(ctx).auth_slogan;
+    final az = Localizations.localeOf(ctx).languageCode == 'az';
+    return (az ? text.replaceAll('i', 'İ') : text).toUpperCase();
   }
 
   Widget _circle(double size, Color color) => Container(
@@ -344,7 +346,7 @@ class _SplashScreenState extends State<SplashScreen>
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(28),
-                child: CustomPaint(size: const Size(112, 112), painter: const _LogoPainter()),
+                child: CustomPaint(size: const Size(112, 112), painter: const TwoAnchorsPainter()),
               ),
             ),
           ),
@@ -390,40 +392,4 @@ class _SplashScreenState extends State<SplashScreen>
       ),
     );
   }
-}
-
-class _LogoPainter extends CustomPainter {
-  const _LogoPainter();
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final s = size.width / 1024;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(225 * s)),
-      Paint()
-        ..shader = const LinearGradient(
-          begin: Alignment.topLeft, end: Alignment.bottomRight,
-          colors: [Color(0xFF1A56DB), Color(0xFF3B82F6)],
-        ).createShader(Offset.zero & size),
-    );
-    canvas.drawPath(
-      Path()
-        ..moveTo(720 * s, 320 * s)
-        ..cubicTo(720 * s, 240 * s, 280 * s, 240 * s, 280 * s, 460 * s)
-        ..cubicTo(280 * s, 540 * s, 720 * s, 540 * s, 720 * s, 660 * s)
-        ..cubicTo(720 * s, 780 * s, 280 * s, 780 * s, 280 * s, 700 * s),
-      Paint()
-        ..color = Colors.white
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 88 * s
-        ..strokeCap = StrokeCap.round
-        ..strokeJoin = StrokeJoin.round,
-    );
-    final dp = Paint()..color = Colors.white;
-    canvas.drawCircle(Offset(720 * s, 320 * s), 68 * s, dp);
-    canvas.drawCircle(Offset(280 * s, 700 * s), 68 * s, dp);
-  }
-
-  @override
-  bool shouldRepaint(covariant _LogoPainter _) => false;
 }

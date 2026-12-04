@@ -199,22 +199,3 @@ class AuthBackButton extends StatelessWidget {
     );
   }
 }
-
-// Input label style used in all steps
-class AuthInputLabel extends StatelessWidget {
-  final String text;
-  const AuthInputLabel(this.text, {super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return Text(
-      text.toUpperCase(),
-      style: const TextStyle(
-        fontSize: 11,
-        fontWeight: FontWeight.w700,
-        color: Color(0xFF6A7282),
-        letterSpacing: 1.16,
-      ),
-    );
-  }
-}

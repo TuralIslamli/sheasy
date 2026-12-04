@@ -1,13 +1,18 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sheasy/app.dart';
+import 'package:sheasy/core/api/api_client.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/storage/secure_cache.dart';
 import 'package:sheasy/core/storage/session_store.dart';
-import 'package:sheasy/features/auth/login/login_flow.dart';
+import 'package:sheasy/core/navigation/main_shell.dart';
+import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
+import 'package:sheasy/features/settings/presentation/settings_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'core/api/fake_backend.dart';
 import 'test_me.dart';
 
 class _NoDiskCache extends SecureCache {
@@ -17,14 +22,28 @@ class _NoDiskCache extends SecureCache {
 }
 
 Future<ProviderContainer> _pumpApp(WidgetTester tester, _NoDiskCache cache,
-    {bool dark = true}) async {
+    {bool dark = true, bool signedIn = true, bool keepStorage = false}) async {
   SharedPreferences.setMockInitialValues({'sheasy_dark': dark});
-  FlutterSecureStorage.setMockInitialValues({
-    SessionStore.accessTokenKey: 'a',
-    SessionStore.refreshTokenKey: 'r',
-  });
+  if (!keepStorage) {
+    FlutterSecureStorage.setMockInitialValues({
+      if (signedIn) SessionStore.accessTokenKey: 'a',
+      if (signedIn) SessionStore.refreshTokenKey: 'r',
+    });
+  }
+  final legal = FakeBackend((o) async => (
+        200,
+        {'termsVersion': '2026-12-01', 'privacyPolicyVersion': '2026-12-01'}
+      ));
   await tester.pumpWidget(ProviderScope(
-    overrides: [meOverride, secureCacheProvider.overrideWithValue(cache)],
+    overrides: [
+      meOverride,
+      secureCacheProvider.overrideWithValue(cache),
+      apiClientProvider.overrideWith((ref) => buildApiDio(
+          store: ref.watch(sessionStoreProvider),
+          onSessionExpired: () async {},
+          adapter: legal,
+          debug: false)),
+    ],
     child: const SheasyApp(),
   ));
   await tester.pump(const Duration(seconds: 3)); // splash
@@ -39,18 +58,26 @@ Future<void> _drain(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('session expired → Login opens with session_expired, '
+  testWidgets('cold start without tokens → Sign-in without session_expired '
+      '(Idrak, UI-20)', (tester) async {
+    await _pumpApp(tester, _NoDiskCache(), signedIn: false);
+    expect(find.byType(SignInScreen), findsOneWidget);
+    expect(find.text('Sessiyanın vaxtı bitib. Yenidən daxil olun'), findsNothing);
+    await _drain(tester);
+  });
+
+  testWidgets('session expired → Sign-in opens with session_expired, '
       'tokens and cache are wiped', (tester) async {
     final cache = _NoDiskCache();
     final container = await _pumpApp(tester, cache);
-    expect(find.byType(LoginFlow), findsNothing);
+    expect(find.byType(SignInScreen), findsNothing);
 
     await tester.runAsync(() => container.read(sessionProvider.notifier).expire());
     expect(container.read(sessionProvider), SessionStatus.expired);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 500));
 
-    expect(find.byType(LoginFlow), findsOneWidget);
+    expect(find.byType(SignInScreen), findsOneWidget);
     expect(find.text('Sessiyanın vaxtı bitib. Yenidən daxil olun'), findsOneWidget);
     expect(cache.wiped, isTrue);
     expect(await container.read(sessionStoreProvider).refreshToken(), isNull);
@@ -73,4 +100,33 @@ void main() {
       await _drain(tester);
     });
   }
+
+  testWidgets('Settings «Çıxış» clears the session locally; the next cold '
+      'start opens Sign-in (Leyla, until UI-30)', (tester) async {
+    final cache = _NoDiskCache();
+    final container = await _pumpApp(tester, cache);
+    expect(find.byType(MainShell), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('nav_tab_settings')));
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    await tester.tap(find.text('Çıxış'));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+
+    expect(find.byType(SignInScreen), findsOneWidget);
+    expect(cache.wiped, isTrue);
+    expect(container.read(sessionProvider), SessionStatus.active);
+    expect(find.text('Sessiyanın vaxtı bitib. Yenidən daxil olun'), findsNothing);
+    expect(await container.read(sessionStoreProvider).refreshToken(), isNull);
+    await _drain(tester);
+
+    // Cold start: a new app with the same device storage.
+    await tester.pumpWidget(const SizedBox());
+    await _pumpApp(tester, _NoDiskCache(), keepStorage: true);
+    expect(find.byType(SignInScreen), findsOneWidget);
+    expect(find.byType(MainShell), findsNothing);
+    await _drain(tester);
+  });
 }

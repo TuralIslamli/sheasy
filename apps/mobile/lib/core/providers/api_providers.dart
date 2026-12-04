@@ -25,9 +25,20 @@ class SessionNotifier extends StateNotifier<SessionStatus> {
   /// `401 INVALID_REFRESH_TOKEN` or 401 after refresh: drop tokens and the
   /// encrypted cache; the app root opens Login with `session_expired`.
   Future<void> expire() async {
+    await _clearLocal();
+    state = SessionStatus.expired;
+  }
+
+  /// Settings «Çıxış» until UI-30 adds `POST /v1/auth/logout`: same local
+  /// cleanup as [expire], but no `session_expired` message.
+  Future<void> signOutLocally() async {
+    await _clearLocal();
+    state = SessionStatus.active;
+  }
+
+  Future<void> _clearLocal() async {
     await _store.clearTokens();
     await _cache.wipe();
-    state = SessionStatus.expired;
   }
 
   /// After a successful sign-in (UI-21).
