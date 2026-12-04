@@ -75,6 +75,8 @@
 | UI-21b | Mobile: кнопки Google/Apple и их AC из UI-21 (после AUTH-02); AZ-текст кнопки Apple (D-90) | Ivan → Leyla → Idrak | blocked (AUTH-02) |
 | TECH-30 | Хвосты UI-21 (Idrak): плейсхолдер `ad@nümunə.az` противоречит валидации (Aleksandra/Sergei); тест «в SharedPreferences и Hive пусто»; тест блокировка 10:00 → Expired; обновить `apps/mobile/README.md` (моки 123456/111111, goldens); golden-эталоны снять на Mac | Ivan / Aleksandra / Sergei | todo |
 | UI-22 | Mobile: онбординг сфера → имя и телефон → часы → Welcome (A-onboarding, D-91) | Ivan → Idrak | done (#105) |
+| UI-23 | Mobile: услуги (M11, D-92) | Yuri → Ivan → Idrak | done (#107) |
+| TECH-31 | Хвосты UI-23: тест ошибки не-409 над «Saxla»; `err_network` вместо `error_generic` на ошибке списка; дубли ключей `back`/`save` (Sergei); Aleksandra — проверить колесо «Başqa…» | Yuri / Sergei / Aleksandra | todo |
 | SUP-04 | Leyla по AUTH-03: в runbook поддержки (release-1 §8.2) — сценарий «украли телефон с открытой почтой, email сменили»: как подтвердить личность мастера и вернуть аккаунт | Nigar | todo |
 | TECH-22 | Бэклог Idrak по BOOKING-02 (`docs/qa/BOOKING-02-qa.md`): Sergei — имена вида `www.casino.az` (§6.13 запрещает только `http`), OpenAPI 0.5.0 в AC, replay 24 ч отдаёт `confirmed` даже после отмены мастером и с другого устройства — записать в спеку; Fidan — 409 на свою же запись при повторе → «позвоните мастеру» | Sergei / Fidan | todo |
 | TECH-19 | Ежедневное обнуление `ip_hash`/`device_hash` в `online_bookings` старше 90 дней (§6.13 rule 8, data-models §10, SECURITY.md) — Leyla F-2 BOOKING-02. До беты | Ilgar → Rufat → Leyla | todo |
