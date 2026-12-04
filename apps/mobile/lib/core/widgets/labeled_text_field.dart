@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/text_context_menu.dart';
 
 /// Upper-case label, text field, then help or error (icon + text) — the same
 /// look as the onboarding name step.
@@ -52,6 +53,7 @@ class LabeledTextField extends StatelessWidget {
           controller: controller,
           readOnly: readOnly,
           keyboardType: keyboardType,
+          contextMenuBuilder: flutterTextContextMenu,
           inputFormatters: inputFormatters,
           textCapitalization: textCapitalization,
           onChanged: onChanged,
