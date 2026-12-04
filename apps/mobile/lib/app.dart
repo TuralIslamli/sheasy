@@ -6,7 +6,7 @@ import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/providers/locale_provider.dart';
 import 'package:sheasy/core/providers/theme_provider.dart';
 import 'package:sheasy/core/theme/app_theme.dart';
-import 'package:sheasy/features/auth/login/login_flow.dart';
+import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
 import 'package:sheasy/features/splash/splash_screen.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
@@ -21,11 +21,11 @@ class SheasyApp extends ConsumerWidget {
     final locale = ref.watch(localeProvider);
     final themeMode = ref.watch(themeModeProvider);
 
-    // UI-20: session expired → Login with `session_expired` (UI-21 swaps in Sign-in).
+    // UI-20: a real session expiry → Sign-in with `session_expired`.
     ref.listen(sessionProvider, (_, status) {
       if (status != SessionStatus.expired) return;
       _navigatorKey.currentState?.pushAndRemoveUntil(
-        MaterialPageRoute<void>(builder: (_) => const LoginFlow()),
+        MaterialPageRoute<void>(builder: (_) => const SignInScreen()),
         (_) => false,
       );
       _messengerKey.currentState?.showSnackBar(SnackBar(
@@ -50,14 +50,18 @@ class SheasyApp extends ConsumerWidget {
   }
 }
 
-class _Root extends StatefulWidget {
+/// Splash, then Home with a stored session or Sign-in without one. A cold
+/// start without tokens shows no `session_expired` (Idrak, UI-20).
+class _Root extends ConsumerStatefulWidget {
   const _Root();
 
   @override
-  State<_Root> createState() => _RootState();
+  ConsumerState<_Root> createState() => _RootState();
 }
 
-class _RootState extends State<_Root> {
+class _RootState extends ConsumerState<_Root> {
+  late final Future<bool> _hasSession =
+      ref.read(sessionStoreProvider).refreshToken().then((t) => t != null);
   bool _splashDone = false;
 
   @override
@@ -67,6 +71,13 @@ class _RootState extends State<_Root> {
         onComplete: () => setState(() => _splashDone = true),
       );
     }
-    return const MainShell();
+    return FutureBuilder<bool>(
+      future: _hasSession,
+      builder: (_, snap) => snap.connectionState != ConnectionState.done
+          ? const SizedBox.shrink()
+          : snap.data == true
+              ? const MainShell()
+              : const SignInScreen(),
+    );
   }
 }

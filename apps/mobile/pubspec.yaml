@@ -38,6 +38,7 @@ dependencies:
   # Localization / formatting
   intl: ^0.20.0
   timezone: ^0.10.1
+  clock: ^1.1.1
 
   # Utilities
   url_launcher: ^6.3.0

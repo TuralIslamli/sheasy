@@ -1,0 +1,388 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pinput/pinput.dart';
+import 'package:sheasy/core/api/api_models.dart';
+import 'package:sheasy/core/navigation/main_shell.dart';
+import 'package:sheasy/core/storage/session_store.dart';
+import 'package:sheasy/features/auth/domain/email_format.dart';
+import 'package:sheasy/features/auth/presentation/email_code_screen.dart';
+import 'package:sheasy/features/auth/presentation/email_entry_screen.dart';
+import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
+import 'package:sheasy/features/auth/presentation/widgets/social_sign_in_button.dart';
+import 'package:sheasy/features/auth/registration/step4_sector_screen.dart';
+
+import '../../core/api/fake_backend.dart';
+import '../../test_me.dart';
+import 'auth_harness.dart';
+
+const emailBtn = 'E-poçt ilə davam et';
+const sendBtn = 'Kodu göndər';
+
+bool emailButtonEnabled(WidgetTester t) =>
+    t.widget<SocialSignInButton>(find.byType(SocialSignInButton)).onPressed != null;
+
+bool sendEnabled(WidgetTester t) =>
+    t.widget<FilledButton>(find.widgetWithText(FilledButton, sendBtn)).onPressed !=
+    null;
+
+Future<void> openEmail(WidgetTester tester) async {
+  await tester.tap(find.text(emailBtn));
+  await settle(tester);
+}
+
+Future<void> sendCode(WidgetTester tester, String email) async {
+  await tester.enterText(find.byType(TextField), email);
+  await tester.pump();
+  await tester.tap(find.text(sendBtn));
+  await settle(tester);
+}
+
+Future<void> typeCode(WidgetTester tester, String code) async {
+  await tester.enterText(find.byType(Pinput), code);
+  await settle(tester, 8);
+}
+
+void main() {
+  group('SignInScreen', () {
+    for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+      testWidgets('only «E-poçt ilə davam et» before AUTH-02 (D-89) on '
+          '${platform.name}', (tester) async {
+        debugDefaultTargetPlatformOverride = platform;
+        await pumpAuth(tester, backend());
+        expect(find.byType(SocialSignInButton), findsOneWidget);
+        expect(find.text(emailBtn), findsOneWidget);
+        expect(find.textContaining('Apple'), findsNothing);
+        expect(find.textContaining('Google'), findsNothing);
+        debugDefaultTargetPlatformOverride = null;
+        await drain(tester);
+      });
+    }
+
+    testWidgets('legal loading → disabled; failure → banner, retry reloads',
+        (tester) async {
+      var calls = 0;
+      final gate = Completer<void>();
+      await pumpAuth(
+          tester,
+          backend(legal: (_) async {
+            calls++;
+            if (calls == 1) await gate.future; // fails: no response
+            return (200, legalV1);
+          }));
+      expect(emailButtonEnabled(tester), isFalse, reason: 'loading');
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+
+      gate.completeError(StateError('offline'));
+      await settle(tester);
+      expect(find.text('İnternet bağlantısı yoxdur'), findsOneWidget);
+      expect(emailButtonEnabled(tester), isFalse, reason: 'failed');
+
+      await tester.tap(find.text('Yenidən cəhd et'));
+      await settle(tester);
+      expect(calls, 2);
+      expect(find.text('İnternet bağlantısı yoxdur'), findsNothing);
+      expect(emailButtonEnabled(tester), isTrue);
+      await drain(tester);
+    });
+
+    testWidgets('session expired → Email pre-filled with the last email',
+        (tester) async {
+      await pumpAuth(tester, backend(),
+          secure: {SessionStore.lastEmailKey: 'aynur@salon.az'});
+      await openEmail(tester);
+      expect(find.byType(EmailEntryScreen), findsOneWidget);
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
+          'aynur@salon.az');
+      expect(sendEnabled(tester), isTrue);
+      await drain(tester);
+    });
+  });
+
+  group('EmailEntryScreen', () {
+    testWidgets('aynur@ → «Kodu göndər» disabled with err_email_invalid',
+        (tester) async {
+      await pumpAuth(tester, backend());
+      await openEmail(tester);
+      expect(sendEnabled(tester), isFalse, reason: 'empty');
+
+      await tester.enterText(find.byType(TextField), 'aynur@');
+      await tester.testTextInput.receiveAction(TextInputAction.send);
+      await settle(tester);
+
+      expect(find.text('E-poçt ünvanı düzgün deyil'), findsOneWidget);
+      expect(sendEnabled(tester), isFalse);
+      await drain(tester);
+    });
+
+    testWidgets('send normalizes the email; Code screen shows it and a 60 s '
+        'countdown, then «Kodu yenidən göndər»', (tester) async {
+      final fake = backend();
+      await pumpAuth(tester, fake);
+      await openEmail(tester);
+      await sendCode(tester, '  Aynur@Salon.AZ ');
+
+      final start = fake.requests.firstWhere((r) => r.path == '/v1/auth/email/start');
+      expect(start.data, {'email': 'aynur@salon.az', 'locale': 'az'});
+      expect(find.byType(EmailCodeScreen), findsOneWidget);
+      expect(textContaining('aynur@salon.az'), findsOneWidget);
+      expect(textContaining('sonra yenidən göndərmək olar'), findsOneWidget);
+      expect(find.text('Kodu yenidən göndər'), findsNothing);
+
+      await tester.pump(const Duration(seconds: 61));
+      await settle(tester, 2);
+      expect(find.text('Kodu yenidən göndər'), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('OTP_SEND_LIMIT → banner with countdown, button disabled',
+        (tester) async {
+      await pumpAuth(
+          tester,
+          backend(start: (_) async => (429, err('OTP_SEND_LIMIT'))),
+          secure: {SessionStore.lastEmailKey: 'aynur@salon.az'});
+      await openEmail(tester);
+      await tester.tap(find.text(sendBtn));
+      await settle(tester);
+      expect(find.text('Çox sayda kod istənilib. Bir az sonra yenidən cəhd edin'),
+          findsOneWidget);
+      expect(textContaining('sonra yenidən cəhd edin'), findsWidgets);
+      expect(sendEnabled(tester), isFalse);
+      await drain(tester);
+    });
+
+    testWidgets('OTP_ATTEMPTS_EXCEEDED on start: editing the email clears it; '
+        'RATE_LIMITED stays', (tester) async {
+      var code = 'OTP_ATTEMPTS_EXCEEDED';
+      await pumpAuth(tester, backend(start: (_) async => (429, err(code))),
+          secure: {SessionStore.lastEmailKey: 'aynur@salon.az'});
+      await openEmail(tester);
+      await tester.tap(find.text(sendBtn));
+      await settle(tester);
+      const attempts = 'Çox sayda cəhd. 10 dəqiqə sonra yenidən cəhd edin';
+      expect(find.text(attempts), findsOneWidget);
+      expect(textContaining('10:00 sonra'), findsOneWidget);
+
+      await tester.enterText(find.byType(TextField), 'leyla@salon.az');
+      await settle(tester, 2);
+      expect(find.text(attempts), findsNothing);
+      expect(sendEnabled(tester), isTrue);
+
+      code = 'RATE_LIMITED';
+      await tester.tap(find.text(sendBtn));
+      await settle(tester);
+      await tester.enterText(find.byType(TextField), 'aynur@salon.az');
+      await settle(tester, 2);
+      expect(find.text('Çox sayda sorğu. Sonra yenidən cəhd edin'), findsOneWidget);
+      expect(sendEnabled(tester), isFalse);
+      await drain(tester);
+    });
+
+    testWidgets('EMAIL_SEND_FAILED → banner, button stays enabled',
+        (tester) async {
+      await pumpAuth(tester, backend(start: (_) async => (503, err('EMAIL_SEND_FAILED'))),
+          secure: {SessionStore.lastEmailKey: 'aynur@salon.az'});
+      await openEmail(tester);
+      await tester.tap(find.text(sendBtn));
+      await settle(tester);
+      expect(find.text('Məktubu göndərmək alınmadı. Yenidən cəhd edin'),
+          findsOneWidget);
+      expect(sendEnabled(tester), isTrue);
+      await drain(tester);
+    });
+  });
+
+  group('EmailCodeScreen', () {
+    Future<FakeBackend> toCode(WidgetTester tester,
+        {required Future<(int, Object)> Function(RequestOptions o) verify,
+        Future<(int, Object)> Function(RequestOptions o)? start,
+        MeResponse? me}) async {
+      final fake = backend(verify: verify, start: start);
+      await pumpAuth(tester, fake,
+          secure: {SessionStore.lastEmailKey: 'aynur@salon.az'}, me: me);
+      await openEmail(tester);
+      await tester.tap(find.text(sendBtn));
+      await settle(tester);
+      return fake;
+    }
+
+    int verifies(FakeBackend f) => f.count('/v1/auth/email/verify');
+
+    testWidgets('6 digits → verify sent once; wrong code shakes and shows '
+        'attempts left', (tester) async {
+      final fake = await toCode(tester,
+          verify: (_) async => (
+                400,
+                {...err('OTP_INVALID'), 'details': {'attemptsLeft': 2}}
+              ));
+      await typeCode(tester, '000000');
+
+      expect(verifies(fake), 1);
+      final body = fake.requests.last.data as Map;
+      expect(body['code'], '000000');
+      expect(body['challengeId'], challenge['challengeId']);
+      expect(body['acceptedTermsVersion'], '2026-12-01');
+      expect(body['acceptedPrivacyPolicyVersion'], '2026-12-01');
+      expect(find.text('Kod yanlışdır. 2 cəhd qaldı'), findsOneWidget);
+
+      await settle(tester, 6); // shake 400 ms, then the cells are cleared
+      expect(tester.widget<Pinput>(find.byType(Pinput)).controller!.text, isEmpty);
+      expect(verifies(fake), 1);
+      await drain(tester);
+    });
+
+    testWidgets('3 wrong codes → input disabled, 10:00 countdown, '
+        'err_otp_attempts', (tester) async {
+      var wrong = 0;
+      final fake = await toCode(tester, verify: (_) async {
+        wrong++;
+        return wrong < 3
+            ? (400, {...err('OTP_INVALID'), 'details': {'attemptsLeft': 3 - wrong}})
+            : (429, err('OTP_ATTEMPTS_EXCEEDED'));
+      });
+      for (final c in ['000000', '111110', '222220']) {
+        await typeCode(tester, c);
+        await settle(tester, 6);
+      }
+
+      expect(verifies(fake), 3);
+      expect(find.text('Çox sayda cəhd. 10 dəqiqə sonra yenidən cəhd edin'),
+          findsOneWidget);
+      expect(find.text('10:00'), findsOneWidget);
+      expect(tester.widget<Pinput>(find.byType(Pinput)).enabled, isFalse);
+      expect(find.text('Kodu yenidən göndər'), findsNothing);
+      await drain(tester);
+    });
+
+    testWidgets('isNewUser = true → onboarding at the Sector step; tokens and '
+        'email stored only in secure storage', (tester) async {
+      await toCode(tester, verify: (_) async => (200, session(isNewUser: true)));
+      await typeCode(tester, '111111');
+      await settle(tester);
+
+      expect(find.byType(Step4SectorScreen), findsOneWidget);
+      final all = await const FlutterSecureStorage().readAll();
+      expect(all[SessionStore.accessTokenKey], 'acc-1');
+      expect(all[SessionStore.refreshTokenKey], 'ref-1');
+      expect(all[SessionStore.lastEmailKey], 'aynur@salon.az');
+      await drain(tester);
+    });
+
+    testWidgets('isNewUser = false and onboarding completed → Home',
+        (tester) async {
+      await toCode(tester, verify: (_) async => (200, session()));
+      await typeCode(tester, '123456');
+      await settle(tester);
+      expect(find.byType(MainShell), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('existing user without onboarding → onboarding', (tester) async {
+      await toCode(tester, verify: (_) async => (200, session()), me: testMe);
+      await typeCode(tester, '123456');
+      await settle(tester);
+      expect(find.byType(Step4SectorScreen), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('LEGAL_VERSION_MISMATCH → Sign-in with err_legal_version; the '
+        'next attempt uses the same challenge and the versions from details',
+        (tester) async {
+      var first = true;
+      final fake = await toCode(tester, verify: (_) async {
+        if (first) {
+          first = false;
+          return (
+            400,
+            {
+              ...err('LEGAL_VERSION_MISMATCH'),
+              'details': {
+                'termsVersion': '2026-12-15',
+                'privacyPolicyVersion': '2026-12-16',
+              },
+            }
+          );
+        }
+        return (200, session(isNewUser: true));
+      });
+      await typeCode(tester, '123456');
+      await settle(tester);
+
+      expect(find.byType(SignInScreen), findsOneWidget);
+      expect(find.text('Şərtlər yeniləndi. Zəhmət olmasa yenidən baxın'),
+          findsOneWidget);
+
+      await openEmail(tester);
+      expect(find.byType(EmailCodeScreen), findsOneWidget);
+      await typeCode(tester, '123456');
+      await settle(tester);
+
+      expect(fake.count('/v1/auth/email/start'), 1, reason: 'same challenge');
+      final body = fake.requests.last.data as Map;
+      expect(body['acceptedTermsVersion'], '2026-12-15');
+      expect(body['acceptedPrivacyPolicyVersion'], '2026-12-16');
+      expect(find.byType(Step4SectorScreen), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('OTP_RESEND_TOO_EARLY on resend → no message, countdown from '
+        'Retry-After (D-90)', (tester) async {
+      var starts = 0;
+      final fake = await toCode(tester,
+          verify: (_) async => (200, session()),
+          start: (_) async => ++starts == 1
+              ? (202, challenge)
+              : (429, err('OTP_RESEND_TOO_EARLY')));
+      await tester.pump(const Duration(seconds: 61));
+      await settle(tester, 2);
+      await tester.tap(find.text('Kodu yenidən göndər'));
+      await settle(tester);
+
+      expect(fake.count('/v1/auth/email/start'), 2);
+      expect(textContaining('Çox sayda'), findsNothing);
+      expect(textContaining('sonra yenidən göndərmək olar'), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('OTP_EXPIRED → err_otp_expired, resend available at once',
+        (tester) async {
+      await toCode(tester, verify: (_) async => (400, err('OTP_EXPIRED')));
+      await typeCode(tester, '123456');
+      expect(find.text('Kodun vaxtı bitib. Yenidən göndərin'), findsOneWidget);
+      expect(find.text('Kodu yenidən göndər'), findsOneWidget);
+      await drain(tester);
+    });
+  });
+
+  testWidgets('no auth screen has a password or phone field', (tester) async {
+    await pumpAuth(tester, backend(),
+        secure: {SessionStore.lastEmailKey: 'aynur@salon.az'});
+    void check() {
+      for (final e in tester.widgetList<EditableText>(find.byType(EditableText))) {
+        expect(e.obscureText, isFalse);
+        expect(e.keyboardType, isNot(TextInputType.phone));
+      }
+    }
+
+    check();
+    await openEmail(tester);
+    check();
+    await tester.tap(find.text(sendBtn));
+    await settle(tester);
+    expect(find.byType(EmailCodeScreen), findsOneWidget);
+    check();
+    await drain(tester);
+  });
+
+  test('email format check (release-1 §6.2 rule 1)', () {
+    expect(isEmailFormatValid(' Aynur@Gmail.com '), isTrue);
+    expect(isEmailFormatValid('aynur+tag@salon.az'), isTrue);
+    for (final bad in ['aynur@', '@salon.az', 'aynur@salon', 'ay nur@salon.az', 'ə@salon.az']) {
+      expect(isEmailFormatValid(bad), isFalse, reason: bad);
+    }
+  });
+}

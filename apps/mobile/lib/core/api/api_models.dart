@@ -84,3 +84,52 @@ class Service with _$Service {
   factory Service.fromJson(Map<String, dynamic> json) =>
       _$ServiceFromJson(json);
 }
+
+@freezed
+class LegalVersions with _$LegalVersions {
+  const factory LegalVersions({
+    required String termsVersion,
+    required String privacyPolicyVersion,
+  }) = _LegalVersions;
+
+  factory LegalVersions.fromJson(Map<String, dynamic> json) =>
+      _$LegalVersionsFromJson(json);
+}
+
+@freezed
+class OtpChallengeResponse with _$OtpChallengeResponse {
+  const factory OtpChallengeResponse({
+    required String challengeId,
+    required int expiresInSeconds,
+    required int resendAvailableInSeconds,
+  }) = _OtpChallengeResponse;
+
+  factory OtpChallengeResponse.fromJson(Map<String, dynamic> json) =>
+      _$OtpChallengeResponseFromJson(json);
+}
+
+/// `AuthTokensResponse` + `isNewUser` (allOf in OpenAPI).
+@freezed
+class AuthSessionResponse with _$AuthSessionResponse {
+  const AuthSessionResponse._();
+
+  const factory AuthSessionResponse({
+    required String accessToken,
+    required String refreshToken,
+    required String tokenType,
+    required int expiresInSeconds,
+    required int refreshExpiresInSeconds,
+    required bool isNewUser,
+  }) = _AuthSessionResponse;
+
+  factory AuthSessionResponse.fromJson(Map<String, dynamic> json) =>
+      _$AuthSessionResponseFromJson(json);
+
+  AuthTokensResponse get tokens => AuthTokensResponse(
+        accessToken: accessToken,
+        refreshToken: refreshToken,
+        tokenType: tokenType,
+        expiresInSeconds: expiresInSeconds,
+        refreshExpiresInSeconds: refreshExpiresInSeconds,
+      );
+}
