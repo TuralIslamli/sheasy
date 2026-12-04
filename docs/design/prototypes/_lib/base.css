@@ -283,3 +283,19 @@ button.banner { min-height: var(--size-touchTargetMin); align-items: center; }
 
 /* light theme: small secondary text on grey (surfaceRaised) is 4.39:1 -> use primary (tokens.md rule 6) */
 [data-theme="light"] .input .muted, [data-theme="light"] .input .end, [data-theme="light"] .raisedctx .muted, [data-theme="light"] .pushbanner .muted, [data-theme="light"] .chip .muted { color: var(--text-primary); }
+
+/* onboarding shell (D-91: calm A2-sign-in style, no gradient header) */
+.onb-bar { display: flex; align-items: center; justify-content: space-between; min-height: 56px; margin: 0 calc(-1 * var(--space-2)); }
+.progress3 { display: flex; gap: var(--space-1_5); align-items: center; }
+.progress3 i { display: block; width: 8px; height: 8px; border-radius: var(--radius-full); background: var(--border-strong); }
+.progress3 i.done { background: var(--accent-fill); }
+.progress3 i.cur { width: 24px; background: var(--accent-fill); }
+/* sector tiles (multi-select) */
+.tiles { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.tile { display: flex; align-items: center; gap: var(--space-2); min-height: var(--size-buttonHeight); padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-lg); background: var(--bg-surface); border: var(--size-borderWidth) solid var(--border-strong); color: var(--text-primary); text-align: left; }
+.tile .tick { width: 22px; height: 22px; border-radius: var(--radius-full); border: 2px solid var(--border-strong); display: grid; place-items: center; flex: none; }
+.tile .tick svg { width: 14px; height: 14px; stroke-width: 3; }
+.tile.on { background: var(--bg-accentSubtle); border-color: var(--border-focus); box-shadow: 0 0 0 1px var(--border-focus); }
+.tile.on .tick { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--text-onAccent); }
+.tile[disabled] { cursor: default; }

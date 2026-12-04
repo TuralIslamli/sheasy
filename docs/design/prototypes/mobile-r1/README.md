@@ -7,7 +7,7 @@ Open `index.html`. One variant per screen: these are additions to the existing f
 | Screen id | Task | Spec |
 |---|---|---|
 | `password`, `forgot`, `login` | UI-21 | `specs/screens/A2-password-and-reset.md` |
-| `onbname`, `onbhours`, `welcome` | UI-22 | `specs/screens/A-onboarding.md` |
+| `sector`, `onbname`, `onbhours`, `welcome` | UI-22 (D-91: calm A2-sign-in shell, 3-dot progress, phone on the name step) | `specs/screens/A-onboarding.md` |
 | `home` | UI-25 (Home R1, D-41) | `specs/screens/M1-home-r1.md` |
 | `appt` | UI-25 (detail) | `specs/screens/M-appointment-detail.md` |
 | `form` | UI-26 | `specs/screens/M4-new-appointment.md` |

@@ -80,13 +80,36 @@
       `<button class="btn block" ${st === "locked" ? "disabled" : ""}>Daxil ol</button>`);
   }
 
-  // ---------- UI-22 onboarding ----------
-  function onbName(st) {
-    const err = st === "error" ? "Ad 2–60 hərfdən ibarət olmalıdır" : "";
-    return statusOver() + authScreen({ title: "Adınız", icon: "user", dots: dots(6, 5), sub: "Müştərilər sizi bu adla görəcək" },
-      field({ label: "Ad və soyad", value: st === "empty" ? "" : st === "error" ? "A" : "Aynur Məmmədova", placeholder: "Məs.: Aynur Məmmədova", state: err ? "err" : st === "empty" ? "" : "focus", error: err, help: "Online qeyd səhifənizdə və salamlamada göstərilir" }),
-      `<button class="btn block${st === "loading" ? " loading" : ""}" ${st === "empty" || st === "error" ? "disabled" : ""}>Davam et</button><button class="btn ghost block mt1" style="color:var(--text-secondary)">Keç</button>`);
+  // ---------- UI-22 onboarding (D-91: calm shell of A2-sign-in, no gradient header; 3-dot progress sector → name → hours) ----------
+  const progress = (cur) => `<span class="progress3" role="img" aria-label="Addım ${cur} / 3">${[1, 2, 3].map((i) => `<i class="${i < cur ? "done" : i === cur ? "cur" : ""}"></i>`).join("")}</span>`;
+  const onbShell = (o, body, foot) => `${sb()}<div class="scroll no-nav" style="padding-bottom:${o.footH || 170}px">
+    <div class="onb-bar">${o.back ? `<button class="iconbtn" aria-label="Geri" data-go="${o.back}">${ic("left")}</button>` : '<span style="width:44px"></span>'}${progress(o.step)}<span style="width:44px"></span></div>
+    <h1 class="t-titleXl mt4">${o.title}</h1><p class="t-bodyMd muted mt2" style="margin-bottom:24px">${o.sub}</p>${body}</div>
+    <div class="bottombar">${foot}</div>`;
+  const skipBtn = (to) => `<button class="btn ghost block mt1" style="color:var(--text-secondary)" data-go="${to}">Keç</button>`;
+
+  function sector(st) {
+    const sel = { none: [], some: [0, 3], saving: [0, 3] }[st] || [];
+    const tiles = SECTORS.map((s, i) => { const on = sel.includes(i);
+      return `<button class="tile${on ? " on" : ""}" aria-pressed="${on}" ${st === "saving" ? "disabled" : ""}><span class="t-labelLg grow">${s}</span><span class="tick" aria-hidden="true">${on ? ic("check") : ""}</span></button>`; }).join("");
+    return onbShell({ step: 1, title: "İxtisasınız nədir?", sub: "İşlədiyiniz sahələri seçin. Online qeyd səhifənizdə göstəriləcək" }, `<div class="tiles">${tiles}</div>`,
+      `<button class="btn block${st === "saving" ? " loading" : ""}" ${sel.length ? "" : "disabled"} data-go="onbname:empty">Saxla və davam et</button>${skipBtn("onbname:empty")}`);
   }
+
+  function onbName(st) {
+    const name = { empty: "", prefilled: "Aynur Məmmədova", name_error: "A" }[st] ?? "Aynur";
+    const phone = { phone_typing: "50 123-45", phone_incomplete: "50 123-45", phone_server: "00 000-00-00", empty: "", prefilled: "", name_error: "" }[st] ?? "50 123-45-67";
+    const nameErr = st === "name_error" ? "Ad 2–60 hərfdən ibarət olmalıdır" : "";
+    const phoneErr = st === "phone_incomplete" ? "Nömrə 9 rəqəmdən ibarət olmalıdır" : st === "phone_server" ? "Bu nömrəni yadda saxlamaq olmur. Yoxlayıb yenidən cəhd edin" : "";
+    const ok = !nameErr && !phoneErr && st !== "phone_typing" && (name || phone);
+    const body = field({ label: "Ad və soyad", value: name, placeholder: "Məs.: Aynur Məmmədova", state: nameErr ? "err" : st === "prefilled" ? "focus" : "", error: nameErr, help: "Müştərilər sizi bu adla görəcək", disabled: st === "saving" })
+      + field({ cls: "mt5", label: "Telefon nömrəniz", prefix: "+994", value: phone, placeholder: "50 123-45-67", attrs: 'type="tel" inputmode="numeric" autocomplete="tel-national"',
+        state: phoneErr ? "err" : st === "phone_typing" ? "focus" : st === "filled" ? "ok" : "", error: phoneErr, help: "Müştərilər qeydiyyatdan sonra bu nömrəyə zəng edəcək", disabled: st === "saving",
+        end: st === "filled" ? `<span class="success">${ic("check")}</span>` : "" });
+    return onbShell({ step: 2, back: "sector:some", title: "Adınız", sub: "Online qeyd səhifənizdə və salamlamada göstərilir" }, body,
+      `<button class="btn block${st === "saving" ? " loading" : ""}" ${ok ? "" : "disabled"} data-go="onbhours:default">Davam et</button>${skipBtn("onbhours:default")}`);
+  }
+
   function onbHours(st) {
     const days = st === "none" ? [] : [0, 1, 2, 3, 4, 5];
     const err = st === "order";
@@ -100,15 +123,20 @@
       ${err ? `<div class="errmsg t-labelSm">${ic("alert")}<span>Başlama vaxtı bitmə vaxtından əvvəl olmalıdır</span></div>` : ""}
       ${st === "picker" ? wheel("19", "00") : ""}
       <div class="banner info mt5">${ic("info")}<span class="t-bodySm">Fasilələri və istirahət günlərini sonra <b>Ayarlar → İş qrafiki</b> bölməsində əlavə edə bilərsiniz.</span></div>`;
-    return statusOver() + authScreen({ title: "İş saatları", icon: "clock", dots: dots(6, 6), sub: "Müştərilər yalnız bu saatlarda online qeyd edə biləcək" }, body,
-      `<button class="btn block${st === "saving" ? " loading" : ""}" ${err || st === "none" ? "disabled" : ""}>Saxla</button><button class="btn ghost block mt1" style="color:var(--text-secondary)">Keç</button>`);
+    return onbShell({ step: 3, back: "onbname:filled", title: "İş saatları", sub: "Müştərilər yalnız bu saatlarda online qeyd edə biləcək" }, body,
+      `<button class="btn block${st === "saving" ? " loading" : ""}" ${err || st === "none" ? "disabled" : ""} data-go="welcome:named">Saxla</button>${skipBtn("welcome:named")}`);
   }
+
+  const twoAnchors = (size) => `<svg class="logo" width="${size}" height="${size}" viewBox="0 0 1024 1024" role="img" aria-label="Sheasy" style="stroke:none">
+    <defs><linearGradient id="gaw" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1A56DB"/><stop offset="1" stop-color="#3B82F6"/></linearGradient></defs><rect width="1024" height="1024" rx="225" fill="url(#gaw)"/>
+    <path d="M 720 320 C 720 240, 280 240, 280 460 C 280 540, 720 540, 720 660 C 720 780, 280 780, 280 700" fill="none" stroke="#FFFFFF" stroke-width="88" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="720" cy="320" r="68" fill="#FFFFFF"/><circle cx="280" cy="700" r="68" fill="#FFFFFF"/></svg>`;
   function welcome(st) {
     return `${sb()}<div class="scroll no-nav" style="display:flex;flex-direction:column;justify-content:center;align-items:center;text-align:center;padding-bottom:160px">
-      <div style="width:88px;height:88px;border-radius:28px;background:var(--gradient-brand);display:grid;place-items:center;color:var(--text-onAccent);box-shadow:var(--shadow-fab)">${ic("sparkles").replace("<svg", '<svg style="width:40px;height:40px"')}</div>
+      ${twoAnchors(88)}
       <h1 class="t-titleXl mt6">${st === "noname" ? "Xoş gəlmisiniz!" : "Xoş gəlmisiniz, Aynur!"}</h1>
       <p class="t-bodyMd muted mt2" style="max-width:300px">Hesabınız hazırdır. Xidmətlərinizi əlavə edin və online qeyd linkinizi müştərilərlə paylaşın.</p></div>
-      <div class="bottombar plain"><button class="btn block">Başlayaq</button></div>`;
+      <div class="bottombar plain"><button class="btn block${st === "saving" ? " loading" : ""}" data-go="home:new">Başlayaq</button></div>`;
   }
 
   // ---------- Home R1 (UI-25, D-41: no weekly card, no bell) ----------
@@ -341,8 +369,16 @@
       ["Kodu göndər", "Отправить код", "Send code"], ["{phone} nömrəsinə göndərilən 6 rəqəmli kodu daxil edin", "Введите 6-значный код, отправленный на {phone}", "Enter the 6-digit code sent to {phone}"], ["Kodu yenidən göndər: 0:42", "Отправить код снова: 0:42", "Resend code: 0:42"]],
     login: [["Şifrənizi daxil edin", "Введите пароль", "Enter your password"], ["Şifrə · Daxil ol · Şifrəni unutmusunuz?", "Пароль · Войти · Забыли пароль?", "Password · Log in · Forgot password?"], ["Nömrə və ya şifrə yanlışdır", "Неверный номер или пароль", "Incorrect number or password"],
       ["Çox sayda cəhd. 15 dəqiqə sonra yenidən cəhd edin", "Слишком много попыток. Повторите через 15 минут", "Too many attempts. Try again in 15 minutes"], ["Şifrəni SMS kodu ilə bərpa etsəniz, kilid dərhal açılır.", "Если восстановить пароль по SMS-коду, блокировка снимется сразу.", "Resetting the password by SMS code removes the lock immediately."]],
-    onbName: [["Adınız", "Ваше имя", "Your name"], ["Müştərilər sizi bu adla görəcək", "Клиенты увидят вас под этим именем", "Clients will see you by this name"], ["Ad və soyad · Məs.: Aynur Məmmədova", "Имя и фамилия · Напр.: Айнур Мамедова", "Full name · E.g.: Aynur Mammadova"],
-      ["Online qeyd səhifənizdə və salamlamada göstərilir", "Показывается на странице онлайн-записи и в приветствии", "Shown on your booking page and in the greeting"], ["Ad 2–60 hərfdən ibarət olmalıdır", "Имя: от 2 до 60 букв", "Name must be 2–60 letters"], ["Davam et · Keç", "Продолжить · Пропустить", "Continue · Skip"]],
+    sector: [["İxtisasınız nədir?", "Ваша специализация?", "Your specialization?"], ["İşlədiyiniz sahələri seçin. Online qeyd səhifənizdə göstəriləcək", "Выберите сферы, в которых работаете. Они будут на странице онлайн-записи", "Choose the areas you work in. They will appear on your booking page"],
+      ["Manikür / Pedikür · Saç kəsmə / Düzəltmə · Saç boyama · Kirpik / Qaş · Kosmetologiya", "Маникюр / Педикюр · Стрижка / Укладка · Окрашивание волос · Ресницы / Брови · Косметология", "Manicure / Pedicure · Haircut / Styling · Hair coloring · Eyelashes / Brows · Cosmetology"],
+      ["Masaj / SPA · Makiyaj / Vizaj · Bərbər · Döymə / Piersinq · Digər", "Массаж / СПА · Макияж / Визаж · Барбер · Тату / Пирсинг · Другое", "Massage / SPA · Makeup / Visage · Barber · Tattoo / Piercing · Other"],
+      ["Saxla və davam et · Keç", "Сохранить и продолжить · Пропустить", "Save and continue · Skip"]],
+    onbName: [["Adınız", "Ваше имя", "Your name"], ["Online qeyd səhifənizdə və salamlamada göstərilir", "Показывается на странице онлайн-записи и в приветствии", "Shown on your booking page and in the greeting"],
+      ["Ad və soyad · Məs.: Aynur Məmmədova", "Имя и фамилия · Напр.: Айнур Мамедова", "Full name · E.g.: Aynur Mammadova"], ["Müştərilər sizi bu adla görəcək", "Клиенты увидят вас под этим именем", "Clients will see you by this name"],
+      ["Ad 2–60 hərfdən ibarət olmalıdır", "Имя: от 2 до 60 букв", "Name must be 2–60 letters"], ["Telefon nömrəniz · +994 · 50 123-45-67", "Ваш номер телефона · +994 · 50 123-45-67", "Your phone number · +994 · 50 123-45-67"],
+      ["Müştərilər qeydiyyatdan sonra bu nömrəyə zəng edəcək", "Клиенты будут звонить на этот номер после записи", "Clients will call this number after booking"],
+      ["Nömrə 9 rəqəmdən ibarət olmalıdır", "Номер должен состоять из 9 цифр", "The number must have 9 digits"], ["Bu nömrəni yadda saxlamaq olmur. Yoxlayıb yenidən cəhd edin", "Не удаётся сохранить этот номер. Проверьте и попробуйте снова", "This number can't be saved. Check it and try again"],
+      ["Davam et · Keç", "Продолжить · Пропустить", "Continue · Skip"]],
     onbHours: [["İş saatları", "Рабочие часы", "Working hours"], ["Müştərilər yalnız bu saatlarda online qeyd edə biləcək", "Клиенты смогут записаться онлайн только в эти часы", "Clients can book online only during these hours"], ["İş günləri · Saatlar · Başlama · Bitmə", "Рабочие дни · Часы · Начало · Конец", "Working days · Hours · Start · End"],
       ["Ən azı 1 iş günü seçin", "Выберите хотя бы 1 рабочий день", "Choose at least 1 working day"], ["Başlama vaxtı bitmə vaxtından əvvəl olmalıdır", "Начало должно быть раньше окончания", "Start must be before end"],
       ["Fasilələri və istirahət günlərini sonra Ayarlar → İş qrafiki bölməsində əlavə edə bilərsiniz.", "Перерывы и выходные можно добавить позже: Настройки → График работы.", "You can add breaks and days off later in Settings → Work schedule."], ["Saxla · Keç", "Сохранить · Пропустить", "Save · Skip"]],
@@ -388,10 +424,14 @@
     { id: "forgot", name: "Сброс пароля", task: "UI-21", onGradient: true, render: forgot, copy: C.forgot, states: [["phone", "Телефон"], ["otp", "Код"], ["newpass", "Новый пароль"]],
       note: "Те же компоненты, что в регистрации, 3 точки. На шаге нового пароля строки Terms/Privacy нет. После успеха — Home, другие сессии разлогинены (сервер)." },
     { id: "login", name: "Вход: пароль", task: "UI-21", onGradient: true, render: login, copy: C.login, states: [["default", "Пусто"], ["invalid", "Неверно"], ["locked", "Блокировка 15 мин"]] },
-    { id: "onbname", name: "Онбординг: имя", task: "UI-22", onGradient: true, render: onbName, copy: C.onbName, states: [["empty", "Пусто"], ["filled", "Заполнено"], ["error", "Ошибка"], ["loading", "Сохранение"]] },
-    { id: "onbhours", name: "Онбординг: рабочие часы", task: "UI-22", onGradient: true, render: onbHours, copy: C.onbHours, states: [["default", "Пн–Сб 10–19"], ["picker", "Колесо времени"], ["order", "Ошибка: начало ≥ конца"], ["none", "Ни одного дня"], ["saving", "Сохранение"]],
+    { id: "sector", name: "Онбординг: сфера", task: "UI-22", render: sector, copy: C.sector, states: [["none", "Ничего не выбрано"], ["some", "Выбрано 2"], ["saving", "Сохранение"]],
+      note: "D-91: спокойная оболочка A2-sign-in, прогресс 3 точки (сфера → имя → часы) при любом способе входа. Назад нет — аккаунт уже создан. 0 выбранных → «Saxla və davam et» неактивна, можно «Keç»." },
+    { id: "onbname", name: "Онбординг: имя + телефон", task: "UI-22", render: onbName, copy: C.onbName, states: [["empty", "Пусто"], ["prefilled", "Имя пришло заполненным"], ["name_error", "Ошибка имени"], ["phone_typing", "Телефон: ввод (8 цифр)"], ["phone_incomplete", "Телефон: неполный после ухода из поля"], ["filled", "Имя + телефон верны"], ["phone_server", "Телефон: ошибка сервера"], ["saving", "Сохранение"]],
+      note: "Префикс +994 фиксирован, маска XX XXX-XX-XX, клавиатура цифровая. При 8 цифрах «Davam et» неактивна; ошибка «9 rəqəm» — только после ухода из поля или нажатия кнопки. Оба поля необязательны; отправляются только заполненные." },
+    { id: "onbhours", name: "Онбординг: рабочие часы", task: "UI-22", render: onbHours, copy: C.onbHours, states: [["default", "Пн–Сб 10–19"], ["picker", "Колесо времени"], ["order", "Ошибка: начало ≥ конца"], ["none", "Ни одного дня"], ["saving", "Сохранение"]],
       note: "Компонент WorkHoursPicker (переиспользуется в «İş qrafiki»). Перерывы и выходные — позже в Ayarlar → İş qrafiki (баннер)." },
-    { id: "welcome", name: "Welcome", task: "UI-22", render: welcome, copy: C.welcome, states: [["named", "С именем"], ["noname", "Без имени"]] },
+    { id: "welcome", name: "Welcome", task: "UI-22", render: welcome, copy: C.welcome, states: [["named", "С именем"], ["noname", "Без имени"], ["saving", "Отправка onboardingCompleted"]],
+      note: "Без прогресса. Иконка Two Anchors вместо градиентной плитки (D-26/D-91: градиент только у бренда). Конфетти из кода можно оставить; при «уменьшить движение» — не играет." },
     { id: "home", name: "Home R1", task: "UI-25", render: home, copy: C.home, states: [["data", "Данные"], ["new", "Новый мастер + «поделитесь ссылкой»"], ["empty", "Сегодня пусто"], ["loading", "Загрузка"], ["push", "Push в foreground"]],
       note: "D-41: без недельной карточки и без колокола; 4-я вкладка «Müştərilər». «Bu gün»: число и сумма не отменённых записей. Баннер «Online qeyd linkinizi paylaşın» — пока нет ни одной онлайн-записи (можно закрыть «Sonra»)." },
     { id: "appt", name: "Детали записи", task: "UI-25", render: appt, copy: C.appt,
