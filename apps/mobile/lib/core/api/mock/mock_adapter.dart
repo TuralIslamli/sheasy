@@ -66,7 +66,64 @@ class MockAdapter implements HttpClientAdapter {
     },
     'PUT /v1/me/working-hours': (o) => (200, o.data as Object, null),
     'POST /v1/auth/refresh': (_) => (200, _tokens, null),
+    'GET /v1/services': (_) => (200, {'items': _services}, null),
+    'POST /v1/services': (o) {
+      final b = Map<String, Object?>.from(o.data as Map);
+      if (_nameTaken(b['name'] as String)) return (409, _error('SERVICE_NAME_EXISTS'), null);
+      final now = DateTime.now().toUtc().toIso8601String();
+      final s = <String, Object?>{
+        'id': '00000000-0000-0000-0000-${(++_serviceSeq).toString().padLeft(12, '0')}',
+        'currency': 'AZN',
+        'isActive': true,
+        ...b,
+        'createdAt': now,
+        'updatedAt': now,
+      };
+      _services.add(s);
+      return (201, s, null);
+    },
+    'PATCH /v1/services/{id}': (o) {
+      final s = _services.where((x) => x['id'] == o.uri.pathSegments.last).firstOrNull;
+      if (s == null) return (404, _error('NOT_FOUND'), null);
+      final b = Map<String, Object?>.from(o.data as Map);
+      if (b['name'] != null && _nameTaken(b['name'] as String, exceptId: s['id'] as String)) {
+        return (409, _error('SERVICE_NAME_EXISTS'), null);
+      }
+      s
+        ..addAll(b)
+        ..['updatedAt'] = DateTime.now().toUtc().toIso8601String();
+      return (200, s, null);
+    },
+    'DELETE /v1/services/{id}': (o) {
+      _services.removeWhere((x) => x['id'] == o.uri.pathSegments.last);
+      return (204, <String, Object>{}, null);
+    },
   };
+
+  // Mutable so the services screen (UI-23) can be exercised in debug.
+  int _serviceSeq = 3;
+  final List<Map<String, Object?>> _services = [
+    for (final (i, s) in [
+      ('Manikür', 45, '30.00', true),
+      ('Pedikür', 60, '45.00', true),
+      ('Gel-lak örtük', 60, '40.50', false),
+    ].indexed)
+      {
+        'id': '00000000-0000-0000-0000-${(i + 1).toString().padLeft(12, '0')}',
+        'name': s.$1,
+        'durationMinutes': s.$2,
+        'priceAmount': s.$3,
+        'currency': 'AZN',
+        'isActive': s.$4,
+        'createdAt': '2026-12-01T08:0$i:00Z',
+        'updatedAt': '2026-12-01T08:0$i:00Z',
+      }
+  ];
+
+  // shortcut: plain lower-case compare; the server folds az diacritics (D-70).
+  bool _nameTaken(String name, {String? exceptId}) => _services.any((x) =>
+      x['id'] != exceptId &&
+      (x['name'] as String).toLowerCase() == name.trim().toLowerCase());
 
   // Mutable so onboarding (UI-22) can be walked through in debug.
   final Map<String, Object?> _me = {
@@ -118,7 +175,8 @@ class MockAdapter implements HttpClientAdapter {
   Future<ResponseBody> fetch(RequestOptions options,
       Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
     await Future<void>.delayed(const Duration(milliseconds: 200));
-    final route = _routes['${options.method} ${options.uri.path}'];
+    final path = options.uri.path.replaceFirst(RegExp(r'^/v1/services/[^/]+$'), '/v1/services/{id}');
+    final route = _routes['${options.method} $path'];
     final (status, body, retryAfter) =
         route?.call(options) ?? (404, _error('NOT_FOUND'), null);
     return ResponseBody.fromString(

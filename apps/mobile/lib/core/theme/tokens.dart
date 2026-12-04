@@ -93,6 +93,14 @@ class AppTokens {
   );
 }
 
+/// tokens.json `color.statusFill`: solid fills with white text, same in both
+/// themes (e.g. a destructive «Sil» button).
+abstract final class AppStatusFill {
+  static const success = Color(0xFF047857);
+  static const error = Color(0xFFDC2626);
+  static const onFill = Color(0xFFFFFFFF);
+}
+
 /// tokens.json `spacing`, `radius`, `size`.
 abstract final class AppSpace {
   static const s1 = 4.0;

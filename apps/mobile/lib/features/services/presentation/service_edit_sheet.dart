@@ -1,0 +1,363 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/api/api_error.dart';
+import 'package:sheasy/core/api/api_models.dart';
+import 'package:sheasy/core/theme/text_styles.dart';
+import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/primary_button.dart';
+import 'package:sheasy/features/services/domain/service_format.dart';
+import 'package:sheasy/features/services/domain/services_providers.dart';
+import 'package:sheasy/features/services/presentation/widgets/duration_picker.dart';
+import 'package:sheasy/core/widgets/labeled_text_field.dart';
+import 'package:sheasy/features/services/presentation/widgets/money_field.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
+
+const _quickDurations = [30, 45, 60, 90, 120];
+
+/// New service when [service] is null, otherwise edit/delete it.
+Future<void> showServiceEditSheet(BuildContext context, {Service? service}) =>
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: context.tokens.bgSurface,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (_) => ServiceEditSheet(service: service),
+    );
+
+class ServiceEditSheet extends ConsumerStatefulWidget {
+  const ServiceEditSheet({super.key, this.service});
+
+  final Service? service;
+
+  @override
+  ConsumerState<ServiceEditSheet> createState() => _ServiceEditSheetState();
+}
+
+class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
+  late final _name = TextEditingController(text: widget.service?.name ?? '');
+  late final _price = TextEditingController(
+      text: widget.service == null ? '' : moneyToInput(widget.service!.priceAmount));
+  late int _duration = widget.service?.durationMinutes ?? 60;
+  late bool _active = widget.service?.isActive ?? true;
+  late bool _other = !_quickDurations.contains(_duration);
+  bool _busy = false;
+  bool _nameTaken = false;
+  ApiError? _failure;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _price.dispose();
+    super.dispose();
+  }
+
+  String get _nameText => _name.text.trim();
+  String? get _priceApi => parseMoneyInput(_price.text);
+  bool get _priceInvalid => _price.text.trim().isNotEmpty && _priceApi == null;
+  bool get _canSave =>
+      _nameText.isNotEmpty && _priceApi != null && !_nameTaken;
+
+  Future<void> _run(Future<void> Function() action) async {
+    setState(() {
+      _busy = true;
+      _failure = null;
+    });
+    try {
+      await action();
+      ref.invalidate(servicesProvider);
+      if (mounted) Navigator.of(context).pop();
+    } on ApiError catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        if (e.code == 'SERVICE_NAME_EXISTS') {
+          _nameTaken = true;
+        } else {
+          _failure = e;
+        }
+      });
+    }
+  }
+
+  Future<void> _save() {
+    final repo = ref.read(servicesRepositoryProvider);
+    final s = widget.service;
+    if (s == null) {
+      return _run(() => repo.create({
+            'name': _nameText,
+            'durationMinutes': _duration,
+            'priceAmount': _priceApi!,
+            'isActive': _active,
+          }));
+    }
+    final changes = <String, Object>{
+      if (_nameText != s.name) 'name': _nameText,
+      if (_duration != s.durationMinutes) 'durationMinutes': _duration,
+      if (_priceApi != s.priceAmount) 'priceAmount': _priceApi!,
+      if (_active != s.isActive) 'isActive': _active,
+    };
+    if (changes.isEmpty) {
+      Navigator.of(context).pop();
+      return Future.value();
+    }
+    return _run(() => repo.update(s.id, changes));
+  }
+
+  Future<void> _confirmDelete() async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (_) => const _DeleteDialog(),
+    );
+    if (ok == true && mounted) {
+      await _run(() => ref.read(servicesRepositoryProvider).delete(widget.service!.id));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final t = context.tokens;
+    final editing = widget.service != null;
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 36,
+            height: 5,
+            margin: const EdgeInsets.only(top: AppSpace.s2),
+            decoration: BoxDecoration(
+                color: t.borderStrong, borderRadius: BorderRadius.circular(999)),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(left: AppSpace.s5, right: AppSpace.s3),
+            child: SizedBox(
+              height: 52,
+              child: Row(children: [
+                Expanded(
+                  child: Text(editing ? l.service_edit_title : l.service_new,
+                      style: AppTextStyles.titleLg().copyWith(color: t.textPrimary)),
+                ),
+                IconButton(
+                  tooltip: l.close,
+                  icon: Icon(LucideIcons.x, color: t.textPrimary),
+                  onPressed: _busy ? null : () => Navigator.of(context).pop(),
+                ),
+              ]),
+            ),
+          ),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(
+                  AppSpace.s5, AppSpace.s2, AppSpace.s5, AppSpace.s5),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  LabeledTextField(
+                    label: l.service_name,
+                    controller: _name,
+                    hint: l.service_name_hint,
+                    readOnly: _busy,
+                    textCapitalization: TextCapitalization.sentences,
+                    // UI-23 rule 1: name 1–60, as the API.
+                    inputFormatters: [LengthLimitingTextInputFormatter(60)],
+                    error: _nameTaken ? l.err_service_exists : null,
+                    onChanged: (_) => setState(() => _nameTaken = false),
+                  ),
+                  const SizedBox(height: AppSpace.s5),
+                  Text(l.service_duration.toUpperCase(),
+                      style: AppTextStyles.labelSm().copyWith(color: t.textSecondary)),
+                  const SizedBox(height: AppSpace.s2),
+                  Wrap(spacing: AppSpace.s2, runSpacing: AppSpace.s2, children: [
+                    for (final m in _quickDurations)
+                      _Chip(
+                        label: formatDuration(l, m),
+                        selected: !_other && _duration == m,
+                        onTap: _busy
+                            ? null
+                            : () => setState(() {
+                                  _other = false;
+                                  _duration = m;
+                                }),
+                      ),
+                    _Chip(
+                      label: l.duration_other,
+                      selected: _other,
+                      onTap: _busy ? null : () => setState(() => _other = true),
+                    ),
+                  ]),
+                  if (_other)
+                    DurationPicker(
+                      value: _duration,
+                      onChanged: (m) => setState(() => _duration = m),
+                    ),
+                  const SizedBox(height: AppSpace.s5),
+                  MoneyField(
+                    controller: _price,
+                    readOnly: _busy,
+                    invalid: _priceInvalid,
+                    onChanged: (_) => setState(() {}),
+                  ),
+                  const SizedBox(height: AppSpace.s4),
+                  SwitchListTile(
+                    contentPadding: EdgeInsets.zero,
+                    value: _active,
+                    onChanged: _busy ? null : (v) => setState(() => _active = v),
+                    activeTrackColor: t.accentFill,
+                    title: Text(l.service_visible,
+                        style: AppTextStyles.labelLg().copyWith(color: t.textPrimary)),
+                    subtitle: Text(l.service_visible_sub,
+                        style: AppTextStyles.labelSm().copyWith(color: t.textSecondary)),
+                  ),
+                  if (editing) ...[
+                    const SizedBox(height: AppSpace.s2),
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        foregroundColor: t.statusError,
+                        minimumSize: const Size(0, AppSize.touchTargetMin),
+                        padding: EdgeInsets.zero,
+                      ),
+                      onPressed: _busy ? null : _confirmDelete,
+                      icon: const Icon(LucideIcons.trash2, size: AppSize.iconMd),
+                      label: Text(l.delete, style: AppTextStyles.buttonTitle()),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          Container(
+            decoration: BoxDecoration(border: Border(top: BorderSide(color: t.borderDefault))),
+            padding: const EdgeInsets.fromLTRB(
+                AppSpace.s5, AppSpace.s3, AppSpace.s5, AppSpace.s5),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              if (_failure != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpace.s3),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Row(children: [
+                      Icon(LucideIcons.circleAlert,
+                          size: AppSize.iconSm, color: t.statusError),
+                      const SizedBox(width: AppSpace.s1),
+                      Expanded(
+                        child: Text(
+                            _failure!.isOffline
+                                ? l.err_network
+                                : apiErrorText(l, _failure!.messageKey),
+                            style: AppTextStyles.labelSm().copyWith(color: t.statusError)),
+                      ),
+                    ]),
+                  ),
+                ),
+              PrimaryButton(
+                label: l.save,
+                busy: _busy,
+                onPressed: _canSave ? _save : null,
+              ),
+            ]),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Chip extends StatelessWidget {
+  const _Chip({required this.label, required this.selected, required this.onTap});
+
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Semantics(
+      button: true,
+      selected: selected,
+      excludeSemantics: true,
+      label: label,
+      onTap: onTap,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: AppSize.touchTargetMin),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpace.s4),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? t.accentFill : t.bgSurfaceRaised,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: selected ? t.accentFill : t.borderStrong),
+          ),
+          child: Text(label,
+              style: AppTextStyles.labelLg()
+                  .copyWith(color: selected ? t.textOnAccent : t.textPrimary)),
+        ),
+      ),
+    );
+  }
+}
+
+/// `service_delete_confirm` with «Sil» (destructive) and «Geri».
+class _DeleteDialog extends StatelessWidget {
+  const _DeleteDialog();
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final t = context.tokens;
+    return Dialog(
+      backgroundColor: t.bgSurface,
+      insetPadding: const EdgeInsets.symmetric(horizontal: AppSpace.s6),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: t.borderDefault),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+            AppSpace.s5, AppSpace.s6, AppSpace.s5, AppSpace.s4),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Text(l.service_delete_confirm,
+              style: AppTextStyles.titleSm().copyWith(color: t.textPrimary)),
+          const SizedBox(height: AppSpace.s5),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(AppSize.buttonHeight),
+                backgroundColor: AppStatusFill.error,
+                foregroundColor: AppStatusFill.onFill,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.lg)),
+              ),
+              onPressed: () => Navigator.of(context).pop(true),
+              child: Text(l.delete, style: AppTextStyles.buttonTitle()),
+            ),
+          ),
+          const SizedBox(height: AppSpace.s2),
+          SizedBox(
+            width: double.infinity,
+            child: FilledButton(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(AppSize.buttonHeight),
+                backgroundColor: t.bgSurfaceRaised,
+                foregroundColor: t.textPrimary,
+                shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(AppRadius.lg)),
+              ),
+              onPressed: () => Navigator.of(context).pop(false),
+              child: Text(l.back, style: AppTextStyles.buttonTitle()),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
