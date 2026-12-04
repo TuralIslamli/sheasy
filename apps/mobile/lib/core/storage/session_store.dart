@@ -1,5 +1,6 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:sheasy/core/api/api_models.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// The one secure-storage instance of the app (F-10, release-1 §6.4 rule 7).
 /// iOS: readable after first unlock (background push refresh), never in
@@ -11,6 +12,18 @@ const secureStorage = FlutterSecureStorage(
   ),
   aOptions: AndroidOptions(encryptedSharedPreferences: true),
 );
+
+const installedFlagKey = 'sheasy_installed';
+
+/// The iOS Keychain survives app deletion; SharedPreferences does not.
+/// No flag → first launch after (re)install → drop old tokens and cache key.
+Future<void> clearSecureStorageOnFreshInstall(
+    [FlutterSecureStorage storage = secureStorage]) async {
+  final prefs = await SharedPreferences.getInstance();
+  if (prefs.getBool(installedFlagKey) == true) return;
+  await storage.deleteAll();
+  await prefs.setBool(installedFlagKey, true);
+}
 
 /// Tokens, device id and last email. Nothing token-like goes to Hive or
 /// SharedPreferences.

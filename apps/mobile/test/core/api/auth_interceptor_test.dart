@@ -149,6 +149,23 @@ void main() {
     expect(await store.refreshToken(), 'old-refresh');
   });
 
+  test('refresh 200 with a malformed body → request fails, no hang, '
+      'session kept', () async {
+    final backend = FakeBackend((o) async => o.path == refreshPath
+        ? (200, {'unexpected': true})
+        : (401, err('UNAUTHORIZED')));
+    final dio = build(backend);
+
+    await expectLater(
+      dio.get<Object>('/v1/me').timeout(const Duration(seconds: 5)),
+      throwsA(isA<DioException>()),
+    );
+
+    expect(backend.count(refreshPath), 1);
+    expect(session.state, SessionStatus.active);
+    expect(await store.refreshToken(), 'old-refresh');
+  });
+
   test('sends Bearer and Accept-Language', () async {
     FlutterSecureStorage.setMockInitialValues(
         {SessionStore.accessTokenKey: 'new-access'});

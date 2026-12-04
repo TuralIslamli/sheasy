@@ -90,6 +90,9 @@ class AuthInterceptor extends Interceptor {
       // Network/5xx: keep the session, the caller gets the original error.
       if (e.response?.statusCode == 401) await onSessionExpired();
       return null;
+    } catch (_) {
+      // Malformed 200 body or storage failure: keep the session, fail the request.
+      return null;
     }
   }
 }

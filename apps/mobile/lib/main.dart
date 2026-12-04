@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 import 'package:sheasy/app.dart';
+import 'package:sheasy/core/storage/session_store.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 
 Future<void> main() async {
@@ -11,5 +12,6 @@ Future<void> main() async {
   if (kReleaseMode) debugPrint = (String? message, {int? wrapWidth}) {};
   initBakuTime();
   await Hive.initFlutter();
+  await clearSecureStorageOnFreshInstall();
   runApp(const ProviderScope(child: SheasyApp()));
 }

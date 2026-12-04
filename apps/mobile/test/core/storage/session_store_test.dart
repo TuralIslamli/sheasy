@@ -71,4 +71,25 @@ void main() {
     expect(await store.deviceId(), 'd1');
     expect(await store.lastEmail(), 'aynur@gmail.com');
   });
+
+  group('fresh install wipes a Keychain left from a deleted app', () {
+    setUp(() => FlutterSecureStorage.setMockInitialValues({
+          SessionStore.refreshTokenKey: 'left-over',
+          SecureCache.keyName: 'old-key',
+        }));
+
+    test('no flag → secure storage cleared, flag set', () async {
+      SharedPreferences.setMockInitialValues({});
+      await clearSecureStorageOnFreshInstall();
+      expect(await secureStorage.readAll(), isEmpty);
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getBool(installedFlagKey), isTrue);
+    });
+
+    test('flag present → tokens kept', () async {
+      SharedPreferences.setMockInitialValues({installedFlagKey: true});
+      await clearSecureStorageOnFreshInstall();
+      expect(await SessionStore().refreshToken(), 'left-over');
+    });
+  });
 }
