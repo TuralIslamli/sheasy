@@ -94,7 +94,8 @@ void main() {
       await tester.enterText(field(NameStep, 0), 'Aynur');
       await tester.enterText(field(NameStep, 1), '50 123 45 67');
       await settle(tester, 2);
-      expect(find.text('50 123-45-67'), findsOneWidget, reason: 'mask');
+      expect(tester.widget<TextField>(field(NameStep, 1)).controller!.text,
+          '50 123-45-67', reason: 'mask');
       await tapText(tester, 'Davam et');
       expect(bodies(fake, 'PATCH', '/v1/me/profile').single,
           {'displayName': 'Aynur', 'contactPhone': '+994501234567'});
@@ -130,7 +131,8 @@ void main() {
       final fake = await toName(tester);
       await tester.enterText(field(NameStep, 1), '+994 12 345 67 89');
       await settle(tester, 2);
-      expect(find.text('12 345-67-89'), findsOneWidget);
+      expect(tester.widget<TextField>(field(NameStep, 1)).controller!.text,
+          '12 345-67-89');
       await tapText(tester, 'Davam et');
       expect(bodies(fake, 'PATCH', '/v1/me/profile').single,
           {'contactPhone': '+994123456789'});
