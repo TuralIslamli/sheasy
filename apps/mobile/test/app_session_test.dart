@@ -107,7 +107,7 @@ void main() {
     final container = await _pumpApp(tester, cache);
     expect(find.byType(MainShell), findsOneWidget);
 
-    await tester.tap(find.text('Ayarlar'));
+    await tester.tap(find.byKey(const ValueKey('nav_tab_settings')));
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.byType(SettingsScreen), findsOneWidget);
     await tester.tap(find.text('Çıxış'));
