@@ -78,4 +78,8 @@ jobs:
           grep -rqa AuthInterceptor build/symbols
           if grep -qa MockAdapter "$app"; then echo "MockAdapter in App binary"; exit 1; fi
           if grep -rqa MockAdapter build/symbols; then echo "MockAdapter in symbols"; exit 1; fi
+          # Mock test data must not ship either (Leyla, UI-21).
+          for s in mock-access mock-refresh 0000000000c1; do
+            if grep -qa "$s" "$app"; then echo "Mock data '$s' in App binary"; exit 1; fi
+          done
           echo "OK: no MockAdapter in release build"

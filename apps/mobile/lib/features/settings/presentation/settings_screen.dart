@@ -1,15 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
-class SettingsScreen extends StatelessWidget {
+class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
-  void _logout(BuildContext context) {
-    Navigator.of(context).pushAndRemoveUntil(
+  // shortcut: local sign-out only; UI-30 adds the server revoke (POST /v1/auth/logout).
+  Future<void> _logout(BuildContext context, WidgetRef ref) async {
+    final nav = Navigator.of(context);
+    await ref.read(sessionProvider.notifier).signOutLocally();
+    nav.pushAndRemoveUntil(
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 400),
         pageBuilder: (_, __, ___) => const SignInScreen(),
@@ -21,7 +26,7 @@ class SettingsScreen extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
 
     final bottomInset = MediaQuery.of(context).padding.bottom;
@@ -35,7 +40,7 @@ class SettingsScreen extends StatelessWidget {
           SizedBox(
             width: double.infinity,
             child: OutlinedButton.icon(
-              onPressed: () => _logout(context),
+              onPressed: () => _logout(context, ref),
               icon: const Icon(LucideIcons.logOut, size: 18),
               label: Text(l10n.settings_logout),
               style: OutlinedButton.styleFrom(
