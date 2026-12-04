@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/features/services/domain/service_format.dart';
-import 'package:sheasy/features/services/presentation/widgets/labeled_field.dart';
+import 'package:sheasy/core/widgets/labeled_text_field.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 /// AZN amount: decimal keyboard, «₼» suffix, input stops at 2 decimals.

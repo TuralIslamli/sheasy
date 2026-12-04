@@ -7,7 +7,7 @@ import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/two_anchors_icon.dart';
 import 'package:sheasy/features/onboarding/domain/onboarding_providers.dart';
-import 'package:sheasy/features/onboarding/presentation/widgets/onboarding_shell.dart';
+import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/features/onboarding/presentation/widgets/retry_snack.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 

@@ -282,4 +282,13 @@ void main() {
     expect(find.text('Gizli'), findsOneWidget);
     await drain(tester);
   });
+
+  testWidgets('name stops at 60 characters (rule 1)', (tester) async {
+    await pumpServices(tester, ServicesApi([]));
+    await tapText(tester, 'İlk xidməti əlavə edin');
+    await fill(tester, name: 'a' * 61);
+    expect(tester.widget<TextField>(find.byType(TextField).at(0)).controller!.text,
+        'a' * 60);
+    await drain(tester);
+  });
 }

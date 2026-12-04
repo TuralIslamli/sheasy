@@ -5,6 +5,7 @@ import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/providers/locale_provider.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/features/auth/domain/email_format.dart';
 import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
 import 'package:sheasy/features/auth/presentation/email_code_screen.dart';
@@ -240,7 +241,7 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(
                   AppSpace.screenX, AppSpace.s4, AppSpace.screenX, AppSpace.s4),
-              child: _PrimaryButton(
+              child: PrimaryButton(
                 label: l.email_send_code,
                 busy: _sending,
                 onPressed: _canSend ? _send : null,
@@ -248,43 +249,6 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _PrimaryButton extends StatelessWidget {
-  const _PrimaryButton(
-      {required this.label, required this.busy, required this.onPressed});
-
-  final String label;
-  final bool busy;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return SizedBox(
-      width: double.infinity,
-      child: FilledButton(
-        style: FilledButton.styleFrom(
-          minimumSize: const Size.fromHeight(AppSize.buttonHeight),
-          backgroundColor: t.accentFill,
-          foregroundColor: t.textOnAccent,
-          disabledBackgroundColor: t.accentFill.withValues(alpha: 0.38),
-          disabledForegroundColor: t.textOnAccent.withValues(alpha: 0.6),
-          shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(AppRadius.lg)),
-        ),
-        // Busy: not tappable, but keeps the full colour.
-        onPressed: busy ? () {} : onPressed,
-        child: busy
-            ? SizedBox.square(
-                dimension: 22,
-                child: CircularProgressIndicator(
-                    strokeWidth: 2.5, color: t.textOnAccent),
-              )
-            : Text(label, style: AppTextStyles.buttonTitle()),
       ),
     );
   }

@@ -5,7 +5,7 @@ import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 
 /// Upper-case label, text field, then help or error (icon + text) — the same
-/// look as the onboarding name step (its copy is private there).
+/// look as the onboarding name step.
 class LabeledTextField extends StatelessWidget {
   const LabeledTextField({
     super.key,

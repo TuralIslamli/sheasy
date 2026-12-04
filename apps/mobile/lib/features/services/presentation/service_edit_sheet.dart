@@ -1,16 +1,16 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
-import 'package:sheasy/features/onboarding/presentation/widgets/onboarding_shell.dart'
-    show PrimaryButton;
+import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/features/services/domain/service_format.dart';
 import 'package:sheasy/features/services/domain/services_providers.dart';
 import 'package:sheasy/features/services/presentation/widgets/duration_picker.dart';
-import 'package:sheasy/features/services/presentation/widgets/labeled_field.dart';
+import 'package:sheasy/core/widgets/labeled_text_field.dart';
 import 'package:sheasy/features/services/presentation/widgets/money_field.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
@@ -164,6 +164,8 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
                     hint: l.service_name_hint,
                     readOnly: _busy,
                     textCapitalization: TextCapitalization.sentences,
+                    // UI-23 rule 1: name 1–60, as the API.
+                    inputFormatters: [LengthLimitingTextInputFormatter(60)],
                     error: _nameTaken ? l.err_service_exists : null,
                     onChanged: (_) => setState(() => _nameTaken = false),
                   ),
@@ -330,10 +332,8 @@ class _DeleteDialog extends StatelessWidget {
             child: FilledButton(
               style: FilledButton.styleFrom(
                 minimumSize: const Size.fromHeight(AppSize.buttonHeight),
-                // shortcut: tokens have no statusFill.error yet (white text on
-                // dark statusError is low contrast); Ivan to add the token.
-                backgroundColor: t.statusError,
-                foregroundColor: t.textOnAccent,
+                backgroundColor: AppStatusFill.error,
+                foregroundColor: AppStatusFill.onFill,
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(AppRadius.lg)),
               ),

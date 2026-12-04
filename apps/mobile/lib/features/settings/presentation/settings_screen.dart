@@ -4,7 +4,9 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
+import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
+import 'package:sheasy/features/services/presentation/services_screen.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 class SettingsScreen extends ConsumerWidget {
@@ -36,6 +38,13 @@ class SettingsScreen extends ConsumerWidget {
       padding: EdgeInsets.fromLTRB(16, 24, 16, 88 + bottomInset),
       child: Column(
         children: [
+          // D-92: entry to services until UI-30 brings the full Settings list.
+          _SettingsRow(
+            icon: LucideIcons.scissors,
+            label: l10n.services_title,
+            onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const ServicesScreen())),
+          ),
           const Spacer(),
           SizedBox(
             width: double.infinity,
@@ -55,6 +64,47 @@ class SettingsScreen extends ConsumerWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _SettingsRow extends StatelessWidget {
+  const _SettingsRow(
+      {required this.icon, required this.label, required this.onTap});
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Material(
+      color: t.bgSurface,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        side: BorderSide(color: t.borderDefault),
+      ),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        onTap: onTap,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.s4),
+            child: Row(children: [
+              Icon(icon, size: AppSize.iconMd, color: t.textSecondary),
+              const SizedBox(width: AppSpace.s3),
+              Expanded(
+                child: Text(label,
+                    style: AppTextStyles.labelLg().copyWith(color: t.textPrimary)),
+              ),
+              Icon(LucideIcons.chevronRight,
+                  size: AppSize.iconMd, color: t.textSecondary),
+            ]),
+          ),
+        ),
       ),
     );
   }
