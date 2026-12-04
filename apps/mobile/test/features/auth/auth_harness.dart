@@ -57,6 +57,9 @@ Future<ProviderContainer> pumpAuth(
   Map<String, String> secure = const {},
   MeResponse? me,
 }) async {
+  // A phone-sized surface (the default 800 × 600 is landscape).
+  await tester.binding.setSurfaceSize(const Size(390, 844));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
   SharedPreferences.setMockInitialValues({'sheasy_dark': dark});
   FlutterSecureStorage.setMockInitialValues(Map.of(secure));
   await tester.pumpWidget(ProviderScope(

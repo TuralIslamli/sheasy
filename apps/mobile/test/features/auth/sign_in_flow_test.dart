@@ -252,7 +252,8 @@ void main() {
       expect(verifies(fake), 3);
       expect(find.text('Çox sayda cəhd. 10 dəqiqə sonra yenidən cəhd edin'),
           findsOneWidget);
-      expect(find.text('10:00'), findsOneWidget);
+      // Started at 10:00; about a second has passed while the test settled.
+      expect(find.textContaining(RegExp(r'^(10:00|9:5\d)$')), findsOneWidget);
       expect(tester.widget<Pinput>(find.byType(Pinput)).enabled, isFalse);
       expect(find.text('Kodu yenidən göndər'), findsNothing);
       await drain(tester);
