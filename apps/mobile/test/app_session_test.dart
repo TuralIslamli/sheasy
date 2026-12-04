@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -107,10 +106,9 @@ void main() {
     final container = await _pumpApp(tester, cache);
     expect(find.byType(MainShell), findsOneWidget);
 
-    final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
-    nav.push(MaterialPageRoute<void>(
-        builder: (_) => const Scaffold(body: SettingsScreen())));
+    await tester.tap(find.text('Ayarlar'));
     await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(SettingsScreen), findsOneWidget);
     await tester.tap(find.text('Çıxış'));
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 100));
