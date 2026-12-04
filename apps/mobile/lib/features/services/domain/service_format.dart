@@ -12,6 +12,21 @@ String formatMoney(String amount) {
   return '${frac == '00' ? whole : '$whole,$frac'}$_nb₼';
 }
 
+/// Sums API `Money` strings exactly in minor units (no float drift) and
+/// formats the total, e.g. ["30.50", "45.00"] → «75,50 ₼».
+String sumMoney(Iterable<String> amounts) {
+  var minor = 0;
+  for (final a in amounts) {
+    final parts = a.split('.');
+    final whole = int.tryParse(parts[0]) ?? 0;
+    final frac = parts.length > 1 ? int.tryParse(parts[1].padRight(2, '0').substring(0, 2)) ?? 0 : 0;
+    minor += whole * 100 + frac;
+  }
+  final whole = minor ~/ 100;
+  final frac = minor % 100;
+  return formatMoney('$whole.${frac.toString().padLeft(2, '0')}');
+}
+
 /// 45 → «45 dəq», 60 → «1 saat», 90 → «1 saat 30 dəq».
 String formatDuration(AppLocalizations l, int minutes) {
   final h = minutes ~/ 60, m = minutes % 60;

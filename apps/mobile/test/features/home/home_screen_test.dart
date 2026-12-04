@@ -1,119 +1,131 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:sheasy/core/navigation/main_shell.dart';
-import 'package:sheasy/core/theme/app_theme.dart';
+import 'package:sheasy/core/time/baku_time.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/appointment_card.dart';
 import 'package:sheasy/features/home/presentation/home_screen.dart';
-import 'package:sheasy/l10n/app_localizations.dart';
+import 'package:sheasy/features/home/presentation/widgets/share_booking_banner.dart';
 
-import '../../test_me.dart';
-
-Future<void> _pump(
-  WidgetTester tester, {
-  required Widget child,
-  bool isDark = true,
-  Locale locale = const Locale('az'),
-}) async {
-  SharedPreferences.setMockInitialValues({'sheasy_dark': isDark});
-  await tester.pumpWidget(
-    ProviderScope(
-      overrides: [meOverride],
-      child: MaterialApp(
-        locale: locale,
-        theme: AppTheme.light,
-        darkTheme: AppTheme.dark,
-        themeMode: isDark ? ThemeMode.dark : ThemeMode.light,
-        localizationsDelegates: const [
-          AppLocalizations.delegate,
-          GlobalMaterialLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-        ],
-        supportedLocales: const [Locale('az'), Locale('ru'), Locale('en')],
-        home: child,
-      ),
-    ),
-  );
-  await tester.pumpAndSettle();
-}
+import '../calendar/appointments_harness.dart';
 
 void main() {
-  group('HomeScreen', () {
-    testWidgets('renders header greeting + user name (AZ, afternoon)',
-        (tester) async {
-      await _pump(
-        tester,
-        child: HomeScreen(clock: DateTime(2026, 6, 5, 13)),
+  setUpAll(initBakuTime);
+
+  // Thursday 5 Jun 2026, 13:00 Baku (= 09:00Z).
+  final clock = DateTime(2026, 6, 5, 13);
+
+  Map<String, Object?> todayAppt(String id, int hourZ,
+          {String status = 'scheduled', String price = '30.00'}) =>
+      appt(
+        id: id,
+        startsAt: '2026-06-05T${hourZ.toString().padLeft(2, '0')}:00:00Z',
+        endsAt: '2026-06-05T${(hourZ + 1).toString().padLeft(2, '0')}:00:00Z',
+        status: status,
+        priceAmount: price,
       );
+
+  group('HomeScreen', () {
+    testWidgets('renders greeting + master name (AZ, afternoon)',
+        (tester) async {
+      final api = AppointmentsApi([]);
+      await pumpScreen(tester, api: api, home: HomeScreen(clock: clock));
 
       expect(find.text('Günortanız xeyir,'), findsOneWidget);
       expect(find.text('Əli M.'), findsOneWidget);
     });
 
-    testWidgets('shows morning greeting before noon', (tester) async {
-      await _pump(
-        tester,
-        child: HomeScreen(clock: DateTime(2026, 6, 5, 9)),
-      );
-      expect(find.text('Sabahınız xeyir,'), findsOneWidget);
+    testWidgets('weekly card and notifications bell are gone', (tester) async {
+      final api = AppointmentsApi([]);
+      await pumpScreen(tester, api: api, home: HomeScreen(clock: clock));
+
+      expect(find.text('Keçən həftə'), findsNothing);
+      expect(find.bySemanticsLabel('Bildirişlər'), findsNothing);
     });
 
-    testWidgets('shows evening greeting after 18', (tester) async {
-      await _pump(
-        tester,
-        child: HomeScreen(clock: DateTime(2026, 6, 5, 20)),
-      );
-      expect(find.text('Axşamınız xeyir,'), findsOneWidget);
+    testWidgets('Bu gün shows count and sum of non-cancelled appointments',
+        (tester) async {
+      final api = AppointmentsApi([
+        todayAppt('a1', 11, price: '30.00'),
+        todayAppt('a2', 13, price: '45.50'),
+        todayAppt('a3', 15, status: 'cancelled', price: '99.00'),
+      ]);
+      await pumpScreen(tester, api: api, home: HomeScreen(clock: clock));
+
+      expect(find.text('Qeydlər'), findsOneWidget);
+      expect(find.text('Məbləğ'), findsOneWidget);
+      // Two non-cancelled; the cancelled 99 is excluded from both.
+      expect(find.text('2'), findsOneWidget);
+      // formatMoney uses a non-breaking space before ₼.
+      expect(find.textContaining('75,50'), findsOneWidget);
     });
 
-    testWidgets('renders weekly stats card with mock data', (tester) async {
-      await _pump(
-        tester,
-        child: HomeScreen(clock: DateTime(2026, 6, 5, 13)),
-      );
-      expect(find.text('Keçən həftə'), findsOneWidget);
-      expect(find.text('4 580 ₼'), findsOneWidget);
-      expect(find.text('+12%'), findsOneWidget);
-      expect(find.text('24'), findsOneWidget);
-      expect(find.text('38.5'), findsOneWidget);
-    });
+    testWidgets('pending list shows future scheduled appointments only',
+        (tester) async {
+      final api = AppointmentsApi([
+        // 07:00Z = 11:00 Baku → already ended by 13:00.
+        appt(
+          id: 'past',
+          startsAt: '2026-06-05T07:00:00Z',
+          endsAt: '2026-06-05T08:00:00Z',
+          clientName: 'Keçmiş Müştəri',
+        ),
+        // 10:00Z = 14:00 Baku → future.
+        appt(
+          id: 'future',
+          startsAt: '2026-06-05T10:00:00Z',
+          endsAt: '2026-06-05T11:00:00Z',
+          clientName: 'Gələcək Müştəri',
+        ),
+      ]);
+      await pumpScreen(tester, api: api, home: HomeScreen(clock: clock));
 
-    testWidgets('renders today finance + clients cards', (tester) async {
-      await _pump(
-        tester,
-        child: HomeScreen(clock: DateTime(2026, 6, 5, 13)),
-      );
-      expect(find.text('Bu gün'), findsOneWidget);
-      expect(find.text('Maliyyə'), findsOneWidget);
-      expect(find.text('1 250 ₼'), findsOneWidget);
-      expect(find.text('Müştərilər'), findsOneWidget);
-      expect(find.text('4'), findsOneWidget);
-    });
-
-    testWidgets('renders upcoming appointments empty state', (tester) async {
-      await _pump(
-        tester,
-        child: HomeScreen(clock: DateTime(2026, 6, 5, 13)),
-      );
       expect(find.text('Gözləyən qeydlər'), findsOneWidget);
+      expect(find.byType(AppointmentCard), findsOneWidget);
+      expect(find.text('Gələcək Müştəri'), findsOneWidget);
+      expect(find.text('Keçmiş Müştəri'), findsNothing);
+    });
+
+    testWidgets('empty day shows the empty hint', (tester) async {
+      final api = AppointmentsApi([]);
+      await pumpScreen(tester, api: api, home: HomeScreen(clock: clock));
+
       expect(find.text('Bu gün qeyd yoxdur'), findsOneWidget);
-      expect(find.text('Müştəri əlavə et'), findsOneWidget);
+      expect(find.text('SHEASY düyməsi ilə qeyd əlavə edin.'), findsOneWidget);
+    });
+
+    testWidgets('share banner shows while onlineBookingCount == 0',
+        (tester) async {
+      final api = AppointmentsApi([]);
+      await pumpScreen(tester, api: api, home: HomeScreen(clock: clock));
+
+      expect(find.byType(ShareBookingBanner), findsOneWidget);
+
+      await tester.tap(find.text('Sonra'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ShareBookingBanner), findsNothing);
+    });
+
+    testWidgets('share banner hidden when onlineBookingCount > 0',
+        (tester) async {
+      final api = AppointmentsApi([]);
+      await pumpScreen(
+        tester,
+        api: api,
+        home: HomeScreen(clock: clock, onlineBookingCount: 2),
+      );
+
+      expect(find.byType(ShareBookingBanner), findsNothing);
     });
   });
 
   group('MainShell', () {
-    testWidgets('renders 4 nav tabs + FAB', (tester) async {
-      await _pump(tester, child: const MainShell());
+    testWidgets('renders nav tabs + switches to Calendar', (tester) async {
+      final api = AppointmentsApi([]);
+      await pumpScreen(tester, api: api, home: const MainShell());
 
       expect(find.text('Əsas'), findsOneWidget);
-      expect(find.byType(MainShell), findsOneWidget);
-    });
-
-    testWidgets('switches tab when Calendar is tapped', (tester) async {
-      await _pump(tester, child: const MainShell());
 
       final container = ProviderScope.containerOf(
         tester.element(find.byType(MainShell)),
@@ -122,7 +134,6 @@ void main() {
 
       await tester.tap(find.byKey(const ValueKey('nav_tab_calendar')));
       await tester.pumpAndSettle();
-
       expect(container.read(mainTabIndexProvider), 1);
     });
   });

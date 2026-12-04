@@ -1,58 +1,269 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
+import 'package:sheasy/features/calendar/domain/appointment.dart';
+import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/appointment_card.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
 import 'package:sheasy/features/home/presentation/widgets/home_header.dart';
-import 'package:sheasy/features/home/presentation/widgets/today_stats_row.dart';
-import 'package:sheasy/features/home/presentation/widgets/upcoming_appointments_section.dart';
-import 'package:sheasy/features/home/presentation/widgets/weekly_stats_card.dart';
+import 'package:sheasy/features/home/presentation/widgets/share_booking_banner.dart';
+import 'package:sheasy/features/home/presentation/widgets/today_summary_card.dart';
+import 'package:sheasy/features/services/domain/service_format.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
-class HomeScreen extends StatelessWidget {
+class HomeScreen extends ConsumerStatefulWidget {
   final DateTime? clock;
-  const HomeScreen({super.key, this.clock});
+
+  /// Overrides the online-booking count (UI-28 will wire a real provider).
+  /// 0 → the share banner shows; > 0 → it is hidden (D-54).
+  final int onlineBookingCount;
+
+  const HomeScreen({super.key, this.clock, this.onlineBookingCount = 0});
+
+  @override
+  ConsumerState<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends ConsumerState<HomeScreen>
+    with WidgetsBindingObserver {
+  late final DateTime _today;
+  bool _bannerDismissed = false;
+
+  DateRange get _range => DateRange(_today, _today);
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    final now = widget.clock ?? DateTime.now();
+    _today = DateTime(now.year, now.month, now.day);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      ref.read(appointmentsProvider(_range).notifier).refresh();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final now = widget.clock ?? DateTime.now();
+    final async = ref.watch(appointmentsProvider(_range));
+    final showBanner = widget.onlineBookingCount == 0 && !_bannerDismissed;
+
+    return Container(
+      color: context.screenBg,
+      child: RefreshIndicator(
+        onRefresh: () =>
+            ref.read(appointmentsProvider(_range).notifier).refresh(),
+        child: ListView(
+          padding: const EdgeInsets.only(bottom: 112),
+          children: [
+            HomeHeader(now: now),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (showBanner) ...[
+                    ShareBookingBanner(
+                      onLater: () => setState(() => _bannerDismissed = true),
+                    ),
+                    const SizedBox(height: 24),
+                  ],
+                  _Content(async: async, today: _today, now: now, range: _range),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Content extends ConsumerWidget {
+  final AsyncValue<List<Appointment>> async;
+  final DateTime today;
+  final DateTime now;
+  final DateRange range;
+
+  const _Content({
+    required this.async,
+    required this.today,
+    required this.now,
+    required this.range,
+  });
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return async.when(
+      loading: () => const _HomeSkeleton(),
+      // Home stays quiet on error: the card shows zeros, the calendar tab
+      // surfaces the retry affordance.
+      error: (_, __) => _Loaded(
+        all: const [],
+        today: today,
+        now: now,
+        range: range,
+      ),
+      data: (all) => _Loaded(all: all, today: today, now: now, range: range),
+    );
+  }
+}
+
+class _Loaded extends StatelessWidget {
+  final List<Appointment> all;
+  final DateTime today;
+  final DateTime now;
+  final DateRange range;
+
+  const _Loaded({
+    required this.all,
+    required this.today,
+    required this.now,
+    required this.range,
+  });
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final now = clock ?? DateTime.now();
 
-    return Container(
-      color: context.screenBg,
-      child: ListView(
-        padding: const EdgeInsets.only(bottom: 112),
-        children: [
-          HomeHeader(now: now),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const WeeklyStatsCard(
-                  amount: '4 580 ₼',
-                  growthBadge: '+12%',
-                  clients: '24',
-                  hours: '38.5',
-                ),
-                const SizedBox(height: 24),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: Text(
-                    l10n.today_section_title,
-                    style: AppTextStyles.sectionLabel()
-                        .copyWith(color: context.textSecondary),
-                  ),
-                ),
-                const TodayStatsRow(
-                  financeAmount: '1 250 ₼',
-                  clientsValue: '4',
-                  clientsSuffix: 'nəf.',
-                ),
-                const UpcomingAppointmentsSection(),
-              ],
+    final todays = all.where((a) => a.day == today).toList();
+    final nonCancelled =
+        todays.where((a) => a.status != AppointmentStatus.cancelled).toList();
+    final sumLabel = sumMoney(nonCancelled.map((a) => a.priceAmount));
+
+    // «Gözləyən qeydlər»: today, scheduled, from now on (fixes R-11).
+    final pending = todays
+        .where((a) =>
+            a.status == AppointmentStatus.scheduled && a.endsAt.isAfter(now))
+        .toList()
+      ..sort((a, b) => a.startsAt.compareTo(b.startsAt));
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Text(
+            l10n.today_section_title,
+            style: AppTextStyles.sectionLabel()
+                .copyWith(color: context.textSecondary),
+          ),
+        ),
+        const SizedBox(height: 12),
+        TodaySummaryCard(count: nonCancelled.length, sumLabel: sumLabel),
+        const SizedBox(height: 24),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Text(
+            l10n.home_pending_title,
+            style: AppTextStyles.sectionLabel()
+                .copyWith(color: context.textSecondary),
+          ),
+        ),
+        const SizedBox(height: 12),
+        if (pending.isEmpty)
+          const _EmptyDay()
+        else
+          for (final a in pending) ...[
+            AppointmentCard(
+              appointment: a,
+              onTap: () => showAppointmentDetail(
+                context,
+                appointment: a,
+                range: range,
+              ),
             ),
+            if (a != pending.last) const SizedBox(height: 12),
+          ],
+      ],
+    );
+  }
+}
+
+class _EmptyDay extends StatelessWidget {
+  const _EmptyDay();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+      decoration: BoxDecoration(
+        color: context.surface,
+        borderRadius: BorderRadius.circular(16),
+        border: context.isDark ? null : Border.all(color: context.surfaceBorder),
+        boxShadow: const [
+          BoxShadow(
+            color: Color(0x33000000),
+            blurRadius: 6,
+            offset: Offset(0, 2),
           ),
         ],
       ),
+      child: Column(
+        children: [
+          Container(
+            width: 64,
+            height: 64,
+            decoration: const BoxDecoration(
+              color: AppColors.blueIconBg,
+              shape: BoxShape.circle,
+            ),
+            child:
+                Icon(LucideIcons.calendar, size: 28, color: context.accentBlue),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            l10n.home_empty_title,
+            textAlign: TextAlign.center,
+            style:
+                AppTextStyles.emptyTitle().copyWith(color: context.textPrimary),
+          ),
+          const SizedBox(height: 4),
+          Text(
+            l10n.home_empty_hint,
+            textAlign: TextAlign.center,
+            style:
+                AppTextStyles.emptyHint().copyWith(color: context.textSecondary),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _HomeSkeleton extends StatelessWidget {
+  const _HomeSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    Widget block(double height) => Container(
+          height: height,
+          margin: const EdgeInsets.only(bottom: 12),
+          decoration: BoxDecoration(
+            color: context.surface,
+            borderRadius: BorderRadius.circular(16),
+            border: context.isDark
+                ? null
+                : Border.all(color: context.surfaceBorder),
+          ),
+        );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [block(96), block(92), block(92)],
     );
   }
 }

@@ -1,0 +1,154 @@
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hive/hive.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import 'package:sheasy/core/api/api_client.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
+import 'package:sheasy/core/storage/secure_cache.dart';
+import 'package:sheasy/core/theme/app_theme.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
+
+import '../../core/api/fake_backend.dart';
+import '../../test_me.dart';
+
+/// Hive is not initialised in widget tests; make the cache inert so the
+/// repository's read-through immediately misses and the live request runs.
+class _NoCache extends SecureCache {
+  @override
+  Future<Box<T>> open<T>(String name) async => throw HiveError('no cache');
+  @override
+  Future<void> wipe() async {}
+}
+
+/// A single OpenAPI `Appointment` with sensible defaults; override as needed.
+Map<String, Object?> appt({
+  required String id,
+  required String startsAt,
+  required String endsAt,
+  String clientName = 'Könül Rəhimova',
+  String? phone = '+994502221409',
+  String serviceName = 'Manikür',
+  int durationMinutes = 45,
+  String priceAmount = '30.00',
+  String status = 'scheduled',
+  String source = 'manual',
+  String? bookedName,
+  String? notes,
+}) =>
+    {
+      'id': id,
+      'client': {'id': 'c-$id', 'name': clientName, 'phoneNumber': phone},
+      'serviceId': null,
+      'serviceName': serviceName,
+      'durationMinutes': durationMinutes,
+      'priceAmount': priceAmount,
+      'currency': 'AZN',
+      'startsAt': startsAt,
+      'endsAt': endsAt,
+      'status': status,
+      'source': source,
+      'bookedName': bookedName,
+      'notes': notes,
+      'createdAt': startsAt,
+      'updatedAt': startsAt,
+    };
+
+/// In-memory appointments backend. [statusError] makes the status endpoint
+/// answer `409 INVALID_STATUS_TRANSITION` once.
+class AppointmentsApi {
+  AppointmentsApi(this.items, {this.statusError = false});
+
+  final List<Map<String, Object?>> items;
+  bool statusError;
+
+  late final fake = FakeBackend((o) async {
+    final segs = o.uri.pathSegments;
+    if (o.method == 'GET' && segs.length == 2) {
+      // /v1/appointments?from&to
+      return (200, {'items': items});
+    }
+    if (o.method == 'GET' && segs.length == 3) {
+      final a = items.firstWhere((x) => x['id'] == segs.last,
+          orElse: () => <String, Object?>{});
+      return a.isEmpty ? (404, err('NOT_FOUND')) : (200, a);
+    }
+    if (o.method == 'POST' && segs.length == 4 && segs.last == 'status') {
+      final id = segs[2];
+      if (statusError) {
+        return (
+          409,
+          {...err('INVALID_STATUS_TRANSITION'), 'details': {'from': 'x', 'to': 'y'}}
+        );
+      }
+      final a = items.firstWhere((x) => x['id'] == id);
+      a['status'] = (o.data as Map)['status'];
+      return (200, a);
+    }
+    return (404, err('NOT_FOUND'));
+  });
+
+  int get getCount =>
+      fake.requests.where((r) => r.uri.pathSegments.length == 2).length;
+
+  RequestOptions? get lastListRequest {
+    for (final r in fake.requests.reversed) {
+      if (r.uri.pathSegments.length == 2) return r;
+    }
+    return null;
+  }
+
+  List<Object?> statusBodies() => [
+        for (final r in fake.requests)
+          if (r.method == 'POST' && r.uri.pathSegments.last == 'status') r.data,
+      ];
+}
+
+Future<void> pumpScreen(
+  WidgetTester tester, {
+  required AppointmentsApi api,
+  required Widget home,
+  bool dark = true,
+  Locale locale = const Locale('az'),
+  Size size = const Size(390, 844),
+}) async {
+  tester.view
+    ..physicalSize = size
+    ..devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  SharedPreferences.setMockInitialValues({'sheasy_dark': dark});
+  // The auth interceptor reads the access token from secure storage.
+  FlutterSecureStorage.setMockInitialValues({'sheasy_access_token': 'acc'});
+
+  await tester.pumpWidget(ProviderScope(
+    overrides: [
+      apiClientProvider.overrideWith((ref) => buildApiDio(
+            store: ref.watch(sessionStoreProvider),
+            onSessionExpired: () async {},
+            adapter: api.fake,
+            debug: false,
+          )),
+      meProvider.overrideWith((ref) async => onboardedMe),
+      secureCacheProvider.overrideWithValue(_NoCache()),
+    ],
+    child: MaterialApp(
+      locale: locale,
+      theme: AppTheme.light,
+      darkTheme: AppTheme.dark,
+      themeMode: dark ? ThemeMode.dark : ThemeMode.light,
+      localizationsDelegates: const [
+        AppLocalizations.delegate,
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+      ],
+      supportedLocales: const [Locale('az'), Locale('ru'), Locale('en')],
+      home: Scaffold(body: home),
+    ),
+  ));
+  await tester.pumpAndSettle();
+}

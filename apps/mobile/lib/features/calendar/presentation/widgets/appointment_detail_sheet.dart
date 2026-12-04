@@ -1,0 +1,609 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/theme/colors.dart';
+import 'package:sheasy/core/theme/text_styles.dart';
+import 'package:sheasy/features/calendar/domain/appointment.dart';
+import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/appointment_status.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/contact_actions_placeholder.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/online_badge.dart';
+import 'package:sheasy/features/services/domain/service_format.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
+
+/// Opens the appointment detail as a bottom sheet (prototype `?screen=appt`).
+/// [range] is the visible calendar range whose notifier owns this appointment;
+/// status changes update that provider. [clock] is injectable for tests.
+Future<void> showAppointmentDetail(
+  BuildContext context, {
+  required Appointment appointment,
+  required DateRange range,
+  DateTime? clock,
+}) {
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: context.surface,
+    shape: const RoundedRectangleBorder(
+      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+    ),
+    builder: (_) => AppointmentDetailSheet(
+      appointmentId: appointment.id,
+      range: range,
+      clock: clock,
+    ),
+  );
+}
+
+/// Reads the live appointment from the range provider so a status change
+/// re-renders the sheet in place.
+class AppointmentDetailSheet extends ConsumerStatefulWidget {
+  final String appointmentId;
+  final DateRange range;
+  final DateTime? clock;
+
+  const AppointmentDetailSheet({
+    super.key,
+    required this.appointmentId,
+    required this.range,
+    this.clock,
+  });
+
+  @override
+  ConsumerState<AppointmentDetailSheet> createState() =>
+      _AppointmentDetailSheetState();
+}
+
+class _AppointmentDetailSheetState
+    extends ConsumerState<AppointmentDetailSheet> {
+  bool _busy = false;
+  bool _showCancelHint = false;
+
+  Appointment? _current(List<Appointment>? list) {
+    for (final a in list ?? const <Appointment>[]) {
+      if (a.id == widget.appointmentId) return a;
+    }
+    return null;
+  }
+
+  Future<void> _change(AppointmentStatus status) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final l10n = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final ok = await ref
+        .read(appointmentsProvider(widget.range).notifier)
+        .changeStatus(widget.appointmentId, status);
+    if (!mounted) return;
+    setState(() => _busy = false);
+    if (!ok) {
+      messenger.showSnackBar(SnackBar(content: Text(l10n.error_generic)));
+    }
+  }
+
+  Future<void> _confirmCancel(Appointment a) async {
+    final l10n = AppLocalizations.of(context);
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: context.surface,
+        title: Text(
+          l10n.appt_cancel_confirm,
+          style: AppTextStyles.titleSm().copyWith(color: context.textPrimary),
+        ),
+        content: Text(
+          l10n.appt_cancel_body,
+          style: AppTextStyles.bodySm().copyWith(color: context.textSecondary),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(l10n.appt_cancel_back),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(
+              l10n.appt_cancel,
+              style: TextStyle(color: context.statusError),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await _change(AppointmentStatus.cancelled);
+    if (mounted && a.isOnline) setState(() => _showCancelHint = true);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final labels = CalendarLabels(l10n);
+    final now = widget.clock ?? DateTime.now();
+
+    final list = ref.watch(appointmentsProvider(widget.range)).valueOrNull;
+    final a = _current(list);
+    // If the appointment vanished (e.g. reload after a conflict), close.
+    if (a == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) Navigator.of(context).maybePop();
+      });
+      return const SizedBox.shrink();
+    }
+
+    final visual = AppointmentStatusVisual.of(context, a.status, l10n);
+
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: context.buttonBorder,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              _Head(appointment: a),
+              const SizedBox(height: 12),
+              _Pills(visual: visual, isOnline: a.isOnline),
+              if (a.bookedName != null && a.bookedName!.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(
+                  l10n.appt_online_name(a.bookedName!),
+                  style: AppTextStyles.bodySm()
+                      .copyWith(color: context.textSecondary),
+                ),
+              ],
+              const SizedBox(height: 12),
+              _Row(label: l10n.appt_row_service, value: a.serviceName),
+              _Row(label: l10n.appt_row_date, value: labels.dayMonth(a.day)),
+              _Row(label: l10n.appt_row_time, value: a.timeLabel),
+              _Row(
+                label: l10n.appt_row_duration,
+                value: formatDuration(l10n, a.durationMinutes),
+              ),
+              _Row(label: l10n.appt_row_price, value: formatMoney(a.priceAmount)),
+              if (a.notes != null && a.notes!.isNotEmpty)
+                _Row(label: l10n.appt_row_note, value: a.notes!),
+              if (_showCancelHint && a.isOnline) ...[
+                const SizedBox(height: 16),
+                _CancelOnlineHint(phone: a.clientPhone),
+              ],
+              const SizedBox(height: 20),
+              _Actions(
+                appointment: a,
+                now: now,
+                busy: _busy,
+                onComplete: () => _change(AppointmentStatus.completed),
+                onNoShow: () => _change(AppointmentStatus.noShow),
+                onBackToScheduled: () => _change(AppointmentStatus.scheduled),
+                onCancel: () => _confirmCancel(a),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Head extends StatelessWidget {
+  final Appointment appointment;
+  const _Head({required this.appointment});
+
+  @override
+  Widget build(BuildContext context) {
+    final hasPhone =
+        appointment.clientPhone != null && appointment.clientPhone!.isNotEmpty;
+    return Row(
+      children: [
+        Container(
+          width: 48,
+          height: 48,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            color: context.buttonBg,
+            border: Border.all(color: context.surfaceBorder),
+          ),
+          child: Text(
+            appointment.initials,
+            style: AppTextStyles.statValue()
+                .copyWith(color: context.textSecondary),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                appointment.clientName,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: AppTextStyles.titleSm()
+                    .copyWith(color: context.textPrimary),
+              ),
+              if (hasPhone)
+                Text(
+                  appointment.clientPhone!,
+                  style: AppTextStyles.bodySm()
+                      .copyWith(color: context.textSecondary),
+                ),
+            ],
+          ),
+        ),
+        if (hasPhone)
+          ContactActionsPlaceholder(
+            phone: appointment.clientPhone!,
+            appointmentId: appointment.id,
+          ),
+      ],
+    );
+  }
+}
+
+class _Pills extends StatelessWidget {
+  final AppointmentStatusVisual visual;
+  final bool isOnline;
+  const _Pills({required this.visual, required this.isOnline});
+
+  @override
+  Widget build(BuildContext context) {
+    return Wrap(
+      spacing: 6,
+      runSpacing: 6,
+      children: [
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+          decoration: BoxDecoration(
+            color: visual.color.withValues(alpha: 0.18),
+            borderRadius: BorderRadius.circular(999),
+          ),
+          child: Text(
+            visual.label,
+            style: AppTextStyles.pillBadge().copyWith(color: visual.color),
+          ),
+        ),
+        if (isOnline) const OnlineBadge(),
+      ],
+    );
+  }
+}
+
+class _Row extends StatelessWidget {
+  final String label;
+  final String value;
+  const _Row({required this.label, required this.value});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      constraints: const BoxConstraints(minHeight: 44),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: context.surfaceBorder)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          Text(
+            label,
+            style: AppTextStyles.bodyMd().copyWith(color: context.textSecondary),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style:
+                  AppTextStyles.labelLg().copyWith(color: context.textPrimary),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CancelOnlineHint extends StatelessWidget {
+  final String? phone;
+  const _CancelOnlineHint({required this.phone});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: context.statusWarning.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: context.statusWarning),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(LucideIcons.info, size: 20, color: context.statusWarning),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l10n.appt_cancel_online_hint,
+                  style: AppTextStyles.bodySm()
+                      .copyWith(color: context.textPrimary),
+                ),
+                if (phone != null && phone!.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  // «Zəng et» behaviour is UI-32; placeholder label only.
+                  Text(
+                    l10n.appt_call,
+                    style: AppTextStyles.labelSmStrong()
+                        .copyWith(color: context.accentBlue),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Actions extends StatelessWidget {
+  final Appointment appointment;
+  final DateTime now;
+  final bool busy;
+  final VoidCallback onComplete;
+  final VoidCallback onNoShow;
+  final VoidCallback onBackToScheduled;
+  final VoidCallback onCancel;
+
+  const _Actions({
+    required this.appointment,
+    required this.now,
+    required this.busy,
+    required this.onComplete,
+    required this.onNoShow,
+    required this.onBackToScheduled,
+    required this.onCancel,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+
+    switch (appointment.status) {
+      case AppointmentStatus.scheduled:
+        final started = appointment.hasStarted(now);
+        return Column(
+          children: [
+            if (started) ...[
+              Row(
+                children: [
+                  Expanded(
+                    child: _Btn.fill(
+                      icon: LucideIcons.check,
+                      label: l10n.appt_complete,
+                      bg: AppColors.statusFillSuccess,
+                      onTap: busy ? null : onComplete,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _Btn.secondary(
+                      label: l10n.appt_no_show,
+                      onTap: busy ? null : onNoShow,
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+            ],
+            Row(
+              children: [
+                Expanded(
+                  child: _Btn.secondary(
+                    icon: LucideIcons.pencil,
+                    label: l10n.appt_edit,
+                    // «Redaktə et» is UI-26; placeholder shows a stub sheet.
+                    onTap: busy ? null : () => _openEditPlaceholder(context),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _Btn.outline(
+                    label: l10n.appt_cancel,
+                    color: context.statusError,
+                    onTap: busy ? null : onCancel,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        );
+      case AppointmentStatus.completed:
+        return Row(
+          children: [
+            Expanded(
+              child: _Btn.secondary(
+                label: l10n.appt_back_to_scheduled,
+                onTap: busy ? null : onBackToScheduled,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _Btn.secondary(
+                label: l10n.appt_no_show,
+                onTap: busy ? null : onNoShow,
+              ),
+            ),
+          ],
+        );
+      case AppointmentStatus.noShow:
+        return Row(
+          children: [
+            Expanded(
+              child: _Btn.secondary(
+                label: l10n.appt_back_to_scheduled,
+                onTap: busy ? null : onBackToScheduled,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _Btn.secondary(
+                label: l10n.appt_complete,
+                onTap: busy ? null : onComplete,
+              ),
+            ),
+          ],
+        );
+      case AppointmentStatus.cancelled:
+        return const SizedBox.shrink();
+    }
+  }
+
+  void _openEditPlaceholder(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: context.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (_) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              l10n.add_appointment_title,
+              style:
+                  AppTextStyles.cardValue().copyWith(color: context.textPrimary),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              l10n.add_appointment_stub_hint,
+              style: AppTextStyles.statCaption()
+                  .copyWith(color: context.textSecondary),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+enum _BtnKind { fill, secondary, outline }
+
+class _Btn extends StatelessWidget {
+  final _BtnKind kind;
+  final String label;
+  final IconData? icon;
+  final Color? bg;
+  final Color? color;
+  final VoidCallback? onTap;
+
+  const _Btn._({
+    required this.kind,
+    required this.label,
+    this.icon,
+    this.bg,
+    this.color,
+    this.onTap,
+  });
+
+  factory _Btn.fill({
+    required String label,
+    required Color bg,
+    IconData? icon,
+    VoidCallback? onTap,
+  }) =>
+      _Btn._(kind: _BtnKind.fill, label: label, icon: icon, bg: bg, onTap: onTap);
+
+  factory _Btn.secondary({
+    required String label,
+    IconData? icon,
+    VoidCallback? onTap,
+  }) =>
+      _Btn._(kind: _BtnKind.secondary, label: label, icon: icon, onTap: onTap);
+
+  factory _Btn.outline({
+    required String label,
+    required Color color,
+    VoidCallback? onTap,
+  }) =>
+      _Btn._(kind: _BtnKind.outline, label: label, color: color, onTap: onTap);
+
+  @override
+  Widget build(BuildContext context) {
+    final Color fg;
+    final Color background;
+    final BoxBorder? border;
+    switch (kind) {
+      case _BtnKind.fill:
+        fg = AppColors.white;
+        background = bg!;
+        border = null;
+      case _BtnKind.secondary:
+        fg = context.textPrimary;
+        background = context.buttonBg;
+        border = context.isDark ? null : Border.all(color: context.surfaceBorder);
+      case _BtnKind.outline:
+        fg = color!;
+        background = Colors.transparent;
+        border = Border.all(color: context.surfaceBorder);
+    }
+
+    return Opacity(
+      opacity: onTap == null ? 0.6 : 1,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Container(
+          height: 44,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: BorderRadius.circular(12),
+            border: border,
+          ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 8),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (icon != null) ...[
+                  Icon(icon, size: 16, color: fg),
+                  const SizedBox(width: 6),
+                ],
+                Flexible(
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.buttonLabel().copyWith(color: fg),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
