@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { notFound, redirect } from 'next/navigation';
+import { notFound, permanentRedirect } from 'next/navigation';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { isLocale } from '@/i18n/config';
 import { fetchPublicMaster } from '@/lib/api-server';
@@ -67,7 +67,7 @@ export default async function BookingPage({ params }: PageParams) {
 
   // Old/historical slug → 308 to the current slug URL.
   if (master.slug !== slug) {
-    redirect(`/${locale}/${master.slug}`);
+    permanentRedirect(`/${locale}/${master.slug}`);
   }
 
   if (!master.bookingAvailable) {
