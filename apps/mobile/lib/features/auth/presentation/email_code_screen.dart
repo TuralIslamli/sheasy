@@ -14,7 +14,7 @@ import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
 import 'package:sheasy/features/auth/presentation/widgets/auth_app_bar.dart';
 import 'package:sheasy/features/auth/presentation/widgets/countdown.dart';
-import 'package:sheasy/features/auth/registration/registration_flow.dart';
+import 'package:sheasy/features/onboarding/presentation/onboarding_flow.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 /// A2 §5: 6-digit code → `POST /v1/auth/email/verify` → onboarding or Home.
@@ -90,7 +90,7 @@ class _EmailCodeScreenState extends ConsumerState<EmailCodeScreen>
       Navigator.of(context).pushAndRemoveUntil(
         MaterialPageRoute<void>(
             builder: (_) =>
-                onboarding ? const RegistrationFlow() : const MainShell()),
+                onboarding ? const OnboardingFlow() : const MainShell()),
         (_) => false,
       );
     } on ApiError catch (e) {
@@ -280,7 +280,7 @@ class _EmailCodeScreenState extends ConsumerState<EmailCodeScreen>
           foregroundColor: t.textAccent,
         ),
         onPressed: _resend,
-        child: Text(l.code_resend, style: AppTextStyles.labelLg()),
+        child: Text(l.code_resend, style: AppTextStyles.buttonTitle()),
       );
     }
 
@@ -393,7 +393,7 @@ class _EmailCodeScreenState extends ConsumerState<EmailCodeScreen>
                   ),
                   onPressed: () => Navigator.of(context).pop(),
                   child: Text(l.code_change_email,
-                      style: AppTextStyles.labelLg()),
+                      style: AppTextStyles.buttonTitle()),
                 ),
               ),
             ),

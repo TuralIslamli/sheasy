@@ -14,7 +14,7 @@ import 'package:sheasy/features/auth/presentation/email_code_screen.dart';
 import 'package:sheasy/features/auth/presentation/email_entry_screen.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
 import 'package:sheasy/features/auth/presentation/widgets/social_sign_in_button.dart';
-import 'package:sheasy/features/auth/registration/step4_sector_screen.dart';
+import 'package:sheasy/features/onboarding/presentation/sector_step.dart';
 
 import '../../core/api/fake_backend.dart';
 import '../../test_me.dart';
@@ -268,7 +268,7 @@ void main() {
       await typeCode(tester, '111111');
       await settle(tester);
 
-      expect(find.byType(Step4SectorScreen), findsOneWidget);
+      expect(find.byType(SectorStep), findsOneWidget);
       final all = await const FlutterSecureStorage().readAll();
       expect(all[SessionStore.accessTokenKey], 'acc-1');
       expect(all[SessionStore.refreshTokenKey], 'ref-1');
@@ -289,7 +289,7 @@ void main() {
       await toCode(tester, verify: (_) async => (200, session()), me: testMe);
       await typeCode(tester, '123456');
       await settle(tester);
-      expect(find.byType(Step4SectorScreen), findsOneWidget);
+      expect(find.byType(SectorStep), findsOneWidget);
       await drain(tester);
     });
 
@@ -329,7 +329,7 @@ void main() {
       final body = fake.requests.last.data as Map;
       expect(body['acceptedTermsVersion'], '2026-12-15');
       expect(body['acceptedPrivacyPolicyVersion'], '2026-12-16');
-      expect(find.byType(Step4SectorScreen), findsOneWidget);
+      expect(find.byType(SectorStep), findsOneWidget);
       await drain(tester);
     });
 

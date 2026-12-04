@@ -219,10 +219,25 @@ class AppTextStyles {
         letterSpacing: -0.44,
       );
 
-  static TextStyle labelLg() => GoogleFonts.inter(
+  /// A2 §6 button title 16/20.
+  static TextStyle buttonTitle() => GoogleFonts.inter(
         fontSize: 16,
         fontWeight: FontWeight.w600,
         height: 20 / 16,
+      );
+
+  static TextStyle labelLg() => GoogleFonts.inter(
+        fontSize: 14,
+        fontWeight: FontWeight.w600,
+        height: 20 / 14,
+        letterSpacing: -0.15,
+      );
+
+  static TextStyle titleSm() => GoogleFonts.inter(
+        fontSize: 15,
+        fontWeight: FontWeight.w700,
+        height: 22.5 / 15,
+        letterSpacing: -0.23,
       );
 
   static TextStyle bodyMd() => GoogleFonts.inter(

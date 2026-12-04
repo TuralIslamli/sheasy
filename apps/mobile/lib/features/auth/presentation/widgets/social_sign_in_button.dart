@@ -55,7 +55,7 @@ class SocialSignInButton extends StatelessWidget {
                           child: Text(
                             label,
                             textAlign: TextAlign.center,
-                            style: AppTextStyles.labelLg().copyWith(color: fg),
+                            style: AppTextStyles.buttonTitle().copyWith(color: fg),
                           ),
                         ),
                       ),

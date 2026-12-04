@@ -22,5 +22,9 @@ final testMe = MeResponse(
   bookingReadiness: const BookingReadiness(ready: true, missing: []),
 );
 
+/// [testMe] after onboarding (Welcome sent `onboardingCompleted`).
+final onboardedMe = testMe.copyWith(
+    profile: testMe.profile.copyWith(onboardingCompletedAt: DateTime.utc(2026, 12, 1)));
+
 /// Screens with the home header read `GET /v1/me`; tests never hit the network.
-final meOverride = meProvider.overrideWith((ref) async => testMe);
+final meOverride = meProvider.overrideWith((ref) async => onboardedMe);

@@ -284,7 +284,7 @@ class _PrimaryButton extends StatelessWidget {
                 child: CircularProgressIndicator(
                     strokeWidth: 2.5, color: t.textOnAccent),
               )
-            : Text(label, style: AppTextStyles.labelLg()),
+            : Text(label, style: AppTextStyles.buttonTitle()),
       ),
     );
   }

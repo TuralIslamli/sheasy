@@ -1,0 +1,37 @@
+import 'package:flutter/services.dart';
+
+/// UI-22: 2–60 characters after trim; letters, space, `-'.`.
+final _name = RegExp(r"^[\p{L} \-'.]{2,60}$", unicode: true);
+
+bool isNameValid(String raw) => _name.hasMatch(raw.trim());
+
+/// Digits of the editable part after the fixed `+994` (max 9).
+String phoneDigits(String raw) {
+  var d = raw.replaceAll(RegExp(r'\D'), '');
+  // Pasted full numbers: «+994 50 …» or «050 …».
+  if (d.length > 9 && d.startsWith('994')) d = d.substring(3);
+  if (d.length > 9 && d.startsWith('0')) d = d.substring(1);
+  return d.length > 9 ? d.substring(0, 9) : d;
+}
+
+/// `XX XXX-XX-XX`.
+String formatPhoneDigits(String d) {
+  final b = StringBuffer();
+  for (var i = 0; i < d.length; i++) {
+    if (i == 2) b.write(' ');
+    if (i == 5 || i == 7) b.write('-');
+    b.write(d[i]);
+  }
+  return b.toString();
+}
+
+/// Contact phone: any `+994` + 9 digits, landlines included (release-1 §6.1 rule 2).
+class AzPhoneInputFormatter extends TextInputFormatter {
+  @override
+  TextEditingValue formatEditUpdate(
+      TextEditingValue oldValue, TextEditingValue newValue) {
+    final text = formatPhoneDigits(phoneDigits(newValue.text));
+    return TextEditingValue(
+        text: text, selection: TextSelection.collapsed(offset: text.length));
+  }
+}
