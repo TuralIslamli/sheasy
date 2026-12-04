@@ -1,0 +1,71 @@
+{
+  "common": {
+    "wordmark": "Sheasy",
+    "powered_by": "Online booking: Sheasy",
+    "privacy_policy": "Privacy Policy",
+    "baku_time": "Baku time",
+    "back": "Back",
+    "language": "Language"
+  },
+  "steps": {
+    "choose_service": "Choose a service",
+    "choose_time": "Choose a time",
+    "step_details": "Your details",
+    "counter": "{step}/3",
+    "change": "Change"
+  },
+  "time": {
+    "today_short": "Today",
+    "no_slots_day": "No free time on this day",
+    "no_slots_horizon": "No free time in the next 30 days",
+    "next_free_day": "Next free day: {date}",
+    "choose_other_service": "Choose another service",
+    "slot_taken": "This time is already taken. Choose another"
+  },
+  "form": {
+    "name": "Your name",
+    "phone": "Phone number",
+    "phone_placeholder": "50 123-45-67",
+    "consent": "I agree that my name and phone number are shared with the master for this booking and stored by Sheasy on servers in the European Union",
+    "consent_link": "Privacy Policy",
+    "cta": "Confirm booking",
+    "retry": "Try again",
+    "err_name": "Enter a valid name",
+    "err_phone": "Enter a valid mobile number",
+    "err_consent": "Confirm consent to continue"
+  },
+  "errors": {
+    "limit_generic": "Booking limit reached. Call the master to book",
+    "captcha_failed": "Verification failed. Try again",
+    "error_generic": "Something went wrong. Try again",
+    "unavailable": "The master is not accepting online bookings right now"
+  },
+  "confirmation": {
+    "confirmed": "Your booking is confirmed",
+    "confirmed_sub": "See you soon, {name}!",
+    "conf_master": "Master",
+    "conf_service": "Service",
+    "conf_date": "Date",
+    "conf_time": "Time",
+    "conf_price": "Price",
+    "master_phone": "Master's number",
+    "call": "Call",
+    "call_to_change": "To cancel or reschedule, call the master"
+  },
+  "notFound": {
+    "not_found": "Page not found",
+    "not_found_hint": "Check the link or ask the master for a new one"
+  },
+  "sectors": {
+    "manicure": "Manicure",
+    "hair_cut": "Haircut",
+    "hair_color": "Hair coloring",
+    "eyelash": "Eyelashes",
+    "cosmetology": "Cosmetology",
+    "massage": "Massage",
+    "makeup": "Makeup",
+    "barber": "Barber",
+    "tattoo": "Tattoo",
+    "other": "Other"
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "common": {
+    "wordmark": "Sheasy",
+    "powered_by": "Online qeyd: Sheasy",
+    "privacy_policy": "Məxfilik siyasəti",
+    "baku_time": "Bakı vaxtı ilə",
+    "back": "Geri",
+    "language": "Dil"
+  },
+  "steps": {
+    "choose_service": "Xidmət seçin",
+    "choose_time": "Vaxt seçin",
+    "step_details": "Məlumatlarınız",
+    "counter": "{step}/3",
+    "change": "Dəyiş"
+  },
+  "time": {
+    "today_short": "Bu gün",
+    "no_slots_day": "Bu gün üçün boş vaxt yoxdur",
+    "no_slots_horizon": "Yaxın 30 gündə boş vaxt yoxdur",
+    "next_free_day": "Növbəti boş gün: {date}",
+    "choose_other_service": "Başqa xidmət seçin",
+    "slot_taken": "Bu vaxt artıq tutulub. Başqa vaxt seçin"
+  },
+  "form": {
+    "name": "Adınız",
+    "phone": "Telefon nömrəsi",
+    "phone_placeholder": "50 123-45-67",
+    "consent": "Adımın və telefon nömrəmin qeydiyyat üçün ustaya ötürülməsinə və Sheasy tərəfindən Avropa İttifaqındakı serverlərdə saxlanmasına razıyam",
+    "consent_link": "Məxfilik siyasəti",
+    "cta": "Qeydiyyatı təsdiqlə",
+    "retry": "Yenidən cəhd et",
+    "err_name": "Adınızı düzgün daxil edin",
+    "err_phone": "Mobil nömrəni düzgün daxil edin",
+    "err_consent": "Davam etmək üçün razılığı təsdiqləyin"
+  },
+  "errors": {
+    "limit_generic": "Qeyd limiti keçilib. Əlavə qeyd üçün ustaya zəng edin",
+    "captcha_failed": "Yoxlama alınmadı. Yenidən cəhd edin",
+    "error_generic": "Xəta baş verdi. Yenidən cəhd edin",
+    "unavailable": "Usta hazırda online qeyd qəbul etmir"
+  },
+  "confirmation": {
+    "confirmed": "Qeydiyyatınız təsdiqləndi",
+    "confirmed_sub": "Sizi gözləyirik, {name}!",
+    "conf_master": "Usta",
+    "conf_service": "Xidmət",
+    "conf_date": "Tarix",
+    "conf_time": "Vaxt",
+    "conf_price": "Qiymət",
+    "master_phone": "Ustanın nömrəsi",
+    "call": "Zəng et",
+    "call_to_change": "Ləğv etmək və ya vaxtı dəyişmək üçün ustaya zəng edin"
+  },
+  "notFound": {
+    "not_found": "Səhifə tapılmadı",
+    "not_found_hint": "Linki yoxlayın və ya ustadan yenisini istəyin"
+  },
+  "sectors": {
+    "manicure": "Manikür",
+    "hair_cut": "Saç kəsimi",
+    "hair_color": "Saç boyama",
+    "eyelash": "Kirpik",
+    "cosmetology": "Kosmetologiya",
+    "massage": "Masaj",
+    "makeup": "Makiyaj",
+    "barber": "Barber",
+    "tattoo": "Tatu",
+    "other": "Digər"
+  }
+}
