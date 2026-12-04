@@ -1,0 +1,190 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sheasy/core/time/baku_time.dart';
+import 'package:sheasy/features/calendar/domain/appointment.dart';
+import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
+
+import 'appointments_harness.dart';
+
+void main() {
+  setUpAll(initBakuTime);
+
+  // 23 Apr 2026, 20:00 Baku — both a started and a future item exist.
+  final clock = DateTime(2026, 4, 23, 20);
+  final range =
+      DateRange(DateTime(2026, 4, 20), DateTime(2026, 4, 26));
+
+  // A tiny host that loads [r] (so the sheet reads live data) and opens the
+  // detail for [id] on tap. The appointment passed is only used for its id.
+  Widget host(DateRange r, String id) => Consumer(
+        builder: (context, ref, _) {
+          // Watching the provider triggers the range load.
+          ref.watch(appointmentsProvider(r));
+          return ElevatedButton(
+            key: const ValueKey('open'),
+            onPressed: () => showAppointmentDetail(
+              context,
+              appointment: Appointment(
+                id: id,
+                clientId: 'c',
+                clientName: 'x',
+                clientPhone: null,
+                serviceId: null,
+                serviceName: 's',
+                durationMinutes: 30,
+                priceAmount: '0.00',
+                currency: 'AZN',
+                startsAt: DateTime.utc(2026, 4, 23),
+                endsAt: DateTime.utc(2026, 4, 23),
+                status: AppointmentStatus.scheduled,
+                source: AppointmentSource.manual,
+                bookedName: null,
+                notes: null,
+              ),
+              range: r,
+              clock: clock,
+            ),
+            child: const Text('open'),
+          );
+        },
+      );
+
+  Future<void> open(WidgetTester tester) async {
+    await tester.tap(find.byKey(const ValueKey('open')));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('scheduled & started shows Tamamlandı + Gəlmədi + Ləğv et',
+      (tester) async {
+    final api = AppointmentsApi([
+      appt(
+        id: 'a1',
+        // 06:00Z = 10:00 Baku → already started by 20:00.
+        startsAt: '2026-04-23T06:00:00Z',
+        endsAt: '2026-04-23T07:00:00Z',
+      ),
+    ]);
+    await pumpScreen(tester, api: api, home: host(range, 'a1'));
+    await open(tester);
+
+    expect(find.text('Tamamlandı'), findsOneWidget);
+    expect(find.text('Gəlmədi'), findsOneWidget);
+    expect(find.text('Redaktə et'), findsOneWidget);
+    expect(find.text('Ləğv et'), findsOneWidget);
+  });
+
+  testWidgets('scheduled & not started hides Tamamlandı', (tester) async {
+    final api = AppointmentsApi([
+      appt(
+        id: 'a1',
+        // 19:00Z = 23:00 Baku → not started at 20:00 Baku.
+        startsAt: '2026-04-23T19:00:00Z',
+        endsAt: '2026-04-23T19:30:00Z',
+      ),
+    ]);
+    await pumpScreen(tester, api: api, home: host(range, 'a1'));
+    await open(tester);
+
+    expect(find.text('Tamamlandı'), findsNothing);
+    expect(find.text('Redaktə et'), findsOneWidget);
+    expect(find.text('Ləğv et'), findsOneWidget);
+  });
+
+  testWidgets('completed shows back-to-scheduled + no-show', (tester) async {
+    final api = AppointmentsApi([
+      appt(
+        id: 'a1',
+        startsAt: '2026-04-23T06:00:00Z',
+        endsAt: '2026-04-23T07:00:00Z',
+        status: 'completed',
+      ),
+    ]);
+    await pumpScreen(tester, api: api, home: host(range, 'a1'));
+    await open(tester);
+
+    // completed → «Gözlənilir et» + «Gəlmədi» (no «Tamamlandı» button; the
+    // «Tamamlandı» text that is present is the status pill label).
+    expect(find.text('Gözlənilir et'), findsOneWidget);
+    expect(find.text('Gəlmədi'), findsOneWidget);
+    expect(find.text('Redaktə et'), findsNothing);
+    expect(find.text('Ləğv et'), findsNothing);
+  });
+
+  testWidgets('cancelled shows no actions', (tester) async {
+    final api = AppointmentsApi([
+      appt(
+        id: 'a1',
+        startsAt: '2026-04-23T06:00:00Z',
+        endsAt: '2026-04-23T07:00:00Z',
+        status: 'cancelled',
+      ),
+    ]);
+    await pumpScreen(tester, api: api, home: host(range, 'a1'));
+    await open(tester);
+
+    expect(find.text('Gözlənilir et'), findsNothing);
+    expect(find.text('Ləğv et'), findsNothing);
+    expect(find.text('Tamamlandı'), findsNothing);
+  });
+
+  testWidgets('online appointment shows the online name line', (tester) async {
+    final api = AppointmentsApi([
+      appt(
+        id: 'a1',
+        startsAt: '2026-04-23T06:00:00Z',
+        endsAt: '2026-04-23T07:00:00Z',
+        source: 'online',
+        bookedName: 'Leyla M.',
+      ),
+    ]);
+    await pumpScreen(tester, api: api, home: host(range, 'a1'));
+    await open(tester);
+
+    expect(find.text('Online adı: Leyla M.'), findsOneWidget);
+  });
+
+  testWidgets('tapping Tamamlandı posts the status change', (tester) async {
+    final api = AppointmentsApi([
+      appt(
+        id: 'a1',
+        startsAt: '2026-04-23T06:00:00Z',
+        endsAt: '2026-04-23T07:00:00Z',
+      ),
+    ]);
+    await pumpScreen(tester, api: api, home: host(range, 'a1'));
+    await open(tester);
+
+    await tester.tap(find.text('Tamamlandı'));
+    await tester.pumpAndSettle();
+
+    expect(api.statusBodies(), [
+      {'status': 'completed'},
+    ]);
+  });
+
+  testWidgets('409 INVALID_STATUS_TRANSITION shows error_generic + reloads',
+      (tester) async {
+    final api = AppointmentsApi(
+      [
+        appt(
+          id: 'a1',
+          startsAt: '2026-04-23T06:00:00Z',
+          endsAt: '2026-04-23T07:00:00Z',
+        ),
+      ],
+      statusError: true,
+    );
+    await pumpScreen(tester, api: api, home: host(range, 'a1'));
+    await open(tester);
+
+    final listsBefore = api.getCount;
+    await tester.tap(find.text('Tamamlandı'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsOneWidget);
+    // Reloaded the range after the conflict.
+    expect(api.getCount, greaterThan(listsBefore));
+  });
+}

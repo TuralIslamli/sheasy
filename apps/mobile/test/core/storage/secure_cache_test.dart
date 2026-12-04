@@ -54,4 +54,25 @@ void main() {
     expect(File('${dir.path}/appointments_cache.hive').existsSync(), isFalse);
     expect(await secureStorage.read(key: SecureCache.keyName), isNull);
   });
+
+  test('a value written with the real key cannot be read with a wrong one '
+      '(UI-25 AC)', () async {
+    final box = await SecureCache().open<String>('appointments_cache');
+    await box.put('a1', 'Aysel');
+    await box.close();
+    await Hive.close();
+
+    // Reopening with a different cipher cannot recover the original value:
+    // Hive either throws or yields something other than the plaintext.
+    final wrongKey = List<int>.filled(32, 7);
+    String? recovered;
+    try {
+      final wrong = await Hive.openBox<String>('appointments_cache',
+          encryptionCipher: HiveAesCipher(wrongKey));
+      recovered = wrong.get('a1');
+    } catch (_) {
+      recovered = null;
+    }
+    expect(recovered, isNot('Aysel'));
+  });
 }

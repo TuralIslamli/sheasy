@@ -11,7 +11,7 @@ class DaySummary extends StatelessWidget {
   final DateTime selectedDay;
   final DateTime today;
   final int count;
-  final int sumAzn;
+  final String sumLabel;
   final VoidCallback onAddTap;
 
   const DaySummary({
@@ -19,7 +19,7 @@ class DaySummary extends StatelessWidget {
     required this.selectedDay,
     required this.today,
     required this.count,
-    required this.sumAzn,
+    required this.sumLabel,
     required this.onAddTap,
   });
 
@@ -68,7 +68,7 @@ class DaySummary extends StatelessWidget {
                   date: labels.dayMonth(selectedDay),
                   count: count,
                   countUnit: l10n.cal_count_unit,
-                  sumAzn: sumAzn,
+                  sumLabel: sumLabel,
                 ),
               ],
             ),
@@ -84,13 +84,13 @@ class _MetaLine extends StatelessWidget {
   final String date;
   final int count;
   final String countUnit;
-  final int sumAzn;
+  final String sumLabel;
 
   const _MetaLine({
     required this.date,
     required this.count,
     required this.countUnit,
-    required this.sumAzn,
+    required this.sumLabel,
   });
 
   @override
@@ -111,7 +111,7 @@ class _MetaLine extends StatelessWidget {
           TextSpan(text: '$date · ', style: muted),
           TextSpan(text: '$count $countUnit', style: medium),
           TextSpan(text: ' · ', style: muted),
-          TextSpan(text: '$sumAzn ₼', style: emphasis),
+          TextSpan(text: sumLabel, style: emphasis),
         ],
       ),
     );

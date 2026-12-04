@@ -3,55 +3,31 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/appointment_status.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/contact_actions_placeholder.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/online_badge.dart';
+import 'package:sheasy/features/services/domain/service_format.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
-class _StatusVisual {
-  final Color bar;
-  final Color badgeBg;
-  final Color badgeText;
-  final String label;
-
-  const _StatusVisual(this.bar, this.badgeBg, this.badgeText, this.label);
-
-  factory _StatusVisual.of(AppointmentStatus status, AppLocalizations l10n) {
-    switch (status) {
-      case AppointmentStatus.scheduled:
-        return _StatusVisual(AppColors.dayDot, AppColors.badgeBlueBg,
-            AppColors.badgeBlueText, l10n.cal_status_scheduled);
-      case AppointmentStatus.completed:
-        return _StatusVisual(AppColors.emerald500, AppColors.callGreenBg,
-            AppColors.callGreen, l10n.cal_status_completed);
-      case AppointmentStatus.cancelled:
-        return _StatusVisual(AppColors.red500, AppColors.statusRedBg,
-            AppColors.red500, l10n.cal_status_cancelled);
-      case AppointmentStatus.noShow:
-        return _StatusVisual(AppColors.statusGrayBar, AppColors.statusGrayBg,
-            AppColors.darkTextSecondary, l10n.cal_status_no_show);
-    }
-  }
-}
-
+/// A calendar/home appointment card. Tapping the body opens the detail sheet;
+/// the quick-action slot (UI-32) sits below and does not open the detail.
 class AppointmentCard extends StatelessWidget {
   final Appointment appointment;
-  final bool isPro;
-  final VoidCallback onCall;
-  final VoidCallback onSms;
-  final VoidCallback onMore;
+  final VoidCallback onTap;
 
   const AppointmentCard({
     super.key,
     required this.appointment,
-    required this.isPro,
-    required this.onCall,
-    required this.onSms,
-    required this.onMore,
+    required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final visual = _StatusVisual.of(appointment.status, l10n);
-    final isCompleted = appointment.status == AppointmentStatus.completed;
+    final visual =
+        AppointmentStatusVisual.of(context, appointment.status, l10n);
+    final hasPhone =
+        appointment.clientPhone != null && appointment.clientPhone!.isNotEmpty;
 
     return Container(
       clipBehavior: Clip.antiAlias,
@@ -72,52 +48,52 @@ class AppointmentCard extends StatelessWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Container(width: 4, color: visual.bar),
+            Container(width: 4, color: visual.color),
             Expanded(
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _Avatar(initials: appointment.initials),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          _TitleRow(
-                            name: appointment.clientName,
-                            price: '${appointment.priceAzn} ₼',
-                            onMore: onMore,
-                          ),
-                          Padding(
-                            padding: const EdgeInsets.only(top: 2),
-                            child: Text(
-                              appointment.service,
-                              style: AppTextStyles.appointmentService()
-                                  .copyWith(color: context.textSecondary),
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: onTap,
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _Avatar(initials: appointment.initials),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            _TitleRow(
+                              name: appointment.clientName,
+                              price: formatMoney(appointment.priceAmount),
                             ),
-                          ),
-                          const SizedBox(height: 8),
-                          _Badges(
-                            time: appointment.timeLabel,
-                            duration: appointment.durationLabel,
-                            visual: visual,
-                            isCompleted: isCompleted,
-                          ),
-                          if (isPro) ...[
-                            const SizedBox(height: 12),
-                            _ActionButtons(
-                              callLabel: l10n.cal_call,
-                              smsLabel: l10n.cal_sms,
-                              onCall: onCall,
-                              onSms: onSms,
+                            Padding(
+                              padding: const EdgeInsets.only(top: 2),
+                              child: Text(
+                                appointment.serviceName,
+                                style: AppTextStyles.appointmentService()
+                                    .copyWith(color: context.textSecondary),
+                              ),
                             ),
+                            const SizedBox(height: 8),
+                            _Badges(
+                              time: appointment.timeLabel,
+                              duration: formatDuration(
+                                  l10n, appointment.durationMinutes),
+                              visual: visual,
+                              isOnline: appointment.isOnline,
+                            ),
+                            if (hasPhone)
+                              ContactActionsPlaceholder(
+                                phone: appointment.clientPhone!,
+                                appointmentId: appointment.id,
+                              ),
                           ],
-                        ],
+                        ),
                       ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -154,13 +130,8 @@ class _Avatar extends StatelessWidget {
 class _TitleRow extends StatelessWidget {
   final String name;
   final String price;
-  final VoidCallback onMore;
 
-  const _TitleRow({
-    required this.name,
-    required this.price,
-    required this.onMore,
-  });
+  const _TitleRow({required this.name, required this.price});
 
   @override
   Widget build(BuildContext context) {
@@ -182,16 +153,6 @@ class _TitleRow extends StatelessWidget {
           style:
               AppTextStyles.priceLabel().copyWith(color: context.textPrimary),
         ),
-        const SizedBox(width: 4),
-        GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: onMore,
-          child: Icon(
-            LucideIcons.ellipsisVertical,
-            size: 17,
-            color: context.textSecondary,
-          ),
-        ),
       ],
     );
   }
@@ -200,14 +161,14 @@ class _TitleRow extends StatelessWidget {
 class _Badges extends StatelessWidget {
   final String time;
   final String duration;
-  final _StatusVisual visual;
-  final bool isCompleted;
+  final AppointmentStatusVisual visual;
+  final bool isOnline;
 
   const _Badges({
     required this.time,
     required this.duration,
     required this.visual,
-    required this.isCompleted,
+    required this.isOnline,
   });
 
   @override
@@ -222,8 +183,8 @@ class _Badges extends StatelessWidget {
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(LucideIcons.clock, size: 10,
-                  color: AppColors.badgeBlueText),
+              const Icon(LucideIcons.clock,
+                  size: 10, color: AppColors.badgeBlueText),
               const SizedBox(width: 4),
               Text(
                 time,
@@ -242,15 +203,13 @@ class _Badges extends StatelessWidget {
           ),
         ),
         _Pill(
-          bg: visual.badgeBg,
+          bg: visual.color.withValues(alpha: 0.18),
           child: Text(
             visual.label,
-            style: AppTextStyles.pillBadge().copyWith(color: visual.badgeText),
+            style: AppTextStyles.pillBadge().copyWith(color: visual.color),
           ),
         ),
-        if (isCompleted)
-          const Icon(LucideIcons.circleCheck, size: 16,
-              color: AppColors.emerald500),
+        if (isOnline) const OnlineBadge(),
       ],
     );
   }
@@ -271,89 +230,6 @@ class _Pill extends StatelessWidget {
         borderRadius: BorderRadius.circular(999),
       ),
       child: child,
-    );
-  }
-}
-
-class _ActionButtons extends StatelessWidget {
-  final String callLabel;
-  final String smsLabel;
-  final VoidCallback onCall;
-  final VoidCallback onSms;
-
-  const _ActionButtons({
-    required this.callLabel,
-    required this.smsLabel,
-    required this.onCall,
-    required this.onSms,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Expanded(
-          child: _ActionButton(
-            icon: LucideIcons.phone,
-            label: callLabel,
-            color: AppColors.callGreen,
-            bg: AppColors.callGreenBg,
-            onTap: onCall,
-          ),
-        ),
-        const SizedBox(width: 8),
-        Expanded(
-          child: _ActionButton(
-            icon: LucideIcons.messageSquare,
-            label: smsLabel,
-            color: AppColors.badgeBlueText,
-            bg: AppColors.badgeBlueBg,
-            onTap: onSms,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _ActionButton extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Color color;
-  final Color bg;
-  final VoidCallback onTap;
-
-  const _ActionButton({
-    required this.icon,
-    required this.label,
-    required this.color,
-    required this.bg,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(icon, size: 13, color: color),
-            const SizedBox(width: 6),
-            Text(
-              label,
-              style: AppTextStyles.smallButton().copyWith(color: color),
-            ),
-          ],
-        ),
-      ),
     );
   }
 }

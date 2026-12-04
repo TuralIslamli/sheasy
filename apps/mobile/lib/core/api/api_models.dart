@@ -86,6 +86,43 @@ class Service with _$Service {
 }
 
 @freezed
+class ClientRef with _$ClientRef {
+  const factory ClientRef({
+    required String id,
+    required String name,
+    String? phoneNumber,
+  }) = _ClientRef;
+
+  factory ClientRef.fromJson(Map<String, dynamic> json) =>
+      _$ClientRefFromJson(json);
+}
+
+@freezed
+class Appointment with _$Appointment {
+  const factory Appointment({
+    required String id,
+    required ClientRef client,
+    String? serviceId,
+    required String serviceName,
+    required int durationMinutes,
+    required String priceAmount,
+    required String currency,
+    required DateTime startsAt,
+    required DateTime endsAt,
+    // Kept as String so a new server status/source never breaks parsing.
+    required String status,
+    required String source,
+    String? bookedName,
+    String? notes,
+    required DateTime createdAt,
+    required DateTime updatedAt,
+  }) = _Appointment;
+
+  factory Appointment.fromJson(Map<String, dynamic> json) =>
+      _$AppointmentFromJson(json);
+}
+
+@freezed
 class LegalVersions with _$LegalVersions {
   const factory LegalVersions({
     required String termsVersion,

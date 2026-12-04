@@ -42,17 +42,12 @@ class HomeHeader extends ConsumerWidget {
               ],
             ),
           ),
+          // Weekly income card and the notifications bell are hidden in R1
+          // (D-41); the theme toggle stays.
           _RoundIconButton(
             icon: isDark ? LucideIcons.sun : LucideIcons.moon,
             semanticLabel: l10n.toggle_theme,
             onTap: () => ref.read(isDarkModeProvider.notifier).toggle(),
-          ),
-          const SizedBox(width: 8),
-          _RoundIconButton(
-            icon: LucideIcons.bell,
-            semanticLabel: l10n.notifications,
-            showDot: true,
-            onTap: () {},
           ),
         ],
       ),
@@ -92,14 +87,12 @@ class _Avatar extends StatelessWidget {
 class _RoundIconButton extends StatelessWidget {
   final IconData icon;
   final String semanticLabel;
-  final bool showDot;
   final VoidCallback onTap;
 
   const _RoundIconButton({
     required this.icon,
     required this.semanticLabel,
     required this.onTap,
-    this.showDot = false,
   });
 
   @override
@@ -109,41 +102,23 @@ class _RoundIconButton extends StatelessWidget {
       label: semanticLabel,
       child: GestureDetector(
         onTap: onTap,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            Container(
-              width: 38,
-              height: 38,
-              decoration: BoxDecoration(
-                color: context.buttonBg,
-                shape: BoxShape.circle,
-                border: Border.all(color: context.buttonBorder),
-                boxShadow: const [
-                  BoxShadow(
-                    color: Color(0x1A000000),
-                    blurRadius: 1.5,
-                    offset: Offset(0, 1),
-                  ),
-                ],
+        child: Container(
+          width: 44,
+          height: 44,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: context.buttonBg,
+            shape: BoxShape.circle,
+            border: Border.all(color: context.buttonBorder),
+            boxShadow: const [
+              BoxShadow(
+                color: Color(0x1A000000),
+                blurRadius: 1.5,
+                offset: Offset(0, 1),
               ),
-              child: Icon(icon, size: 20, color: context.textPrimary),
-            ),
-            if (showDot)
-              Positioned(
-                top: 4,
-                right: 4,
-                child: Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(
-                    color: AppColors.red500,
-                    shape: BoxShape.circle,
-                    border: Border.all(color: context.buttonBg, width: 1),
-                  ),
-                ),
-              ),
-          ],
+            ],
+          ),
+          child: Icon(icon, size: 20, color: context.textPrimary),
         ),
       ),
     );

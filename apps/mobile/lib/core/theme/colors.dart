@@ -73,6 +73,20 @@ class AppColors {
     end: Alignment(0.6, 1.0),
     colors: [Color(0xFFFBBF24), Color(0xFFF59E0B), Color(0xFFD97706)],
   );
+
+  // Status colours (tokens.md §1). Dark uses the bright brand set; light the
+  // darker AA-passing set. `warning` = no_show.
+  static const darkStatusSuccess = Color(0xFF10B981);
+  static const darkStatusWarning = Color(0xFFF59E0B);
+  static const darkStatusError = Color(0xFFFF6467);
+
+  static const lightStatusSuccess = Color(0xFF047857);
+  static const lightStatusWarning = Color(0xFFB45309);
+  static const lightStatusError = Color(0xFFB91C1C);
+
+  // White-text fills for action buttons (tokens.md color.statusFill).
+  static const statusFillSuccess = Color(0xFF047857);
+  static const statusFillError = Color(0xFFDC2626);
 }
 
 extension AppColorsContext on BuildContext {
@@ -92,4 +106,11 @@ extension AppColorsContext on BuildContext {
   Color get textSecondary =>
       isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
   Color get accentBlue => isDark ? AppColors.blue400 : AppColors.blue600;
+
+  Color get statusSuccess =>
+      isDark ? AppColors.darkStatusSuccess : AppColors.lightStatusSuccess;
+  Color get statusWarning =>
+      isDark ? AppColors.darkStatusWarning : AppColors.lightStatusWarning;
+  Color get statusError =>
+      isDark ? AppColors.darkStatusError : AppColors.lightStatusError;
 }

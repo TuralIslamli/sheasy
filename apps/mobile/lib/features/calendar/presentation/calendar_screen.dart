@@ -1,15 +1,36 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/navigation/sheasy_fab.dart';
-import 'package:sheasy/core/providers/plan_provider.dart';
 import 'package:sheasy/core/theme/colors.dart';
-import 'package:sheasy/features/calendar/data/calendar_mock_data.dart';
+import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
+import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_card.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/calendar_card.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/calendar_empty_state.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/day_summary.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/status_tabs.dart';
+import 'package:sheasy/features/services/domain/service_format.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
+
+/// Mon–Sun for the week containing [day].
+DateRange weekRange(DateTime day) {
+  final d = DateTime(day.year, day.month, day.day);
+  final monday = d.subtract(Duration(days: d.weekday - 1));
+  return DateRange(monday, monday.add(const Duration(days: 6)));
+}
+
+/// 6-week grid (≤ 42 days) that the month view shows: from the Monday of the
+/// week holding the 1st to the Sunday of the week holding the last day.
+DateRange monthRange(DateTime month) {
+  final first = DateTime(month.year, month.month, 1);
+  final last = DateTime(month.year, month.month + 1, 0);
+  final gridStart = first.subtract(Duration(days: first.weekday - 1));
+  final gridEnd = last.add(Duration(days: 7 - last.weekday));
+  return DateRange(gridStart, gridEnd);
+}
 
 class CalendarScreen extends ConsumerStatefulWidget {
   /// Injectable "now" for deterministic tests; defaults to [DateTime.now].
@@ -20,11 +41,9 @@ class CalendarScreen extends ConsumerStatefulWidget {
   ConsumerState<CalendarScreen> createState() => _CalendarScreenState();
 }
 
-class _CalendarScreenState extends ConsumerState<CalendarScreen> {
+class _CalendarScreenState extends ConsumerState<CalendarScreen>
+    with WidgetsBindingObserver {
   late final DateTime _today;
-  late final List<Appointment> _appointments;
-  late final Map<DateTime, int> _dotCounts;
-
   late DateTime _selectedDay;
   late DateTime _visibleMonth;
   bool _isMonthView = false;
@@ -33,16 +52,29 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     final now = widget.clock ?? DateTime.now();
     _today = DateTime(now.year, now.month, now.day);
     _selectedDay = _today;
     _visibleMonth = DateTime(_today.year, _today.month);
-    _appointments = buildMockAppointments(_today);
-    _dotCounts = <DateTime, int>{};
-    for (final a in _appointments) {
-      _dotCounts[a.day] = (_dotCounts[a.day] ?? 0) + 1;
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Business rule: revalidate on app resume.
+    if (state == AppLifecycleState.resumed) {
+      ref.read(appointmentsProvider(_range).notifier).refresh();
     }
   }
+
+  DateRange get _range =>
+      _isMonthView ? monthRange(_visibleMonth) : weekRange(_selectedDay);
 
   bool _matchesFilter(Appointment a) {
     switch (_filter) {
@@ -77,62 +109,206 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen> {
     });
   }
 
+  Map<DateTime, int> _dots(List<Appointment> all) {
+    final counts = <DateTime, int>{};
+    for (final a in all) {
+      if (a.status == AppointmentStatus.cancelled) continue;
+      counts[a.day] = (counts[a.day] ?? 0) + 1;
+    }
+    return counts;
+  }
+
   @override
   Widget build(BuildContext context) {
-    final isPro = ref.watch(isProProvider);
-
-    final dayAppointments = _appointments
-        .where((a) => a.day == _selectedDay && _matchesFilter(a))
-        .toList()
-      ..sort((a, b) => a.start.compareTo(b.start));
-
-    final sum = dayAppointments.fold<int>(0, (s, a) => s + a.priceAzn);
+    final range = _range;
+    final async = ref.watch(appointmentsProvider(range));
 
     return Container(
       color: context.screenBg,
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 40, 20, 112),
-        children: [
-          CalendarCard(
-            isMonthView: _isMonthView,
+      child: RefreshIndicator(
+        onRefresh: () =>
+            ref.read(appointmentsProvider(range).notifier).refresh(),
+        child: async.when(
+          loading: () => const _CalendarSkeleton(),
+          error: (_, __) => _CalendarError(
+            onRetry: () =>
+                ref.read(appointmentsProvider(range).notifier).refresh(),
+          ),
+          data: (all) => _CalendarBody(
+            all: all,
+            dots: _dots(all),
             selectedDay: _selectedDay,
             today: _today,
             visibleMonth: _visibleMonth,
-            dotCounts: _dotCounts,
+            isMonthView: _isMonthView,
+            filter: _filter,
+            matchesFilter: _matchesFilter,
             onSelectDay: _selectDay,
             onToggleView: _toggleView,
             onPrevMonth: () => _shiftMonth(-1),
             onNextMonth: () => _shiftMonth(1),
+            onFilterChanged: (f) => setState(() => _filter = f),
+            onAdd: () => openAddAppointmentSheet(context),
+            onOpen: (a) => showAppointmentDetail(
+              context,
+              appointment: a,
+              range: range,
+              clock: widget.clock,
+            ),
           ),
-          const SizedBox(height: 16),
-          DaySummary(
-            selectedDay: _selectedDay,
-            today: _today,
-            count: dayAppointments.length,
-            sumAzn: sum,
-            onAddTap: () => openAddAppointmentSheet(context),
-          ),
-          const SizedBox(height: 12),
-          StatusTabs(
-            current: _filter,
-            onChanged: (f) => setState(() => _filter = f),
-          ),
-          const SizedBox(height: 12),
-          if (dayAppointments.isEmpty)
-            const CalendarEmptyState()
-          else
-            for (final a in dayAppointments) ...[
-              AppointmentCard(
-                appointment: a,
-                isPro: isPro,
-                onCall: () {},
-                onSms: () {},
-                onMore: () {},
-              ),
-              if (a != dayAppointments.last) const SizedBox(height: 12),
-            ],
-        ],
+        ),
       ),
+    );
+  }
+}
+
+class _CalendarBody extends StatelessWidget {
+  final List<Appointment> all;
+  final Map<DateTime, int> dots;
+  final DateTime selectedDay;
+  final DateTime today;
+  final DateTime visibleMonth;
+  final bool isMonthView;
+  final CalendarFilter filter;
+  final bool Function(Appointment) matchesFilter;
+  final ValueChanged<DateTime> onSelectDay;
+  final VoidCallback onToggleView;
+  final VoidCallback onPrevMonth;
+  final VoidCallback onNextMonth;
+  final ValueChanged<CalendarFilter> onFilterChanged;
+  final VoidCallback onAdd;
+  final ValueChanged<Appointment> onOpen;
+
+  const _CalendarBody({
+    required this.all,
+    required this.dots,
+    required this.selectedDay,
+    required this.today,
+    required this.visibleMonth,
+    required this.isMonthView,
+    required this.filter,
+    required this.matchesFilter,
+    required this.onSelectDay,
+    required this.onToggleView,
+    required this.onPrevMonth,
+    required this.onNextMonth,
+    required this.onFilterChanged,
+    required this.onAdd,
+    required this.onOpen,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final dayAppointments = all
+        .where((a) => a.day == selectedDay && matchesFilter(a))
+        .toList()
+      ..sort((a, b) => a.startsAt.compareTo(b.startsAt));
+
+    // Day total: non-cancelled only (business rule 2).
+    final sumLabel = sumMoney(dayAppointments
+        .where((a) => a.status != AppointmentStatus.cancelled)
+        .map((a) => a.priceAmount));
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 40, 20, 112),
+      children: [
+        CalendarCard(
+          isMonthView: isMonthView,
+          selectedDay: selectedDay,
+          today: today,
+          visibleMonth: visibleMonth,
+          dotCounts: dots,
+          onSelectDay: onSelectDay,
+          onToggleView: onToggleView,
+          onPrevMonth: onPrevMonth,
+          onNextMonth: onNextMonth,
+        ),
+        const SizedBox(height: 16),
+        DaySummary(
+          selectedDay: selectedDay,
+          today: today,
+          count: dayAppointments
+              .where((a) => a.status != AppointmentStatus.cancelled)
+              .length,
+          sumLabel: sumLabel,
+          onAddTap: onAdd,
+        ),
+        const SizedBox(height: 12),
+        StatusTabs(current: filter, onChanged: onFilterChanged),
+        const SizedBox(height: 12),
+        if (dayAppointments.isEmpty)
+          const CalendarEmptyState()
+        else
+          for (final a in dayAppointments) ...[
+            AppointmentCard(appointment: a, onTap: () => onOpen(a)),
+            if (a != dayAppointments.last) const SizedBox(height: 12),
+          ],
+      ],
+    );
+  }
+}
+
+class _CalendarSkeleton extends StatelessWidget {
+  const _CalendarSkeleton();
+
+  @override
+  Widget build(BuildContext context) {
+    Widget block(double height) => Container(
+          height: height,
+          margin: const EdgeInsets.only(bottom: 12),
+          decoration: BoxDecoration(
+            color: context.surface,
+            borderRadius: BorderRadius.circular(16),
+            border: context.isDark
+                ? null
+                : Border.all(color: context.surfaceBorder),
+          ),
+        );
+
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 40, 20, 112),
+      children: [block(220), block(56), block(92), block(92)],
+    );
+  }
+}
+
+class _CalendarError extends StatelessWidget {
+  final VoidCallback onRetry;
+  const _CalendarError({required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return ListView(
+      padding: const EdgeInsets.fromLTRB(20, 80, 20, 112),
+      children: [
+        Icon(LucideIcons.cloudOff, size: 40, color: context.textSecondary),
+        const SizedBox(height: 16),
+        Text(
+          l10n.cal_error_title,
+          textAlign: TextAlign.center,
+          style: AppTextStyles.emptyTitle().copyWith(color: context.textPrimary),
+        ),
+        const SizedBox(height: 16),
+        Center(
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onRetry,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+              decoration: BoxDecoration(
+                color: AppColors.calendarSelectedBg,
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: Text(
+                l10n.cal_retry,
+                style:
+                    AppTextStyles.buttonLabel().copyWith(color: AppColors.white),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

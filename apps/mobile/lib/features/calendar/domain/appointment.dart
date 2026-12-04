@@ -1,42 +1,113 @@
-enum AppointmentStatus { scheduled, completed, cancelled, noShow }
+import 'package:sheasy/core/api/api_models.dart' as api;
+import 'package:sheasy/core/time/baku_time.dart';
 
+enum AppointmentStatus {
+  scheduled,
+  completed,
+  cancelled,
+  noShow;
+
+  /// Maps the API string enum (`scheduled`, `completed`, `cancelled`,
+  /// `no_show`). Unknown values fall back to [scheduled] so a new server
+  /// value never crashes the calendar.
+  static AppointmentStatus fromApi(String value) => switch (value) {
+        'completed' => AppointmentStatus.completed,
+        'cancelled' => AppointmentStatus.cancelled,
+        'no_show' => AppointmentStatus.noShow,
+        _ => AppointmentStatus.scheduled,
+      };
+
+  String get api => switch (this) {
+        AppointmentStatus.scheduled => 'scheduled',
+        AppointmentStatus.completed => 'completed',
+        AppointmentStatus.cancelled => 'cancelled',
+        AppointmentStatus.noShow => 'no_show',
+      };
+}
+
+enum AppointmentSource {
+  manual,
+  online;
+
+  static AppointmentSource fromApi(String value) =>
+      value == 'online' ? AppointmentSource.online : AppointmentSource.manual;
+}
+
+/// A single appointment shown in the calendar, home and detail sheet.
+/// Times are kept as the raw UTC instants from the API; widgets convert to
+/// Asia/Baku via [startBaku] / [endBaku] (business rule 4).
 class Appointment {
   final String id;
+  final String clientId;
   final String clientName;
-  final String service;
-  final DateTime start;
-  final DateTime end;
-  final int priceAzn;
+  final String? clientPhone;
+  final String? serviceId;
+  final String serviceName;
+  final int durationMinutes;
+
+  /// API `Money` string, e.g. "30.50". Never a double (UI-20).
+  final String priceAmount;
+  final String currency;
+  final DateTime startsAt;
+  final DateTime endsAt;
   final AppointmentStatus status;
+  final AppointmentSource source;
+  final String? bookedName;
+  final String? notes;
 
   const Appointment({
     required this.id,
+    required this.clientId,
     required this.clientName,
-    required this.service,
-    required this.start,
-    required this.end,
-    required this.priceAzn,
+    required this.clientPhone,
+    required this.serviceId,
+    required this.serviceName,
+    required this.durationMinutes,
+    required this.priceAmount,
+    required this.currency,
+    required this.startsAt,
+    required this.endsAt,
     required this.status,
+    required this.source,
+    required this.bookedName,
+    required this.notes,
   });
 
-  /// Date-only key for grouping by day.
-  DateTime get day => DateTime(start.year, start.month, start.day);
+  factory Appointment.fromApi(api.Appointment a) => Appointment(
+        id: a.id,
+        clientId: a.client.id,
+        clientName: a.client.name,
+        clientPhone: a.client.phoneNumber,
+        serviceId: a.serviceId,
+        serviceName: a.serviceName,
+        durationMinutes: a.durationMinutes,
+        priceAmount: a.priceAmount,
+        currency: a.currency,
+        startsAt: a.startsAt,
+        endsAt: a.endsAt,
+        status: AppointmentStatus.fromApi(a.status),
+        source: AppointmentSource.fromApi(a.source),
+        bookedName: a.bookedName,
+        notes: a.notes,
+      );
 
-  Duration get duration => end.difference(start);
+  bool get isOnline => source == AppointmentSource.online;
 
-  /// e.g. `14:00 – 15:30`
-  String get timeLabel => '${_hhmm(start)} – ${_hhmm(end)}';
-
-  /// e.g. `1s 30d`, `45d`, `2s` (s = saat, d = dəqiqə).
-  String get durationLabel {
-    final total = duration.inMinutes;
-    final h = total ~/ 60;
-    final m = total % 60;
-    final parts = <String>[];
-    if (h > 0) parts.add('${h}s');
-    if (m > 0) parts.add('${m}d');
-    return parts.isEmpty ? '0d' : parts.join(' ');
+  /// Date-only key (Asia/Baku) for grouping and calendar dots.
+  DateTime get day {
+    final b = startBaku;
+    return DateTime(b.year, b.month, b.day);
   }
+
+  DateTime get startBaku => toBaku(startsAt);
+  DateTime get endBaku => toBaku(endsAt);
+
+  /// `14:00 – 15:30` in Asia/Baku.
+  String get timeLabel => '${formatBakuTime(startsAt)} – ${formatBakuTime(endsAt)}';
+
+  /// Whether the appointment has already started relative to [now]
+  /// (used to gate «Tamamlandı» / «Gəlmədi», business rule for scheduled).
+  bool hasStarted(DateTime now) => !startsAt.isAfter(now);
 
   /// Up to two uppercase initials for the avatar fallback.
   String get initials {
@@ -47,7 +118,4 @@ class Appointment {
     }
     return buffer.isEmpty ? '?' : buffer.toString();
   }
-
-  static String _hhmm(DateTime t) =>
-      '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
 }

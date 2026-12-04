@@ -98,7 +98,156 @@ class MockAdapter implements HttpClientAdapter {
       _services.removeWhere((x) => x['id'] == o.uri.pathSegments.last);
       return (204, <String, Object>{}, null);
     },
+    'GET /v1/appointments': (o) {
+      final from = o.uri.queryParameters['from'];
+      final to = o.uri.queryParameters['to'];
+      final items = _appointments.where((a) {
+        final d = (a['startsAt'] as String).substring(0, 10);
+        return (from == null || d.compareTo(from) >= 0) &&
+            (to == null || d.compareTo(to) <= 0);
+      }).toList()
+        ..sort((a, b) =>
+            (a['startsAt'] as String).compareTo(b['startsAt'] as String));
+      return (200, {'items': items}, null);
+    },
+    'GET /v1/appointments/{id}': (o) {
+      final a = _appointments
+          .where((x) => x['id'] == o.uri.pathSegments.last)
+          .firstOrNull;
+      return a == null ? (404, _error('NOT_FOUND'), null) : (200, a, null);
+    },
+    'POST /v1/appointments/{id}/status': (o) {
+      final id = o.uri.pathSegments[o.uri.pathSegments.length - 2];
+      final a = _appointments.where((x) => x['id'] == id).firstOrNull;
+      if (a == null) return (404, _error('NOT_FOUND'), null);
+      final next = (o.data as Map)['status'] as String;
+      final current = a['status'] as String;
+      if (!_statusAllowed(current, next, a['startsAt'] as String)) {
+        return (
+          409,
+          {
+            ..._error('INVALID_STATUS_TRANSITION'),
+            'details': {'from': current, 'to': next},
+          },
+          null
+        );
+      }
+      a
+        ..['status'] = next
+        ..['updatedAt'] = DateTime.now().toUtc().toIso8601String();
+      return (200, a, null);
+    },
   };
+
+  // scheduled→completed|no_show (only if started), scheduled→cancelled,
+  // completed↔no_show, completed|no_show→scheduled; cancelled terminal;
+  // same status is a no-op (OpenAPI changeAppointmentStatus).
+  static bool _statusAllowed(String from, String to, String startsAt) {
+    if (from == to) return true;
+    final started = !DateTime.parse(startsAt).isAfter(DateTime.now().toUtc());
+    return switch (from) {
+      'scheduled' => to == 'cancelled' ||
+          ((to == 'completed' || to == 'no_show') && started),
+      'completed' => to == 'no_show' || to == 'scheduled',
+      'no_show' => to == 'completed' || to == 'scheduled',
+      _ => false, // cancelled is terminal
+    };
+  }
+
+  // Appointments spread around "now" so the calendar and home show data in
+  // debug. Today = two scheduled (one online) in the future, one started.
+  late final List<Map<String, Object?>> _appointments = _seedAppointments();
+
+  static List<Map<String, Object?>> _seedAppointments() {
+    final now = DateTime.now().toUtc();
+    final today = DateTime.utc(now.year, now.month, now.day);
+    String at(int dayOffset, int h, int m) =>
+        today.add(Duration(days: dayOffset, hours: h, minutes: m))
+            .toIso8601String();
+    var seq = 0;
+    Map<String, Object?> make({
+      required int dayOffset,
+      required int startH,
+      required int startM,
+      required int dur,
+      required String clientName,
+      String? phone,
+      required String service,
+      required String price,
+      required String status,
+      String source = 'manual',
+      String? bookedName,
+      String? notes,
+    }) {
+      seq++;
+      final start = at(dayOffset, startH, startM);
+      final end = at(dayOffset, startH, startM + dur);
+      final stamp = '00000000-0000-0000-0000-${seq.toString().padLeft(12, '0')}';
+      return {
+        'id': stamp,
+        'client': {
+          'id': 'c$stamp',
+          'name': clientName,
+          'phoneNumber': phone,
+        },
+        'serviceId': null,
+        'serviceName': service,
+        'durationMinutes': dur,
+        'priceAmount': price,
+        'currency': 'AZN',
+        'startsAt': start,
+        'endsAt': end,
+        'status': status,
+        'source': source,
+        'bookedName': bookedName,
+        'notes': notes,
+        'createdAt': start,
+        'updatedAt': start,
+      };
+    }
+
+    return [
+      // Hours in the 6–14 UTC window so the UTC date matches the Baku date
+      // (+4) for these demo rows (10:00–18:00 Baku).
+      make(
+        dayOffset: 0, startH: 6, startM: 0, dur: 90,
+        clientName: 'Könül Rəhimova', phone: '+994502221409',
+        service: 'Manikür + gel-lak', price: '60.00', status: 'scheduled',
+        notes: 'Açıq çəhrayı rəng istəyir',
+      ),
+      make(
+        dayOffset: 0, startH: 8, startM: 30, dur: 45,
+        clientName: 'Leyla Məmmədova', phone: '+994559876543',
+        service: 'Manikür', price: '30.00', status: 'scheduled',
+        source: 'online', bookedName: 'Leyla M.',
+      ),
+      make(
+        dayOffset: 0, startH: 12, startM: 0, dur: 60,
+        clientName: 'Murad Əliyev', phone: '+994701112233',
+        service: 'Kişi saç kəsimi', price: '20.00', status: 'scheduled',
+      ),
+      make(
+        dayOffset: -1, startH: 10, startM: 0, dur: 60,
+        clientName: 'Aysel Hüseynova', phone: '+994555556677',
+        service: 'Pedikür', price: '45.00', status: 'completed',
+      ),
+      make(
+        dayOffset: -1, startH: 12, startM: 30, dur: 30,
+        clientName: 'Rəşad Quliyev',
+        service: 'Saqqal düzəltmə', price: '20.00', status: 'cancelled',
+      ),
+      make(
+        dayOffset: -2, startH: 15, startM: 0, dur: 60,
+        clientName: 'Nigar Əliyeva', phone: '+994512223344',
+        service: 'Kirpik uzatma', price: '70.00', status: 'no_show',
+      ),
+      make(
+        dayOffset: 1, startH: 11, startM: 0, dur: 90,
+        clientName: 'Tural İsmayılov',
+        service: 'Üz təmizliyi', price: '60.00', status: 'scheduled',
+      ),
+    ];
+  }
 
   // Mutable so the services screen (UI-23) can be exercised in debug.
   int _serviceSeq = 3;
@@ -175,7 +324,13 @@ class MockAdapter implements HttpClientAdapter {
   Future<ResponseBody> fetch(RequestOptions options,
       Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
     await Future<void>.delayed(const Duration(milliseconds: 200));
-    final path = options.uri.path.replaceFirst(RegExp(r'^/v1/services/[^/]+$'), '/v1/services/{id}');
+    final path = options.uri.path
+        .replaceFirst(RegExp(r'^/v1/services/[^/]+$'), '/v1/services/{id}')
+        .replaceFirst(
+            RegExp(r'^/v1/appointments/[^/]+/status$'),
+            '/v1/appointments/{id}/status')
+        .replaceFirst(
+            RegExp(r'^/v1/appointments/[^/]+$'), '/v1/appointments/{id}');
     final route = _routes['${options.method} $path'];
     final (status, body, retryAfter) =
         route?.call(options) ?? (404, _error('NOT_FOUND'), null);
