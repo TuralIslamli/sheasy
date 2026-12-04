@@ -64,7 +64,9 @@ class MockAdapter implements HttpClientAdapter {
       }
       return (200, _me, null);
     },
+    'GET /v1/me/working-hours': (_) => (200, _workingHours(), null),
     'PUT /v1/me/working-hours': (o) => (200, o.data as Object, null),
+    'GET /v1/me/schedule-conflicts': (_) => (200, {'total': 0, 'items': <Object>[]}, null),
     'POST /v1/auth/refresh': (_) => (200, _tokens, null),
     'GET /v1/services': (_) => (200, {'items': _services}, null),
     'POST /v1/services': (o) {
@@ -167,6 +169,31 @@ class MockAdapter implements HttpClientAdapter {
     'expiresInSeconds': 900,
     'refreshExpiresInSeconds': 2592000,
   };
+
+  /// Mock fixture: Mon–Sat 10:00–19:00, break 13:00–14:00; Sun off (UI-24).
+  static Map<String, Object> _workingHours() => {
+        'days': <Object>[
+          for (var wd = 1; wd <= 7; wd++)
+            if (wd <= 6)
+              {
+                'weekday': wd,
+                'isWorking': true,
+                'start': '10:00',
+                'end': '19:00',
+                'breaks': <Object>[
+                  {'start': '13:00', 'end': '14:00'},
+                ],
+              }
+            else
+              {
+                'weekday': wd,
+                'isWorking': false,
+                'start': null,
+                'end': null,
+                'breaks': <Object>[],
+              },
+        ],
+      };
 
   static Map<String, Object> _error(String code) =>
       {'code': code, 'message': code, 'traceId': 'mock'};
