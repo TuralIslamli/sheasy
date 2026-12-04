@@ -189,6 +189,7 @@
   "duration_h": "{h} ч",
   "@duration_h": {"placeholders": {"h": {"type": "int"}}},
   "save": "Сохранить",
+  "profile_edit_title": "Профиль",
   "delete": "Удалить",
   "back": "Назад",
   "close": "Закрыть",

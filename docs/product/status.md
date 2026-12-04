@@ -42,11 +42,15 @@ Figma экспортирована в `docs/design/figma-export/`, аудит Al
 - **UI-21 вход по коду в mobile (#101) — в `main`** (04.12): экраны входа вариант A (D-88), выход в настройках чистит сессию на устройстве.
 - **UI-22 онбординг (#105) — в `main`** (04.12): сфера, имя и телефон, часы, Welcome в стиле A2 (D-91).
 - **UI-23 услуги (#107) — в `main`** (04.12): Настройки → «Xidmətlər».
-- **UI-24 график работы — ветка готова к merge** (04.12): `feat/UI-24-working-hours-settings`, Idrak ✅, PR: https://github.com/TuralIslamli/sheasy/compare/main...feat/UI-24-working-hours-settings?expand=1
-- **UI-25 календарь и Home на реальных данных — ветка готова к merge** (04.12): `feat/UI-25-calendar-home-integration`, Idrak ✅, PR: https://github.com/TuralIslamli/sheasy/compare/main...feat/UI-25-calendar-home-integration?expand=1
-- **UI-28 Online qeyd — ветка готова к merge** (04.12): `feat/UI-28-online-booking-link`, Idrak ✅, PR: https://github.com/TuralIslamli/sheasy/compare/main...feat/UI-28-online-booking-link?expand=1
-- **UI-10 web-страница записи — ветка готова к merge** (04.12): `feat/UI-10-web-booking-page`, Leyla ✅, Idrak ✅, PR: https://github.com/TuralIslamli/sheasy/compare/main...feat/UI-10-web-booking-page?expand=1
-- Технически: смёрженные ветки из этой сессии удалить нельзя (прокси запрещает удаление), их можно удалить в GitHub или включить «Automatically delete head branches».
+- **UI-24, UI-25, UI-28, UI-10 — в `main`** (04.12): смёржены все четыре (график работы, календарь+Home на реальных данных, Online qeyd, web-страница записи). Idrak ✅ по всем, Leyla ✅ по UI-10.
+- **Локальный запуск собран и протестирован вживую** (04.12, ветка `fix/TECH-backend-dev-openapi-yaml`). Nigar подняла всё окружение на Mac Tural (Java 21, Docker, backend+web+mobile) и прогнала полный сквозной тест. По пути найдены и исправлены 4 реальных бага, блокировавших запуск:
+  1. backend не стартовал: `jackson-dataformat-yaml` был в `test`-scope, а dev-профиль (springdoc) требует его в рантайме → `runtime`.
+  2. iOS не видел backend: добавлено ATS-исключение `NSAllowsLocalNetworking` (loopback).
+  3. краш поля email: iOS SystemContextMenu (Flutter 3.44) → форсирован Flutter-toolbar на всех полях.
+  4. **регистрация падала 400**: `TERMS_VERSION/PRIVACY_POLICY_VERSION=dev` в `.env.example`, а контракт требует дату `^\d{4}-\d{2}-\d{2}$` → `2026-12-01`.
+- **Сквозной тест (API+web) зелёный:** регистрация мастера → профиль/slug → услуга → часы → публичный профиль → слоты → онлайн-запись клиента (201) → запись видна мастеру → web-страница рендерит имя+услугу (SSR). Скрипт: `/tmp/e2e_full.py`.
+- Ветку `fix/TECH-backend-dev-openapi-yaml` отдать Rufat/Ivan на ревью (4 фикса), затем merge в `main`.
+- Технически: смёрженные ветки можно удалить в GitHub или включить «Automatically delete head branches».
 - **Открытый вопрос (Sergei):** добавить поле `profile.onlineBookingCount` в `GET /v1/me` — нужно чтобы баннер «Поделитесь ссылкой» на Home скрывался после первой онлайн-записи (D-54).
 
 ## Первая приёмка Tural (D-72)

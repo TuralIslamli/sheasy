@@ -221,5 +221,34 @@ void main() {
       expect(find.text('Telefon nömrənizi yazın'), findsOneWidget);
       expect(find.text('Adınızı yazın'), findsNothing);
     });
+
+    // -----------------------------------------------------------------------
+    // contact_phone shortcut opens ProfileEditScreen and saves the phone
+    // -----------------------------------------------------------------------
+    testWidgets('tapping contact_phone opens profile edit and saves the phone',
+        (tester) async {
+      final fake = bookingBackend(meInitial: notReadyMe);
+      await pumpBookingScreen(tester, fake);
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+
+      await tester.tap(find.text('Telefon nömrənizi yazın'));
+      await tester.pumpAndSettle();
+
+      // Profile edit screen is open with the +994 prefix.
+      expect(find.text('+994'), findsOneWidget);
+
+      // Enter a valid 9-digit national number and save.
+      await tester.enterText(find.byType(TextField).last, '501234567');
+      await tester.pump();
+      await tester.tap(find.text('Saxla'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+
+      // The PATCH carried the full +994 number.
+      final patch = fake.requests.lastWhere(
+          (r) => r.path == '/v1/me/profile' && r.method == 'PATCH');
+      expect((patch.data as Map)['contactPhone'], '+994501234567');
+    });
   });
 }

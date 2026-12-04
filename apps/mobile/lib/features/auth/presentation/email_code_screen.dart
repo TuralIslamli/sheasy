@@ -11,6 +11,7 @@ import 'package:sheasy/core/navigation/main_shell.dart';
 import 'package:sheasy/core/providers/locale_provider.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/text_context_menu.dart';
 import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
 import 'package:sheasy/features/auth/presentation/widgets/auth_app_bar.dart';
 import 'package:sheasy/features/auth/presentation/widgets/countdown.dart';
@@ -239,6 +240,7 @@ class _EmailCodeScreenState extends ConsumerState<EmailCodeScreen>
           enabled: !_verifying && !locked,
           onChanged: _onChanged,
           onCompleted: _verify,
+          contextMenuBuilder: flutterTextContextMenu,
           closeKeyboardWhenCompleted: false,
           autofillHints: const [AutofillHints.oneTimeCode],
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],

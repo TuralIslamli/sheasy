@@ -6,6 +6,7 @@ import 'package:sheasy/core/providers/locale_provider.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
+import 'package:sheasy/core/widgets/text_context_menu.dart';
 import 'package:sheasy/features/auth/domain/email_format.dart';
 import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
 import 'package:sheasy/features/auth/presentation/email_code_screen.dart';
@@ -190,6 +191,7 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
                       autofocus: true,
                       enabled: !_sending,
                       keyboardType: TextInputType.emailAddress,
+                      contextMenuBuilder: flutterTextContextMenu,
                       autofillHints: const [AutofillHints.email],
                       textInputAction: TextInputAction.send,
                       autocorrect: false,

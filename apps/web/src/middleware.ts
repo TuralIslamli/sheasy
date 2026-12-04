@@ -20,15 +20,36 @@ function pickLocale(req: NextRequest): string {
 }
 
 function buildCsp(nonce: string): string {
+  const isDev = process.env.NODE_ENV !== 'production';
+
+  // API origin for connect-src. Prefer the full base URL (carries the scheme,
+  // e.g. http://localhost:8080 in dev), fall back to https + the domain.
   const apiDomain = process.env.NEXT_PUBLIC_API_DOMAIN ?? 'api.sheasy.az';
+  let apiOrigin = `https://${apiDomain}`;
+  try {
+    const base = process.env.NEXT_PUBLIC_API_BASE_URL;
+    if (base) apiOrigin = new URL(base).origin;
+  } catch {
+    // keep the https fallback
+  }
+
+  // Dev: Next.js HMR/React Refresh needs 'unsafe-eval'; the dev server also uses
+  // a websocket for live reload. Prod stays strict (no eval, https API only).
+  const scriptSrc = isDev
+    ? `script-src 'self' 'unsafe-eval' 'nonce-${nonce}' https://challenges.cloudflare.com`
+    : `script-src 'self' 'nonce-${nonce}' https://challenges.cloudflare.com`;
+  const connectSrc = isDev
+    ? `connect-src 'self' ${apiOrigin} ws://localhost:3000`
+    : `connect-src 'self' ${apiOrigin}`;
+
   return [
     `default-src 'self'`,
-    `script-src 'self' 'nonce-${nonce}' https://challenges.cloudflare.com`,
+    scriptSrc,
     `style-src 'self' 'unsafe-inline'`,
     `img-src 'self' data:`,
     `font-src 'self'`,
     `frame-src https://challenges.cloudflare.com`,
-    `connect-src 'self' https://${apiDomain}`,
+    connectSrc,
     `frame-ancestors 'none'`,
     `base-uri 'self'`,
     `form-action 'self'`,

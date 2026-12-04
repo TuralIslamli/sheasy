@@ -5,6 +5,7 @@ import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/text_context_menu.dart';
 import 'package:sheasy/features/onboarding/domain/onboarding_providers.dart';
 import 'package:sheasy/features/onboarding/domain/profile_format.dart';
 import 'package:sheasy/features/onboarding/presentation/widgets/onboarding_shell.dart';
@@ -142,6 +143,7 @@ class _NameStepState extends ConsumerState<NameStep> {
               focusNode: _nameFocus,
               readOnly: _saving,
               keyboardType: TextInputType.name,
+              contextMenuBuilder: flutterTextContextMenu,
               textCapitalization: TextCapitalization.words,
               autofillHints: const [AutofillHints.name],
               textInputAction: TextInputAction.next,
@@ -163,6 +165,7 @@ class _NameStepState extends ConsumerState<NameStep> {
                 focusNode: _phoneFocus,
                 readOnly: _saving,
                 keyboardType: TextInputType.phone,
+                contextMenuBuilder: flutterTextContextMenu,
                 autofillHints: const [AutofillHints.telephoneNumberNational],
                 textInputAction: TextInputAction.done,
                 inputFormatters: [AzPhoneInputFormatter()],

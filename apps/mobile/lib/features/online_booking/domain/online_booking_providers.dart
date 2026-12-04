@@ -83,6 +83,23 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
       state = state.copyWith(isLoading: false, errorCode: e.code);
     }
   }
+
+  /// Saves name and/or contact phone. Throws [ApiError] so the editing screen
+  /// can map field errors (e.g. VALIDATION_ERROR) to the inputs.
+  Future<void> updateProfile({
+    String? displayName,
+    String? contactPhone,
+  }) async {
+    state = state.copyWith(isLoading: true, clearError: true);
+    try {
+      final me = await _repo.updateProfile(
+          displayName: displayName, contactPhone: contactPhone);
+      state = state.copyWith(isLoading: false, me: me);
+    } on ApiError catch (e) {
+      state = state.copyWith(isLoading: false, errorCode: e.code);
+      rethrow;
+    }
+  }
 }
 
 final profileNotifierProvider =

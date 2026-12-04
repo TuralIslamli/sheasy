@@ -11,14 +11,10 @@ import 'package:sheasy/features/online_booking/presentation/widgets/buffer_picke
 import 'package:sheasy/features/online_booking/presentation/widgets/readiness_checklist.dart';
 import 'package:sheasy/features/online_booking/presentation/widgets/share_link_card.dart';
 import 'package:sheasy/features/online_booking/presentation/widgets/slug_edit_sheet.dart';
+import 'package:sheasy/features/profile/presentation/profile_edit_screen.dart';
+import 'package:sheasy/features/schedule/presentation/schedule_screen.dart';
 import 'package:sheasy/features/services/presentation/services_screen.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
-
-/// Placeholder route name for the «İş qrafiki» shortcut. UI-24 ships
-/// ScheduleScreen but navigates to it via MaterialPageRoute (no named route),
-/// so this is not registered anywhere yet. See TODO(UI-24) in
-/// [_Body._navigateToSchedule].
-const kScheduleRoute = '/settings/schedule';
 
 /// Entry point: Settings → «Online qeyd» (UI-28).
 class OnlineBookingScreen extends ConsumerWidget {
@@ -105,7 +101,8 @@ class _Body extends ConsumerWidget {
               value: profile.contactPhone != null
                   ? _formatPhone(profile.contactPhone!)
                   : '—',
-              onTap: () => _navigateToProfileEdit(context),
+              onTap: () =>
+                  _navigateToProfileEdit(context, ref, focusPhone: true),
             ),
             const SizedBox(height: AppSpace.s5),
 
@@ -179,39 +176,34 @@ class _Body extends ConsumerWidget {
     return phone;
   }
 
-  void _navigateToProfileEdit(BuildContext context) {
-    // TODO(UI-30): navigate to the profile edit screen (focus the phone field
-    // for the contact_phone shortcut). Placeholder pops back for now.
-    Navigator.of(context).pop();
+  Future<void> _navigateToProfileEdit(BuildContext context, WidgetRef ref,
+      {bool focusPhone = false}) async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+          builder: (_) => ProfileEditScreen(focusPhone: focusPhone)),
+    );
+    // Re-read readiness after editing so the checklist / ready state updates.
+    await ref.read(profileNotifierProvider.notifier).refresh();
   }
 
   void _navigateToSchedule(BuildContext context) {
-    // TODO(UI-24): replace with a direct push to ScheduleScreen once the
-    // feat/UI-24-working-hours-settings branch is merged (it navigates via
-    // MaterialPageRoute → const ScheduleScreen(), not a named route). Until
-    // then there is no registered route, so we surface a placeholder and log
-    // the attempt instead of failing silently.
-    try {
-      Navigator.of(context).pushNamed(kScheduleRoute);
-    } catch (e, st) {
-      debugPrint('OnlineBooking: schedule route "$kScheduleRoute" not '
-          'registered yet (UI-24 pending): $e\n$st');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(AppLocalizations.of(context).ob_schedule_soon)),
-      );
-    }
+    Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => const ScheduleScreen()));
   }
 
   void _handleChecklistItem(
       BuildContext context, WidgetRef ref, String key) {
     switch (key) {
       case 'display_name':
-        _navigateToProfileEdit(context);
+        _navigateToProfileEdit(context, ref);
       case 'contact_phone':
-        _navigateToProfileEdit(context);
+        _navigateToProfileEdit(context, ref, focusPhone: true);
       case 'services':
-        Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const ServicesScreen()));
+        Navigator.of(context)
+            .push(MaterialPageRoute<void>(
+                builder: (_) => const ServicesScreen()))
+            .then((_) =>
+                ref.read(profileNotifierProvider.notifier).refresh());
       case 'working_hours':
         _navigateToSchedule(context);
       case 'booking_disabled':

@@ -198,6 +198,7 @@
   "duration_h": "{h} saat",
   "@duration_h": {"placeholders": {"h": {"type": "int"}}},
   "save": "Saxla",
+  "profile_edit_title": "Profil",
   "delete": "Sil",
   "back": "Geri",
   "close": "Bağla",
