@@ -10,6 +10,7 @@ import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail
 import 'package:sheasy/features/home/presentation/widgets/home_header.dart';
 import 'package:sheasy/features/home/presentation/widgets/share_booking_banner.dart';
 import 'package:sheasy/features/home/presentation/widgets/today_summary_card.dart';
+import 'package:sheasy/features/online_booking/presentation/online_booking_screen.dart';
 import 'package:sheasy/features/services/domain/service_format.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
@@ -77,6 +78,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   if (showBanner) ...[
                     ShareBookingBanner(
                       onLater: () => setState(() => _bannerDismissed = true),
+                      onShare: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                            builder: (_) => const OnlineBookingScreen()),
+                      ),
                     ),
                     const SizedBox(height: 24),
                   ],

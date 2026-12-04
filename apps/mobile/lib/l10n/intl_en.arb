@@ -191,5 +191,25 @@
   "save": "Save",
   "delete": "Delete",
   "back": "Back",
-  "close": "Close"
+  "close": "Close",
+
+  "ob_title": "Online booking",
+  "ob_copy": "Copy",
+  "ob_share": "Share",
+  "ob_copied": "Copied",
+  "ob_booking_enabled": "Online booking is on",
+  "ob_buffer_title": "Break between appointments",
+  "ob_slug_change": "Change link",
+  "ob_slug_edit_title": "Change link",
+  "ob_slug_old_works": "The old link will keep working",
+  "ob_phone_shown": "Your number is shown to the client after booking",
+  "ob_schedule_row": "Working hours",
+  "ob_readiness_title": "Activate online booking",
+  "ob_missing_display_name": "Add your name",
+  "ob_missing_contact_phone": "Add your phone number",
+  "ob_missing_services": "Add at least 1 service",
+  "ob_missing_working_hours": "Set working hours",
+  "ob_missing_booking_disabled": "Turn on online booking",
+  "ob_push_disabled": "Notifications are off — you won't be alerted about new bookings",
+  "ob_open_settings": "Open settings"
 }

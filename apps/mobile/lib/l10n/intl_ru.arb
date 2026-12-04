@@ -191,5 +191,25 @@
   "save": "Сохранить",
   "delete": "Удалить",
   "back": "Назад",
-  "close": "Закрыть"
+  "close": "Закрыть",
+
+  "ob_title": "Онлайн-запись",
+  "ob_copy": "Копировать",
+  "ob_share": "Поделиться",
+  "ob_copied": "Скопировано",
+  "ob_booking_enabled": "Онлайн-запись включена",
+  "ob_buffer_title": "Перерыв между записями",
+  "ob_slug_change": "Изменить ссылку",
+  "ob_slug_edit_title": "Изменить ссылку",
+  "ob_slug_old_works": "Старая ссылка тоже будет работать",
+  "ob_phone_shown": "Ваш номер показывается клиенту после записи",
+  "ob_schedule_row": "Рабочий график",
+  "ob_readiness_title": "Активируйте онлайн-запись",
+  "ob_missing_display_name": "Укажите имя",
+  "ob_missing_contact_phone": "Укажите номер телефона",
+  "ob_missing_services": "Добавьте хотя бы 1 услугу",
+  "ob_missing_working_hours": "Укажите рабочие часы",
+  "ob_missing_booking_disabled": "Включите онлайн-запись",
+  "ob_push_disabled": "Уведомления отключены — вы не получите оповещение о новых записях",
+  "ob_open_settings": "Открыть настройки"
 }
