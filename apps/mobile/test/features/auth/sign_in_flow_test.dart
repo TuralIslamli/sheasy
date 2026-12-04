@@ -202,8 +202,11 @@ void main() {
         Future<(int, Object)> Function(RequestOptions o)? start,
         MeResponse? me}) async {
       final fake = backend(verify: verify, start: start);
+      // The current Sector step (UI-22 reworks it) needs a tall surface.
       await pumpAuth(tester, fake,
-          secure: {SessionStore.lastEmailKey: 'aynur@salon.az'}, me: me);
+          secure: {SessionStore.lastEmailKey: 'aynur@salon.az'},
+          me: me,
+          size: const Size(430, 1400));
       await openEmail(tester);
       await tester.tap(find.text(sendBtn));
       await settle(tester);
