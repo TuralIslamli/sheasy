@@ -38,7 +38,9 @@ Figma экспортирована в `docs/design/figma-export/`, аудит Al
 - **AUTH-03 смена email (#89) — в `main`** (03.12): новая семья токенов после смены (D-84). Хвосты — TECH-27, SUP-04; C6/C7 перенесены в AUTH-02.
 - **PROFILE-04 удаление аккаунта (#91) — в `main`** (03.12): по коду с почты; Apple-часть в AUTH-02 (D-85). Хвосты — TECH-28.
 - **DEV-01 локальный почтовый ящик Mailpit (#93) — в `main`** (04.12): коды входа для приёмки видны на `localhost:8025` (`docs/infra/local-mailbox.md`).
-- Следующие: TECH-05, 07, 09, 10, 12, 19, 23, 25–28; затем mobile (Ivan/Yuri) и web (Fidan).
+- **UI-20 фундамент mobile (#95) — в `main`** (04.12): API-клиент к backend, сессия в Keychain (стирается при переустановке), ошибки, офлайн-баннер. Bundle ID `az.sheasy.app` (D-86).
+- Mobile дальше: **UI-21 вход по коду** (Ivan), затем UI-22…32.
+- Backend-хвосты: TECH-05, 07, 09, 10, 12, 19, 23, 25–28; затем mobile (Ivan/Yuri) и web (Fidan).
 - Дальше Rufat: TECH-05, TECH-07, TECH-12, TECH-09; Ilgar: TECH-21 → AUTH-04 → AUTH-03 → PROFILE-04; затем TECH-05, TECH-07, TECH-12; AUTH-02 ждёт аккаунтов Google/Apple; потом Rufat: BOOKING-01/02, NOTIFY-02.
 - Технически: смёрженные ветки из этой сессии удалить нельзя (прокси запрещает удаление), их можно удалить в GitHub или включить «Automatically delete head branches».
 
