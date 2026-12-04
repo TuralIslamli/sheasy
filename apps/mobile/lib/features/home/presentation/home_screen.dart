@@ -17,8 +17,12 @@ import 'package:sheasy/l10n/app_localizations.dart';
 class HomeScreen extends ConsumerStatefulWidget {
   final DateTime? clock;
 
-  /// Overrides the online-booking count (UI-28 will wire a real provider).
-  /// 0 → the share banner shows; > 0 → it is hidden (D-54).
+  /// Count of online bookings received so far. 0 → the share banner shows;
+  /// > 0 → it is hidden (D-54).
+  ///
+  /// TODO(UI-28): wire from API once field added. `GET /v1/me` has no booking
+  /// count in `specs/api.openapi.yaml` (MeResponse) yet, so this stays 0 until
+  /// the backend exposes it (needs a new spec field, Nigar → Sergei).
   final int onlineBookingCount;
 
   const HomeScreen({super.key, this.clock, this.onlineBookingCount = 0});

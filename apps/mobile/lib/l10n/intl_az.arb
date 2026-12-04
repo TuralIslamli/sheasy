@@ -220,5 +220,6 @@
   "ob_missing_working_hours": "İş saatlarını təyin edin",
   "ob_missing_booking_disabled": "Online qeydi aktiv edin",
   "ob_push_disabled": "Bildirişlər söndürülüb — yeni qeydlər haqqında xəbərdarlıq almayacaqsınız",
-  "ob_open_settings": "Ayarları aç"
+  "ob_open_settings": "Ayarları aç",
+  "ob_schedule_soon": "İş qrafiki ekranı tezliklə hazır olacaq"
 }

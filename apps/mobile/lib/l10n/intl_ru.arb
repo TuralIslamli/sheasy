@@ -211,5 +211,6 @@
   "ob_missing_working_hours": "Укажите рабочие часы",
   "ob_missing_booking_disabled": "Включите онлайн-запись",
   "ob_push_disabled": "Уведомления отключены — вы не получите оповещение о новых записях",
-  "ob_open_settings": "Открыть настройки"
+  "ob_open_settings": "Открыть настройки",
+  "ob_schedule_soon": "Экран рабочего графика скоро будет готов"
 }

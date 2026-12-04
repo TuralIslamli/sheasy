@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:share_plus/share_plus.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
@@ -12,10 +13,11 @@ import 'package:sheasy/features/online_booking/presentation/widgets/share_link_c
 import 'package:sheasy/features/online_booking/presentation/widgets/slug_edit_sheet.dart';
 import 'package:sheasy/features/services/presentation/services_screen.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
-import 'package:url_launcher/url_launcher.dart';
 
-/// Route constant for navigation from the checklist row «İş qrafiki».
-/// UI-24 (schedule screen) uses this same name when it registers itself.
+/// Placeholder route name for the «İş qrafiki» shortcut. UI-24 ships
+/// ScheduleScreen but navigates to it via MaterialPageRoute (no named route),
+/// so this is not registered anywhere yet. See TODO(UI-24) in
+/// [_Body._navigateToSchedule].
 const kScheduleRoute = '/settings/schedule';
 
 /// Entry point: Settings → «Online qeyd» (UI-28).
@@ -140,7 +142,8 @@ class _Body extends ConsumerWidget {
     );
   }
 
-  // Fake: push permission state. UI-29 wires the real check.
+  // TODO(UI-29): replace with real permission check (permission_handler).
+  // Returns true so the warning banner stays hidden until UI-29 lands.
   bool _pushEnabled() => true;
 
   void _copyLink(
@@ -164,10 +167,8 @@ class _Body extends ConsumerWidget {
       'en' => 'Book with me online: $url',
       _ => 'Mənə online yazılın: $url',
     };
-    // Share via the platform share sheet.
-    // share_plus is not in pubspec; we use url_launcher as a fallback.
-    // Ivan should wire in share_plus or the platform channel in a follow-up.
-    launchUrl(Uri.parse('sms:?body=${Uri.encodeComponent(text)}'));
+    // Opens the native share sheet with the localized text + publicUrl.
+    Share.share(text);
   }
 
   String _formatPhone(String phone) {
@@ -179,18 +180,24 @@ class _Body extends ConsumerWidget {
   }
 
   void _navigateToProfileEdit(BuildContext context) {
-    // UI-30 wires the full profile edit screen; placeholder navigate back.
+    // TODO(UI-30): navigate to the profile edit screen (focus the phone field
+    // for the contact_phone shortcut). Placeholder pops back for now.
     Navigator.of(context).pop();
   }
 
   void _navigateToSchedule(BuildContext context) {
-    // UI-24 registers kScheduleRoute. Until merged, we use a named route
-    // push if it exists, otherwise show a snackbar.
+    // TODO(UI-24): replace with a direct push to ScheduleScreen once the
+    // feat/UI-24-working-hours-settings branch is merged (it navigates via
+    // MaterialPageRoute → const ScheduleScreen(), not a named route). Until
+    // then there is no registered route, so we surface a placeholder and log
+    // the attempt instead of failing silently.
     try {
       Navigator.of(context).pushNamed(kScheduleRoute);
-    } catch (_) {
+    } catch (e, st) {
+      debugPrint('OnlineBooking: schedule route "$kScheduleRoute" not '
+          'registered yet (UI-24 pending): $e\n$st');
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('İş qrafiki ekranı tezliklə hazır olacaq.')),
+        SnackBar(content: Text(AppLocalizations.of(context).ob_schedule_soon)),
       );
     }
   }

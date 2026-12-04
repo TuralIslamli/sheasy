@@ -211,5 +211,6 @@
   "ob_missing_working_hours": "Set working hours",
   "ob_missing_booking_disabled": "Turn on online booking",
   "ob_push_disabled": "Notifications are off — you won't be alerted about new bookings",
-  "ob_open_settings": "Open settings"
+  "ob_open_settings": "Open settings",
+  "ob_schedule_soon": "The working hours screen is coming soon"
 }
