@@ -46,7 +46,6 @@ void main() {
     for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
       testWidgets('SignInScreen · $theme · ${platform.name}', (tester) async {
         debugDefaultTargetPlatformOverride = platform;
-        await tester.binding.setSurfaceSize(const Size(390, 844));
         await pumpAuth(tester, backend(), dark: dark);
         await expectLater(find.byType(MaterialApp),
             matchesGoldenFile('goldens/sign_in_${theme}_${platform.name}.png'));
