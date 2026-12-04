@@ -26,9 +26,6 @@ const challenge = {
 Map<String, Object> session({bool isNewUser = false}) =>
     {...tokens('acc-1', 'ref-1'), 'isNewUser': isNewUser};
 
-final onboardedMe = testMe.copyWith(
-    profile: testMe.profile.copyWith(onboardingCompletedAt: DateTime.utc(2026, 12, 1)));
-
 class NoDiskCache extends SecureCache {
   @override
   Future<void> wipe() async {}

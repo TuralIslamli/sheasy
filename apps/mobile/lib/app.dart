@@ -7,6 +7,7 @@ import 'package:sheasy/core/providers/locale_provider.dart';
 import 'package:sheasy/core/providers/theme_provider.dart';
 import 'package:sheasy/core/theme/app_theme.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
+import 'package:sheasy/features/onboarding/presentation/onboarding_flow.dart';
 import 'package:sheasy/features/splash/splash_screen.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
@@ -60,9 +61,21 @@ class _Root extends ConsumerStatefulWidget {
 }
 
 class _RootState extends ConsumerState<_Root> {
-  late final Future<bool> _hasSession =
-      ref.read(sessionStoreProvider).refreshToken().then((t) => t != null);
+  late final Future<Widget> _start = _decide();
   bool _splashDone = false;
+
+  /// With a session: Home, or Sector when onboarding was not finished
+  /// (UI-22 rule 4). Offline → Home, which reloads `/me` itself.
+  Future<Widget> _decide() async {
+    if (await ref.read(sessionStoreProvider).refreshToken() == null) {
+      return const SignInScreen();
+    }
+    try {
+      final me = await ref.read(meProvider.future);
+      if (me.profile.onboardingCompletedAt == null) return const OnboardingFlow();
+    } catch (_) {}
+    return const MainShell();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -71,13 +84,9 @@ class _RootState extends ConsumerState<_Root> {
         onComplete: () => setState(() => _splashDone = true),
       );
     }
-    return FutureBuilder<bool>(
-      future: _hasSession,
-      builder: (_, snap) => snap.connectionState != ConnectionState.done
-          ? const SizedBox.shrink()
-          : snap.data == true
-              ? const MainShell()
-              : const SignInScreen(),
+    return FutureBuilder<Widget>(
+      future: _start,
+      builder: (_, snap) => snap.data ?? const SizedBox.shrink(),
     );
   }
 }

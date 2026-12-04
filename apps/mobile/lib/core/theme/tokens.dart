@@ -10,6 +10,7 @@ class AppTokens {
     required this.bgScreen,
     required this.bgSurface,
     required this.bgSurfaceRaised,
+    required this.bgAccentSubtle,
     required this.borderDefault,
     required this.borderStrong,
     required this.borderFocus,
@@ -19,6 +20,7 @@ class AppTokens {
     required this.textOnAccent,
     required this.textAccent,
     required this.accentFill,
+    required this.statusSuccess,
     required this.statusError,
     required this.statusErrorSubtle,
     required this.statusWarning,
@@ -29,6 +31,7 @@ class AppTokens {
   final Color bgScreen;
   final Color bgSurface;
   final Color bgSurfaceRaised;
+  final Color bgAccentSubtle;
   final Color borderDefault;
   final Color borderStrong;
   final Color borderFocus;
@@ -38,6 +41,7 @@ class AppTokens {
   final Color textOnAccent;
   final Color textAccent;
   final Color accentFill;
+  final Color statusSuccess;
   final Color statusError;
   final Color statusErrorSubtle;
   final Color statusWarning;
@@ -48,6 +52,7 @@ class AppTokens {
     bgScreen: Color(0xFF030712),
     bgSurface: Color(0xFF101828),
     bgSurfaceRaised: Color(0xFF1E2939),
+    bgAccentSubtle: Color(0x4D1C398E),
     borderDefault: Color(0xFF1E2939),
     borderStrong: Color(0xFF364153),
     borderFocus: Color(0xFF3B82F6),
@@ -57,6 +62,7 @@ class AppTokens {
     textOnAccent: Color(0xFFFFFFFF),
     textAccent: Color(0xFF51A2FF),
     accentFill: Color(0xFF1A56DB),
+    statusSuccess: Color(0xFF10B981),
     statusError: Color(0xFFFF6467),
     statusErrorSubtle: Color(0x33FB2C36),
     statusWarning: Color(0xFFF59E0B),
@@ -68,6 +74,7 @@ class AppTokens {
     bgScreen: Color(0xFFFFFFFF),
     bgSurface: Color(0xFFFFFFFF),
     bgSurfaceRaised: Color(0xFFF3F4F6),
+    bgAccentSubtle: Color(0xFFDBEAFE),
     borderDefault: Color(0xFFE5E7EB),
     borderStrong: Color(0xFFD1D5DB),
     borderFocus: Color(0xFF1A56DB),
@@ -77,6 +84,7 @@ class AppTokens {
     textOnAccent: Color(0xFFFFFFFF),
     textAccent: Color(0xFF1A56DB),
     accentFill: Color(0xFF1A56DB),
+    statusSuccess: Color(0xFF047857),
     statusError: Color(0xFFB91C1C),
     statusErrorSubtle: Color(0xFFFEE2E2),
     statusWarning: Color(0xFFB45309),
@@ -88,9 +96,11 @@ class AppTokens {
 /// tokens.json `spacing`, `radius`, `size`.
 abstract final class AppSpace {
   static const s1 = 4.0;
+  static const s1_5 = 6.0;
   static const s2 = 8.0;
   static const s3 = 12.0;
   static const s4 = 16.0;
+  static const s5 = 20.0;
   static const s6 = 24.0;
   static const screenX = 20.0;
 }

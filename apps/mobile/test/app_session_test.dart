@@ -4,11 +4,13 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sheasy/app.dart';
 import 'package:sheasy/core/api/api_client.dart';
+import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/storage/secure_cache.dart';
 import 'package:sheasy/core/storage/session_store.dart';
 import 'package:sheasy/core/navigation/main_shell.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
+import 'package:sheasy/features/onboarding/presentation/sector_step.dart';
 import 'package:sheasy/features/settings/presentation/settings_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -22,7 +24,10 @@ class _NoDiskCache extends SecureCache {
 }
 
 Future<ProviderContainer> _pumpApp(WidgetTester tester, _NoDiskCache cache,
-    {bool dark = true, bool signedIn = true, bool keepStorage = false}) async {
+    {bool dark = true,
+    bool signedIn = true,
+    bool keepStorage = false,
+    MeResponse? me}) async {
   SharedPreferences.setMockInitialValues({'sheasy_dark': dark});
   if (!keepStorage) {
     FlutterSecureStorage.setMockInitialValues({
@@ -36,7 +41,7 @@ Future<ProviderContainer> _pumpApp(WidgetTester tester, _NoDiskCache cache,
       ));
   await tester.pumpWidget(ProviderScope(
     overrides: [
-      meOverride,
+      me == null ? meOverride : meProvider.overrideWith((ref) async => me),
       secureCacheProvider.overrideWithValue(cache),
       apiClientProvider.overrideWith((ref) => buildApiDio(
           store: ref.watch(sessionStoreProvider),
@@ -126,6 +131,14 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await _pumpApp(tester, _NoDiskCache(), keepStorage: true);
     expect(find.byType(SignInScreen), findsOneWidget);
+    expect(find.byType(MainShell), findsNothing);
+    await _drain(tester);
+  });
+
+  testWidgets('restart mid-onboarding → resumes at Sector (UI-22 rule 4)',
+      (tester) async {
+    await _pumpApp(tester, _NoDiskCache(), me: testMe); // onboardingCompletedAt null
+    expect(find.byType(SectorStep), findsOneWidget);
     expect(find.byType(MainShell), findsNothing);
     await _drain(tester);
   });

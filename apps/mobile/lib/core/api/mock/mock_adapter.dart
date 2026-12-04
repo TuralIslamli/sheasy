@@ -48,7 +48,24 @@ class MockAdapter implements HttpClientAdapter {
         null
       );
     },
-    'GET /v1/me': (_) => (200, {
+    'GET /v1/me': (_) => (200, _me, null),
+    'PATCH /v1/me/profile': (o) {
+      final b = Map<String, dynamic>.from(o.data as Map);
+      final profile = _me['profile'] as Map<String, Object?>;
+      for (final k in ['displayName', 'contactPhone', 'sectors']) {
+        if (b.containsKey(k)) profile[k] = b[k];
+      }
+      if (b['onboardingCompleted'] == true) {
+        profile['onboardingCompletedAt'] ??= DateTime.now().toUtc().toIso8601String();
+      }
+      return (200, _me, null);
+    },
+    'PUT /v1/me/working-hours': (o) => (200, o.data as Object, null),
+    'POST /v1/auth/refresh': (_) => (200, _tokens, null),
+  };
+
+  // Mutable so onboarding (UI-22) can be walked through in debug.
+  final Map<String, Object?> _me = {
           'id': '00000000-0000-0000-0000-000000000001',
           'email': 'demo@sheasy.az',
           'emailIsPrivateRelay': false,
@@ -56,7 +73,7 @@ class MockAdapter implements HttpClientAdapter {
           'locale': 'az',
           'subscriptionTier': 'free',
           'createdAt': '2026-12-01T08:00:00Z',
-          'profile': {
+          'profile': <String, Object?>{
             'displayName': 'Əli M.',
             'contactPhone': '+994501234567',
             'sectors': ['barber'],
@@ -69,9 +86,7 @@ class MockAdapter implements HttpClientAdapter {
             'onboardingCompletedAt': '2026-12-01T08:05:00Z',
           },
           'bookingReadiness': {'ready': true, 'missing': <String>[]},
-        }, null),
-    'POST /v1/auth/refresh': (_) => (200, _tokens, null),
-  };
+        };
 
   static const _tokens = {
     'accessToken': 'mock-access',
