@@ -48,7 +48,7 @@ class WorkingDayRow extends StatelessWidget {
     }
 
     final semanticLabel =
-        '$dayName: $rightLabel${subLabel != null ? ", $subLabel" : ""}. Redaktə et';
+        '$dayName: $rightLabel${subLabel != null ? ", $subLabel" : ""}. ${l.a11y_edit_day}';
 
     return Semantics(
       button: true,

@@ -178,5 +178,9 @@
   "wh_breaks_max": "Не больше 3 перерывов в день",
   "wh_start": "Начало",
   "wh_end": "Конец",
-  "wh_hours_label": "Рабочие часы"
+  "wh_hours_label": "Рабочие часы",
+  "a11y_edit_day": "Редактировать",
+  "a11y_delete_break": "Удалить перерыв {time}",
+  "@a11y_delete_break": {"placeholders": {"time": {"type": "String"}}},
+  "a11y_time_picker": "Выбор времени, шаг 15 минут"
 }

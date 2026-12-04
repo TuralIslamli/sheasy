@@ -178,5 +178,9 @@
   "wh_breaks_max": "Up to 3 breaks a day",
   "wh_start": "Start",
   "wh_end": "End",
-  "wh_hours_label": "Working hours"
+  "wh_hours_label": "Working hours",
+  "a11y_edit_day": "Edit",
+  "a11y_delete_break": "Delete break {time}",
+  "@a11y_delete_break": {"placeholders": {"time": {"type": "String"}}},
+  "a11y_time_picker": "Time picker, 15-minute step"
 }

@@ -596,7 +596,7 @@ class _BreakRow extends StatelessWidget {
             SizedBox.square(
               dimension: AppSize.touchTargetMin,
               child: IconButton(
-                tooltip: 'Fasiləni sil $label',
+                tooltip: l.a11y_delete_break(label),
                 onPressed: onDelete,
                 icon: Icon(LucideIcons.trash2,
                     size: AppSize.iconMd,

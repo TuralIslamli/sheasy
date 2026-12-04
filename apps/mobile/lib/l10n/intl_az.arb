@@ -187,5 +187,9 @@
   "wh_breaks_max": "Gündə ən çox 3 fasilə",
   "wh_start": "Başlama",
   "wh_end": "Bitmə",
-  "wh_hours_label": "İş saatları"
+  "wh_hours_label": "İş saatları",
+  "a11y_edit_day": "Redaktə et",
+  "a11y_delete_break": "Fasiləni sil {time}",
+  "@a11y_delete_break": {"placeholders": {"time": {"type": "String"}}},
+  "a11y_time_picker": "Vaxt seçimi, 15 dəqiqə addımı"
 }

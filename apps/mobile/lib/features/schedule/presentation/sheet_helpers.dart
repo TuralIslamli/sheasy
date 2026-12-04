@@ -147,7 +147,7 @@ class _TimeWheelPickerState extends State<TimeWheelPicker> {
     final style =
         AppTextStyles.titleSm().copyWith(color: context.tokens.textPrimary);
     return Semantics(
-      label: 'Vaxt seçimi, 15 dəqiqə addımı',
+      label: AppLocalizations.of(context).a11y_time_picker,
       child: SizedBox(
         height: 160,
         child: Row(children: [
