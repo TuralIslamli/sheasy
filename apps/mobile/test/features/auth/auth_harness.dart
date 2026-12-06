@@ -8,6 +8,7 @@ import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/storage/secure_cache.dart';
 import 'package:sheasy/core/theme/app_theme.dart';
+import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -55,6 +56,7 @@ Future<ProviderContainer> pumpAuth(
   MeResponse? me,
   Size size = const Size(390, 844),
 }) async {
+  initBakuTime();
   // A phone-sized surface (the default 800 × 600 is landscape).
   tester.view
     ..physicalSize = size

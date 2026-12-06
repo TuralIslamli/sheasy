@@ -9,6 +9,7 @@ import 'package:sheasy/core/api/mock/mock_adapter.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/storage/secure_cache.dart';
 import 'package:sheasy/core/storage/session_store.dart';
+import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/core/navigation/main_shell.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
 import 'package:pinput/pinput.dart';
@@ -66,6 +67,8 @@ Future<void> _drain(WidgetTester tester) async {
 }
 
 void main() {
+  setUpAll(initBakuTime);
+
   testWidgets('cold start without tokens → Sign-in without session_expired '
       '(Idrak, UI-20)', (tester) async {
     await _pumpApp(tester, _NoDiskCache(), signedIn: false);
