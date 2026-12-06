@@ -17,7 +17,15 @@ import '../../core/api/fake_backend.dart';
 import '../auth/auth_harness.dart';
 import '../calendar/appointments_harness.dart' show appt;
 
-const _nb = ' ';
+const _nb = '\u00A0';
+
+/// Real Hive file I/O never completes under the test clock: the cache misses.
+class _NoCache extends SecureCache {
+  @override
+  Future<Box<T>> open<T>(String name) async => throw HiveError('no cache');
+  @override
+  Future<void> wipe() async {}
+}
 
 Map<String, Object?> client(String id, String name,
         {String? phone = '+994559876543',
