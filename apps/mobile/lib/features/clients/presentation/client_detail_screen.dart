@@ -149,7 +149,8 @@ class _Body extends ConsumerWidget {
           ]),
         ),
         const SizedBox(height: AppSpace.s5),
-        Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        IntrinsicHeight(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           tile(l.client_stat_visits, '${c.visitsCount}'),
           const SizedBox(width: AppSpace.s2),
           tile(l.client_total, formatMoney(c.totalSpentAmount)),
@@ -159,7 +160,8 @@ class _Body extends ConsumerWidget {
               next == null
                   ? '—'
                   : '${CalendarLabels(l).dayMonth(toBaku(next))}, ${formatBakuTime(next)}'),
-        ]),
+          ]),
+        ),
         const SizedBox(height: AppSpace.s5),
         Row(children: [
           Expanded(

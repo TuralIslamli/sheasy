@@ -1,5 +1,8 @@
 import 'package:dio/dio.dart' show RequestOptions;
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:hive/hive.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sheasy/core/navigation/main_shell.dart';
@@ -286,6 +289,9 @@ void main() {
   });
 
   testWidgets('AC5: bottom nav shows «Müştərilər» as the 4th item', (tester) async {
+    // Calendar and Home read the encrypted cache: give Hive a real folder.
+    Hive.init(Directory.systemTemp.createTempSync('sheasy_hive').path);
+    addTearDown(Hive.close);
     await pumpAuth(tester, ClientsApi([leyla]).fake,
         home: const MainShell(), size: const Size(390, 844));
     final x = [
