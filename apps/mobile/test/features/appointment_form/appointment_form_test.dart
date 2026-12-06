@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:sheasy/core/api/api_models.dart' as api;
+import 'package:sheasy/core/api/api_models.dart' as models;
 import 'package:sheasy/core/navigation/main_shell.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
@@ -235,7 +235,7 @@ void main() {
 
   testWidgets('edit: prefilled; PATCH sends only the changed note', (tester) async {
     final fake = api();
-    final a = Appointment.fromApi(api.Appointment.fromJson(appt(
+    final a = Appointment.fromApi(models.Appointment.fromJson(appt(
         id: 'a1',
         startsAt: '2026-12-03T08:00:00Z',
         endsAt: '2026-12-03T08:45:00Z',
