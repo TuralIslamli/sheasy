@@ -21,6 +21,9 @@ class LabeledTextField extends StatelessWidget {
     this.inputFormatters,
     this.textCapitalization = TextCapitalization.none,
     this.readOnly = false,
+    this.prefix,
+    this.maxLength,
+    this.maxLines = 1,
   });
 
   final String label;
@@ -34,6 +37,13 @@ class LabeledTextField extends StatelessWidget {
   final List<TextInputFormatter>? inputFormatters;
   final TextCapitalization textCapitalization;
   final bool readOnly;
+
+  /// Fixed prefix inside the field, e.g. `+994`.
+  final Widget? prefix;
+
+  /// Shows the «n/500» counter when set.
+  final int? maxLength;
+  final int maxLines;
 
   @override
   Widget build(BuildContext context) {
@@ -52,6 +62,9 @@ class LabeledTextField extends StatelessWidget {
         TextField(
           controller: controller,
           readOnly: readOnly,
+          maxLength: maxLength,
+          maxLines: maxLines,
+          minLines: 1,
           keyboardType: keyboardType,
           contextMenuBuilder: flutterTextContextMenu,
           inputFormatters: inputFormatters,
@@ -66,6 +79,8 @@ class LabeledTextField extends StatelessWidget {
             constraints: const BoxConstraints(minHeight: AppSize.buttonHeight),
             contentPadding: const EdgeInsets.symmetric(
                 horizontal: AppSpace.s4, vertical: 18),
+            prefixIcon: prefix,
+            prefixIconConstraints: const BoxConstraints(minHeight: 24),
             suffixIcon: suffix == null
                 ? null
                 : Padding(

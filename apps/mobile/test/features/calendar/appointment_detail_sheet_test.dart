@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sheasy/core/time/baku_time.dart';
+import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
@@ -12,7 +13,8 @@ void main() {
   setUpAll(initBakuTime);
 
   // 23 Apr 2026, 20:00 Baku — both a started and a future item exist.
-  final clock = DateTime(2026, 4, 23, 20);
+  // As an instant (the CI runner is in UTC, not Asia/Baku).
+  final clock = DateTime.utc(2026, 4, 23, 16);
   final range =
       DateRange(DateTime(2026, 4, 20), DateTime(2026, 4, 26));
 
@@ -186,5 +188,19 @@ void main() {
     expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsOneWidget);
     // Reloaded the range after the conflict.
     expect(api.getCount, greaterThan(listsBefore));
+  });
+
+  testWidgets('scheduled: «Redaktə et» opens the edit form (UI-26)',
+      (tester) async {
+    final api = AppointmentsApi([
+      appt(id: 'a1', startsAt: '2026-04-23T19:00:00Z', endsAt: '2026-04-23T19:30:00Z'),
+    ]);
+    await pumpScreen(tester, api: api, home: host(range, 'a1'));
+    await open(tester);
+    await tester.tap(find.text('Redaktə et'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.byType(AppointmentFormSheet), findsOneWidget);
+    expect(find.text('Qeydi redaktə et'), findsOneWidget);
   });
 }

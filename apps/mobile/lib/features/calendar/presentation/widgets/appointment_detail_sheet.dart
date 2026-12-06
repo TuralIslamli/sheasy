@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
+import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_status.dart';
@@ -418,8 +419,10 @@ class _Actions extends StatelessWidget {
                   child: _Btn.secondary(
                     icon: LucideIcons.pencil,
                     label: l10n.appt_edit,
-                    // «Redaktə et» is UI-26; placeholder shows a stub sheet.
-                    onTap: busy ? null : () => _openEditPlaceholder(context),
+                    // UI-26: edit only while scheduled (rule 3).
+                    onTap: busy
+                        ? null
+                        : () => showAppointmentForm(context, appointment: appointment),
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -473,37 +476,6 @@ class _Actions extends StatelessWidget {
       case AppointmentStatus.cancelled:
         return const SizedBox.shrink();
     }
-  }
-
-  void _openEditPlaceholder(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    showModalBottomSheet<void>(
-      context: context,
-      backgroundColor: context.surface,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
-      builder: (_) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 24, 20, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              l10n.add_appointment_title,
-              style:
-                  AppTextStyles.cardValue().copyWith(color: context.textPrimary),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              l10n.add_appointment_stub_hint,
-              style: AppTextStyles.statCaption()
-                  .copyWith(color: context.textSecondary),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }
 

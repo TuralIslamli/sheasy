@@ -7,8 +7,8 @@ import 'package:sheasy/core/api/api_models.dart' as api;
 import 'package:sheasy/core/storage/secure_cache.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 
-/// `GET /v1/appointments`, `GET /v1/appointments/{id}`,
-/// `POST /v1/appointments/{id}/status` (OpenAPI 0.5.0).
+/// `GET/POST /v1/appointments`, `GET/PATCH /v1/appointments/{id}`,
+/// `POST /v1/appointments/{id}/status`, `GET /v1/clients` (OpenAPI 0.5.0).
 ///
 /// The last loaded range is cached in the encrypted Hive box
 /// `appointments_cache` (business rule 6, D-48): a read-through for instant
@@ -53,6 +53,30 @@ class AppointmentsRepository {
           data: {'status': status.api},
         );
         return Appointment.fromApi(api.Appointment.fromJson(r.data!));
+      });
+
+  /// `POST /v1/appointments` (UI-26 rule 1).
+  Future<Appointment> create(Map<String, Object?> body) => _call(() async {
+        final r = await _dio.post<Map<String, dynamic>>('/v1/appointments', data: body);
+        return Appointment.fromApi(api.Appointment.fromJson(r.data!));
+      });
+
+  /// `PATCH /v1/appointments/{id}`: changed fields only (UI-26 rule 3).
+  Future<Appointment> update(String id, Map<String, Object?> body) =>
+      _call(() async {
+        final r = await _dio.patch<Map<String, dynamic>>('/v1/appointments/$id',
+            data: body);
+        return Appointment.fromApi(api.Appointment.fromJson(r.data!));
+      });
+
+  /// `GET /v1/clients?query=` for the client picker (1–60 chars).
+  Future<List<api.ClientRef>> searchClients(String query) => _call(() async {
+        final r = await _dio.get<Map<String, dynamic>>('/v1/clients',
+            queryParameters: {'query': query});
+        return [
+          for (final j in (r.data!['items'] as List).cast<Map<String, dynamic>>())
+            api.ClientRef.fromJson(j)
+        ];
       });
 
   /// Last cached snapshot for a range, or null if none. Never throws:

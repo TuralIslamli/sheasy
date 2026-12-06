@@ -148,6 +148,82 @@ class MockAdapter implements HttpClientAdapter {
           .firstOrNull;
       return a == null ? (404, _error('NOT_FOUND'), null) : (200, a, null);
     },
+    // UI-26: manual create / edit; overlap with a scheduled one → 409 unless
+    // allowOverlap. Clients come from the seeded appointments.
+    'GET /v1/clients': (o) {
+      final q = (o.uri.queryParameters['query'] ?? '').toLowerCase();
+      final digits = q.replaceAll(RegExp(r'\D'), '');
+      final seen = <String>{};
+      final items = [
+        for (final a in _appointments)
+          if (seen.add((a['client'] as Map)['id'] as String)) a['client'] as Map,
+      ].where((c) =>
+          (c['name'] as String).toLowerCase().contains(q) ||
+          (digits.length >= 3 && '${c['phoneNumber']}'.contains(digits)));
+      return (200, {'items': items.toList()}, null);
+    },
+    'POST /v1/appointments': (o) {
+      final b = Map<String, Object?>.from(o.data as Map);
+      final service = _services.where((x) => x['id'] == b['serviceId']).firstOrNull;
+      final dur = (b['durationMinutes'] ?? service?['durationMinutes'] ?? 60) as int;
+      final start = DateTime.parse(b['startsAt'] as String);
+      final end = start.add(Duration(minutes: dur));
+      final conflict = b['allowOverlap'] == true ? null : _overlap(start, end, null);
+      if (conflict != null) return (409, conflict, null);
+      final newClient = b['client'] as Map?;
+      final existing = _appointments
+          .map((a) => a['client'] as Map)
+          .where((c) => c['id'] == b['clientId'])
+          .firstOrNull;
+      final now = DateTime.now().toUtc().toIso8601String();
+      final a = <String, Object?>{
+        'id': '00000000-0000-0000-0000-${(900000 + _appointments.length).toString().padLeft(12, '0')}',
+        'client': existing ??
+            {
+              'id': 'c-new-${_appointments.length}',
+              'name': newClient?['name'],
+              'phoneNumber': newClient?['phoneNumber'],
+            },
+        'serviceId': service?['id'],
+        'serviceName': b['serviceName'] ?? service?['name'],
+        'durationMinutes': dur,
+        'priceAmount': b['priceAmount'] ?? service?['priceAmount'] ?? '0.00',
+        'currency': 'AZN',
+        'startsAt': start.toIso8601String(),
+        'endsAt': end.toIso8601String(),
+        'status': 'scheduled',
+        'source': 'manual',
+        'bookedName': null,
+        'notes': b['notes'],
+        'createdAt': now,
+        'updatedAt': now,
+      };
+      _appointments.add(a);
+      return (201, a, null);
+    },
+    'PATCH /v1/appointments/{id}': (o) {
+      final a = _appointments
+          .where((x) => x['id'] == o.uri.pathSegments.last)
+          .firstOrNull;
+      if (a == null) return (404, _error('NOT_FOUND'), null);
+      if (a['status'] != 'scheduled') return (409, _error('APPOINTMENT_NOT_EDITABLE'), null);
+      final b = Map<String, Object?>.from(o.data as Map);
+      final start = DateTime.parse((b['startsAt'] ?? a['startsAt']) as String);
+      final dur = (b['durationMinutes'] ?? a['durationMinutes']) as int;
+      final end = start.add(Duration(minutes: dur));
+      final conflict =
+          b['allowOverlap'] == true ? null : _overlap(start, end, a['id'] as String);
+      if (conflict != null) return (409, conflict, null);
+      for (final k in ['serviceId', 'serviceName', 'priceAmount', 'notes']) {
+        if (b.containsKey(k)) a[k] = b[k];
+      }
+      a
+        ..['durationMinutes'] = dur
+        ..['startsAt'] = start.toIso8601String()
+        ..['endsAt'] = end.toIso8601String()
+        ..['updatedAt'] = DateTime.now().toUtc().toIso8601String();
+      return (200, a, null);
+    },
     'POST /v1/appointments/{id}/status': (o) {
       final id = o.uri.pathSegments[o.uri.pathSegments.length - 2];
       final a = _appointments.where((x) => x['id'] == id).firstOrNull;
@@ -170,6 +246,23 @@ class MockAdapter implements HttpClientAdapter {
       return (200, a, null);
     },
   };
+
+  Map<String, Object>? _overlap(DateTime start, DateTime end, String? exceptId) {
+    final hit = _appointments.where((x) =>
+        x['id'] != exceptId &&
+        x['status'] == 'scheduled' &&
+        DateTime.parse(x['startsAt'] as String).isBefore(end) &&
+        DateTime.parse(x['endsAt'] as String).isAfter(start)).firstOrNull;
+    if (hit == null) return null;
+    return {
+      ..._error('APPOINTMENT_OVERLAP'),
+      'details': {
+        'conflicts': [
+          {'id': hit['id'], 'startsAt': hit['startsAt'], 'endsAt': hit['endsAt']}
+        ]
+      },
+    };
+  }
 
   // scheduled→completed|no_show (only if started), scheduled→cancelled,
   // completed↔no_show, completed|no_show→scheduled; cancelled terminal;

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sheasy/core/time/baku_time.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
@@ -42,7 +43,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    final now = widget.clock ?? DateTime.now();
+    // «Today» and the greeting follow Asia/Baku, not the device zone.
+    final now = toBaku(widget.clock ?? DateTime.now());
     _today = DateTime(now.year, now.month, now.day);
   }
 
@@ -61,7 +63,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   @override
   Widget build(BuildContext context) {
-    final now = widget.clock ?? DateTime.now();
+    final now = toBaku(widget.clock ?? DateTime.now());
     final async = ref.watch(appointmentsProvider(_range));
     final showBanner = widget.onlineBookingCount == 0 && !_bannerDismissed;
 
