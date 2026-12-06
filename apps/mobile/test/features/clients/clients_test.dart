@@ -6,6 +6,8 @@ import 'package:hive/hive.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sheasy/core/navigation/main_shell.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
+import 'package:sheasy/core/storage/secure_cache.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
 import 'package:sheasy/features/clients/domain/clients_providers.dart';
 import 'package:sheasy/features/clients/presentation/client_detail_screen.dart';
@@ -107,6 +109,7 @@ Future<void> pumpDetail(WidgetTester tester, ClientsApi api,
     size: const Size(390, 1200),
     home: ProviderScope(
       overrides: [
+        secureCacheProvider.overrideWithValue(_NoCache()),
         telLauncherProvider.overrideWithValue((u) async {
           launched?.add(u);
           return true;
@@ -282,8 +285,6 @@ void main() {
       appt(id: 'h1', startsAt: '2026-11-26T08:00:00Z', endsAt: '2026-11-26T08:45:00Z',
           clientName: 'Leyla Məmmədova', status: 'completed'),
     ];
-    Hive.init(Directory.systemTemp.createTempSync('sheasy_hive').path);
-    addTearDown(Hive.close);
     await pumpDetail(tester, ClientsApi([leyla], history: h));
     await tapText(tester, 'Manikür · 30$_nb₼');
     expect(find.byType(AppointmentDetailSheet), findsOneWidget);
