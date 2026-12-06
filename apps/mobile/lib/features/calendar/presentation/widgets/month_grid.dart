@@ -58,7 +58,6 @@ class MonthGrid extends StatelessWidget {
                   dotCount: dotCounts[day] ?? 0,
                   onTap: () => onSelect(day),
                   isDayOff: isDayOff?.call(day) ?? false,
-            isDayOff: isDayOff?.call(day) ?? false,
                 ),
               );
             }),
