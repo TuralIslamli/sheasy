@@ -94,7 +94,8 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
   void _setMode(bool range) => setState(() {
         _failure = null;
         _rangeMode = range;
-        _awaitingEnd = range;
+        // The first tap in range mode always picks a new start.
+        _awaitingEnd = false;
         if (!range) _end = _start;
       });
 
