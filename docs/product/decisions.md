@@ -102,3 +102,4 @@
 | D-95 | 06.12.2026 | Баннер «Online qeyd linkinizi paylaşın» (D-54) скрывается по счётчику: `GET /v1/me` отдаёт `profile.onlineBookingCount`; приложение скрывает баннер при значении > 0 | N | ❌ OpenAPI (Sergei), backend (Rufat), Home (Ivan) — BOOK-03 |
 | D-96 | 06.12.2026 | Клиенты (UI-27): без offline-кэша на устройстве в R1 (PII только из сети); даты во всём приложении через `DateFormat('d MMMM', locale)` — «26 noyabr / 26 ноября / 26 November»; `client_visits` — ICU-plural в RU/EN | N | ✅ UI-27 |
 | D-97 | 06.12.2026 | Приёмка R1 на симуляторе — без push: UI-29 откладывается до Firebase-проекта (заводит Tural); остальные экраны R1 идут без ожидания | T | ✅ status.md |
+| D-99 | 06.12.2026 | Mobile CI: macOS-job `release-no-mocks` запускается только на `main` и вручную (workflow_dispatch), на PR — только `analyze-and-test` (ubuntu). Причина: GitHub остановил CI по биллингу (приватный репо, macOS ×10); Tural проверяет Billing | T | ✅ mobile-ci.yml |
