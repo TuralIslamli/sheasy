@@ -13,7 +13,8 @@ void main() {
   setUpAll(initBakuTime);
 
   // 23 Apr 2026, 20:00 Baku — both a started and a future item exist.
-  final clock = DateTime(2026, 4, 23, 20);
+  // As an instant (the CI runner is in UTC, not Asia/Baku).
+  final clock = DateTime.utc(2026, 4, 23, 16);
   final range =
       DateRange(DateTime(2026, 4, 20), DateTime(2026, 4, 26));
 

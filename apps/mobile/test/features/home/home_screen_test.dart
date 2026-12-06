@@ -14,7 +14,8 @@ void main() {
   setUpAll(initBakuTime);
 
   // Thursday 5 Jun 2026, 13:00 Baku (= 09:00Z).
-  final clock = DateTime(2026, 6, 5, 13);
+  // 13:00 Baku as an instant: the CI runner is in UTC, not Asia/Baku.
+  final clock = DateTime.utc(2026, 6, 5, 9);
 
   Map<String, Object?> todayAppt(String id, int hourZ,
           {String status = 'scheduled', String price = '30.00'}) =>
