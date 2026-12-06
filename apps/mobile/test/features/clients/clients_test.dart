@@ -282,6 +282,8 @@ void main() {
       appt(id: 'h1', startsAt: '2026-11-26T08:00:00Z', endsAt: '2026-11-26T08:45:00Z',
           clientName: 'Leyla Məmmədova', status: 'completed'),
     ];
+    Hive.init(Directory.systemTemp.createTempSync('sheasy_hive').path);
+    addTearDown(Hive.close);
     await pumpDetail(tester, ClientsApi([leyla], history: h));
     await tapText(tester, 'Manikür · 30$_nb₼');
     expect(find.byType(AppointmentDetailSheet), findsOneWidget);
