@@ -5,6 +5,7 @@ import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
+import 'package:sheasy/core/widgets/state_message.dart';
 import 'package:sheasy/features/services/domain/services_providers.dart';
 import 'package:sheasy/features/services/presentation/service_edit_sheet.dart';
 import 'package:sheasy/features/services/presentation/widgets/service_tile.dart';
@@ -49,23 +50,26 @@ class ServicesScreen extends ConsumerWidget {
                     AppSpace.screenX, AppSpace.s2, AppSpace.screenX, AppSpace.s6),
                 child: services.when(
                   loading: () => const _Skeleton(),
-                  error: (_, __) => _InfoCard(
+                  error: (_, __) => StateMessage(
                     error: true,
                     icon: LucideIcons.wifiOff,
                     title: l.error_generic,
-                    actionLabel: l.retry,
-                    actionIcon: LucideIcons.refreshCw,
-                    onAction: () => ref.invalidate(servicesProvider),
+                    action: SecondaryButton(
+                      label: l.retry,
+                      icon: LucideIcons.refreshCw,
+                      onPressed: () => ref.invalidate(servicesProvider),
+                    ),
                   ),
                   data: (items) => items.isEmpty
-                      ? _InfoCard(
+                      ? StateMessage(
                           icon: LucideIcons.scissors,
                           title: l.services_empty,
                           hint: l.services_empty_hint,
-                          actionLabel: l.service_first,
-                          actionIcon: LucideIcons.plus,
-                          primary: true,
-                          onAction: () => showServiceEditSheet(context),
+                          action: PrimaryButton(
+                            label: l.service_first,
+                            busy: false,
+                            onPressed: () => showServiceEditSheet(context),
+                          ),
                         )
                       : _List(items: items),
                 ),
@@ -107,101 +111,13 @@ class _List extends StatelessWidget {
       const SizedBox(height: AppSpace.s4),
       SizedBox(
         width: double.infinity,
-        child: _ActionButton(
+        child: SecondaryButton(
           label: l.service_add,
           icon: LucideIcons.plus,
           onPressed: () => showServiceEditSheet(context),
         ),
       ),
     ]);
-  }
-}
-
-/// Card with a round icon, title, optional hint and one button: the empty
-/// state and the error state (`error` → red icon, secondary «retry» button).
-class _InfoCard extends StatelessWidget {
-  const _InfoCard({
-    required this.icon,
-    required this.title,
-    required this.actionLabel,
-    required this.actionIcon,
-    required this.onAction,
-    this.hint,
-    this.error = false,
-    this.primary = false,
-  });
-
-  final IconData icon;
-  final String title;
-  final String? hint;
-  final String actionLabel;
-  final IconData actionIcon;
-  final VoidCallback onAction;
-  final bool error;
-  final bool primary;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: AppSpace.s6, vertical: 32),
-      decoration: BoxDecoration(
-        color: t.bgSurface,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: t.borderDefault),
-      ),
-      child: Column(children: [
-        Container(
-          width: 64,
-          height: 64,
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            color: error ? t.statusErrorSubtle : t.bgSurfaceRaised,
-          ),
-          child: Icon(icon, size: 28, color: error ? t.statusError : t.textSecondary),
-        ),
-        const SizedBox(height: AppSpace.s4),
-        Text(title,
-            textAlign: TextAlign.center,
-            style: AppTextStyles.titleSm().copyWith(color: t.textPrimary)),
-        if (hint != null) ...[
-          const SizedBox(height: AppSpace.s2),
-          Text(hint!,
-              textAlign: TextAlign.center,
-              style: AppTextStyles.bodySm().copyWith(color: t.textSecondary)),
-        ],
-        const SizedBox(height: AppSpace.s5),
-        primary
-            ? PrimaryButton(label: actionLabel, busy: false, onPressed: onAction)
-            : _ActionButton(label: actionLabel, icon: actionIcon, onPressed: onAction),
-      ]),
-    );
-  }
-}
-
-/// Secondary button (raised surface) with a leading icon.
-class _ActionButton extends StatelessWidget {
-  const _ActionButton({required this.label, required this.icon, required this.onPressed});
-
-  final String label;
-  final IconData icon;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return FilledButton.icon(
-      style: FilledButton.styleFrom(
-        minimumSize: const Size.fromHeight(AppSize.buttonHeight),
-        backgroundColor: t.bgSurfaceRaised,
-        foregroundColor: t.textPrimary,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.lg)),
-      ),
-      onPressed: onPressed,
-      icon: Icon(icon, size: AppSize.iconMd),
-      label: Text(label, style: AppTextStyles.buttonTitle()),
-    );
   }
 }
 

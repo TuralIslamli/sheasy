@@ -97,6 +97,39 @@ class ClientRef with _$ClientRef {
       _$ClientRefFromJson(json);
 }
 
+/// `GET /v1/clients[/{id}]` (OpenAPI `Client`). Money stays a String.
+@freezed
+class Client with _$Client {
+  const factory Client({
+    required String id,
+    required String name,
+    String? phoneNumber,
+    String? notes,
+    required int visitsCount,
+    DateTime? lastVisitAt,
+    DateTime? nextAppointmentAt,
+    required String totalSpentAmount,
+    required String currency,
+    required DateTime createdAt,
+    required DateTime updatedAt,
+  }) = _Client;
+
+  factory Client.fromJson(Map<String, dynamic> json) => _$ClientFromJson(json);
+}
+
+@freezed
+class ClientPage with _$ClientPage {
+  const factory ClientPage({
+    required List<Client> items,
+    required int page,
+    required int size,
+    required int totalItems,
+  }) = _ClientPage;
+
+  factory ClientPage.fromJson(Map<String, dynamic> json) =>
+      _$ClientPageFromJson(json);
+}
+
 @freezed
 class Appointment with _$Appointment {
   const factory Appointment({

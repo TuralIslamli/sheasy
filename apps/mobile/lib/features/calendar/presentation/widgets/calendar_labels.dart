@@ -1,3 +1,4 @@
+import 'package:intl/intl.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 /// Localized weekday / month names for the calendar, sourced from the ARB
@@ -8,13 +9,17 @@ class CalendarLabels {
 
   CalendarLabels(AppLocalizations l10n)
       : weekdaysShort = l10n.cal_weekday_short.split(','),
-        months = l10n.cal_month_names.split(',');
+        months = l10n.cal_month_names.split(','),
+        _dayMonth = DateFormat('d MMMM', l10n.localeName);
+
+  final DateFormat _dayMonth;
 
   String monthName(int month) => months[month - 1];
 
   /// e.g. `Aprel 2026`
   String monthYear(DateTime d) => '${months[d.month - 1]} ${d.year}';
 
-  /// e.g. `23 Aprel`
-  String dayMonth(DateTime d) => '${d.day} ${months[d.month - 1]}';
+  /// «26 noyabr» / «26 ноября» / «26 November»: intl handles the AZ
+  /// lower case and the RU genitive inside a sentence (D-96).
+  String dayMonth(DateTime d) => _dayMonth.format(d);
 }

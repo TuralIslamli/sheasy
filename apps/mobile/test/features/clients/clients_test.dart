@@ -1,0 +1,316 @@
+import 'package:dio/dio.dart' show RequestOptions;
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:hive/hive.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sheasy/core/navigation/main_shell.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
+import 'package:sheasy/core/storage/secure_cache.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
+import 'package:sheasy/features/clients/domain/clients_providers.dart';
+import 'package:sheasy/features/clients/presentation/client_detail_screen.dart';
+import 'package:sheasy/features/clients/presentation/clients_screen.dart';
+
+import '../../core/api/fake_backend.dart';
+import '../auth/auth_harness.dart';
+import '../calendar/appointments_harness.dart' show appt;
+
+const _nb = '\u00A0';
+
+/// Real Hive file I/O never completes under the test clock: the cache misses.
+class _NoCache extends SecureCache {
+  @override
+  Future<Box<T>> open<T>(String name) async => throw HiveError('no cache');
+  @override
+  Future<void> wipe() async {}
+}
+
+Map<String, Object?> client(String id, String name,
+        {String? phone = '+994559876543',
+        int visits = 3,
+        String? last = '2026-11-26T08:00:00Z',
+        String? next,
+        String total = '285.00',
+        String? notes}) =>
+    {
+      'id': id,
+      'name': name,
+      'phoneNumber': phone,
+      'notes': notes,
+      'visitsCount': visits,
+      'lastVisitAt': last,
+      'nextAppointmentAt': next,
+      'totalSpentAmount': total,
+      'currency': 'AZN',
+      'createdAt': '2026-11-01T08:00:00Z',
+      'updatedAt': '2026-11-26T08:00:00Z',
+    };
+
+/// In-memory `/v1/clients*`; [takenPhone] answers `409 CLIENT_PHONE_EXISTS`.
+class ClientsApi {
+  ClientsApi(this.clients, {this.history = const [], this.takenPhone, this.fail = false});
+
+  final List<Map<String, Object?>> clients;
+  final List<Map<String, Object?>> history;
+  final String? takenPhone;
+  bool fail;
+
+  late final fake = FakeBackend((o) async {
+    final segs = o.uri.pathSegments; // v1, clients, {id}, appointments
+    if (o.method == 'GET' && o.uri.path == '/v1/clients') {
+      if (fail) return (500, err('INTERNAL'));
+      final q = (o.uri.queryParameters['query'] ?? '').toLowerCase();
+      final page = int.parse(o.uri.queryParameters['page'] ?? '0');
+      final size = int.parse(o.uri.queryParameters['size'] ?? '20');
+      final all = [
+        for (final c in clients)
+          if ((c['name']! as String).toLowerCase().contains(q)) c
+      ];
+      final from = (page * size).clamp(0, all.length).toInt();
+      return (
+        200,
+        {
+          'items': all.sublist(from, (from + size).clamp(0, all.length).toInt()),
+          'page': page,
+          'size': size,
+          'totalItems': all.length,
+        }
+      );
+    }
+    if (segs.length >= 3 && segs[1] == 'clients') {
+      final c = clients.firstWhere((x) => x['id'] == segs[2]);
+      if (o.method == 'GET' && segs.length == 4) {
+        return (200, {'items': history, 'page': 0, 'size': 100, 'totalItems': history.length});
+      }
+      if (o.method == 'GET') return (200, c);
+      if (o.method == 'PATCH') {
+        final b = Map<String, Object?>.from(o.data as Map);
+        if (b['phoneNumber'] == takenPhone && takenPhone != null) {
+          return (409, err('CLIENT_PHONE_EXISTS'));
+        }
+        return (200, c..addAll(b));
+      }
+    }
+    if (o.method == 'GET' && o.uri.path == '/v1/appointments') {
+      return (200, {'items': history});
+    }
+    return (404, err('NOT_FOUND'));
+  });
+
+  List<RequestOptions> gets(String path) =>
+      [for (final r in fake.requests) if (r.method == 'GET' && r.uri.path == path) r];
+
+  List<Object?> bodies(String method) =>
+      [for (final r in fake.requests) if (r.method == method) r.data];
+}
+
+Future<void> pumpClients(WidgetTester tester, ClientsApi api) =>
+    pumpAuth(tester, api.fake, home: const Scaffold(body: ClientsScreen()));
+
+Future<void> pumpDetail(WidgetTester tester, ClientsApi api,
+    {List<Uri>? launched, String id = 'c1'}) async {
+  await pumpAuth(
+    tester,
+    api.fake,
+    size: const Size(390, 1200),
+    home: ClientDetailScreen(clientId: id),
+    overrides: [
+      secureCacheProvider.overrideWithValue(_NoCache()),
+      telLauncherProvider.overrideWithValue((u) async {
+        launched?.add(u);
+        return true;
+      }),
+    ],
+  );
+}
+
+Future<void> tapText(WidgetTester tester, String text) async {
+  await tester.tap(find.text(text));
+  await settle(tester, 6);
+}
+
+bool saveEnabled(WidgetTester t) =>
+    t.widget<FilledButton>(find.widgetWithText(FilledButton, 'Saxla')).onPressed != null;
+
+Map<String, Object?> get leyla =>
+    client('c1', 'Leyla Məmmədova', notes: 'Gel-lak: açıq çalarlar');
+
+void main() {
+  testWidgets('AC1: first page of 20 loads; scrolling loads the next page',
+      (tester) async {
+    final api = ClientsApi([
+      for (var i = 1; i <= 45; i++) client('c$i', 'Klient ${i.toString().padLeft(2, '0')}')
+    ]);
+    await pumpClients(tester, api);
+    expect(api.gets('/v1/clients'), hasLength(1));
+    expect(api.gets('/v1/clients').single.queryParameters, {'page': 0, 'size': 20});
+    expect(find.text('Klient 20'), findsOneWidget);
+    expect(find.text('Klient 21'), findsNothing);
+
+    await tester.drag(find.byType(CustomScrollView), const Offset(0, -5000));
+    await settle(tester, 6);
+    expect([for (final r in api.gets('/v1/clients')) r.queryParameters['page']], contains(1));
+    expect(find.text('Klient 21'), findsOneWidget);
+    await drain(tester);
+  });
+
+  testWidgets('item: avatar initials, phone, «3 vizit · son: 26 noyabr»',
+      (tester) async {
+    await pumpClients(
+        tester,
+        ClientsApi([
+          leyla,
+          client('c2', 'Aysel', phone: null, visits: 0, last: null, total: '0.00'),
+        ]));
+    expect(find.text('LM'), findsOneWidget);
+    expect(find.text('+994 55 987-65-43'), findsOneWidget);
+    expect(find.text('3 vizit · son: 26 noyabr'), findsOneWidget);
+    expect(find.text('Nömrə yoxdur'), findsOneWidget);
+    expect(find.text('Hələ vizit yoxdur'), findsOneWidget);
+    await drain(tester);
+  });
+
+  testWidgets('AC2: «ley» is sent as query=ley after 300 ms', (tester) async {
+    final api = ClientsApi([leyla, client('c2', 'Aysel Hüseynova')]);
+    await pumpClients(tester, api);
+    await tester.enterText(find.byType(TextField), 'ley');
+    await tester.pump(const Duration(milliseconds: 250));
+    expect(api.gets('/v1/clients'), hasLength(1));
+    await tester.pump(const Duration(milliseconds: 100));
+    await settle(tester, 4);
+    expect(api.gets('/v1/clients').last.queryParameters['query'], 'ley');
+    expect(find.text('Leyla Məmmədova'), findsOneWidget);
+    expect(find.text('Aysel Hüseynova'), findsNothing);
+
+    await tester.enterText(find.byType(TextField), 'zzz');
+    await tester.pump(const Duration(milliseconds: 350));
+    await settle(tester, 4);
+    expect(find.text('Heç nə tapılmadı'), findsOneWidget);
+    await drain(tester);
+  });
+
+  testWidgets('empty list: «Hələ müştəri yoxdur», no search field', (tester) async {
+    await pumpClients(tester, ClientsApi([]));
+    expect(find.text('Hələ müştəri yoxdur'), findsOneWidget);
+    expect(find.text('Müştərilər qeydlərdən avtomatik əlavə olunur'), findsOneWidget);
+    expect(find.byType(TextField), findsNothing);
+    await drain(tester);
+  });
+
+  testWidgets('error: «Yenidən cəhd et» reloads', (tester) async {
+    final api = ClientsApi([leyla], fail: true);
+    await pumpClients(tester, api);
+    expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsOneWidget);
+    api.fail = false;
+    await tapText(tester, 'Yenidən cəhd et');
+    expect(find.text('Leyla Məmmədova'), findsOneWidget);
+    await drain(tester);
+  });
+
+  testWidgets('detail: stats, notes as plain text, history newest first',
+      (tester) async {
+    final h = [
+      appt(id: 'h1', startsAt: '2026-12-01T08:00:00Z', endsAt: '2026-12-01T08:30:00Z',
+          clientName: 'Leyla Məmmədova', status: 'scheduled', priceAmount: '30.00'),
+      appt(id: 'h2', startsAt: '2026-11-26T12:00:00Z', endsAt: '2026-11-26T13:00:00Z',
+          clientName: 'Leyla Məmmədova', status: 'completed', serviceName: 'Pedikür',
+          priceAmount: '45.50'),
+    ];
+    await pumpDetail(
+        tester,
+        ClientsApi([
+          client('c1', 'Leyla Məmmədova', notes: '**bold** <b>x</b>', next: '2026-12-01T08:00:00Z')
+        ], history: h));
+    expect(find.text('3'), findsOneWidget);
+    expect(find.text('285$_nb₼'), findsOneWidget);
+    expect(find.text('1 dekabr, 12:00'), findsNWidgets(2)); // next tile + history row
+    expect(find.text('**bold** <b>x</b>'), findsOneWidget);
+    expect(find.text('Manikür · 30$_nb₼'), findsOneWidget);
+    expect(find.text('Pedikür · 45,50$_nb₼'), findsOneWidget);
+    expect(find.text('26 noyabr, 16:00'), findsOneWidget);
+    await drain(tester);
+  });
+
+  testWidgets('AC3: «Zəng et» opens the dialer with the number', (tester) async {
+    final launched = <Uri>[];
+    await pumpDetail(tester, ClientsApi([leyla]), launched: launched);
+    await tapText(tester, 'Zəng et');
+    expect(launched.single.toString(), 'tel:+994559876543');
+    await drain(tester);
+  });
+
+  testWidgets('no phone: «Nömrə əlavə et» replaces the call button', (tester) async {
+    await pumpDetail(tester, ClientsApi([client('c1', 'Aysel', phone: null)]));
+    expect(find.text('Zəng et'), findsNothing);
+    await tapText(tester, 'Nömrə əlavə et');
+    expect(find.text('Müştərini redaktə et'), findsOneWidget);
+    await drain(tester);
+  });
+
+  testWidgets('AC4: a phone used by another client → err_client_phone_exists',
+      (tester) async {
+    final api = ClientsApi([leyla], takenPhone: '+994502221409');
+    await pumpDetail(tester, api);
+    await tester.tap(find.byTooltip('Redaktə et'));
+    await settle(tester, 6);
+    await tester.enterText(find.byType(TextField).at(1), '50 222-14-09');
+    await settle(tester, 2);
+    await tapText(tester, 'Saxla');
+    expect(find.text('Bu nömrə ilə başqa müştəri var'), findsOneWidget);
+    expect(saveEnabled(tester), isFalse);
+    expect(api.bodies('PATCH'), [
+      {'phoneNumber': '+994502221409'}
+    ]);
+    await drain(tester);
+  });
+
+  testWidgets('edit sends only changed fields; empty phone → null; short name blocks',
+      (tester) async {
+    final api = ClientsApi([leyla]);
+    await pumpDetail(tester, api);
+    await tester.tap(find.byTooltip('Redaktə et'));
+    await settle(tester, 6);
+    await tester.enterText(find.byType(TextField).at(0), 'L');
+    await settle(tester, 2);
+    expect(saveEnabled(tester), isFalse);
+    await tester.enterText(find.byType(TextField).at(0), 'Leyla M.');
+    await tester.enterText(find.byType(TextField).at(1), '');
+    await settle(tester, 2);
+    await tapText(tester, 'Saxla');
+    expect(api.bodies('PATCH'), [
+      {'name': 'Leyla M.', 'phoneNumber': null}
+    ]);
+    expect(find.text('Müştərini redaktə et'), findsNothing);
+    await drain(tester);
+  });
+
+  testWidgets('rule 3: a history row opens the appointment detail', (tester) async {
+    final h = [
+      appt(id: 'h1', startsAt: '2026-11-26T08:00:00Z', endsAt: '2026-11-26T08:45:00Z',
+          clientName: 'Leyla Məmmədova', status: 'completed'),
+    ];
+    await pumpDetail(tester, ClientsApi([leyla], history: h));
+    await tapText(tester, 'Manikür · 30$_nb₼');
+    expect(find.byType(AppointmentDetailSheet), findsOneWidget);
+    await drain(tester);
+  });
+
+  testWidgets('AC5: bottom nav shows «Müştərilər» as the 4th item', (tester) async {
+    // Calendar and Home read the encrypted cache: give Hive a real folder.
+    Hive.init(Directory.systemTemp.createTempSync('sheasy_hive').path);
+    addTearDown(Hive.close);
+    await pumpAuth(tester, ClientsApi([leyla]).fake,
+        home: const MainShell(), size: const Size(390, 844));
+    final x = [
+      for (final k in ['home', 'calendar', 'clients', 'settings'])
+        tester.getCenter(find.byKey(ValueKey('nav_tab_$k'))).dx
+    ];
+    expect(x, orderedEquals([...x]..sort()));
+    await tester.tap(find.byKey(const ValueKey('nav_tab_clients')));
+    await settle(tester, 6);
+    expect(find.descendant(of: find.byKey(const ValueKey('nav_tab_clients')),
+        matching: find.text('Müştərilər')), findsOneWidget);
+    await drain(tester);
+  });
+}

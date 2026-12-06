@@ -71,6 +71,7 @@ const apiErrorMessageKeys = <String, String>{
   'DAY_OFF_OVERLAP': 'err_day_off_overlap',
   'DAY_OFF_LIMIT': 'err_day_off_limit',
   'SERVICE_NAME_EXISTS': 'err_service_exists',
+  'CLIENT_PHONE_EXISTS': 'err_client_phone_exists',
   'APPOINTMENT_OVERLAP': 'appt_overlap_confirm',
 };
 
@@ -101,6 +102,7 @@ String apiErrorText(AppLocalizations l, String key) => switch (key) {
       'err_day_off_overlap' => l.err_day_off_overlap,
       'err_day_off_limit' => l.err_day_off_limit,
       'err_service_exists' => l.err_service_exists,
+      'err_client_phone_exists' => l.err_client_phone_exists,
       'appt_overlap_confirm' => l.appt_overlap_confirm,
       _ => l.error_generic,
     };

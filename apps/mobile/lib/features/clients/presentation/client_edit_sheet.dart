@@ -1,0 +1,205 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/api/api_error.dart';
+import 'package:sheasy/core/api/api_models.dart' as api;
+import 'package:sheasy/core/theme/text_styles.dart';
+import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/labeled_text_field.dart';
+import 'package:sheasy/core/widgets/primary_button.dart';
+import 'package:sheasy/features/clients/domain/clients_providers.dart';
+import 'package:sheasy/features/onboarding/domain/profile_format.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
+
+Future<void> showClientEditSheet(BuildContext context, api.Client client) =>
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: context.tokens.bgSurface,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (_) => ClientEditSheet(client: client),
+    );
+
+/// «Müştərini redaktə et»: name (2–60), phone (`+994` + 9 digits or empty),
+/// notes (≤ 1000). Sends only the changed fields.
+class ClientEditSheet extends ConsumerStatefulWidget {
+  const ClientEditSheet({super.key, required this.client});
+
+  final api.Client client;
+
+  @override
+  ConsumerState<ClientEditSheet> createState() => _ClientEditSheetState();
+}
+
+class _ClientEditSheetState extends ConsumerState<ClientEditSheet> {
+  late final _name = TextEditingController(text: widget.client.name);
+  late final _phone = TextEditingController(
+      text: formatPhoneDigits(phoneDigits(widget.client.phoneNumber ?? '')));
+  late final _notes = TextEditingController(text: widget.client.notes ?? '');
+  bool _busy = false;
+  bool _phoneTaken = false;
+  ApiError? _failure;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _phone.dispose();
+    _notes.dispose();
+    super.dispose();
+  }
+
+  String get _nameText => _name.text.trim();
+  String get _digits => phoneDigits(_phone.text);
+  bool get _canSave =>
+      _nameText.length >= 2 &&
+      _nameText.length <= 60 &&
+      (_digits.isEmpty || _digits.length == 9) &&
+      !_phoneTaken;
+
+  Future<void> _save() async {
+    final c = widget.client;
+    final phone = _digits.isEmpty ? null : '+994$_digits';
+    final notes = _notes.text.trim().isEmpty ? null : _notes.text.trim();
+    final changes = <String, Object?>{
+      if (_nameText != c.name) 'name': _nameText,
+      if (phone != c.phoneNumber) 'phoneNumber': phone,
+      if (notes != (c.notes?.isEmpty ?? true ? null : c.notes)) 'notes': notes,
+    };
+    if (changes.isEmpty) {
+      Navigator.of(context).pop();
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _failure = null;
+    });
+    try {
+      await ref.read(clientsRepositoryProvider).update(c.id, changes);
+      ref.invalidate(clientProvider(c.id));
+      ref.invalidate(clientsListProvider);
+      if (mounted) Navigator.of(context).pop();
+    } on ApiError catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        if (e.code == 'CLIENT_PHONE_EXISTS') {
+          _phoneTaken = true;
+        } else {
+          _failure = e;
+        }
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final t = context.tokens;
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 36,
+            height: 5,
+            margin: const EdgeInsets.only(top: AppSpace.s2),
+            decoration: BoxDecoration(
+                color: t.borderStrong, borderRadius: BorderRadius.circular(999)),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(left: AppSpace.s5, right: AppSpace.s3),
+            child: SizedBox(
+              height: 52,
+              child: Row(children: [
+                Expanded(
+                  child: Text(l.client_edit_title,
+                      style: AppTextStyles.titleLg().copyWith(color: t.textPrimary)),
+                ),
+                IconButton(
+                  tooltip: l.close,
+                  icon: Icon(LucideIcons.x, color: t.textPrimary),
+                  onPressed: _busy ? null : () => Navigator.of(context).pop(),
+                ),
+              ]),
+            ),
+          ),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(
+                  AppSpace.s5, AppSpace.s2, AppSpace.s5, AppSpace.s5),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                LabeledTextField(
+                  label: l.client_name,
+                  controller: _name,
+                  readOnly: _busy,
+                  textCapitalization: TextCapitalization.words,
+                  inputFormatters: [LengthLimitingTextInputFormatter(60)],
+                  onChanged: (_) => setState(() {}),
+                ),
+                const SizedBox(height: AppSpace.s4),
+                LabeledTextField(
+                  label: l.client_phone,
+                  controller: _phone,
+                  readOnly: _busy,
+                  hint: '50 123-45-67',
+                  help: l.client_phone_help,
+                  error: _phoneTaken ? l.err_client_phone_exists : null,
+                  keyboardType: TextInputType.phone,
+                  inputFormatters: [AzPhoneInputFormatter()],
+                  prefix: Padding(
+                    padding: const EdgeInsets.only(left: AppSpace.s4, right: AppSpace.s3),
+                    child: Text('+994',
+                        style: AppTextStyles.bodyMd().copyWith(color: t.textPrimary)),
+                  ),
+                  onChanged: (_) => setState(() => _phoneTaken = false),
+                ),
+                const SizedBox(height: AppSpace.s4),
+                LabeledTextField(
+                  label: l.client_notes,
+                  controller: _notes,
+                  readOnly: _busy,
+                  maxLength: 1000,
+                  maxLines: 4,
+                  textCapitalization: TextCapitalization.sentences,
+                  onChanged: (_) => setState(() {}),
+                ),
+              ]),
+            ),
+          ),
+          Container(
+            decoration: BoxDecoration(border: Border(top: BorderSide(color: t.borderDefault))),
+            padding: const EdgeInsets.fromLTRB(
+                AppSpace.s5, AppSpace.s3, AppSpace.s5, AppSpace.s5),
+            child: Column(mainAxisSize: MainAxisSize.min, children: [
+              if (_failure != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpace.s3),
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Row(children: [
+                      Icon(LucideIcons.circleAlert,
+                          size: AppSize.iconSm, color: t.statusError),
+                      const SizedBox(width: AppSpace.s1),
+                      Expanded(
+                        child: Text(
+                            _failure!.isOffline
+                                ? l.err_network
+                                : apiErrorText(l, _failure!.messageKey),
+                            style: AppTextStyles.labelSm().copyWith(color: t.statusError)),
+                      ),
+                    ]),
+                  ),
+                ),
+              PrimaryButton(
+                  label: l.save, busy: _busy, onPressed: _canSave ? _save : null),
+            ]),
+          ),
+        ],
+      ),
+    );
+  }
+}

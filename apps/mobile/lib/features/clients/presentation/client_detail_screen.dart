@@ -1,0 +1,301 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/api/api_models.dart' as api;
+import 'package:sheasy/core/theme/text_styles.dart';
+import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/time/baku_time.dart';
+import 'package:sheasy/features/calendar/domain/appointment.dart';
+import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/appointment_status.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.dart';
+import 'package:sheasy/features/clients/domain/client_format.dart';
+import 'package:sheasy/features/clients/domain/clients_providers.dart';
+import 'package:sheasy/features/clients/presentation/client_edit_sheet.dart';
+import 'package:sheasy/features/clients/presentation/widgets/client_avatar.dart';
+import 'package:sheasy/features/services/domain/service_format.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
+
+/// M10 client card: contact, three stats, notes, appointment history.
+class ClientDetailScreen extends ConsumerWidget {
+  const ClientDetailScreen({super.key, required this.clientId});
+
+  final String clientId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final t = context.tokens;
+    final client = ref.watch(clientProvider(clientId));
+
+    return Scaffold(
+      backgroundColor: t.bgScreen,
+      body: SafeArea(
+        child: Column(children: [
+          SizedBox(
+            height: 56,
+            child: Row(children: [
+              const SizedBox(width: AppSpace.s2),
+              IconButton(
+                tooltip: l.a11y_back,
+                icon: Icon(LucideIcons.chevronLeft, color: t.textPrimary),
+                onPressed: () => Navigator.of(context).maybePop(),
+              ),
+              const Spacer(),
+              if (client.hasValue)
+                IconButton(
+                  tooltip: l.edit,
+                  icon: Icon(LucideIcons.pencil, color: t.textPrimary),
+                  onPressed: () => showClientEditSheet(context, client.requireValue),
+                ),
+              const SizedBox(width: AppSpace.s2),
+            ]),
+          ),
+          Expanded(
+            child: client.when(
+              loading: () => Center(
+                  child: Semantics(
+                      label: l.a11y_loading, child: const CircularProgressIndicator())),
+              error: (_, __) => Center(
+                child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Text(l.error_generic,
+                      style: AppTextStyles.titleSm().copyWith(color: t.textPrimary)),
+                  TextButton(
+                      onPressed: () => ref.invalidate(clientProvider(clientId)),
+                      child: Text(l.retry)),
+                ]),
+              ),
+              data: (c) => _Body(client: c),
+            ),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _Body extends ConsumerWidget {
+  const _Body({required this.client});
+
+  final api.Client client;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final t = context.tokens;
+    final c = client;
+    final phone = c.phoneNumber;
+    final next = c.nextAppointmentAt;
+    final history = ref.watch(clientHistoryProvider(c.id));
+
+    Widget tile(String caption, String value) => Expanded(
+          child: Container(
+            padding: const EdgeInsets.all(AppSpace.s3),
+            decoration: BoxDecoration(
+              color: t.bgSurface,
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+              border: Border.all(color: t.borderDefault),
+            ),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(caption,
+                  style: AppTextStyles.labelSm().copyWith(color: t.textSecondary)),
+              const SizedBox(height: AppSpace.s1),
+              Text(value, style: AppTextStyles.labelLg().copyWith(color: t.textPrimary)),
+            ]),
+          ),
+        );
+
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(
+          AppSpace.screenX, 0, AppSpace.screenX, AppSpace.s6),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Center(
+          child: Column(children: [
+            ClientAvatar(name: c.name, large: true),
+            const SizedBox(height: AppSpace.s3),
+            Text(c.name,
+                textAlign: TextAlign.center,
+                style: AppTextStyles.titleXl().copyWith(color: t.textPrimary)),
+            Text(phone == null ? l.client_no_phone : formatClientPhone(phone),
+                style: AppTextStyles.bodyMd().copyWith(color: t.textSecondary)),
+            const SizedBox(height: AppSpace.s3),
+            phone != null
+                ? FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, AppSize.touchTargetMin),
+                      backgroundColor: t.accentFill,
+                      foregroundColor: t.textOnAccent,
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(AppRadius.md)),
+                    ),
+                    onPressed: () => ref
+                        .read(telLauncherProvider)(Uri(scheme: 'tel', path: phone)),
+                    icon: const Icon(LucideIcons.phone, size: AppSize.iconMd),
+                    label: Text(l.client_call, style: AppTextStyles.buttonTitle()),
+                  )
+                : FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(0, AppSize.touchTargetMin),
+                      backgroundColor: t.bgSurfaceRaised,
+                      foregroundColor: t.textPrimary,
+                      shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(AppRadius.md)),
+                    ),
+                    onPressed: () => showClientEditSheet(context, c),
+                    icon: const Icon(LucideIcons.plus, size: AppSize.iconMd),
+                    label: Text(l.client_add_phone, style: AppTextStyles.buttonTitle()),
+                  ),
+          ]),
+        ),
+        const SizedBox(height: AppSpace.s5),
+        IntrinsicHeight(
+          child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          tile(l.client_stat_visits, '${c.visitsCount}'),
+          const SizedBox(width: AppSpace.s2),
+          tile(l.client_total, formatMoney(c.totalSpentAmount)),
+          const SizedBox(width: AppSpace.s2),
+          tile(
+              l.client_next,
+              next == null
+                  ? '—'
+                  : '${CalendarLabels(l).dayMonth(toBaku(next))}, ${formatBakuTime(next)}'),
+          ]),
+        ),
+        const SizedBox(height: AppSpace.s5),
+        Row(children: [
+          Expanded(
+            child: Text(l.client_notes,
+                style: AppTextStyles.labelLg().copyWith(color: t.textPrimary)),
+          ),
+          TextButton(
+            style: TextButton.styleFrom(
+                minimumSize: const Size(0, AppSize.touchTargetMin),
+                foregroundColor: t.textAccent),
+            onPressed: () => showClientEditSheet(context, c),
+            child: Text(l.edit, style: AppTextStyles.labelLg()),
+          ),
+        ]),
+        Container(
+          width: double.infinity,
+          padding: const EdgeInsets.all(AppSpace.s4),
+          decoration: BoxDecoration(
+            color: t.bgSurface,
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+            border: Border.all(color: t.borderDefault),
+          ),
+          // Plain text only: no Markdown / HTML (Leyla, CLIENT-01 review).
+          child: Text(
+            (c.notes ?? '').isEmpty ? l.client_notes_empty : c.notes!,
+            style: AppTextStyles.bodyMd().copyWith(
+                color: (c.notes ?? '').isEmpty ? t.textSecondary : t.textPrimary),
+          ),
+        ),
+        history.when(
+          loading: () => const SizedBox.shrink(),
+          error: (_, __) => const SizedBox.shrink(),
+          data: (items) => items.isEmpty
+              ? const SizedBox.shrink()
+              : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const SizedBox(height: AppSpace.s5),
+                  Text(l.client_history,
+                      style: AppTextStyles.labelLg().copyWith(color: t.textPrimary)),
+                  const SizedBox(height: AppSpace.s3),
+                  Container(
+                    clipBehavior: Clip.antiAlias,
+                    decoration: BoxDecoration(
+                      color: t.bgSurface,
+                      borderRadius: BorderRadius.circular(AppRadius.lg),
+                      border: Border.all(color: t.borderDefault),
+                    ),
+                    child: Column(children: [
+                      for (var i = 0; i < items.length; i++)
+                        _HistoryRow(
+                            appointment: items[i],
+                            clientId: c.id,
+                            last: i == items.length - 1),
+                    ]),
+                  ),
+                ]),
+        ),
+      ]),
+    );
+  }
+}
+
+class _HistoryRow extends ConsumerWidget {
+  const _HistoryRow(
+      {required this.appointment, required this.clientId, required this.last});
+
+  final Appointment appointment;
+  final String clientId;
+  final bool last;
+
+  /// UI-27 rule 3. The detail sheet reads its appointment from a calendar
+  /// range provider, so the appointment's own day is loaded first.
+  Future<void> _open(BuildContext context, WidgetRef ref) async {
+    final l = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final a = appointment;
+    final range = DateRange(a.day, a.day);
+    try {
+      await ref.read(appointmentsProvider(range).future);
+    } catch (_) {
+      messenger.showSnackBar(SnackBar(content: Text(l.error_generic)));
+      return;
+    }
+    if (!context.mounted) return;
+    await showAppointmentDetail(context, appointment: a, range: range);
+    // A status change there moves the visits and total spent.
+    ref.invalidate(clientHistoryProvider(clientId));
+    ref.invalidate(clientProvider(clientId));
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final t = context.tokens;
+    final a = appointment;
+    final visual = AppointmentStatusVisual.of(context, a.status, l);
+    final when =
+        '${CalendarLabels(l).dayMonth(a.startBaku)}, ${formatBakuTime(a.startsAt)}';
+    final what = '${a.serviceName} · ${formatMoney(a.priceAmount)}';
+    return Semantics(
+      button: true,
+      excludeSemantics: true,
+      label: '$when, $what, ${visual.label}',
+      onTap: () => _open(context, ref),
+      child: InkWell(
+        onTap: () => _open(context, ref),
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 56),
+          padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.s4, vertical: AppSpace.s3),
+          decoration: BoxDecoration(
+            border: last ? null : Border(bottom: BorderSide(color: t.borderDefault)),
+          ),
+          child: Row(children: [
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(when,
+                    style: AppTextStyles.labelLg().copyWith(color: t.textPrimary)),
+                Text(what,
+                    style: AppTextStyles.bodySm().copyWith(color: t.textSecondary)),
+              ]),
+            ),
+            const SizedBox(width: AppSpace.s3),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.s2, vertical: 2),
+              decoration: BoxDecoration(
+                color: visual.color.withValues(alpha: 0.18),
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(visual.label,
+                  style: AppTextStyles.pillBadge().copyWith(color: visual.color)),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}

@@ -55,6 +55,7 @@ Future<ProviderContainer> pumpAuth(
   Map<String, String> secure = const {},
   MeResponse? me,
   Size size = const Size(390, 844),
+  List<Override> overrides = const [],
 }) async {
   initBakuTime();
   // A phone-sized surface (the default 800 × 600 is landscape).
@@ -74,6 +75,7 @@ Future<ProviderContainer> pumpAuth(
           )),
       meProvider.overrideWith((ref) async => me ?? onboardedMe),
       secureCacheProvider.overrideWithValue(NoDiskCache()),
+      ...overrides,
     ],
     child: MaterialApp(
       theme: AppTheme.light,
