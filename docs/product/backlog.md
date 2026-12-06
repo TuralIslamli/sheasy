@@ -80,6 +80,8 @@
 | UI-26 | Mobile: форма записи — создание по SHEASY и правка из карточки (M4) | Ivan → Idrak | done (#111) |
 | TECH-32 | Хвосты UI-26: `CalendarScreen._today` → `toBaku` + тест около 21:00Z; «Saxla» неактивна в пустой форме (D-94); тесты телефона нового клиента и тапа FAB SHEASY; golden-эталоны формы и WorkHoursPicker переснять на Mac; ключи UI-26 в release-1 (Sergei) | Ivan / Sergei | todo |
 | BOOK-03 | `profile.onlineBookingCount` в `GET /v1/me` и скрытие баннера на Home (D-95) | Sergei → Rufat → Ivan | todo |
+| UI-27 | Mobile: клиенты — список, поиск, карточка, правка; вкладка «Müştərilər» (M9, D-96) | Yuri → Ivan → Idrak | done (#113) |
+| TECH-33 | Хвосты UI-27: тест поиска по цифрам телефона; `err_network` на ошибках списков (клиенты, услуги); сообщение под неверным именем клиента; golden календаря/карточки переснять (даты строчными) | Yuri / Ivan | todo |
 | SUP-04 | Leyla по AUTH-03: в runbook поддержки (release-1 §8.2) — сценарий «украли телефон с открытой почтой, email сменили»: как подтвердить личность мастера и вернуть аккаунт | Nigar | todo |
 | TECH-22 | Бэклог Idrak по BOOKING-02 (`docs/qa/BOOKING-02-qa.md`): Sergei — имена вида `www.casino.az` (§6.13 запрещает только `http`), OpenAPI 0.5.0 в AC, replay 24 ч отдаёт `confirmed` даже после отмены мастером и с другого устройства — записать в спеку; Fidan — 409 на свою же запись при повторе → «позвоните мастеру» | Sergei / Fidan | todo |
 | TECH-19 | Ежедневное обнуление `ip_hash`/`device_hash` в `online_bookings` старше 90 дней (§6.13 rule 8, data-models §10, SECURITY.md) — Leyla F-2 BOOKING-02. До беты | Ilgar → Rufat → Leyla | todo |
