@@ -1,9 +1,10 @@
+export 'package:sheasy/core/providers/launcher_provider.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sheasy/core/api/api_models.dart' as api;
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/clients/data/clients_repository.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 final clientsRepositoryProvider = Provider<ClientsRepository>(
     (ref) => ClientsRepository(ref.watch(apiClientProvider)));
@@ -65,6 +66,3 @@ final clientHistoryProvider = FutureProvider.autoDispose
     .family<List<Appointment>, String>(
         (ref, id) => ref.watch(clientsRepositoryProvider).history(id));
 
-/// Opens `tel:`; replaced in tests.
-final telLauncherProvider = Provider<Future<bool> Function(Uri)>(
-    (ref) => (uri) => launchUrl(uri));

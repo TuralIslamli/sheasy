@@ -312,5 +312,7 @@
   "conflict_reason_day_off": "Day off",
   "conflict_reason_outside": "Outside working hours",
   "a11y_prev_month": "Previous month",
-  "a11y_next_month": "Next month"
+  "a11y_next_month": "Next month",
+  "calendar_day_off": "Day off",
+  "calendar_day_off_info": "Day off — online booking is closed. {count, plural, one{# appointment remains on this day; it is not cancelled} other{# appointments remain on this day; they are not cancelled}}."
 }

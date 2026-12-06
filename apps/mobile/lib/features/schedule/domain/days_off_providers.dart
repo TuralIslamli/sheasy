@@ -9,9 +9,13 @@ final daysOffRepositoryProvider = Provider<DaysOffRepository>(
 /// Today in Asia/Baku; tests override it with a fixed date.
 final bakuTodayProvider = Provider<DateTime>((ref) => bakuDateNow());
 
-/// Current and future days off, sorted by start (server order).
-final daysOffProvider = FutureProvider.autoDispose<List<DayOff>>(
-    (ref) => ref.watch(daysOffRepositoryProvider).list());
+/// Current and future days off, sorted by start (server order). Kept for
+/// the session: the Calendar marks them (UI-31 rule 7, D-98); every write
+/// invalidates it, and a new signed-in user reloads it.
+final daysOffProvider = FutureProvider<List<DayOff>>((ref) async {
+  await ref.watch(meProvider.selectAsync((me) => me.id));
+  return ref.watch(daysOffRepositoryProvider).list();
+});
 
 /// Conflicts in the default range, for the banner on «İş qrafiki».
 /// The banner is informational: a failed request just hides it.

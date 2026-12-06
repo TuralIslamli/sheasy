@@ -322,5 +322,8 @@
   "conflict_reason_day_off": "İstirahət günü",
   "conflict_reason_outside": "İş saatlarından kənar",
   "a11y_prev_month": "Əvvəlki ay",
-  "a11y_next_month": "Növbəti ay"
+  "a11y_next_month": "Növbəti ay",
+  "calendar_day_off": "İstirahət",
+  "calendar_day_off_info": "İstirahət günü — online qeyd bağlıdır. Bu gün üçün {count} qeyd qalıb, o ləğv edilməyib.",
+  "@calendar_day_off_info": {"placeholders": {"count": {"type": "int"}}}
 }

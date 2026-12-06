@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
+import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
 
 /// A single day in the week strip / month grid: a 40×40 circle with the
 /// day number and up to three "has appointments" dots underneath.
@@ -12,6 +14,10 @@ class DayCell extends StatelessWidget {
   final int dotCount;
   final VoidCallback onTap;
 
+  /// Inside a day off (UI-31, M-schedule): hatched pill, muted number. The
+  /// «İstirahət» label lives in the day header, not in the cell (D-98).
+  final bool isDayOff;
+
   const DayCell({
     super.key,
     required this.dayNumber,
@@ -20,6 +26,7 @@ class DayCell extends StatelessWidget {
     required this.isWeekend,
     required this.dotCount,
     required this.onTap,
+    this.isDayOff = false,
   });
 
   @override
@@ -27,6 +34,8 @@ class DayCell extends StatelessWidget {
     final Color numberColor;
     if (isSelected) {
       numberColor = AppColors.white;
+    } else if (isDayOff) {
+      numberColor = context.tokens.textSecondary;
     } else if (isWeekend) {
       numberColor = AppColors.weekendText;
     } else {
@@ -35,11 +44,16 @@ class DayCell extends StatelessWidget {
 
     final dots = dotCount.clamp(0, 3);
 
+    final hatched = isDayOff && !isSelected;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Center(
-        child: Container(
+        child: Semantics(
+         label: isDayOff ? AppLocalizations.of(context).calendar_day_off : null,
+         child: CustomPaint(
+          painter: hatched ? DayOffHatchPainter(context.tokens.borderStrong) : null,
+          child: Container(
             width: 40,
             height: 40,
             decoration: BoxDecoration(
@@ -87,8 +101,35 @@ class DayCell extends StatelessWidget {
                 ],
               ],
             ),
+          ),
+         ),
         ),
       ),
     );
   }
+}
+
+/// 2 pt diagonal stripes (135°) clipped to a circle: the day-off marker in
+/// the week strip, the month grid and the month legend (M-schedule).
+class DayOffHatchPainter extends CustomPainter {
+  const DayOffHatchPainter(this.color);
+
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = Offset.zero & size;
+    canvas.save();
+    canvas.clipRRect(RRect.fromRectAndRadius(r, Radius.circular(size.shortestSide / 2)));
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = 2;
+    for (var x = -size.height; x < size.width; x += 6) {
+      canvas.drawLine(Offset(x, size.height), Offset(x + size.height, 0), paint);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(DayOffHatchPainter old) => old.color != color;
 }

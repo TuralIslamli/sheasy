@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
+import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
@@ -14,6 +15,10 @@ class DaySummary extends StatelessWidget {
   final String sumLabel;
   final VoidCallback onAddTap;
 
+  /// The selected day is inside a day off (UI-31, D-98): pill «İstirahət»
+  /// next to the date and, if appointments remain, the info banner.
+  final bool isDayOff;
+
   const DaySummary({
     super.key,
     required this.selectedDay,
@@ -21,6 +26,7 @@ class DaySummary extends StatelessWidget {
     required this.count,
     required this.sumLabel,
     required this.onAddTap,
+    this.isDayOff = false,
   });
 
   @override
@@ -29,7 +35,7 @@ class DaySummary extends StatelessWidget {
     final labels = CalendarLabels(l10n);
     final isToday = selectedDay == today;
 
-    return Padding(
+    final summary = Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -45,6 +51,10 @@ class DaySummary extends StatelessWidget {
                       style: AppTextStyles.summaryTitle()
                           .copyWith(color: context.textPrimary),
                     ),
+                    if (isDayOff) ...[
+                      const SizedBox(width: 8),
+                      const _DayOffPill(),
+                    ],
                     if (isToday) ...[
                       const SizedBox(width: 8),
                       Container(
@@ -76,6 +86,50 @@ class DaySummary extends StatelessWidget {
           _AddButton(label: l10n.cal_add, onTap: onAddTap),
         ],
       ),
+    );
+    if (!isDayOff || count == 0) return summary;
+    final t = context.tokens;
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      summary,
+      const SizedBox(height: 12),
+      Container(
+        width: double.infinity,
+        padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 16),
+        decoration: BoxDecoration(
+          color: t.statusInfoSubtle,
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+        ),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(LucideIcons.info, size: AppSize.iconMd, color: t.textAccent),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(l10n.calendar_day_off_info(count),
+                style: AppTextStyles.bodySm().copyWith(color: t.textPrimary)),
+          ),
+        ]),
+      ),
+    ]);
+  }
+}
+
+class _DayOffPill extends StatelessWidget {
+  const _DayOffPill();
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: t.statusWarningSubtle,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Icon(LucideIcons.calendar, size: 12, color: t.statusWarning),
+        const SizedBox(width: 4),
+        Text(AppLocalizations.of(context).calendar_day_off,
+            style: AppTextStyles.pillBadge().copyWith(color: t.statusWarning)),
+      ]),
     );
   }
 }
