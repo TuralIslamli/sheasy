@@ -155,7 +155,7 @@ void main() {
     await drain(tester);
   });
 
-  testWidgets('item: avatar initials, phone, «3 vizit · son: 26 Noyabr»',
+  testWidgets('item: avatar initials, phone, «3 vizit · son: 26 noyabr»',
       (tester) async {
     await pumpClients(
         tester,
@@ -165,7 +165,7 @@ void main() {
         ]));
     expect(find.text('LM'), findsOneWidget);
     expect(find.text('+994 55 987-65-43'), findsOneWidget);
-    expect(find.text('3 vizit · son: 26 Noyabr'), findsOneWidget);
+    expect(find.text('3 vizit · son: 26 noyabr'), findsOneWidget);
     expect(find.text('Nömrə yoxdur'), findsOneWidget);
     expect(find.text('Hələ vizit yoxdur'), findsOneWidget);
     await drain(tester);
@@ -224,11 +224,11 @@ void main() {
         ], history: h));
     expect(find.text('3'), findsOneWidget);
     expect(find.text('285$_nb₼'), findsOneWidget);
-    expect(find.text('1 Dekabr, 12:00'), findsNWidgets(2)); // next tile + history row
+    expect(find.text('1 dekabr, 12:00'), findsNWidgets(2)); // next tile + history row
     expect(find.text('**bold** <b>x</b>'), findsOneWidget);
     expect(find.text('Manikür · 30$_nb₼'), findsOneWidget);
     expect(find.text('Pedikür · 45,50$_nb₼'), findsOneWidget);
-    expect(find.text('26 Noyabr, 16:00'), findsOneWidget);
+    expect(find.text('26 noyabr, 16:00'), findsOneWidget);
     await drain(tester);
   });
 

@@ -3,9 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:sheasy/core/navigation/main_shell.dart';
+import 'package:sheasy/core/navigation/main_tab.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/state_message.dart';
 import 'package:sheasy/features/clients/domain/clients_providers.dart';
 import 'package:sheasy/features/clients/presentation/client_detail_screen.dart';
 import 'package:sheasy/features/clients/presentation/widgets/client_list_item.dart';
@@ -104,22 +105,23 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
               child: list.when(
                 skipLoadingOnReload: true,
                 loading: () => const _Skeleton(rows: 5),
-                error: (_, __) => _Message(
+                error: (_, __) => StateMessage(
                   icon: LucideIcons.wifiOff,
                   error: true,
                   title: l.error_generic,
-                  action: _RetryButton(
+                  action: SecondaryButton(
                       label: l.retry,
+                      icon: LucideIcons.refreshCw,
                       onPressed: () => ref.invalidate(clientsListProvider)),
                 ),
                 data: (d) {
                   if (d.items.isEmpty) {
                     return query.isEmpty
-                        ? _Message(
+                        ? StateMessage(
                             icon: LucideIcons.users,
                             title: l.clients_empty_title,
                             hint: l.clients_empty)
-                        : _Message(icon: LucideIcons.search, title: l.search_empty);
+                        : StateMessage(icon: LucideIcons.search, title: l.search_empty);
                   }
                   return Column(children: [
                     Container(
@@ -254,76 +256,6 @@ class _SkeletonRow extends StatelessWidget {
           bar(100, 12),
         ]),
       ]),
-    );
-  }
-}
-
-/// Empty / no-results / error card.
-class _Message extends StatelessWidget {
-  const _Message(
-      {required this.icon, required this.title, this.hint, this.action, this.error = false});
-
-  final IconData icon;
-  final String title;
-  final String? hint;
-  final Widget? action;
-  final bool error;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(horizontal: AppSpace.s6, vertical: 32),
-      decoration: BoxDecoration(
-        color: t.bgSurface,
-        borderRadius: BorderRadius.circular(AppRadius.lg),
-        border: Border.all(color: t.borderDefault),
-      ),
-      child: Column(children: [
-        Container(
-          width: 64,
-          height: 64,
-          decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: error ? t.statusErrorSubtle : t.bgSurfaceRaised),
-          child: Icon(icon, size: 28, color: error ? t.statusError : t.textSecondary),
-        ),
-        const SizedBox(height: AppSpace.s4),
-        Text(title,
-            textAlign: TextAlign.center,
-            style: AppTextStyles.titleSm().copyWith(color: t.textPrimary)),
-        if (hint != null) ...[
-          const SizedBox(height: AppSpace.s2),
-          Text(hint!,
-              textAlign: TextAlign.center,
-              style: AppTextStyles.bodySm().copyWith(color: t.textSecondary)),
-        ],
-        if (action != null) ...[const SizedBox(height: AppSpace.s5), action!],
-      ]),
-    );
-  }
-}
-
-class _RetryButton extends StatelessWidget {
-  const _RetryButton({required this.label, required this.onPressed});
-
-  final String label;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return FilledButton.icon(
-      style: FilledButton.styleFrom(
-        minimumSize: const Size.fromHeight(AppSize.buttonHeight),
-        backgroundColor: t.bgSurfaceRaised,
-        foregroundColor: t.textPrimary,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadius.lg)),
-      ),
-      onPressed: onPressed,
-      icon: const Icon(LucideIcons.refreshCw, size: AppSize.iconMd),
-      label: Text(label, style: AppTextStyles.buttonTitle()),
     );
   }
 }

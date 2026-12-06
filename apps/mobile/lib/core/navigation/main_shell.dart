@@ -1,6 +1,9 @@
+export 'package:sheasy/core/navigation/main_tab.dart';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/navigation/main_tab.dart';
 import 'package:sheasy/core/navigation/sheasy_fab.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
@@ -10,7 +13,6 @@ import 'package:sheasy/features/home/presentation/home_screen.dart';
 import 'package:sheasy/features/settings/presentation/settings_screen.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
-final mainTabIndexProvider = StateProvider<int>((_) => 0);
 
 class MainShell extends ConsumerWidget {
   const MainShell({super.key});
