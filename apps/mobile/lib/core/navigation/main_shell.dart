@@ -5,6 +5,7 @@ import 'package:sheasy/core/navigation/sheasy_fab.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/features/calendar/presentation/calendar_screen.dart';
+import 'package:sheasy/features/clients/presentation/clients_screen.dart';
 import 'package:sheasy/features/home/presentation/home_screen.dart';
 import 'package:sheasy/features/settings/presentation/settings_screen.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
@@ -17,7 +18,7 @@ class MainShell extends ConsumerWidget {
   static const tabs = <Widget>[
     HomeScreen(),
     CalendarScreen(),
-    _PlaceholderScreen(labelKey: _Label.finance),
+    ClientsScreen(),
     SettingsScreen(),
   ];
 
@@ -36,32 +37,6 @@ class MainShell extends ConsumerWidget {
       ),
       extendBody: true,
       bottomNavigationBar: const _BottomNavBar(),
-    );
-  }
-}
-
-enum _Label { home, calendar, finance, settings }
-
-class _PlaceholderScreen extends StatelessWidget {
-  final _Label labelKey;
-  const _PlaceholderScreen({required this.labelKey});
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final label = switch (labelKey) {
-      _Label.home => l10n.nav_home,
-      _Label.calendar => l10n.nav_calendar,
-      _Label.finance => l10n.nav_finance,
-      _Label.settings => l10n.nav_settings,
-    };
-    return Container(
-      color: context.screenBg,
-      alignment: Alignment.center,
-      child: Text(
-        label,
-        style: AppTextStyles.sectionLabel().copyWith(color: context.textSecondary),
-      ),
     );
   }
 }
@@ -104,9 +79,9 @@ class _BottomNavBar extends ConsumerWidget {
               ),
               const SizedBox(width: 80),
               _NavItem(
-                key: const ValueKey('nav_tab_finance'),
-                icon: LucideIcons.fileText,
-                label: l10n.nav_finance,
+                key: const ValueKey('nav_tab_clients'),
+                icon: LucideIcons.users,
+                label: l10n.nav_clients,
                 active: selected == 2,
                 onTap: () =>
                     ref.read(mainTabIndexProvider.notifier).state = 2,

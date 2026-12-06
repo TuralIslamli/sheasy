@@ -1,0 +1,28 @@
+import 'package:sheasy/core/api/api_models.dart' as api;
+import 'package:sheasy/core/time/baku_time.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.dart';
+import 'package:sheasy/features/onboarding/domain/profile_format.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
+
+/// «LM» — first letters of the first two words, upper case.
+String initialsOf(String name) => name
+    .trim()
+    .split(RegExp(r'\s+'))
+    .take(2)
+    .map((w) => w.isEmpty ? '' : w.substring(0, 1).toUpperCase())
+    .join();
+
+/// `+994559876543` → «+994 55 987-65-43».
+String formatClientPhone(String e164) =>
+    '+994 ${formatPhoneDigits(phoneDigits(e164))}';
+
+/// «26 Noyabr» in Asia/Baku.
+String clientDate(AppLocalizations l, DateTime t) =>
+    CalendarLabels(l).dayMonth(toBaku(t));
+
+/// «3 vizit · son: 26 Noyabr», or «Hələ vizit yoxdur».
+String clientVisitsLine(AppLocalizations l, api.Client c) {
+  final last = c.lastVisitAt;
+  if (c.visitsCount == 0 || last == null) return l.client_no_visits;
+  return '${l.client_visits(c.visitsCount)} · ${l.client_last_visit(clientDate(l, last))}';
+}

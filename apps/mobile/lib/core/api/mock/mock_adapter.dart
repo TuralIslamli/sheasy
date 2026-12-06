@@ -150,17 +150,69 @@ class MockAdapter implements HttpClientAdapter {
     },
     // UI-26: manual create / edit; overlap with a scheduled one → 409 unless
     // allowOverlap. Clients come from the seeded appointments.
+    // UI-27: paged, full `Client` objects built from the seeded appointments.
     'GET /v1/clients': (o) {
       final q = (o.uri.queryParameters['query'] ?? '').toLowerCase();
       final digits = q.replaceAll(RegExp(r'\D'), '');
+      final page = int.tryParse(o.uri.queryParameters['page'] ?? '') ?? 0;
+      final size = int.tryParse(o.uri.queryParameters['size'] ?? '') ?? 20;
       final seen = <String>{};
-      final items = [
+      final all = [
         for (final a in _appointments)
           if (seen.add((a['client'] as Map)['id'] as String)) a['client'] as Map,
-      ].where((c) =>
-          (c['name'] as String).toLowerCase().contains(q) ||
-          (digits.length >= 3 && '${c['phoneNumber']}'.contains(digits)));
-      return (200, {'items': items.toList()}, null);
+      ]
+          .where((c) =>
+              (c['name'] as String).toLowerCase().contains(q) ||
+              (digits.length >= 3 && '${c['phoneNumber']}'.contains(digits)))
+          .map(_clientJson)
+          .toList();
+      final from = (page * size).clamp(0, all.length).toInt();
+      return (
+        200,
+        {
+          'items': all.sublist(from, (from + size).clamp(0, all.length).toInt()),
+          'page': page,
+          'size': size,
+          'totalItems': all.length,
+        },
+        null
+      );
+    },
+    'GET /v1/clients/{id}': (o) {
+      final c = _clientById(o.uri.pathSegments.last);
+      return c == null ? (404, _error('NOT_FOUND'), null) : (200, _clientJson(c), null);
+    },
+    'PATCH /v1/clients/{id}': (o) {
+      final c = _clientById(o.uri.pathSegments.last);
+      if (c == null) return (404, _error('NOT_FOUND'), null);
+      final b = Map<String, Object?>.from(o.data as Map);
+      final phone = b['phoneNumber'];
+      if (phone != null &&
+          _appointments.any((a) {
+            final other = a['client'] as Map;
+            return other['id'] != c['id'] && other['phoneNumber'] == phone;
+          })) {
+        return (409, _error('CLIENT_PHONE_EXISTS'), null);
+      }
+      // The same map is embedded in every appointment of the client.
+      for (final a in _appointments) {
+        final cl = a['client'] as Map;
+        if (cl['id'] == c['id']) cl.addAll(b);
+      }
+      return (200, _clientJson(c), null);
+    },
+    'GET /v1/clients/{id}/appointments': (o) {
+      final id = o.uri.pathSegments[o.uri.pathSegments.length - 2];
+      final items = _appointments
+          .where((a) => (a['client'] as Map)['id'] == id)
+          .toList()
+        ..sort((a, b) =>
+            (b['startsAt'] as String).compareTo(a['startsAt'] as String));
+      return (
+        200,
+        {'items': items, 'page': 0, 'size': 20, 'totalItems': items.length},
+        null
+      );
     },
     'POST /v1/appointments': (o) {
       final b = Map<String, Object?>.from(o.data as Map);
@@ -282,6 +334,39 @@ class MockAdapter implements HttpClientAdapter {
   // Appointments spread around "now" so the calendar and home show data in
   // debug. Today = two scheduled (one online) in the future, one started.
   late final List<Map<String, Object?>> _appointments = _seedAppointments();
+
+  Map? _clientById(String id) => _appointments
+      .map((a) => a['client'] as Map)
+      .where((c) => c['id'] == id)
+      .firstOrNull;
+
+  /// OpenAPI `Client`: visits = completed, next = earliest future scheduled.
+  Map<String, Object?> _clientJson(Map c) {
+    final mine = _appointments.where((a) => (a['client'] as Map)['id'] == c['id']);
+    final done = mine.where((a) => a['status'] == 'completed').toList();
+    final now = DateTime.now().toUtc().toIso8601String();
+    final upcoming = mine
+        .where((a) => a['status'] == 'scheduled' && (a['startsAt'] as String).compareTo(now) > 0)
+        .map((a) => a['startsAt'] as String)
+        .toList()
+      ..sort();
+    final spent = done.fold<int>(
+        0, (sum, a) => sum + (double.parse(a['priceAmount'] as String) * 100).round());
+    final last = done.map((a) => a['startsAt'] as String).toList()..sort();
+    return {
+      'id': c['id'],
+      'name': c['name'],
+      'phoneNumber': c['phoneNumber'],
+      'notes': c['notes'],
+      'visitsCount': done.length,
+      'lastVisitAt': last.isEmpty ? null : last.last,
+      'nextAppointmentAt': upcoming.isEmpty ? null : upcoming.first,
+      'totalSpentAmount': (spent / 100).toStringAsFixed(2),
+      'currency': 'AZN',
+      'createdAt': '2026-12-01T08:00:00Z',
+      'updatedAt': '2026-12-01T08:00:00Z',
+    };
+  }
 
   static List<Map<String, Object?>> _seedAppointments() {
     final now = DateTime.now().toUtc();
@@ -480,7 +565,10 @@ class MockAdapter implements HttpClientAdapter {
             RegExp(r'^/v1/appointments/[^/]+/status$'),
             '/v1/appointments/{id}/status')
         .replaceFirst(
-            RegExp(r'^/v1/appointments/[^/]+$'), '/v1/appointments/{id}');
+            RegExp(r'^/v1/appointments/[^/]+$'), '/v1/appointments/{id}')
+        .replaceFirst(RegExp(r'^/v1/clients/[^/]+/appointments$'),
+            '/v1/clients/{id}/appointments')
+        .replaceFirst(RegExp(r'^/v1/clients/[^/]+$'), '/v1/clients/{id}');
     final route = _routes['${options.method} $path'];
     final (status, body, retryAfter) =
         route?.call(options) ?? (404, _error('NOT_FOUND'), null);

@@ -1,0 +1,70 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sheasy/core/api/api_models.dart' as api;
+import 'package:sheasy/core/providers/api_providers.dart';
+import 'package:sheasy/features/calendar/domain/appointment.dart';
+import 'package:sheasy/features/clients/data/clients_repository.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+final clientsRepositoryProvider = Provider<ClientsRepository>(
+    (ref) => ClientsRepository(ref.watch(apiClientProvider)));
+
+/// The search text after the 300 ms debounce, trimmed; empty = no search.
+final clientsQueryProvider = StateProvider<String>((ref) => '');
+
+class ClientsList {
+  const ClientsList(this.items, this.totalItems, {this.loadingMore = false});
+
+  final List<api.Client> items;
+  final int totalItems;
+  final bool loadingMore;
+
+  bool get hasMore => items.length < totalItems;
+}
+
+/// Pages of 20, `lastActivityAt` desc (server order). A new query reloads
+/// from page 0 and the previous list stays on screen until it arrives.
+final clientsListProvider =
+    AsyncNotifierProvider<ClientsListNotifier, ClientsList>(ClientsListNotifier.new);
+
+class ClientsListNotifier extends AsyncNotifier<ClientsList> {
+  int _next = 1;
+
+  @override
+  Future<ClientsList> build() async {
+    final q = ref.watch(clientsQueryProvider);
+    _next = 1;
+    final page = await ref
+        .read(clientsRepositoryProvider)
+        .list(query: q.isEmpty ? null : q);
+    return ClientsList(page.items, page.totalItems);
+  }
+
+  Future<void> loadMore() async {
+    final cur = state.valueOrNull;
+    if (cur == null || cur.loadingMore || !cur.hasMore) return;
+    state = AsyncData(ClientsList(cur.items, cur.totalItems, loadingMore: true));
+    final q = ref.read(clientsQueryProvider);
+    try {
+      final page = await ref
+          .read(clientsRepositoryProvider)
+          .list(query: q.isEmpty ? null : q, page: _next);
+      if (ref.read(clientsQueryProvider) != q) return; // a new search replaced the list
+      _next++;
+      state = AsyncData(ClientsList([...cur.items, ...page.items], page.totalItems));
+    } catch (_) {
+      // A failed page keeps the list; scrolling again retries.
+      state = AsyncData(ClientsList(cur.items, cur.totalItems));
+    }
+  }
+}
+
+final clientProvider = FutureProvider.autoDispose.family<api.Client, String>(
+    (ref, id) => ref.watch(clientsRepositoryProvider).get(id));
+
+final clientHistoryProvider = FutureProvider.autoDispose
+    .family<List<Appointment>, String>(
+        (ref, id) => ref.watch(clientsRepositoryProvider).history(id));
+
+/// Opens `tel:`; replaced in tests.
+final telLauncherProvider = Provider<Future<bool> Function(Uri)>(
+    (ref) => (uri) => launchUrl(uri));
