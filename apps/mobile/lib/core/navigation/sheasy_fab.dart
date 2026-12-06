@@ -3,8 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/providers/plan_provider.dart';
 import 'package:sheasy/core/theme/colors.dart';
-import 'package:sheasy/core/theme/text_styles.dart';
-import 'package:sheasy/l10n/app_localizations.dart';
+import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
 
 class SheasyFab extends ConsumerWidget {
   const SheasyFab({super.key});
@@ -52,59 +51,6 @@ class SheasyFab extends ConsumerWidget {
   }
 }
 
-void openAddAppointmentSheet(BuildContext context) {
-  showModalBottomSheet<void>(
-    context: context,
-    isScrollControlled: true,
-    backgroundColor: context.surface,
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-    ),
-    builder: (sheetContext) => const _AddAppointmentSheet(),
-  );
-}
-
-class _AddAppointmentSheet extends StatelessWidget {
-  const _AddAppointmentSheet();
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return Padding(
-      padding: EdgeInsets.only(
-        top: 24,
-        left: 20,
-        right: 20,
-        bottom: 24 + MediaQuery.of(context).viewInsets.bottom,
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Container(
-            alignment: Alignment.center,
-            child: Container(
-              width: 36,
-              height: 4,
-              decoration: BoxDecoration(
-                color: context.buttonBorder,
-                borderRadius: BorderRadius.circular(2),
-              ),
-            ),
-          ),
-          const SizedBox(height: 16),
-          Text(
-            l10n.add_appointment_title,
-            style: AppTextStyles.cardValue().copyWith(color: context.textPrimary),
-          ),
-          const SizedBox(height: 8),
-          Text(
-            l10n.add_appointment_stub_hint,
-            style: AppTextStyles.statCaption().copyWith(color: context.textSecondary),
-          ),
-          const SizedBox(height: 24),
-        ],
-      ),
-    );
-  }
-}
+/// SHEASY tap → manual appointment form (UI-26). Long press stays the Free
+/// stub (unchanged).
+void openAddAppointmentSheet(BuildContext context) => showAppointmentForm(context);

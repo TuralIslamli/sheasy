@@ -1,0 +1,322 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/api/api_models.dart';
+import 'package:sheasy/core/theme/text_styles.dart';
+import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/labeled_text_field.dart';
+import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
+import 'package:sheasy/features/onboarding/domain/profile_format.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
+
+/// What the master chose in the «Müştəri» block.
+sealed class ClientChoice {
+  const ClientChoice();
+}
+
+class ExistingClient extends ClientChoice {
+  const ExistingClient(this.client);
+  final ClientRef client;
+}
+
+/// Inline new client: name 2–60 + optional `+994` phone (UI-26 rule 4).
+class NewClient extends ClientChoice {
+  const NewClient(this.name, this.phoneDigits);
+  final String name;
+  final String phoneDigits;
+
+  bool get isValid =>
+      name.trim().length >= 2 &&
+      name.trim().length <= 60 &&
+      (phoneDigits.isEmpty || phoneDigits.length == 9);
+}
+
+/// M4 §1: search (debounce 300 ms) → result rows + «Yeni müştəri: «q»»;
+/// a selected client is a row with ✕; new client = name + phone card.
+class ClientPicker extends ConsumerStatefulWidget {
+  const ClientPicker({
+    super.key,
+    required this.value,
+    required this.onChanged,
+    this.error,
+    this.enabled = true,
+  });
+
+  final ClientChoice? value;
+  final ValueChanged<ClientChoice?> onChanged;
+  final String? error;
+  final bool enabled;
+
+  @override
+  ConsumerState<ClientPicker> createState() => _ClientPickerState();
+}
+
+class _ClientPickerState extends ConsumerState<ClientPicker> {
+  final _query = TextEditingController();
+  final _name = TextEditingController();
+  final _phone = TextEditingController();
+  Timer? _debounce;
+  List<ClientRef> _results = const [];
+  int _requestSeq = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    final v = widget.value;
+    if (v is NewClient) {
+      _name.text = v.name;
+      _phone.text = formatPhoneDigits(v.phoneDigits);
+    }
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _query.dispose();
+    _name.dispose();
+    _phone.dispose();
+    super.dispose();
+  }
+
+  void _onQuery(String q) {
+    _debounce?.cancel();
+    setState(() {});
+    final query = q.trim();
+    if (query.isEmpty) {
+      setState(() => _results = const []);
+      return;
+    }
+    _debounce = Timer(const Duration(milliseconds: 300), () async {
+      final seq = ++_requestSeq;
+      try {
+        final found = await ref
+            .read(appointmentsRepositoryProvider)
+            .searchClients(query.length > 60 ? query.substring(0, 60) : query);
+        if (mounted && seq == _requestSeq) setState(() => _results = found);
+      } catch (_) {
+        if (mounted && seq == _requestSeq) setState(() => _results = const []);
+      }
+    });
+  }
+
+  void _newClient() {
+    final q = _query.text.trim();
+    final digits = phoneDigits(q);
+    // A typed number goes to the phone field, a typed name to the name field.
+    final isPhone = RegExp(r'^[\d\s+()-]+$').hasMatch(q) && digits.length >= 3;
+    _name.text = isPhone ? '' : q;
+    _phone.text = isPhone ? formatPhoneDigits(digits) : '';
+    _emitNew();
+  }
+
+  void _emitNew() =>
+      widget.onChanged(NewClient(_name.text, phoneDigits(_phone.text)));
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final t = context.tokens;
+    final v = widget.value;
+
+    final Widget body;
+    if (v is ExistingClient) {
+      body = _Card(children: [
+        _ClientRow(
+          client: v.client,
+          trailing: IconButton(
+            tooltip: l.close,
+            icon: Icon(LucideIcons.x, size: AppSize.iconMd, color: t.textSecondary),
+            onPressed: widget.enabled ? () => widget.onChanged(null) : null,
+          ),
+        ),
+      ]);
+    } else if (v is NewClient) {
+      body = _Card(padding: const EdgeInsets.all(AppSpace.s4), children: [
+        LabeledTextField(
+          label: l.appt_new_client,
+          controller: _name,
+          readOnly: !widget.enabled,
+          textCapitalization: TextCapitalization.words,
+          onChanged: (_) => _emitNew(),
+        ),
+        const SizedBox(height: AppSpace.s2),
+        LabeledTextField(
+          label: l.appt_phone_optional,
+          controller: _phone,
+          readOnly: !widget.enabled,
+          hint: '50 123-45-67',
+          keyboardType: TextInputType.phone,
+          inputFormatters: [AzPhoneInputFormatter()],
+          onChanged: (_) => _emitNew(),
+          prefix: Padding(
+            padding: const EdgeInsets.only(left: AppSpace.s4, right: AppSpace.s3),
+            child: Text('+994',
+                style: AppTextStyles.bodyMd().copyWith(color: t.textPrimary)),
+          ),
+        ),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: TextButton(
+            style: TextButton.styleFrom(
+              padding: EdgeInsets.zero,
+              minimumSize: const Size(0, AppSize.touchTargetMin),
+              foregroundColor: t.textAccent,
+            ),
+            onPressed: widget.enabled ? () => widget.onChanged(null) : null,
+            child: Text(l.appt_pick_existing, style: AppTextStyles.labelLg()),
+          ),
+        ),
+      ]);
+    } else {
+      final q = _query.text.trim();
+      body = Column(children: [
+        TextField(
+          controller: _query,
+          enabled: widget.enabled,
+          onChanged: _onQuery,
+          style: AppTextStyles.bodyMd().copyWith(color: t.textPrimary),
+          decoration: InputDecoration(
+            hintText: l.appt_client_search,
+            hintStyle: AppTextStyles.bodyMd().copyWith(color: t.textSecondary),
+            prefixIcon: Icon(LucideIcons.search, size: AppSize.iconMd, color: t.textSecondary),
+            filled: true,
+            fillColor: t.bgSurface,
+            enabledBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+              borderSide: BorderSide(
+                  color: widget.error != null ? t.statusError : t.borderStrong,
+                  width: widget.error != null ? 2 : 1),
+            ),
+            focusedBorder: OutlineInputBorder(
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+              borderSide: BorderSide(color: t.borderFocus, width: 2),
+            ),
+          ),
+        ),
+        if (q.isNotEmpty) ...[
+          const SizedBox(height: AppSpace.s2),
+          _Card(children: [
+            for (final c in _results)
+              InkWell(
+                onTap: () => widget.onChanged(ExistingClient(c)),
+                child: _ClientRow(client: c),
+              ),
+            InkWell(
+              onTap: _newClient,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 52),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpace.s4),
+                  child: Row(children: [
+                    Icon(LucideIcons.plus, size: AppSize.iconMd, color: t.textAccent),
+                    const SizedBox(width: AppSpace.s3),
+                    Expanded(
+                      child: Text(l.appt_new_client_q(q),
+                          style: AppTextStyles.labelLg().copyWith(color: t.textAccent)),
+                    ),
+                  ]),
+                ),
+              ),
+            ),
+          ]),
+        ],
+      ]);
+    }
+
+    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      body,
+      if (widget.error != null) FieldError(widget.error!),
+    ]);
+  }
+}
+
+/// Error line under a block: icon + text, live region.
+class FieldError extends StatelessWidget {
+  const FieldError(this.text, {super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpace.s2),
+      child: Semantics(
+        liveRegion: true,
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(LucideIcons.circleAlert, size: AppSize.iconSm, color: t.statusError),
+          const SizedBox(width: AppSpace.s1),
+          Expanded(
+            child: Text(text,
+                style: AppTextStyles.labelSm().copyWith(color: t.statusError)),
+          ),
+        ]),
+      ),
+    );
+  }
+}
+
+class _Card extends StatelessWidget {
+  const _Card({required this.children, this.padding = EdgeInsets.zero});
+
+  final List<Widget> children;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Container(
+      width: double.infinity,
+      padding: padding,
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: t.bgSurface,
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        border: Border.all(color: t.borderDefault),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
+    );
+  }
+}
+
+class _ClientRow extends StatelessWidget {
+  const _ClientRow({required this.client, this.trailing});
+
+  final ClientRef client;
+  final Widget? trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final words = client.name.trim().split(RegExp(r'\s+'));
+    final initials = words.take(2).map((w) => w.isEmpty ? '' : w[0].toUpperCase()).join();
+    final phone = client.phoneNumber;
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 56),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: AppSpace.s4, vertical: AppSpace.s2),
+        child: Row(children: [
+          CircleAvatar(
+            radius: 18,
+            backgroundColor: t.bgAccentSubtle,
+            child: Text(initials,
+                style: AppTextStyles.labelSm().copyWith(color: t.textAccent)),
+          ),
+          const SizedBox(width: AppSpace.s3),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(client.name,
+                  style: AppTextStyles.labelLg().copyWith(color: t.textPrimary)),
+              if (phone != null)
+                Text('+994 ${formatPhoneDigits(phoneDigits(phone))}',
+                    style: AppTextStyles.bodySm().copyWith(color: t.textSecondary)),
+            ]),
+          ),
+          if (trailing != null) trailing!,
+        ]),
+      ),
+    );
+  }
+}

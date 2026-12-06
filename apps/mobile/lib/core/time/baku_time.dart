@@ -11,3 +11,11 @@ tz.TZDateTime toBaku(DateTime t) =>
     tz.TZDateTime.from(t, tz.getLocation('Asia/Baku'));
 
 String formatBakuTime(DateTime t) => DateFormat('HH:mm').format(toBaku(t));
+
+/// A Baku wall-clock day + minutes from midnight → API `date-time` in UTC
+/// without milliseconds: 2026-12-02 10:00 → `2026-12-02T06:00:00Z`.
+String bakuToUtcIso(DateTime day, int minutes) {
+  final local = tz.TZDateTime(tz.getLocation('Asia/Baku'), day.year, day.month,
+      day.day, minutes ~/ 60, minutes % 60);
+  return DateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'").format(local.toUtc());
+}

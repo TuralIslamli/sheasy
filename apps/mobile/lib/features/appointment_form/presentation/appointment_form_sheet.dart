@@ -1,0 +1,508 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/api/api_error.dart';
+import 'package:sheasy/core/api/api_models.dart' show ClientRef, Service;
+import 'package:sheasy/core/navigation/main_shell.dart';
+import 'package:sheasy/core/theme/text_styles.dart';
+import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/time/baku_time.dart';
+import 'package:sheasy/core/widgets/labeled_text_field.dart';
+import 'package:sheasy/core/widgets/primary_button.dart';
+import 'package:sheasy/core/widgets/time_wheel.dart';
+import 'package:sheasy/features/appointment_form/presentation/client_picker.dart';
+import 'package:sheasy/features/calendar/domain/appointment.dart';
+import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.dart';
+import 'package:sheasy/features/services/domain/service_format.dart';
+import 'package:sheasy/features/services/domain/services_providers.dart';
+import 'package:sheasy/features/services/presentation/widgets/duration_picker.dart';
+import 'package:sheasy/features/services/presentation/widgets/money_field.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
+
+/// New appointment (SHEASY tap) or edit of a scheduled one (UI-26, M4).
+/// [now] is injectable for tests.
+Future<void> showAppointmentForm(BuildContext context,
+        {Appointment? appointment, DateTime? now}) =>
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: context.tokens.bgSurface,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (_) => AppointmentFormSheet(appointment: appointment, now: now),
+    );
+
+enum _Open { none, time, duration }
+
+class AppointmentFormSheet extends ConsumerStatefulWidget {
+  const AppointmentFormSheet({super.key, this.appointment, this.now});
+
+  final Appointment? appointment;
+  final DateTime? now;
+
+  @override
+  ConsumerState<AppointmentFormSheet> createState() => _AppointmentFormSheetState();
+}
+
+class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
+  Appointment? get _orig => widget.appointment;
+
+  ClientChoice? _client;
+  String? _serviceId;
+  bool _custom = false;
+  late final _serviceName = TextEditingController();
+  late DateTime _day;
+  late int _time; // minutes from midnight, 5-minute grid
+  int _duration = 60;
+  final _price = TextEditingController();
+  final _notes = TextEditingController();
+  _Open _open = _Open.none;
+  bool _showErrors = false;
+  bool _busy = false;
+  ApiError? _failure;
+
+  @override
+  void initState() {
+    super.initState();
+    final a = _orig;
+    if (a == null) {
+      final now = toBaku(widget.now ?? DateTime.now());
+      _day = DateTime(now.year, now.month, now.day);
+      // Next 5-minute slot.
+      _time = ((now.hour * 60 + now.minute + 4) ~/ 5 * 5).clamp(0, 23 * 60 + 55);
+      return;
+    }
+    _client = ExistingClient(
+        ClientRef(id: a.clientId, name: a.clientName, phoneNumber: a.clientPhone));
+    _serviceId = a.serviceId;
+    _custom = a.serviceId == null;
+    _serviceName.text = a.serviceName;
+    final b = a.startBaku;
+    _day = DateTime(b.year, b.month, b.day);
+    _time = b.hour * 60 + b.minute;
+    _duration = a.durationMinutes;
+    _price.text = moneyToInput(a.priceAmount);
+    _notes.text = a.notes ?? '';
+  }
+
+  @override
+  void dispose() {
+    _serviceName.dispose();
+    _price.dispose();
+    _notes.dispose();
+    super.dispose();
+  }
+
+  bool get _clientOk => switch (_client) {
+        ExistingClient() => true,
+        final NewClient c => c.isValid,
+        null => false,
+      };
+  bool get _serviceOk =>
+      _custom ? _serviceName.text.trim().isNotEmpty : _serviceId != null;
+  String? get _priceApi => parseMoneyInput(_price.text);
+  bool get _priceOk => _price.text.trim().isEmpty || _priceApi != null;
+  bool get _isEmpty =>
+      _client == null && _serviceId == null && !_custom && _price.text.isEmpty;
+  bool get _canSave =>
+      !_isEmpty && _priceOk && (!_showErrors || (_clientOk && _serviceOk));
+
+  void _pickService(Service s) => setState(() {
+        _custom = false;
+        _serviceId = s.id;
+        // Prefill from the service; both stay editable (UI-26 AC3).
+        _duration = s.durationMinutes;
+        _price.text = moneyToInput(s.priceAmount);
+      });
+
+  Map<String, Object?> _createBody() => {
+        ...switch (_client!) {
+          ExistingClient(:final client) => {'clientId': client.id},
+          NewClient(:final name, :final phoneDigits) => {
+              'client': {
+                'name': name.trim(),
+                if (phoneDigits.isNotEmpty) 'phoneNumber': '+994$phoneDigits',
+              }
+            },
+        },
+        if (_custom) 'serviceName': _serviceName.text.trim() else 'serviceId': _serviceId,
+        'durationMinutes': _duration,
+        if (_priceApi != null) 'priceAmount': _priceApi,
+        'startsAt': bakuToUtcIso(_day, _time),
+        if (_notes.text.trim().isNotEmpty) 'notes': _notes.text.trim(),
+      };
+
+  /// Changed fields only (UI-26 rule 3).
+  Map<String, Object?> _patchBody(Appointment a) {
+    final client = _client;
+    final startsAt = bakuToUtcIso(_day, _time);
+    final serviceChanged = _custom ? a.serviceId != null : _serviceId != a.serviceId;
+    final notes = _notes.text.trim();
+    return {
+      if (client is ExistingClient && client.client.id != a.clientId)
+        'clientId': client.client.id,
+      if (serviceChanged) 'serviceId': _custom ? null : _serviceId,
+      if (_custom && (serviceChanged || _serviceName.text.trim() != a.serviceName))
+        'serviceName': _serviceName.text.trim(),
+      // After a service change the server re-applies its defaults; send the
+      // values shown in the form so what the master sees is what is saved.
+      if (serviceChanged || _duration != a.durationMinutes) 'durationMinutes': _duration,
+      if (_priceApi != null && (serviceChanged || _priceApi != a.priceAmount))
+        'priceAmount': _priceApi,
+      if (startsAt != bakuToUtcIso(a.day, a.startBaku.hour * 60 + a.startBaku.minute))
+        'startsAt': startsAt,
+      if (notes != (a.notes ?? '')) 'notes': notes.isEmpty ? null : notes,
+    };
+  }
+
+  Future<void> _save({bool allowOverlap = false}) async {
+    if (!_clientOk || !_serviceOk) {
+      setState(() => _showErrors = true);
+      return;
+    }
+    final a = _orig;
+    final repo = ref.read(appointmentsRepositoryProvider);
+    final body = a == null ? _createBody() : _patchBody(a);
+    if (a != null && body.isEmpty) {
+      Navigator.of(context).pop();
+      return;
+    }
+    if (allowOverlap) body['allowOverlap'] = true;
+    setState(() {
+      _busy = true;
+      _failure = null;
+    });
+    try {
+      final saved = a == null ? await repo.create(body) : await repo.update(a.id, body);
+      // UI-26 rule 5: show and refresh the appointment's day in the Calendar.
+      ref.invalidate(appointmentsProvider);
+      ref.read(calendarFocusDayProvider.notifier).state = saved.day;
+      ref.read(mainTabIndexProvider.notifier).state = 1;
+      if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+    } on ApiError catch (e) {
+      if (!mounted) return;
+      setState(() => _busy = false);
+      if (e.code == 'APPOINTMENT_OVERLAP' && !allowOverlap) {
+        if (await _confirmOverlap(e) && mounted) await _save(allowOverlap: true);
+      } else {
+        setState(() => _failure = e);
+      }
+    }
+  }
+
+  /// `appt_overlap_confirm` with the conflicting appointment as the body.
+  Future<bool> _confirmOverlap(ApiError e) async {
+    final l = AppLocalizations.of(context);
+    final conflicts = (e.details?['conflicts'] as List?) ?? const [];
+    String body = '';
+    if (conflicts.isNotEmpty && conflicts.first is Map) {
+      final c = conflicts.first as Map;
+      final starts = DateTime.tryParse('${c['startsAt']}');
+      final ends = DateTime.tryParse('${c['endsAt']}');
+      if (starts != null && ends != null) {
+        body = '${formatBakuTime(starts)} – ${formatBakuTime(ends)}';
+      }
+      // The error carries only id and times; name and service come from
+      // GET /v1/appointments/{id} (best-effort).
+      try {
+        final other =
+            await ref.read(appointmentsRepositoryProvider).get('${c['id']}');
+        body = '${other.timeLabel} · ${other.clientName} · ${other.serviceName}';
+      } catch (_) {}
+    }
+    if (!mounted) return false;
+    final t = context.tokens;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: t.bgSurface,
+        title: Text(l.appt_overlap_confirm,
+            style: AppTextStyles.titleSm().copyWith(color: t.textPrimary)),
+        content: body.isEmpty
+            ? null
+            : Text(body, style: AppTextStyles.bodyMd().copyWith(color: t.textSecondary)),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(l.back),
+          ),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: t.accentFill),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: Text(l.appt_save_anyway),
+          ),
+        ],
+      ),
+    );
+    return ok == true;
+  }
+
+  Future<void> _pickDate() async {
+    final now = toBaku(widget.now ?? DateTime.now());
+    final today = DateTime(now.year, now.month, now.day);
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: _day,
+      // API: startsAt within now ± 365 days.
+      firstDate: today.subtract(const Duration(days: 364)),
+      lastDate: today.add(const Duration(days: 364)),
+    );
+    if (picked != null) setState(() => _day = picked);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final t = context.tokens;
+    final services = ref.watch(servicesProvider).valueOrNull ?? const <Service>[];
+    final active = [
+      for (final s in services)
+        if (s.isActive || s.id == _orig?.serviceId) s
+    ];
+    final labels = CalendarLabels(l);
+    final label = AppTextStyles.labelSm().copyWith(color: t.textSecondary);
+    Text head(String s) => Text(s.toUpperCase(), style: label);
+
+    return Padding(
+      padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Padding(
+          padding: const EdgeInsets.only(left: AppSpace.s5, right: AppSpace.s3, top: AppSpace.s2),
+          child: SizedBox(
+            height: 52,
+            child: Row(children: [
+              Expanded(
+                child: Text(_orig == null ? l.appt_new : l.appt_edit_title,
+                    style: AppTextStyles.titleLg().copyWith(color: t.textPrimary)),
+              ),
+              IconButton(
+                tooltip: l.close,
+                icon: Icon(LucideIcons.x, color: t.textPrimary),
+                onPressed: _busy ? null : () => Navigator.of(context).pop(),
+              ),
+            ]),
+          ),
+        ),
+        Flexible(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(AppSpace.s5, AppSpace.s2, AppSpace.s5, AppSpace.s5),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              head(l.appt_client),
+              const SizedBox(height: AppSpace.s2),
+              ClientPicker(
+                value: _client,
+                enabled: !_busy,
+                error: _showErrors && !_clientOk ? l.err_appt_client : null,
+                onChanged: (c) => setState(() => _client = c),
+              ),
+              const SizedBox(height: AppSpace.s5),
+              head(l.appt_service),
+              const SizedBox(height: AppSpace.s2),
+              Wrap(spacing: AppSpace.s2, runSpacing: AppSpace.s2, children: [
+                for (final s in active)
+                  _Chip(
+                    label: s.name,
+                    selected: !_custom && _serviceId == s.id,
+                    onTap: _busy ? null : () => _pickService(s),
+                  ),
+                _Chip(
+                  label: '+ ${l.appt_other_service}',
+                  selected: _custom,
+                  onTap: _busy
+                      ? null
+                      : () => setState(() {
+                            _custom = true;
+                            _serviceId = null;
+                          }),
+                ),
+              ]),
+              if (_custom) ...[
+                const SizedBox(height: AppSpace.s3),
+                LabeledTextField(
+                  label: l.service_name,
+                  controller: _serviceName,
+                  readOnly: _busy,
+                  hint: l.service_name_hint,
+                  textCapitalization: TextCapitalization.sentences,
+                  inputFormatters: [LengthLimitingTextInputFormatter(60)],
+                  onChanged: (_) => setState(() {}),
+                ),
+              ],
+              if (_showErrors && !_serviceOk) FieldError(l.err_appt_service),
+              const SizedBox(height: AppSpace.s5),
+              Row(children: [
+                Expanded(
+                  child: _Select(
+                    caption: l.appt_date,
+                    value: labels.dayMonth(_day),
+                    onTap: _busy ? null : _pickDate,
+                  ),
+                ),
+                const SizedBox(width: AppSpace.s3),
+                Expanded(
+                  child: _Select(
+                    caption: l.appt_time,
+                    value: _hhmm(_time),
+                    active: _open == _Open.time,
+                    onTap: _busy ? null : () => _toggle(_Open.time),
+                  ),
+                ),
+              ]),
+              if (_open == _Open.time)
+                TimeWheel(
+                  minutes: _time,
+                  step: 5,
+                  onChanged: (m) => setState(() => _time = m),
+                ),
+              const SizedBox(height: AppSpace.s5),
+              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 24),
+                    child: _Select(
+                      caption: l.appt_duration,
+                      value: formatDuration(l, _duration),
+                      active: _open == _Open.duration,
+                      onTap: _busy ? null : () => _toggle(_Open.duration),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AppSpace.s3),
+                Expanded(
+                  child: MoneyField(
+                    controller: _price,
+                    readOnly: _busy,
+                    invalid: !_priceOk,
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+              ]),
+              if (_open == _Open.duration)
+                DurationPicker(
+                  value: _duration,
+                  onChanged: (m) => setState(() => _duration = m),
+                ),
+              const SizedBox(height: AppSpace.s4),
+              LabeledTextField(
+                label: l.appt_notes,
+                controller: _notes,
+                readOnly: _busy,
+                hint: l.appt_notes_placeholder,
+                maxLength: 500,
+                maxLines: 4,
+                textCapitalization: TextCapitalization.sentences,
+                onChanged: (_) => setState(() {}),
+              ),
+            ]),
+          ),
+        ),
+        Container(
+          decoration: BoxDecoration(border: Border(top: BorderSide(color: t.borderDefault))),
+          padding: const EdgeInsets.fromLTRB(AppSpace.s5, AppSpace.s3, AppSpace.s5, AppSpace.s5),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            if (_failure != null)
+              Padding(
+                padding: const EdgeInsets.only(bottom: AppSpace.s3),
+                child: FieldError(_failure!.isOffline
+                    ? l.err_network
+                    : apiErrorText(l, _failure!.messageKey)),
+              ),
+            PrimaryButton(
+              label: l.save,
+              busy: _busy,
+              onPressed: _canSave ? () => _save() : null,
+            ),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  void _toggle(_Open o) => setState(() => _open = _open == o ? _Open.none : o);
+
+  static String _hhmm(int m) =>
+      '${(m ~/ 60).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}';
+}
+
+/// Select field: caption + value, tap opens a picker (M4 §3–4).
+class _Select extends StatelessWidget {
+  const _Select({required this.caption, required this.value, this.onTap, this.active = false});
+
+  final String caption;
+  final String value;
+  final VoidCallback? onTap;
+  final bool active;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Semantics(
+      button: true,
+      label: '$caption $value',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(AppRadius.lg),
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: AppSize.buttonHeight),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpace.s4, vertical: AppSpace.s2),
+          decoration: BoxDecoration(
+            color: t.bgSurface,
+            borderRadius: BorderRadius.circular(AppRadius.lg),
+            border: Border.all(color: active ? t.borderFocus : t.borderStrong),
+            boxShadow: active ? [BoxShadow(color: t.borderFocus, spreadRadius: 1)] : null,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(caption, style: AppTextStyles.labelSm().copyWith(color: t.textSecondary)),
+              Text(value, style: AppTextStyles.titleSm().copyWith(color: t.textPrimary)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Chip extends StatelessWidget {
+  const _Chip({required this.label, required this.selected, required this.onTap});
+
+  final String label;
+  final bool selected;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Semantics(
+      button: true,
+      selected: selected,
+      excludeSemantics: true,
+      label: label,
+      onTap: onTap,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(999),
+        onTap: onTap,
+        child: Container(
+          constraints: const BoxConstraints(minHeight: AppSize.touchTargetMin),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpace.s4),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: selected ? t.accentFill : t.bgSurfaceRaised,
+            borderRadius: BorderRadius.circular(999),
+            border: Border.all(color: selected ? t.accentFill : t.borderStrong),
+          ),
+          child: Text(label,
+              style: AppTextStyles.labelLg()
+                  .copyWith(color: selected ? t.textOnAccent : t.textPrimary)),
+        ),
+      ),
+    );
+  }
+}

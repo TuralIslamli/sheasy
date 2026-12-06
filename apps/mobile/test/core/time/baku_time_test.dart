@@ -17,4 +17,9 @@ void main() {
     final utc = DateTime.utc(2026, 12, 2, 22, 30);
     expect(formatBakuTime(utc.toLocal()), '02:30');
   });
+
+  test('Baku 2026-12-02 10:00 → 2026-12-02T06:00:00Z (UI-26)', () {
+    expect(bakuToUtcIso(DateTime(2026, 12, 2), 600), '2026-12-02T06:00:00Z');
+    expect(bakuToUtcIso(DateTime(2026, 12, 3), 2 * 60 + 5), '2026-12-02T22:05:00Z');
+  });
 }

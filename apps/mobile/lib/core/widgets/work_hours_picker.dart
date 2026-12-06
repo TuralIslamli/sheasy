@@ -1,8 +1,8 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/time_wheel.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 /// Working days + one start/end pair (A-onboarding §5; reused in UI-24).
@@ -138,9 +138,10 @@ class _WorkHoursPickerState extends State<WorkHoursPicker> {
       );
     }
 
-    Widget wheel(_Field f) => _TimeWheel(
+    Widget wheel(_Field f) => TimeWheel(
           key: ValueKey(f),
           minutes: f == _Field.start ? v.start : v.end,
+          step: 15,
           onChanged: (m) => _set(f, m),
         );
 
@@ -219,54 +220,6 @@ class _DayChip extends StatelessWidget {
           ),
         ),
       ),
-    );
-  }
-}
-
-/// 15-minute wheel, 00:00–23:45.
-class _TimeWheel extends StatefulWidget {
-  const _TimeWheel({super.key, required this.minutes, required this.onChanged});
-
-  final int minutes;
-  final ValueChanged<int> onChanged;
-
-  @override
-  State<_TimeWheel> createState() => _TimeWheelState();
-}
-
-class _TimeWheelState extends State<_TimeWheel> {
-  static const _steps = [0, 15, 30, 45];
-  late final _hours = FixedExtentScrollController(initialItem: widget.minutes ~/ 60);
-  late final _mins = FixedExtentScrollController(
-      initialItem: _steps.indexOf(widget.minutes % 60).clamp(0, 3));
-
-  @override
-  void dispose() {
-    _hours.dispose();
-    _mins.dispose();
-    super.dispose();
-  }
-
-  void _emit() => widget.onChanged(
-      _hours.selectedItem * 60 + _steps[_mins.selectedItem.clamp(0, 3)]);
-
-  @override
-  Widget build(BuildContext context) {
-    final style = AppTextStyles.titleSm().copyWith(color: context.tokens.textPrimary);
-    Widget picker(FixedExtentScrollController c, List<String> items) => Expanded(
-          child: CupertinoPicker(
-            scrollController: c,
-            itemExtent: 36,
-            onSelectedItemChanged: (_) => _emit(),
-            children: [for (final i in items) Center(child: Text(i, style: style))],
-          ),
-        );
-    return SizedBox(
-      height: 160,
-      child: Row(children: [
-        picker(_hours, [for (var h = 0; h < 24; h++) h.toString().padLeft(2, '0')]),
-        picker(_mins, [for (final m in _steps) m.toString().padLeft(2, '0')]),
-      ]),
     );
   }
 }

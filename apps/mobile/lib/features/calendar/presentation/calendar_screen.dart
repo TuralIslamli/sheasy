@@ -120,6 +120,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
 
   @override
   Widget build(BuildContext context) {
+    // UI-26 rule 5: after a save, show the appointment's day.
+    ref.listen(calendarFocusDayProvider, (_, day) {
+      if (day != null) _selectDay(day);
+    });
     final range = _range;
     final async = ref.watch(appointmentsProvider(range));
 
