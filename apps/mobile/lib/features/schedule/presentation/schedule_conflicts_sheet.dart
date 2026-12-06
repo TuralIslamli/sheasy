@@ -1,0 +1,206 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/api/api_error.dart';
+import 'package:sheasy/core/theme/text_styles.dart';
+import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/state_message.dart';
+import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
+import 'package:sheasy/features/clients/domain/clients_providers.dart';
+import 'package:sheasy/features/schedule/domain/days_off_models.dart';
+import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
+import 'package:sheasy/features/schedule/presentation/conflict_list_item.dart';
+import 'package:sheasy/features/schedule/presentation/sheet_helpers.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
+
+/// Opens the conflicts list; [from] / [to] repeat the range that produced
+/// [initial] so a re-fetch asks the same question (null = server default).
+Future<void> showScheduleConflictsSheet(
+  BuildContext context, {
+  required ScheduleConflicts initial,
+  DateTime? from,
+  DateTime? to,
+}) =>
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: context.tokens.bgSurface,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (_) =>
+          ScheduleConflictsSheet(initial: initial, from: from, to: to),
+    );
+
+/// Appointments that no longer fit the schedule (D-49: shown, never cancelled
+/// automatically). Actions happen in the appointment detail (UI-25); on return
+/// the list is fetched again.
+class ScheduleConflictsSheet extends ConsumerStatefulWidget {
+  const ScheduleConflictsSheet({
+    super.key,
+    required this.initial,
+    this.from,
+    this.to,
+  });
+
+  final ScheduleConflicts initial;
+  final DateTime? from;
+  final DateTime? to;
+
+  @override
+  ConsumerState<ScheduleConflictsSheet> createState() =>
+      _ScheduleConflictsSheetState();
+}
+
+class _ScheduleConflictsSheetState
+    extends ConsumerState<ScheduleConflictsSheet> {
+  late ScheduleConflicts _data = widget.initial;
+  bool _failed = false;
+  bool _loading = false;
+
+  Future<void> _reload() async {
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
+    try {
+      final next = await ref
+          .read(daysOffRepositoryProvider)
+          .conflicts(from: widget.from, to: widget.to);
+      if (!mounted) return;
+      if (next.total == 0) {
+        // Nothing left to show: close instead of an empty sheet.
+        Navigator.of(context).pop();
+        return;
+      }
+      setState(() {
+        _data = next;
+        _loading = false;
+      });
+    } on ApiError {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _failed = true;
+      });
+    }
+  }
+
+  /// The detail sheet reads its appointment from a calendar range provider,
+  /// so the appointment's own day is loaded first (same as UI-27 history).
+  Future<void> _open(ScheduleConflict c) async {
+    final l = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final range = DateRange(c.localDate, c.localDate);
+    try {
+      final day = await ref.read(appointmentsProvider(range).future);
+      final a = day.where((x) => x.id == c.appointmentId).firstOrNull;
+      if (a == null) {
+        messenger.showSnackBar(SnackBar(content: Text(l.error_generic)));
+        await _reload();
+        return;
+      }
+      if (!mounted) return;
+      await showAppointmentDetail(context, appointment: a, range: range);
+    } catch (_) {
+      messenger.showSnackBar(SnackBar(content: Text(l.error_generic)));
+      return;
+    }
+    if (mounted) await _reload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final t = context.tokens;
+    return Column(mainAxisSize: MainAxisSize.min, children: [
+      SheetGrabBar(t: t),
+      SheetHeader(title: l.conflicts_title, t: t),
+      Flexible(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+              AppSpace.screenX, AppSpace.s2, AppSpace.screenX, AppSpace.s4),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            if (_failed)
+              StateMessage(
+                icon: LucideIcons.wifiOff,
+                error: true,
+                title: l.error_generic,
+                action: SecondaryButton(
+                    label: l.retry,
+                    icon: LucideIcons.refreshCw,
+                    onPressed: _reload),
+              )
+            else ...[
+              if (_data.total > 0)
+                Text(l.conflicts_body(_data.total),
+                    style: AppTextStyles.bodyMd()
+                        .copyWith(color: t.textPrimary)),
+              const SizedBox(height: AppSpace.s2),
+              for (var i = 0; i < _data.items.length; i++)
+                ConflictListItem(
+                  conflict: _data.items[i],
+                  last: i == _data.items.length - 1 && _data.hidden == 0,
+                  onOpen: () => _open(_data.items[i]),
+                  onCall: _data.items[i].clientPhone == null
+                      ? null
+                      : () => ref.read(telLauncherProvider)(
+                          Uri(scheme: 'tel', path: _data.items[i].clientPhone)),
+                ),
+              if (_data.hidden > 0)
+                Padding(
+                  padding: const EdgeInsets.only(top: AppSpace.s3),
+                  child: Center(
+                    child: Text(l.conflicts_more(_data.hidden),
+                        style: AppTextStyles.labelSm()
+                            .copyWith(color: t.textSecondary)),
+                  ),
+                ),
+              if (_loading)
+                const Padding(
+                  padding: EdgeInsets.only(top: AppSpace.s3),
+                  child: Center(
+                      child: SizedBox.square(
+                          dimension: 20,
+                          child: CircularProgressIndicator(strokeWidth: 2))),
+                ),
+            ],
+          ]),
+        ),
+      ),
+      Container(
+        decoration:
+            BoxDecoration(border: Border(top: BorderSide(color: t.borderDefault))),
+        padding: EdgeInsets.fromLTRB(AppSpace.screenX, AppSpace.s3,
+            AppSpace.screenX, AppSpace.s3 + MediaQuery.of(context).padding.bottom),
+        child: SecondaryButton(
+            label: l.close,
+            icon: LucideIcons.x,
+            onPressed: () => Navigator.of(context).pop()),
+      ),
+    ]);
+  }
+}
+
+/// Asks the server which appointments fall outside the schedule in
+/// [from]…[to] (default range when null) and opens the sheet if there are
+/// any. The check is best effort: a failed request shows nothing.
+Future<void> checkScheduleConflicts(
+  BuildContext context,
+  WidgetRef ref, {
+  DateTime? from,
+  DateTime? to,
+}) async {
+  ScheduleConflicts found;
+  try {
+    found = await ref.read(daysOffRepositoryProvider).conflicts(from: from, to: to);
+  } on ApiError {
+    return;
+  }
+  if (!context.mounted) return;
+  ref.invalidate(scheduleConflictsProvider);
+  if (found.total == 0) return;
+  await showScheduleConflictsSheet(context, initial: found, from: from, to: to);
+  if (context.mounted) ref.invalidate(scheduleConflictsProvider);
+}

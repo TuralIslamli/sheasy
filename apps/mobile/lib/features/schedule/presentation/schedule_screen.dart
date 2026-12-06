@@ -3,14 +3,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
 import 'package:sheasy/features/schedule/domain/working_hours_models.dart';
 import 'package:sheasy/features/schedule/domain/working_hours_providers.dart';
+import 'package:sheasy/features/schedule/presentation/conflicts_banner.dart';
 import 'package:sheasy/features/schedule/presentation/day_editor_sheet.dart';
+import 'package:sheasy/features/schedule/presentation/days_off_section.dart';
+import 'package:sheasy/features/schedule/presentation/schedule_conflicts_sheet.dart';
 import 'package:sheasy/features/schedule/presentation/working_day_row.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 /// Settings → «İş qrafiki» (UI-24, variant B, D-50).
-/// Section «Həftəlik iş saatları» + stub for «İstirahət günləri» (UI-31).
+/// Conflicts banner, «Həftəlik iş saatları» and «İstirahət günləri» (UI-31).
 class ScheduleScreen extends ConsumerWidget {
   const ScheduleScreen({super.key});
 
@@ -85,20 +89,31 @@ class _WeekView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // The banner is informational: while loading or after an error it is hidden.
+    final conflicts = ref.watch(scheduleConflictsProvider).valueOrNull;
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(
           AppSpace.screenX, AppSpace.s2, AppSpace.screenX, 112),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          if (conflicts != null && conflicts.total > 0) ...[
+            ConflictsBanner(
+              count: conflicts.total,
+              onTap: () async {
+                await showScheduleConflictsSheet(context, initial: conflicts);
+                if (context.mounted) ref.invalidate(scheduleConflictsProvider);
+              },
+            ),
+            const SizedBox(height: AppSpace.s5),
+          ],
           _SectionHeader(title: l.wh_title, t: t),
           const SizedBox(height: AppSpace.s3),
           _WeekCard(week: week, t: t, l: l),
           const SizedBox(height: AppSpace.s3),
           _InfoLine(text: l.wh_no_effect, t: t),
           const SizedBox(height: AppSpace.s6),
-          // TODO(UI-31): «İstirahət günləri» section — not in scope for UI-24.
-          _DaysOffStub(t: t),
+          const DaysOffSection(),
         ],
       ),
     );
@@ -147,7 +162,7 @@ class _WeekCard extends ConsumerWidget {
     final notifier = ref.read(workingHoursProvider.notifier);
     final currentWeek = ref.read(workingHoursProvider).valueOrNull ?? week;
 
-    await showDayEditorSheet(
+    final saved = await showDayEditorSheet(
       context,
       weekdayIndex: dayIndex,
       initial: currentWeek[dayIndex],
@@ -164,11 +179,13 @@ class _WeekCard extends ConsumerWidget {
             ),
           );
         }
-        // Rule 7: check conflicts after save (UI-31 hook point).
-        // scheduleConflictsTotalProvider is refreshed; UI-31 reads it.
-        ref.invalidate(scheduleConflictsTotalProvider);
       },
     );
+    // UI-24 rule 7 / D-49: after a saved change, list the appointments that
+    // no longer fit (default range). Nothing is cancelled.
+    if (saved != null && context.mounted) {
+      await checkScheduleConflicts(context, ref);
+    }
   }
 }
 
@@ -331,18 +348,5 @@ class _ErrorView extends StatelessWidget {
         ),
       ),
     );
-  }
-}
-
-/// Placeholder for the «İstirahət günləri» section (UI-31, out of scope).
-class _DaysOffStub extends StatelessWidget {
-  const _DaysOffStub({required this.t});
-
-  final AppTokens t;
-
-  @override
-  Widget build(BuildContext context) {
-    // TODO(UI-31): Replace with the real days-off section.
-    return const SizedBox.shrink();
   }
 }

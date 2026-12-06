@@ -1,0 +1,214 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
+import 'package:sheasy/features/schedule/presentation/conflict_list_item.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
+
+import '../auth/auth_harness.dart';
+import '../calendar/appointments_harness.dart' show appt;
+import 'schedule_harness.dart';
+
+/// Adds a day off 31.12 and lands on the conflicts sheet.
+Future<void> saveDayOff31(WidgetTester tester) async {
+  await tester.ensureVisible(find.text('İstirahət günü əlavə et'));
+  await tapText(tester, 'İstirahət günü əlavə et');
+  await tester.tap(gridDay(31));
+  await settle(tester, 3);
+  await tapText(tester, 'Saxla');
+}
+
+void main() {
+  group('after a day-off save', () {
+    testWidgets('AC5: 3 conflicts → sheet with date, time, client, service, reason, call',
+        (tester) async {
+      final launched = <Uri>[];
+      final api = ScheduleApi(
+        conflicts: conflictsBody([
+          conflict('a1'),
+          conflict('a2',
+              name: 'Aysel Hüseynova', phone: null, reason: 'outside_working_hours',
+              service: 'Pedikür', date: '2026-12-16'),
+          conflict('a3', name: 'Günay Rzayeva', phone: '+994551112233', date: '2026-12-22'),
+        ]),
+      );
+      await pumpSchedule(tester, api, launched: launched);
+      await saveDayOff31(tester);
+
+      // The check asks for max(start, today) … end.
+      expect(api.rangedConflictChecks.single.queryParameters,
+          {'from': '2026-12-31', 'to': '2026-12-31'});
+      expect(find.text('Qrafikdən kənar qeydlər'), findsOneWidget);
+      expect(find.textContaining('3 qeyd yeni qrafikə düşmür'), findsOneWidget);
+      expect(find.byType(ConflictListItem), findsNWidgets(3));
+      expect(textContaining('15 dekabr'), findsOneWidget);
+      expect(find.text('12:00 – 12:45 · Səbinə Quliyeva'), findsOneWidget);
+      expect(find.text('Manikür'), findsNWidgets(2));
+      expect(find.text('Pedikür'), findsOneWidget);
+      expect(find.text('İstirahət günü'), findsNWidgets(2)); // reason chips
+      expect(find.text('İş saatlarından kənar'), findsOneWidget);
+      // «Zəng et» only for clients with a phone.
+      expect(find.text('Zəng et'), findsNWidgets(2));
+      await tester.tap(find.text('Zəng et').first);
+      await settle(tester, 3);
+      expect(launched.single.toString(), 'tel:+994502221409');
+      // Nothing was cancelled: no status call, no write besides the day off.
+      expect(api.fake.requests.where((r) => r.uri.path.endsWith('/status')), isEmpty);
+      await drain(tester);
+    });
+
+    testWidgets('total = 0 → no sheet', (tester) async {
+      final api = ScheduleApi();
+      await pumpSchedule(tester, api);
+      await saveDayOff31(tester);
+      expect(api.rangedConflictChecks, hasLength(1));
+      expect(find.text('Qrafikdən kənar qeydlər'), findsNothing);
+      await drain(tester);
+    });
+
+    testWidgets('AC6: total 120, 100 items → 100 rows and «və daha 20 qeyd»',
+        (tester) async {
+      final api = ScheduleApi(
+        conflicts: conflictsBody(
+            [for (var i = 0; i < 100; i++) conflict('a$i', name: 'Klient $i')],
+            total: 120),
+      );
+      await pumpSchedule(tester, api);
+      await saveDayOff31(tester);
+      expect(find.textContaining('120 qeyd yeni qrafikə düşmür'), findsOneWidget);
+      expect(find.byType(ConflictListItem, skipOffstage: false), findsNWidgets(100));
+      expect(find.text('və daha 20 qeyd', skipOffstage: false), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('«Bağla» closes the sheet', (tester) async {
+      final api = ScheduleApi(conflicts: conflictsBody([conflict('a1')]));
+      await pumpSchedule(tester, api);
+      await saveDayOff31(tester);
+      await tapText(tester, 'Bağla');
+      expect(find.text('Qrafikdən kənar qeydlər'), findsNothing);
+      await drain(tester);
+    });
+  });
+
+  testWidgets('AC7: tap opens the appointment; after cancelling, 1 item less',
+      (tester) async {
+    final appts = [
+      for (final (i, id) in ['a1', 'a2', 'a3'].indexed)
+        appt(
+            id: id,
+            startsAt: '2026-12-15T0${6 + i}:00:00Z',
+            endsAt: '2026-12-15T0${6 + i}:45:00Z',
+            clientName: 'Klient $id'),
+    ];
+    final api = ScheduleApi(appointments: appts)
+      ..conflictsFn = () => conflictsBody([
+            for (final a in appts)
+              if (a['status'] == 'scheduled')
+                conflict(a['id']! as String, name: (a['client']! as Map)['name']! as String),
+          ]);
+    await pumpSchedule(tester, api);
+    await saveDayOff31(tester);
+    expect(find.byType(ConflictListItem), findsNWidgets(3));
+
+    await tester.tap(find.textContaining('Klient a1'));
+    await settle(tester, 10);
+    expect(find.byType(AppointmentDetailSheet), findsOneWidget);
+
+    await tester.tap(find.text('Ləğv et'));
+    await settle(tester, 6);
+    await tester.tap(find.descendant(
+        of: find.byType(AlertDialog), matching: find.text('Ləğv et')));
+    await settle(tester, 8);
+    expect(appts.first['status'], 'cancelled');
+
+    // Back from the detail: the sheet fetches the conflicts again.
+    await tester.tapAt(const Offset(195, 8));
+    await settle(tester, 10);
+    expect(find.byType(AppointmentDetailSheet), findsNothing);
+    expect(find.byType(ConflictListItem), findsNWidgets(2));
+    expect(find.textContaining('2 qeyd yeni qrafikə düşmür'), findsOneWidget);
+    await drain(tester);
+  });
+
+  group('banner on «İş qrafiki»', () {
+    testWidgets('AC9: total > 0 → banner with the count; tap opens the sheet',
+        (tester) async {
+      final api = ScheduleApi(conflicts: conflictsBody([conflict('a1'), conflict('a2')]));
+      await pumpSchedule(tester, api);
+      expect(find.text('2 qeyd qrafikdən kənardadır'), findsOneWidget);
+      // The default range: no query parameters.
+      expect(api.requests('GET', '/v1/me/schedule-conflicts').first.queryParameters, isEmpty);
+      await tapText(tester, '2 qeyd qrafikdən kənardadır');
+      expect(find.text('Qrafikdən kənar qeydlər'), findsOneWidget);
+      expect(find.byType(ConflictListItem), findsNWidgets(2));
+      await drain(tester);
+    });
+
+    testWidgets('total = 0 → no banner', (tester) async {
+      await pumpSchedule(tester, ScheduleApi());
+      expect(find.textContaining('qrafikdən kənardadır'), findsNothing);
+      await drain(tester);
+    });
+
+    testWidgets('a failed conflicts request hides the banner, screen stays usable',
+        (tester) async {
+      final api = ScheduleApi()..conflictsStatus = 500;
+      await pumpSchedule(tester, api);
+      expect(find.textContaining('qrafikdən kənardadır'), findsNothing);
+      expect(find.text('Həftəlik iş saatları'), findsOneWidget);
+      expect(find.text('Hələ istirahət günü yoxdur'), findsOneWidget);
+      await drain(tester);
+    });
+  });
+
+  testWidgets('saving weekly hours with conflicts (total > 0) opens the sheet',
+      (tester) async {
+    final api = ScheduleApi();
+    await pumpSchedule(tester, api);
+    expect(find.byType(ConflictListItem), findsNothing);
+    api.conflicts = conflictsBody([conflict('a1', reason: 'outside_working_hours')]);
+
+    await tapText(tester, 'Bazar ertəsi');
+    await tapText(tester, 'Saxla');
+
+    expect(api.requests('PUT', '/v1/me/working-hours'), hasLength(1));
+    expect(find.text('Qrafikdən kənar qeydlər'), findsOneWidget);
+    expect(find.text('İş saatlarından kənar'), findsOneWidget);
+    // Default range: the same request as the banner's.
+    expect(api.rangedConflictChecks, isEmpty);
+    await drain(tester);
+  });
+
+  group('RU / EN plural forms (AC11)', () {
+    Future<AppLocalizations> load(String code) =>
+        AppLocalizations.delegate.load(Locale(code));
+
+    test('RU conflicts_banner: 1, 3 and 5', () async {
+      final l = await load('ru');
+      expect(l.conflicts_banner(1), '1 запись вне графика');
+      expect(l.conflicts_banner(3), '3 записи вне графика');
+      expect(l.conflicts_banner(5), '5 записей вне графика');
+    });
+
+    test('RU conflicts_body: 1, 3 and 5', () async {
+      final l = await load('ru');
+      expect(l.conflicts_body(1), startsWith('1 запись не попадает в новый график'));
+      expect(l.conflicts_body(3), startsWith('3 записи не попадают в новый график'));
+      expect(l.conflicts_body(5), startsWith('5 записей не попадают в новый график'));
+    });
+
+    test('EN conflicts_banner and conflicts_body: 1 and 3', () async {
+      final l = await load('en');
+      expect(l.conflicts_banner(1), '1 appointment outside your schedule');
+      expect(l.conflicts_banner(3), '3 appointments outside your schedule');
+      expect(l.conflicts_body(1), startsWith('1 appointment falls outside'));
+      expect(l.conflicts_body(3), startsWith('3 appointments fall outside'));
+    });
+
+    test('AZ has one form', () async {
+      final l = await load('az');
+      expect(l.conflicts_banner(1), '1 qeyd qrafikdən kənardadır');
+      expect(l.conflicts_more(20), 'və daha 20 qeyd');
+    });
+  });
+}
