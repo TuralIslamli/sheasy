@@ -115,16 +115,14 @@ Future<void> pumpDetail(WidgetTester tester, ClientsApi api,
     tester,
     api.fake,
     size: const Size(390, 1200),
-    home: ProviderScope(
-      overrides: [
-        secureCacheProvider.overrideWithValue(_NoCache()),
-        telLauncherProvider.overrideWithValue((u) async {
-          launched?.add(u);
-          return true;
-        }),
-      ],
-      child: ClientDetailScreen(clientId: id),
-    ),
+    home: ClientDetailScreen(clientId: id),
+    overrides: [
+      secureCacheProvider.overrideWithValue(_NoCache()),
+      telLauncherProvider.overrideWithValue((u) async {
+        launched?.add(u);
+        return true;
+      }),
+    ],
   );
 }
 
