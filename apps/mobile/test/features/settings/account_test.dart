@@ -1,5 +1,4 @@
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -29,7 +28,7 @@ const _session = {
 };
 
 /// Counts `SecureCache.wipe()` (the real wipe is covered by UI-20 tests).
-class _SpyCache extends NoDiskCache {
+class SpyCache extends NoDiskCache {
   int wipes = 0;
   @override
   Future<void> wipe() async => wipes++;
@@ -91,9 +90,9 @@ class AccountApi {
       fake.requests.any((r) => r.method == method && r.path == path);
 }
 
-Future<_SpyCache> pumpAccount(WidgetTester tester, AccountApi api,
+Future<SpyCache> pumpAccount(WidgetTester tester, AccountApi api,
     {Widget home = const Scaffold(body: SettingsScreen())}) async {
-  final cache = _SpyCache();
+  final cache = SpyCache();
   await pumpAuth(tester, api.fake,
       home: home,
       secure: _session,
@@ -131,7 +130,7 @@ void main() {
     testWidgets('groups, existing rows and no «Pro»', (tester) async {
       await pumpAccount(tester, AccountApi());
       for (final s in [
-        _l.settings_business, _l.services_title, _l.schedule_title, _l.ob_title,
+        _l.settings_business.toUpperCase(), _l.services_title, _l.schedule_title, _l.ob_title,
         _l.settings_language, _l.settings_theme, _l.legal_terms, _l.legal_privacy,
         _l.settings_email, _l.settings_logout, _l.logout_all, _l.delete_account,
       ]) {
@@ -229,7 +228,7 @@ void main() {
   });
 
   group('delete account', () {
-    Future<_SpyCache> openDelete(WidgetTester tester, AccountApi api) async {
+    Future<SpyCache> openDelete(WidgetTester tester, AccountApi api) async {
       final cache = await pumpAccount(tester, api);
       await tapText(tester, 'Hesabı sil');
       return cache;
@@ -278,12 +277,12 @@ void main() {
       final logs = <String>[];
       final old = debugPrint;
       debugPrint = (m, {wrapWidth}) => logs.add(m ?? '');
-      addTearDown(() => debugPrint = old);
       final api = AccountApi();
       await openDelete(tester, api);
       await tapText(tester, 'Kodu göndər');
       await enterCode(tester, '123456');
       await tapText(tester, 'Hesabı həmişəlik sil');
+      debugPrint = old; // before the test ends: the binding checks it
       final all = logs.join('\n');
       for (final secret in ['123456', 'ref-1', 'acc-1']) {
         expect(all.contains(secret), isFalse, reason: secret);
@@ -395,7 +394,7 @@ void main() {
       await openChange(tester, api);
       await submitNew(tester, 'yeni@salon.az');
       await enterCode(tester, '123456');
-      await tester.pageBack();
+      await tester.tap(find.byType(BackButton));
       await settle(tester, 6);
       expect(find.text('Yeni e-poçt'), findsOneWidget);
       expect(find.byType(Pinput), findsNothing);

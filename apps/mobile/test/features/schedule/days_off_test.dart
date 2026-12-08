@@ -1,0 +1,260 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:sheasy/features/schedule/presentation/days_off_section.dart';
+
+import '../../core/api/fake_backend.dart';
+import '../auth/auth_harness.dart';
+import 'schedule_harness.dart';
+
+Future<void> openAdd(WidgetTester tester) async {
+  await tester.ensureVisible(find.text('İstirahət günü əlavə et'));
+  await tapText(tester, 'İstirahət günü əlavə et');
+}
+
+void main() {
+  group('list', () {
+    testWidgets('empty: text and hint, add button', (tester) async {
+      await pumpSchedule(tester, ScheduleApi());
+      expect(find.text('İstirahət günləri'), findsOneWidget);
+      expect(find.text('Hələ istirahət günü yoxdur'), findsOneWidget);
+      expect(find.textContaining('online qeyd bağlı olacaq'), findsOneWidget);
+      expect(find.text('İstirahət günü əlavə et'), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('single, range with label and ongoing range', (tester) async {
+      await pumpSchedule(
+          tester,
+          ScheduleApi(daysOff: [
+            dayOff('d1', '2026-11-20', '2026-12-10', label: 'Məzuniyyət'),
+            dayOff('d2', '2026-12-31', '2026-12-31'),
+            dayOff('d3', '2027-01-10', '2027-01-12', label: 'Toy'),
+          ]));
+      expect(find.byType(DayOffListItem), findsNWidgets(3));
+      expect(find.text('20 noyabr – 10 dekabr'), findsOneWidget);
+      expect(find.text('Məzuniyyət'), findsOneWidget);
+      expect(find.text('31 dekabr'), findsOneWidget);
+      expect(find.text('10 yanvar – 12 yanvar'), findsOneWidget);
+      // Only the range that started before today is «Davam edir».
+      expect(find.text('Davam edir'), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('loading: skeleton until the list arrives', (tester) async {
+      final gate = Completer<(int, Object)>();
+      await pumpSchedule(tester, ScheduleApi()..daysOffGate = gate);
+      expect(find.text('Hələ istirahət günü yoxdur'), findsNothing);
+      expect(find.byType(DayOffListItem), findsNothing);
+      expect(find.text('İstirahət günü əlavə et'), findsNothing);
+      gate.complete((200, {'items': <Object>[]}));
+      await settle(tester);
+      expect(find.text('Hələ istirahət günü yoxdur'), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('error: error_generic and retry reloads', (tester) async {
+      final api = ScheduleApi()..daysOffStatus = 500;
+      await pumpSchedule(tester, api);
+      expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsOneWidget);
+      expect(find.text('İstirahət günü əlavə et'), findsNothing);
+      api.daysOffStatus = 200;
+      await tester.tap(find.text('Yenidən cəhd et'));
+      await settle(tester);
+      expect(api.requests('GET', '/v1/me/days-off'), hasLength(2));
+      expect(find.text('Hələ istirahət günü yoxdur'), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('light theme renders the section', (tester) async {
+      await pumpSchedule(
+          tester, ScheduleApi(daysOff: [dayOff('d2', '2026-12-31', '2026-12-31')]),
+          dark: false);
+      expect(find.text('31 dekabr'), findsOneWidget);
+      await drain(tester);
+    });
+  });
+
+  group('editor', () {
+    testWidgets('AC1: range 20.12.2026–05.01.2027 «Məzuniyyət»', (tester) async {
+      final api = ScheduleApi();
+      await pumpSchedule(tester, api);
+      await openAdd(tester);
+      await tapText(tester, 'Tarix aralığı');
+      await tester.tap(gridDay(20));
+      await settle(tester, 3);
+      await tester.tap(find.byTooltip('Növbəti ay'));
+      await settle(tester, 3);
+      await tester.tap(gridDay(5));
+      await settle(tester, 3);
+      expect(find.text('17 gün'), findsOneWidget);
+      await tester.enterText(find.byType(TextField), 'Məzuniyyət');
+      await tapText(tester, 'Saxla');
+
+      expect(api.lastBody('POST'), {
+        'startDate': '2026-12-20',
+        'endDate': '2027-01-05',
+        'label': 'Məzuniyyət',
+      });
+      expect(find.text('20 dekabr – 5 yanvar'), findsOneWidget);
+      expect(find.text('Məzuniyyət'), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('AC2: mode «Gün» sends startDate = endDate', (tester) async {
+      final api = ScheduleApi();
+      await pumpSchedule(tester, api);
+      await openAdd(tester);
+      await tester.tap(gridDay(31));
+      await settle(tester, 3);
+      await tapText(tester, 'Saxla');
+
+      expect(api.lastBody('POST'), {'startDate': '2026-12-31', 'endDate': '2026-12-31'});
+      expect(find.text('31 dekabr'), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('AC3: range over a year → error, Saxla disabled, no request',
+        (tester) async {
+      // Ongoing since 20.11.2026: the start is locked, the end can go to today + 365.
+      final api = ScheduleApi(daysOff: [dayOff('d1', '2026-11-20', '2026-12-10')]);
+      await pumpSchedule(tester, api);
+      await tapText(tester, '20 noyabr – 10 dekabr');
+      expect(saveEnabled(tester), isTrue);
+      for (var i = 0; i < 12; i++) {
+        await tester.tap(find.byTooltip('Növbəti ay'));
+        await tester.pump();
+      }
+      await tester.tap(gridDay(1));
+      await settle(tester, 3);
+
+      expect(find.text('Ən çox 1 il seçmək olar'), findsOneWidget);
+      expect(saveEnabled(tester), isFalse);
+      expect(api.requests('PATCH', '/v1/me/days-off/d1'), isEmpty);
+      await drain(tester);
+    });
+
+    testWidgets('AC4: 409 DAY_OFF_OVERLAP keeps the sheet and the values',
+        (tester) async {
+      final api = ScheduleApi()..postError = (409, err('DAY_OFF_OVERLAP'));
+      await pumpSchedule(tester, api);
+      await openAdd(tester);
+      await tester.tap(gridDay(20));
+      await settle(tester, 3);
+      await tester.enterText(find.byType(TextField), 'Məzuniyyət');
+      await tapText(tester, 'Saxla');
+
+      expect(find.text('Bu tarixlər artıq istirahət günlərinə daxildir'), findsOneWidget);
+      expect(find.text('Məzuniyyət'), findsOneWidget); // the typed label
+      expect(find.text('20 dekabr'), findsOneWidget); // the picked date
+      expect(saveEnabled(tester), isTrue);
+      await drain(tester);
+    });
+
+    testWidgets('DAY_OFF_INVALID start_in_past → err_day_off_past', (tester) async {
+      final api = ScheduleApi()
+        ..postError = (400, {...err('DAY_OFF_INVALID'), 'details': {'reason': 'start_in_past'}});
+      await pumpSchedule(tester, api);
+      await openAdd(tester);
+      await tester.tap(gridDay(20));
+      await settle(tester, 3);
+      await tapText(tester, 'Saxla');
+      expect(find.text('Keçmiş tarix seçmək olmaz'), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('DAY_OFF_LIMIT (422) → err_day_off_limit', (tester) async {
+      final api = ScheduleApi()..postError = (422, err('DAY_OFF_LIMIT'));
+      await pumpSchedule(tester, api);
+      await openAdd(tester);
+      await tester.tap(gridDay(20));
+      await settle(tester, 3);
+      await tapText(tester, 'Saxla');
+      expect(find.text('İstirahət günlərinin sayı çox böyükdür'), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('past days of the grid are not selectable', (tester) async {
+      final api = ScheduleApi();
+      await pumpSchedule(tester, api);
+      await openAdd(tester);
+      await tester.tap(gridDay(3)); // 3 dekabr < today (6 dekabr)
+      await settle(tester, 3);
+      // The summary still shows today, the default.
+      expect(find.text('6 dekabr'), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('AC8: ongoing range — start locked, only the end changes',
+        (tester) async {
+      final api = ScheduleApi(
+          daysOff: [dayOff('d1', '2026-11-20', '2026-12-10', label: 'Məzuniyyət')]);
+      await pumpSchedule(tester, api);
+      await tapText(tester, '20 noyabr – 10 dekabr');
+      expect(find.textContaining('Başlanğıc tarixi keçib'), findsOneWidget);
+      // The segmented control is hidden when editing.
+      expect(find.text('Tarix aralığı'), findsNothing);
+      await tester.tap(gridDay(31));
+      await settle(tester, 3);
+      expect(find.text('20 noyabr – 31 dekabr'), findsWidgets);
+      await tapText(tester, 'Saxla');
+
+      // Only the changed field is sent; the past start never is.
+      expect(api.lastBody('PATCH'), {'endDate': '2026-12-31'});
+      await drain(tester);
+    });
+
+    testWidgets('edit label only → PATCH label, no conflicts check', (tester) async {
+      final api = ScheduleApi(daysOff: [dayOff('d2', '2026-12-31', '2026-12-31')]);
+      await pumpSchedule(tester, api);
+      await tapText(tester, '31 dekabr');
+      await tester.enterText(find.byType(TextField), 'Yeni il');
+      await tapText(tester, 'Saxla');
+      expect(api.lastBody('PATCH'), {'label': 'Yeni il'});
+      expect(api.rangedConflictChecks, isEmpty);
+      await drain(tester);
+    });
+
+    testWidgets('delete: confirm, DELETE, no conflicts check', (tester) async {
+      final api = ScheduleApi(daysOff: [dayOff('d2', '2026-12-31', '2026-12-31')]);
+      await pumpSchedule(tester, api);
+      await tapText(tester, '31 dekabr');
+      await tapText(tester, 'Sil');
+      expect(find.text('İstirahət günü silinsin?'), findsOneWidget);
+      expect(find.textContaining('31 dekabr yenidən iş günü olacaq'), findsOneWidget);
+      await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.text('Sil')));
+      await settle(tester, 10);
+
+      expect(api.requests('DELETE', '/v1/me/days-off/d2'), hasLength(1));
+      expect(api.rangedConflictChecks, isEmpty);
+      expect(find.text('Hələ istirahət günü yoxdur'), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('delete: «Geri» in the dialog keeps the day off', (tester) async {
+      final api = ScheduleApi(daysOff: [dayOff('d2', '2026-12-31', '2026-12-31')]);
+      await pumpSchedule(tester, api);
+      await tapText(tester, '31 dekabr');
+      await tapText(tester, 'Sil');
+      await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.text('Geri')));
+      await settle(tester, 6);
+      expect(api.requests('DELETE', '/v1/me/days-off/d2'), isEmpty);
+      await drain(tester);
+    });
+
+    testWidgets('404 on edit → list refreshed, error_generic, sheet closed',
+        (tester) async {
+      final api = ScheduleApi(daysOff: [dayOff('d2', '2026-12-31', '2026-12-31')])
+        ..patchError = (404, err('NOT_FOUND'));
+      await pumpSchedule(tester, api);
+      await tapText(tester, '31 dekabr');
+      await tester.enterText(find.byType(TextField), 'Yeni il');
+      await tapText(tester, 'Saxla');
+      expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsOneWidget); // snack bar
+      expect(find.text('Saxla'), findsNothing);
+      expect(api.requests('GET', '/v1/me/days-off'), hasLength(2));
+      await drain(tester);
+    });
+  });
+}

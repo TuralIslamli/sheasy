@@ -10,6 +10,9 @@ class MonthGrid extends StatelessWidget {
   final Map<DateTime, int> dotCounts;
   final ValueChanged<DateTime> onSelect;
 
+  /// Dates inside a day off (UI-31); null = none.
+  final bool Function(DateTime day)? isDayOff;
+
   const MonthGrid({
     super.key,
     required this.visibleMonth,
@@ -17,6 +20,7 @@ class MonthGrid extends StatelessWidget {
     required this.today,
     required this.dotCounts,
     required this.onSelect,
+    this.isDayOff,
   });
 
   @override
@@ -53,6 +57,7 @@ class MonthGrid extends StatelessWidget {
                   isWeekend: weekday >= 6,
                   dotCount: dotCounts[day] ?? 0,
                   onTap: () => onSelect(day),
+                  isDayOff: isDayOff?.call(day) ?? false,
                 ),
               );
             }),

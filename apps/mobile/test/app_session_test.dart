@@ -113,7 +113,7 @@ void main() {
   }
 
   testWidgets('Settings «Çıxış» clears the session locally; the next cold '
-      'start opens Sign-in (Leyla, until UI-30)', (tester) async {
+      'start opens Sign-in (Leyla, UI-30)', (tester) async {
     final cache = _NoDiskCache();
     final container = await _pumpApp(tester, cache);
     expect(find.byType(MainShell), findsOneWidget);
@@ -121,7 +121,11 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('nav_tab_settings')));
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.byType(SettingsScreen), findsOneWidget);
+    await tester.scrollUntilVisible(find.text('Çıxış'), 200);
     await tester.tap(find.text('Çıxış'));
+    await tester.pump(const Duration(milliseconds: 500));
+    // UI-30: the exit asks for confirmation first.
+    await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.text('Çıxış')));
     for (var i = 0; i < 6; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }

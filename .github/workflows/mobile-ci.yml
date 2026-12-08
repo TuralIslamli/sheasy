@@ -51,6 +51,8 @@ jobs:
   # UI-20 / F-11: a release build made with USE_MOCKS=true must not contain the
   # mock adapter. iOS only: the repo has no Android platform project yet.
   release-no-mocks:
+    # macOS minutes cost 10x on a private repo (D-99): run on main and on manual dispatch only, not on every PR.
+    if: github.event_name != 'pull_request'
     runs-on: macos-latest
     defaults:
       run:
