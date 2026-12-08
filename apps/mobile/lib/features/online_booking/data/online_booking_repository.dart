@@ -31,10 +31,12 @@ class OnlineBookingRepository {
   Future<MeResponse> updateProfile({
     String? displayName,
     String? contactPhone,
+    List<String>? sectors,
   }) async {
     final body = <String, Object?>{};
     if (displayName != null) body['displayName'] = displayName;
     if (contactPhone != null) body['contactPhone'] = contactPhone;
+    if (sectors != null) body['sectors'] = sectors;
     try {
       final r =
           await _dio.patch<Map<String, dynamic>>('/v1/me/profile', data: body);

@@ -7,6 +7,7 @@ import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/core/widgets/text_context_menu.dart';
 import 'package:sheasy/features/onboarding/domain/profile_format.dart';
+import 'package:sheasy/features/onboarding/presentation/sector_step.dart';
 import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
@@ -28,6 +29,8 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
   late final TextEditingController _name;
   late final TextEditingController _phone;
   final _phoneFocus = FocusNode();
+  late final Set<String> _sectors;
+  late final Set<String> _initialSectors;
 
   bool _saving = false;
   bool _nameTouched = false;
@@ -40,6 +43,8 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     super.initState();
     final profile = ref.read(profileNotifierProvider).me?.profile;
     _name = TextEditingController(text: profile?.displayName ?? '');
+    _initialSectors = {...?profile?.sectors};
+    _sectors = {..._initialSectors};
     final phone = profile?.contactPhone ?? '';
     // Strip the fixed +994 so the editable field holds the 9 national digits.
     _phone = TextEditingController(
@@ -80,6 +85,11 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
       await ref.read(profileNotifierProvider.notifier).updateProfile(
             displayName: _nameText, // empty string clears
             contactPhone: _digits.isEmpty ? '' : '+994$_digits',
+            // Only when changed, in the display order of the sector list.
+            sectors: _sectors.length == _initialSectors.length &&
+                    _sectors.containsAll(_initialSectors)
+                ? null
+                : [for (final c in sectorCodes) if (_sectors.contains(c)) c],
           );
       if (mounted) Navigator.of(context).pop();
     } on ApiError catch (e) {
@@ -128,7 +138,9 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
             style: AppTextStyles.titleSm().copyWith(color: t.textPrimary)),
       ),
       body: SafeArea(
-        child: ListView(
+        child: Column(children: [
+          Expanded(
+            child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
           children: [
             // Name
@@ -198,13 +210,43 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
             ],
             const SizedBox(height: AppSpace.s6),
 
-            PrimaryButton(
+            // Sectors (UI-30): multi-select, 10 options.
+            _FieldLabel(l.profile_sectors),
+            const SizedBox(height: AppSpace.s2),
+            LayoutBuilder(builder: (context, c) {
+              final w = (c.maxWidth - AppSpace.s2) / 2;
+              return Wrap(
+                spacing: AppSpace.s2,
+                runSpacing: AppSpace.s2,
+                children: [
+                  for (final code in sectorCodes)
+                    SizedBox(
+                      width: w,
+                      child: SectorTile(
+                        label: sectorLabel(l, code),
+                        selected: _sectors.contains(code),
+                        onTap: _saving
+                            ? null
+                            : () => setState(() => _sectors.contains(code)
+                                ? _sectors.remove(code)
+                                : _sectors.add(code)),
+                      ),
+                    ),
+                ],
+              );
+            }),
+          ],
+            ),
+          ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+            child: PrimaryButton(
               label: l.save,
               busy: _saving,
               onPressed: _canSave ? _save : null,
             ),
-          ],
-        ),
+          ),
+        ]),
       ),
     );
   }

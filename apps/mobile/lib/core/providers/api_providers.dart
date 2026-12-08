@@ -29,10 +29,12 @@ class SessionNotifier extends StateNotifier<SessionStatus> {
     state = SessionStatus.expired;
   }
 
-  /// Settings «Çıxış» until UI-30 adds `POST /v1/auth/logout`: same local
-  /// cleanup as [expire], but no `session_expired` message.
-  Future<void> signOutLocally() async {
-    await _clearLocal();
+  /// Logout, logout-all and account deletion (UI-30): drops tokens, device id
+  /// and the encrypted cache, with no `session_expired` message. [forgetEmail]
+  /// also removes the last email (deletion).
+  Future<void> signOutLocally({bool forgetEmail = false}) async {
+    await (forgetEmail ? _store.clearAll() : _store.clearSession());
+    await _cache.wipe();
     state = SessionStatus.active;
   }
 
