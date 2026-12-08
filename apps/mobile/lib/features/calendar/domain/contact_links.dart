@@ -1,0 +1,34 @@
+import 'package:intl/intl.dart';
+import 'package:flutter/widgets.dart';
+import 'package:sheasy/core/time/baku_time.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
+
+/// `https://wa.me/<digits>[?text=…]` (UI-32 rule 3).
+abstract final class WhatsAppLink {
+  static Uri build(String phoneE164, [String? text]) {
+    final digits = phoneE164.replaceAll(RegExp(r'\D'), '');
+    final base = 'https://wa.me/$digits';
+    return Uri.parse(
+        text == null ? base : '$base?text=${Uri.encodeComponent(text)}');
+  }
+}
+
+/// The reminder the master edits in WhatsApp (UI-32 rule 5). Date and time
+/// are Asia/Baku whatever the device zone.
+abstract final class ReminderText {
+  static String build({
+    required String locale,
+    required String clientName,
+    required String serviceName,
+    required DateTime startsAt,
+    String? masterName,
+  }) {
+    final l = lookupAppLocalizations(Locale(locale));
+    final baku = toBaku(startsAt);
+    final date = DateFormat('d MMMM, EEEE', locale).format(baku);
+    final time = formatBakuTime(startsAt);
+    return masterName == null || masterName.isEmpty
+        ? l.wa_reminder_no_name(clientName, date, time, serviceName)
+        : l.wa_reminder(clientName, date, time, serviceName, masterName);
+  }
+}

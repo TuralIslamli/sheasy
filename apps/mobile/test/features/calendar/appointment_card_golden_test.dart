@@ -1,11 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sheasy/core/theme/app_theme.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_card.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
+
+import '../../test_me.dart';
 
 /// Card golden — manual/online × 4 statuses, light + dark (UI-25 DoD).
 /// Skipped by default; run with --dart-define=RUN_GOLDEN_TESTS=true
@@ -35,7 +38,7 @@ void main() {
   Future<void> pump(WidgetTester tester, ThemeMode mode) async {
     await tester.binding.setSurfaceSize(const Size(390, 900));
     addTearDown(() => tester.binding.setSurfaceSize(null));
-    await tester.pumpWidget(MaterialApp(
+    await tester.pumpWidget(ProviderScope(overrides: [meOverride], child: MaterialApp(
       debugShowCheckedModeBanner: false,
       locale: const Locale('az'),
       theme: AppTheme.light,
@@ -69,7 +72,7 @@ void main() {
           ),
         ),
       ),
-    ));
+    )));
     await tester.pumpAndSettle();
   }
 
