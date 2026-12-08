@@ -101,3 +101,4 @@
 | D-94 | 06.12.2026 | Форма записи (UI-26): длительность 15–480 мин, шаг 5 (по M4), строже API (5–720) — осознанно; пустая форма — «Saxla» неактивна, как в M4 | N | ❌ UI-26 «Saxla» (TECH-32) |
 | D-95 | 06.12.2026 | Баннер «Online qeyd linkinizi paylaşın» (D-54) скрывается по счётчику: `GET /v1/me` отдаёт `profile.onlineBookingCount`; приложение скрывает баннер при значении > 0 | N | ❌ OpenAPI (Sergei), backend (Rufat), Home (Ivan) — BOOK-03 |
 | D-96 | 06.12.2026 | Клиенты (UI-27): без offline-кэша на устройстве в R1 (PII только из сети); даты во всём приложении через `DateFormat('d MMMM', locale)` — «26 noyabr / 26 ноября / 26 November»; `client_visits` — ICU-plural в RU/EN | N | ✅ UI-27 |
+| D-97 | 06.12.2026 | Приёмка R1 на симуляторе — без push: UI-29 откладывается до Firebase-проекта (заводит Tural); остальные экраны R1 идут без ожидания | T | ✅ status.md |
