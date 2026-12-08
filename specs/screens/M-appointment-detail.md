@@ -1,20 +1,36 @@
 # M-appointment-detail — Appointment detail sheet
 
-Status: draft for approval (Nigar) · Author: Aleksandra · 29.11.2026 · Task: UI-25 · Decisions: D-29, D-32, D-44, D-26
+Status: draft for approval (Nigar) · Author: Aleksandra · 29.11.2026, contact row 08.12.2026 · Tasks: UI-25, UI-32 · Decisions: D-29, D-32, D-44, D-26, D-57, D-60, D-102
 **Source: prototype `docs/design/prototypes/mobile-r1/index.html?screen=appt`.** Not in Figma. UI-25 mentions `prototypes/appointment-detail/`; it lives in `mobile-r1/` by Nigar's request.
 
 Bottom sheet over the Calendar (radius `2xl`, max height = screen − 56). Opened from a calendar card, Home card, client history, conflicts sheet, or a push tap.
 
-- Head: initials avatar, client name (`titleMd`), phone (`bodySm`), «Zəng et» (`btn secondary sm`, `tel:`; blue, not green — P-7, D-26).
+- Head: initials avatar, client name (`titleMd`), phone (`bodySm`, `text.secondary`; hidden when the client has no phone).
+- **Contact row (UI-32, D-60, D-102)**, `space.3` under the head: two buttons of the **same size** in one row, gap `space.2`, each `Expanded` (half of the width), `btn secondary sm` (min height 44, `radius.md`, `bg.surfaceRaised`, label `labelLg` `text.primary`, icon `size.icon.md`):
+  - «Zəng et» — Lucide `phone`, `tel:+994…`;
+  - «Mesaj» — Lucide `message-circle`, `https://wa.me/…` with the reminder text for `scheduled` only, without text for `completed`, `no_show`, `cancelled` (UI-32 rule 3; D-102). No WhatsApp logo and no WhatsApp green (trademark, Sheasy palette); blue / neutral, not green (P-7, D-26).
+  - Semantics: «Zəng et: {client}», «Mesaj: {client}». Launch failure → toast `error_generic`.
+  - Client without phone → no phone line and **no contact row** (no disabled buttons); pills move up.
+  - Shown in every status, including cancelled.
 - Pills: status (Gözlənilir = accent, Tamamlandı = success, Ləğv edildi = error, Gəlmədi = warning) + «Online». Line «Online adı: {name}» when `bookedName` exists.
 - Rows (44): Xidmət, Tarix, Vaxt, Müddət («1 saat 30 dəq»), Qiymət, Qeyd (only if present).
 - Footer actions by status: scheduled & not started → «Redaktə et» / «Ləğv et» (outline, `status.error` text); scheduled & started → plus «Tamamlandı» (`statusFill.success`, white 5.48:1) / «Gəlmədi»; completed → «Gözlənilir et» / «Gəlmədi»; no_show → «Gözlənilir et» / «Tamamlandı»; cancelled → none.
-- Cancel: dialog «Qeyd ləğv edilsin?» + body «Vaxt online qeyd üçün dərhal boşalacaq.» → for online appointments the sheet shows a warning banner `appt_cancel_online_hint` with «Zəng et».
+- Cancel: dialog «Qeyd ləğv edilsin?» + body «Vaxt online qeyd üçün dərhal boşalacaq.» → for online appointments the sheet shows a warning banner `appt_cancel_online_hint`; under the text the word «Zəng et» (`appt_call`, `labelSmStrong`, `text.accent`) stays **text, not a button** (D-102) — the call / message buttons are in the contact row above.
+- 💡 Предложение: text in `text.accent` that is not tappable looks like a link. Either make it `text.primary` or drop it (the contact row is right above). Not applied — for Nigar.
 
-States in the prototype: scheduled (manual) · online future · online started · completed · no_show · cancelled · cancel confirm · cancelled online + hint.
+States in the prototype (`?screen=appt&state=`): scheduled (manual) · online future · online started · completed · no_show · cancelled · cancel confirm · **client without phone** (`nophone`) · cancelled online + hint (`cancel_hint`). Light and dark: `&theme=dark|light`.
 
 | Key (proposed) | AZ | RU | EN |
 |---|---|---|---|
 | `appt_title` | Qeyd | Запись | Appointment |
 | `appt_cancel_body` | Vaxt online qeyd üçün dərhal boşalacaq. | Время сразу освободится для онлайн-записи. | The time becomes free for online booking right away. |
 | `appt_row_*` | Xidmət · Tarix · Vaxt · Müddət · Qiymət · Qeyd | Услуга · Дата · Время · Длительность · Цена · Заметка | Service · Date · Time · Duration · Price · Note |
+| `appt_call` (release-1 §9) | Zəng et | Позвонить | Call |
+| `appt_message` (release-1 §9) | Mesaj | Написать | Message |
+| `wa_reminder` (release-1 §9, `scheduled` only; language = app locale, D-102) | Salam, {clientName}! Qeydinizi xatırladıram: {date}, saat {time}, {serviceName}. Görüşənədək! {masterName} | Здравствуйте, {clientName}! Напоминаю о записи: {date}, в {time}, {serviceName}. До встречи! {masterName} | Hi {clientName}! A reminder of your appointment: {date} at {time}, {serviceName}. See you! {masterName} |
+| `wa_reminder_no_name` (no `displayName`) | Salam, {clientName}! Qeydinizi xatırladıram: {date}, saat {time}, {serviceName}. Görüşənədək! | Здравствуйте, {clientName}! Напоминаю о записи: {date}, в {time}, {serviceName}. До встречи! | Hi {clientName}! A reminder of your appointment: {date} at {time}, {serviceName}. See you! |
+| `error_generic` (exists in `intl_*.arb`; not listed in release-1 §9 although UI-32 says so — Sergei) | Xəta baş verdi. Yenidən cəhd edin | Произошла ошибка. Попробуйте снова | Something went wrong. Try again |
+
+`{date}` example: AZ «5 dekabr, şənbə», RU «5 декабря, суббота», EN «5 December, Saturday» (2026-12-05, Asia/Baku).
+
+Accessibility check: `python3 -I docs/design/prototypes/_lib/check.py docs/design/prototypes/mobile-r1/index.html` — 08.12.2026: 202 views, 0 console errors, 0 touch-target failures, 0 contrast failures.
