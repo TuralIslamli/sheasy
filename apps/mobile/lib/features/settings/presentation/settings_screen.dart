@@ -66,6 +66,9 @@ class SettingsScreen extends ConsumerWidget {
 
   Future<void> _logout(BuildContext context, WidgetRef ref) async {
     final l = AppLocalizations.of(context);
+    final session = ref.read(sessionProvider.notifier);
+    final store = ref.read(sessionStoreProvider);
+    final account = ref.read(accountRepositoryProvider);
     final ok = await showDialog<bool>(
       context: context,
       builder: (_) => _ConfirmDialog(
@@ -73,25 +76,24 @@ class SettingsScreen extends ConsumerWidget {
           body: l.logout_body,
           confirm: l.settings_logout),
     );
-    if (ok != true || !context.mounted) return;
+    if (ok != true) return;
     // Works offline: the server revoke is best effort, the local wipe is not.
-    final store = ref.read(sessionStoreProvider);
     final refresh = await store.refreshToken();
     if (refresh != null) {
       try {
-        await ref
-            .read(accountRepositoryProvider)
-            .logout(refresh, await store.deviceId());
+        await account.logout(refresh, await store.deviceId());
       } on ApiError catch (_) {}
     }
-    if (context.mounted) await leaveToSignIn(context, ref);
+    await session.signOutLocally();
+    if (context.mounted) openSignIn(context, ref);
   }
 
   Future<void> _logoutAll(BuildContext context, WidgetRef ref) async {
     final done = await showDialog<bool>(
         context: context, builder: (_) => const _LogoutAllDialog());
+    // The dialog has already wiped the session.
     if (done == true && context.mounted) {
-      await leaveToSignIn(context, ref,
+      openSignIn(context, ref,
           message: AppLocalizations.of(context).logout_all_done);
     }
   }
@@ -316,8 +318,10 @@ class _LogoutAllDialogState extends ConsumerState<_LogoutAllDialog> {
       _busy = true;
       _error = null;
     });
+    final session = ref.read(sessionProvider.notifier);
     try {
       await ref.read(accountRepositoryProvider).logoutAll();
+      await session.signOutLocally();
       if (mounted) Navigator.of(context).pop(true);
     } on ApiError catch (e) {
       if (!mounted) return;

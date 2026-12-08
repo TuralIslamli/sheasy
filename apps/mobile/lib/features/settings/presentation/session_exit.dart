@@ -3,19 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
 
-/// Ends the local session and opens Sign-in, with an optional toast
-/// (`logout_all_done`, `account_deleted`). [forgetEmail]: account deletion.
-Future<void> leaveToSignIn(
-  BuildContext context,
-  WidgetRef ref, {
-  String? message,
-  bool forgetEmail = false,
-}) async {
-  final nav = Navigator.of(context, rootNavigator: true);
+/// Opens Sign-in after the local session was wiped, with an optional toast
+/// (`logout_all_done`, `account_deleted`). Callers wipe with a
+/// [SessionNotifier] read before their first await, so the wipe happens even
+/// if the screen is gone by then; only this navigation needs `mounted`.
+void openSignIn(BuildContext context, WidgetRef ref, {String? message}) {
   final messenger = ScaffoldMessenger.of(context);
-  await ref.read(sessionProvider.notifier).signOutLocally(forgetEmail: forgetEmail);
   ref.invalidate(meProvider);
-  nav.pushAndRemoveUntil(
+  Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
     MaterialPageRoute<void>(builder: (_) => const SignInScreen()),
     (_) => false,
   );

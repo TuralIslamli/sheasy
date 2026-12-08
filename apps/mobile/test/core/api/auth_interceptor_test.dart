@@ -5,6 +5,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:sheasy/core/api/api_client.dart';
+import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/api/auth_interceptor.dart';
 import 'package:sheasy/core/api/mock/mock_adapter.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
@@ -206,6 +207,26 @@ void main() {
       expect(session.state, SessionStatus.active);
       expect(await store.refreshToken(), 'old-refresh',
           reason: 'the caller wipes the session itself');
+    });
+
+    test('refresh 401 after the pair was replaced (email confirm) → retry '
+        'with the current access, the session stays', () async {
+      final backend = FakeBackend((o) async {
+        if (o.path == refreshPath) {
+          // Confirm committed meanwhile: new family stored, the old one revoked.
+          await store.replaceTokens(
+              AuthTokensResponse.fromJson(tokens('new-access', 'new-refresh')));
+          return (401, err('INVALID_REFRESH_TOKEN'));
+        }
+        return protected(o);
+      });
+      final dio = build(backend);
+
+      final r = await dio.get<Map<String, dynamic>>('/v1/a');
+
+      expect(r.data!['ok'], '/v1/a');
+      expect(session.state, SessionStatus.active);
+      expect(await store.refreshToken(), 'new-refresh');
     });
 
     test('a request started during a refresh waits and goes out with the '

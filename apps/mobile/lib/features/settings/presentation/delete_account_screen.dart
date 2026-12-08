@@ -68,13 +68,14 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
       _message = null;
       _codeError = false;
     });
+    final session = ref.read(sessionProvider.notifier);
     try {
       await ref
           .read(accountRepositoryProvider)
           .deleteAccount(_challengeId!, _code.text);
+      await session.signOutLocally(forgetEmail: true);
       if (!mounted) return;
-      await leaveToSignIn(context, ref,
-          message: l.account_deleted, forgetEmail: true);
+      openSignIn(context, ref, message: l.account_deleted);
     } on ApiError catch (e) {
       if (!mounted) return;
       final left = e.details?['attemptsLeft'];

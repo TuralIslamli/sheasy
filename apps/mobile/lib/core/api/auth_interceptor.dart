@@ -114,7 +114,11 @@ class AuthInterceptor extends Interceptor {
     } on DioException catch (e) {
       // 401 INVALID_REFRESH_TOKEN (reuse, old family D-83, expired) → sign in again.
       // Network/5xx: keep the session, the caller gets the original error.
-      if (e.response?.statusCode == 401) await expire();
+      if (e.response?.statusCode == 401) {
+        // The pair was replaced meanwhile (email confirm, D-84): use it.
+        if (await store.refreshToken() != refreshToken) return store.accessToken();
+        await expire();
+      }
       return null;
     } catch (_) {
       // Malformed 200 body or storage failure: keep the session, fail the request.

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -46,6 +48,9 @@ class AccountApi {
   Map<String, Object> me;
   bool offline = false;
   String? takenEmail;
+
+  /// Holds logout, logout-all and DELETE /v1/me until completed.
+  Completer<void>? hold;
   String newEmail = '';
 
   late final fake = FakeBackend((o) async {
@@ -60,11 +65,13 @@ class AccountApi {
         return (200, me);
       case 'POST /v1/auth/logout':
       case 'POST /v1/auth/logout-all':
+        await hold?.future;
         if (offline) throw DioException.connectionError(requestOptions: o, reason: 'offline');
         return (204, <String, Object>{});
       case 'POST /v1/me/deletion-code':
         return (202, _challenge('d1'));
       case 'DELETE /v1/me':
+        await hold?.future;
         return code(204, <String, Object>{});
       case 'POST /v1/me/email/change':
         if (body['newEmail'] == takenEmail) return (409, err('EMAIL_TAKEN'));
@@ -125,6 +132,27 @@ Future<void> enterCode(WidgetTester tester, String code) async {
 
 Future<String?> _stored(String key) => _storage.read(key: key);
 
+/// The screen goes away while the request is in flight (Leyla, UI-30).
+Future<void> leaveScreen(WidgetTester tester) async {
+  Navigator.of(tester.element(find.byType(Scaffold).first), rootNavigator: true)
+      .pushAndRemoveUntil(
+          MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('away'))),
+          (_) => false);
+  await settle(tester, 8);
+  expect(find.byType(SettingsScreen), findsNothing);
+}
+
+/// Starts the held request, leaves the screen, then lets the request finish.
+Future<void> finishAfterLeaving(WidgetTester tester, AccountApi api,
+    Future<void> Function() start) async {
+  api.hold = Completer<void>();
+  await start();
+  await leaveScreen(tester);
+  api.hold!.complete();
+  await settle(tester, 8);
+  expect(find.byType(SignInScreen), findsNothing);
+}
+
 void main() {
   group('settings list', () {
     testWidgets('groups, existing rows and no «Pro»', (tester) async {
@@ -182,6 +210,20 @@ void main() {
       await drain(tester);
     });
 
+    testWidgets('screen gone during the request → the session is still wiped',
+        (tester) async {
+      final api = AccountApi();
+      final cache = await pumpAccount(tester, api);
+      await finishAfterLeaving(tester, api, () async {
+        await tapText(tester, 'Çıxış');
+        await tapInDialog(tester, 'Çıxış');
+      });
+      expect(cache.wipes, 1);
+      expect(await _stored('sheasy_refresh_token'), isNull);
+      expect(await _stored('sheasy_device_id'), isNull);
+      await drain(tester);
+    });
+
     testWidgets('«Geri» keeps the session', (tester) async {
       final api = AccountApi();
       final cache = await pumpAccount(tester, api);
@@ -210,6 +252,20 @@ void main() {
       expect(await _stored('sheasy_refresh_token'), isNull);
       expect(await _stored('sheasy_device_id'), isNull);
       expect(await _stored('sheasy_last_email'), 'ali@sheasy.az');
+      await drain(tester);
+    });
+
+    testWidgets('dialog gone during the request → the session is still wiped',
+        (tester) async {
+      final api = AccountApi();
+      final cache = await pumpAccount(tester, api);
+      await finishAfterLeaving(tester, api, () async {
+        await tapText(tester, 'Bütün cihazlardan çıx');
+        await tapInDialog(tester, 'Bütün cihazlardan çıx');
+      });
+      expect(cache.wipes, 1);
+      expect(await _stored('sheasy_refresh_token'), isNull);
+      expect(await _stored('sheasy_device_id'), isNull);
       await drain(tester);
     });
 
@@ -269,6 +325,21 @@ void main() {
       expect(find.text('Hesabınız silindi'), findsOneWidget);
       expect(cache.wipes, 1);
       expect(await _stored('sheasy_refresh_token'), isNull);
+      expect(await _stored('sheasy_last_email'), isNull);
+      await drain(tester);
+    });
+
+    testWidgets('screen gone during DELETE /v1/me → everything is wiped',
+        (tester) async {
+      final api = AccountApi();
+      final cache = await openDelete(tester, api);
+      await tapText(tester, 'Kodu göndər');
+      await enterCode(tester, '123456');
+      await finishAfterLeaving(
+          tester, api, () => tapText(tester, 'Hesabı həmişəlik sil'));
+      expect(cache.wipes, 1);
+      expect(await _stored('sheasy_refresh_token'), isNull);
+      expect(await _stored('sheasy_device_id'), isNull);
       expect(await _stored('sheasy_last_email'), isNull);
       await drain(tester);
     });
