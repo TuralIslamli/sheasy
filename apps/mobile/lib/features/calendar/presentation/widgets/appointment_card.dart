@@ -233,8 +233,10 @@ class _Pill extends StatelessWidget {
         color: bg,
         borderRadius: BorderRadius.circular(999),
       ),
-      // Next to the quick actions the badges area is narrow (320 pt, text
-      // scale 1.3): a pill shrinks instead of overflowing.
+      // Only a pill wider than the badges area shrinks (narrow screen with
+      // large text, next to the quick actions); its text stays about the
+      // default size. shortcut: no relayout of the actions under the badges;
+      // needs IntrinsicHeight replaced, do it if users report small text.
       child: FittedBox(fit: BoxFit.scaleDown, child: child),
     );
   }

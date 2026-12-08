@@ -19,6 +19,7 @@ const _reminderAz =
 Appointment _appt({
   String? phone = '+994501234567',
   AppointmentStatus status = AppointmentStatus.scheduled,
+  int duration = 45,
 }) =>
     Appointment(
       id: 'a1',
@@ -27,7 +28,7 @@ Appointment _appt({
       clientPhone: phone,
       serviceId: null,
       serviceName: 'Manikür',
-      durationMinutes: 45,
+      durationMinutes: duration,
       priceAmount: '30.00',
       currency: 'AZN',
       startsAt: DateTime.utc(2026, 12, 5, 10, 30),
@@ -93,6 +94,26 @@ void main() {
         }
       });
     }
+
+    testWidgets('320 pt screen, text scale 1.3: no overflow next to the buttons',
+        (tester) async {
+      await pumpScreen(tester,
+          api: AppointmentsApi([]),
+          size: const Size(320, 640),
+          overrides: _Spy().overrides,
+          home: Builder(
+              builder: (c) => MediaQuery(
+                  data: MediaQuery.of(c)
+                      .copyWith(textScaler: const TextScaler.linear(1.3)),
+                  child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Center(
+                          child: AppointmentCard(
+                              appointment: _appt(duration: 90), onTap: () {}))))));
+      expect(tester.takeException(), isNull);
+      expect(call, findsOneWidget);
+      expect(message, findsOneWidget);
+    });
 
     testWidgets('AC2: no phone → no buttons on the card', (tester) async {
       await pumpCard(tester, _Spy(), _appt(phone: null));

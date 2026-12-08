@@ -42,8 +42,10 @@ class ContactActions extends ConsumerWidget {
     if (phone == null || phone.isEmpty) return const SizedBox.shrink();
     final l = AppLocalizations.of(context);
     final locale = Localizations.localeOf(context).languageCode;
-    // Watched (not read at tap time) so the name is loaded when it is needed.
-    final master = ref.watch(meProvider).valueOrNull?.profile.displayName;
+    // Watched so the name is loaded by tap time; select: a card rebuilds only
+    // when the name changes, not on every /me reload.
+    final master = ref.watch(
+        meProvider.select((me) => me.valueOrNull?.profile.displayName));
 
     void call() => _run(context,
         () => ref.read(telLauncherProvider)(Uri(scheme: 'tel', path: phone)));
