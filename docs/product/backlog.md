@@ -88,6 +88,7 @@
 | UI-30 | Mobile: настройки и аккаунт — выход, выход со всех устройств, смена email, удаление по коду (D-84, D-85, D-100) | Yuri → Ivan → Leyla → Idrak | done (#118) |
 | TECH-35 | Backend (Leyla по UI-30): `/v1/auth/logout` и `/v1/me/email/confirm` — refresh-токен из тела принадлежит тому же пользователю (и семье), что и access в заголовке; тест на чужой токен | Rufat → Leyla | todo |
 | TECH-36 | Хвосты UI-30 (Idrak): тесты `EMAIL_TAKEN` в шаге 2 и `OTP_INVALID` в шаге 3; integration-тест выход → реальный SecureCache пуст; при ревью следить, чтобы новые keepAlive-провайдеры аккаунта сбрасывались в `completeSignInProvider` | Yuri / Ivan | todo |
+| UI-32 | Mobile: звонок и WhatsApp из карточки и детали записи (D-102) | Yuri → Ivan → Idrak | done (#123) |
 | SUP-04 | Leyla по AUTH-03: в runbook поддержки (release-1 §8.2) — сценарий «украли телефон с открытой почтой, email сменили»: как подтвердить личность мастера и вернуть аккаунт | Nigar | todo |
 | TECH-22 | Бэклог Idrak по BOOKING-02 (`docs/qa/BOOKING-02-qa.md`): Sergei — имена вида `www.casino.az` (§6.13 запрещает только `http`), OpenAPI 0.5.0 в AC, replay 24 ч отдаёт `confirmed` даже после отмены мастером и с другого устройства — записать в спеку; Fidan — 409 на свою же запись при повторе → «позвоните мастеру» | Sergei / Fidan | todo |
 | TECH-19 | Ежедневное обнуление `ip_hash`/`device_hash` в `online_bookings` старше 90 дней (§6.13 rule 8, data-models §10, SECURITY.md) — Leyla F-2 BOOKING-02. До беты | Ilgar → Rufat → Leyla | todo |
