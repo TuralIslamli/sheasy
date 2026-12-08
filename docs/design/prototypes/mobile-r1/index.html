@@ -448,6 +448,12 @@ button.banner { min-height: var(--size-touchTargetMin); align-items: center; }
 .tile.on .tick { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--text-onAccent); }
 .tile[disabled] { cursor: default; }
 
+/* appointment card quick actions (UI-32, D-60, D-102): 44 × 44 icon buttons, accent icon on raised surface */
+.apptcard { cursor: pointer; text-align: left; }
+.qa { display: flex; gap: var(--space-2); flex: none; margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) 0; }
+.qa-btn { background: var(--bg-surfaceRaised); color: var(--text-accent); }
+.qa-btn svg { width: var(--size-icon-md); height: var(--size-icon-md); }
+
 </style>
 </head>
 <body>
@@ -638,9 +644,11 @@ button.banner { min-height: var(--size-touchTargetMin); align-items: center; }
   const TODAY_APPTS = [
     { c: "Könül Rəhimova", s: "Manikür + gel-lak", t: "14:00 – 15:30", p: 60, online: false },
     { c: "Leyla Məmmədova", s: "Manikür", t: "16:00 – 16:45", p: 30, online: true },
-    { c: "Nərgiz Əliyeva", s: "Pedikür", t: "17:30 – 18:30", p: 45, online: false },
+    { c: "Aysel Hüseynova", s: "Pedikür", t: "17:30 – 18:30", p: 45, online: false, noPhone: true },
   ];
   const sb = Proto.statusbar;
+  // UI-32: a quick-action tap must not open the detail (rule 7); links are mocks, do not navigate
+  document.addEventListener("click", (e) => { if (e.target.closest && e.target.closest("[data-stop]")) { e.preventDefault(); e.stopPropagation(); } }, true);
 
   // ---------- auth shell (Figma auth flow; brand gradient only, D-26) ----------
   const dots = (n, cur) => `<span class="dots" aria-label="Addım ${cur} / ${n}">${Array.from({ length: n }, (_, i) => `<i class="${i + 1 < cur ? "done" : i + 1 === cur ? "cur" : ""}"></i>`).join("")}</span>`;
@@ -774,9 +782,11 @@ button.banner { min-height: var(--size-touchTargetMin); align-items: center; }
       ${st === "push" ? `<div class="pushbanner" role="status"><span class="plate" style="width:36px;height:36px;background:var(--gradient-brand);color:var(--text-onAccent)">${ic("bell")}</span>
         <span class="col grow"><span class="t-labelLg">Yeni online qeyd</span><span class="t-bodySm muted">Leyla · Manikür · 1 dek, 12:00</span></span><span class="t-caption muted">indi</span></div>` : ""}`;
   }
-  const apptCard = (a, o = {}) => `<button class="card row mt3" style="width:100%;align-items:flex-start;${o.edge ? "border-left:3px solid var(--text-accent)" : ""}" data-go="appt:${a.online ? "online" : "scheduled"}" aria-label="${a.c}, ${a.s}, ${a.t}">
+  // UI-32 quick actions (D-60, D-102): icon buttons 44 × 44, Lucide phone / message-circle, accent; not rendered without phone
+  const quick = (a) => a.noPhone ? "" : `<span class="qa" data-a11y-group><a class="iconbtn qa-btn" href="tel:" aria-label="Zəng et: ${a.c}" data-stop>${ic("phone")}</a><a class="iconbtn qa-btn" href="https://wa.me/" aria-label="Mesaj: ${a.c}" data-stop>${ic("message")}</a></span>`;
+  const apptCard = (a, o = {}) => `<div class="card row mt3 apptcard" role="button" tabindex="0" style="width:100%;align-items:flex-start;${o.edge ? "border-left:3px solid var(--text-accent)" : ""}" data-go="appt:${a.noPhone ? "nophone" : a.online ? "online" : "scheduled"}" aria-label="${a.c}, ${a.s}, ${a.t}">
       <span class="avatar">${initials(a.c)}</span><span class="col grow"><span class="row between"><span class="t-titleSm ellipsis">${a.c}</span>${o.price ? `<span class="t-labelLg">${money(a.p)}</span>` : ""}</span>
-      <span class="t-bodyMd muted">${a.s}</span><span class="row mt1" style="gap:6px;flex-wrap:wrap"><span class="t-labelSm accent row" style="gap:4px">${ic("clock").replace("<svg", '<svg style="width:14px;height:14px"')}${a.t}</span>${a.online ? '<span class="pill t-labelSm">' + ic("globe") + " Online</span>" : ""}${o.status || ""}</span></span></button>`;
+      <span class="t-bodyMd muted">${a.s}</span><span class="row mt1" style="gap:6px;align-items:center"><span class="row grow" style="gap:6px;flex-wrap:wrap"><span class="t-labelSm accent row" style="gap:4px">${ic("clock").replace("<svg", '<svg style="width:14px;height:14px"')}${a.t}</span>${a.online ? '<span class="pill t-labelSm">' + ic("globe") + " Online</span>" : ""}${o.status || ""}</span>${quick(a)}</span></span></div>`;
 
   // ---------- Calendar bg + appointment detail (UI-25) ----------
   function calendarBg() {
@@ -785,16 +795,18 @@ button.banner { min-height: var(--size-touchTargetMin); align-items: center; }
       <div class="mgrid mt3">${Proto.WD.map((w, i) => `<span class="wd t-micro" style="${i > 4 ? "color:var(--status-error)" : ""}">${w}</span>`).join("")}${days.map((d) => `<span class="d"><span class="t-labelMd" style="${d === 1 ? "background:var(--accent-fill);color:var(--text-onAccent)" : ""}">${d}</span></span>`).join("")}</div>
       <button class="btn ghost block t-labelSm" style="color:var(--text-secondary)">${ic("down")} Ayı göstər</button></div>
       <div class="row between mt5" style="padding:0 4px"><span class="col"><span class="t-labelLg">1 dekabr</span><span class="t-caption muted">Çərşənbə axşamı · 3 qeyd · 135 ₼</span></span><button class="btn sm">${ic("plus")} Qeyd</button></div>
-      ${[{ c: "Leyla Məmmədova", s: "Manikür", t: "12:00 – 12:45", p: 30, online: true }, { c: "Könül Rəhimova", s: "Manikür + gel-lak", t: "14:00 – 15:30", p: 60 }, { c: "Nərgiz Əliyeva", s: "Pedikür", t: "17:30 – 18:30", p: 45 }]
+      ${[{ c: "Leyla Məmmədova", s: "Manikür", t: "12:00 – 12:45", p: 30, online: true }, { c: "Könül Rəhimova", s: "Manikür + gel-lak", t: "14:00 – 15:30", p: 60 }, { c: "Aysel Hüseynova", s: "Pedikür", t: "17:30 – 18:30", p: 45, noPhone: true }]
         .map((a) => apptCard(a, { price: true, edge: true, status: '<span class="pill t-labelSm">Gözlənilir</span>' })).join("")}</div>${Proto.nav("cal")}`;
   }
   const STATUS_PILL = { scheduled: ["Gözlənilir", ""], completed: ["Tamamlandı", "ok"], cancelled: ["Ləğv edildi", "err"], no_show: ["Gəlmədi", "warn"] };
   function appt(st) {
     const online = ["online", "started", "cancelled_online", "cancel_hint"].includes(st);
+    const noPhone = st === "nophone";
     const status = st === "completed" ? "completed" : st === "no_show" ? "no_show" : ["cancelled", "cancelled_online", "cancel_hint"].includes(st) ? "cancelled" : "scheduled";
     const started = ["started", "completed", "no_show"].includes(st);
     const a = online ? { c: "Leyla Məmmədova", ph: "+994 55 987-65-43", s: "Manikür", d: started ? "29 noyabr, bazar" : "1 dekabr, çərşənbə axşamı", t: "12:00 – 12:45", m: 45, p: 30, note: "" }
       : { c: "Könül Rəhimova", ph: "+994 50 222-14-09", s: "Manikür + gel-lak", d: started ? "29 noyabr, bazar" : "1 dekabr, çərşənbə axşamı", t: "14:00 – 15:30", m: 90, p: 60, note: "Açıq çəhrayı rəng istəyir" };
+    if (noPhone) { a.c = "Aysel Hüseynova"; a.ph = ""; a.s = "Pedikür"; a.t = "17:30 – 18:30"; a.m = 60; a.p = 45; a.note = ""; }
     const [pl, pc] = STATUS_PILL[status];
     const row = (k, v) => `<div class="row between" style="min-height:44px;border-bottom:1px solid var(--border-default)"><span class="t-bodyMd muted">${k}</span><span class="t-labelLg" style="text-align:right">${v}</span></div>`;
     let acts = "";
@@ -802,13 +814,13 @@ button.banner { min-height: var(--size-touchTargetMin); align-items: center; }
       <div class="row ${started ? "mt2" : ""}" style="gap:8px"><button class="btn sm secondary grow" data-go="form:edit">${ic("edit")} Redaktə et</button><button class="btn sm outline grow" style="color:var(--status-error)" data-go="cancel_confirm">Ləğv et</button></div>`;
     else if (status === "completed") acts = `<div class="row" style="gap:8px"><button class="btn sm secondary grow">Gözlənilir et</button><button class="btn sm secondary grow">Gəlmədi</button></div>`;
     else if (status === "no_show") acts = `<div class="row" style="gap:8px"><button class="btn sm secondary grow">Gözlənilir et</button><button class="btn sm secondary grow">Tamamlandı</button></div>`;
-    const body = `<div class="row"><span class="avatar">${initials(a.c)}</span><span class="col grow"><span class="t-titleMd">${a.c}</span><span class="t-bodySm muted">${a.ph}</span></span>
-        <a class="btn sm secondary" href="tel:" aria-label="Zəng et: ${a.c}">${ic("phone")} Zəng et</a></div>
+    const contact = noPhone ? "" : `<div class="row mt3" style="gap:8px"><a class="btn sm secondary grow" href="tel:" aria-label="Zəng et: ${a.c}" data-stop>${ic("phone")} Zəng et</a><a class="btn sm secondary grow" href="https://wa.me/" aria-label="Mesaj: ${a.c}" data-stop>${ic("message")} Mesaj</a></div>`;
+    const body = `<div class="row"><span class="avatar">${initials(a.c)}</span><span class="col grow"><span class="t-titleMd">${a.c}</span>${a.ph ? `<span class="t-bodySm muted">${a.ph}</span>` : ""}</span></div>${contact}
       <div class="row mt3" style="gap:6px"><span class="pill ${pc} t-labelSm">${pl}</span>${online ? `<span class="pill t-labelSm">${ic("globe")} Online</span>` : ""}</div>
       ${online ? `<p class="t-bodySm muted mt2">Online adı: Leyla M.</p>` : ""}
       <div class="mt3">${row("Xidmət", a.s)}${row("Tarix", a.d)}${row("Vaxt", a.t)}${row("Müddət", dur(a.m))}${row("Qiymət", money(a.p))}${a.note ? row("Qeyd", a.note) : ""}</div>
       ${st === "cancel_hint" ? `<div class="banner mt4">${ic("info")}<span class="col grow"><span class="t-bodySm">Müştəriyə xəbər verin — Sheasy müştəriyə bildiriş göndərmir</span>
-        <a class="btn sm mt2" href="tel:" style="align-self:flex-start">${ic("phone")} Zəng et</a></span></div>` : ""}`;
+        <span class="t-labelSmStrong accent mt2">Zəng et</span></span></div>` : ""}`;
     return calendarBg() + sheet("Qeyd", body, acts) +
       (st === "cancel_confirm" ? dialog("Qeyd ləğv edilsin?", "Vaxt online qeyd üçün dərhal boşalacaq.", `<button class="btn danger block" data-go="cancel_hint">Ləğv et</button><button class="btn secondary block" data-go="online">Geri</button>`) : "");
   }
@@ -998,10 +1010,10 @@ button.banner { min-height: var(--size-touchTargetMin); align-items: center; }
       ["Ən azı 1 iş günü seçin", "Выберите хотя бы 1 рабочий день", "Choose at least 1 working day"], ["Başlama vaxtı bitmə vaxtından əvvəl olmalıdır", "Начало должно быть раньше окончания", "Start must be before end"],
       ["Fasilələri və istirahət günlərini sonra Ayarlar → İş qrafiki bölməsində əlavə edə bilərsiniz.", "Перерывы и выходные можно добавить позже: Настройки → График работы.", "You can add breaks and days off later in Settings → Work schedule."], ["Saxla · Keç", "Сохранить · Пропустить", "Save · Skip"]],
     welcome: [["Xoş gəlmisiniz, {firstName}! · Xoş gəlmisiniz!", "Добро пожаловать, {firstName}! · Добро пожаловать!", "Welcome, {firstName}! · Welcome!"], ["Hesabınız hazırdır. Xidmətlərinizi əlavə edin və online qeyd linkinizi müştərilərlə paylaşın.", "Аккаунт готов. Добавьте услуги и поделитесь ссылкой онлайн-записи с клиентами.", "Your account is ready. Add your services and share your booking link with clients."], ["Başlayaq", "Начнём", "Let's start"]],
-    home: [["Günortanız xeyir,", "Добрый день,", "Good afternoon,"], ["Online qeyd linkinizi paylaşın", "Поделитесь ссылкой онлайн-записи", "Share your booking link"], ["Müştərilər linklə özləri qeyd olunsun — siz bildiriş alacaqsınız.", "Пусть клиенты записываются сами по ссылке — вы получите уведомление.", "Let clients book themselves via the link — you'll get a notification."],
+    home: [["Zəng et · Mesaj (appt_call · appt_message)", "Позвонить · Написать", "Call · Message"], ["Salam, {clientName}! Qeydinizi xatırladıram: {date}, saat {time}, {serviceName}. Görüşənədək! {masterName} (wa_reminder, только scheduled)", "Здравствуйте, {clientName}! Напоминаю о записи: {date}, в {time}, {serviceName}. До встречи! {masterName}", "Hi {clientName}! A reminder of your appointment: {date} at {time}, {serviceName}. See you! {masterName}"], ["Günortanız xeyir,", "Добрый день,", "Good afternoon,"], ["Online qeyd linkinizi paylaşın", "Поделитесь ссылкой онлайн-записи", "Share your booking link"], ["Müştərilər linklə özləri qeyd olunsun — siz bildiriş alacaqsınız.", "Пусть клиенты записываются сами по ссылке — вы получите уведомление.", "Let clients book themselves via the link — you'll get a notification."],
       ["Paylaş · Sonra", "Поделиться · Позже", "Share · Later"], ["Bu gün · Qeydlər · Məbləğ", "Сегодня · Записи · Сумма", "Today · Appointments · Amount"], ["Gözləyən qeydlər", "Предстоящие записи", "Upcoming appointments"], ["Bu gün qeyd yoxdur · SHEASY düyməsi ilə qeyd əlavə edin.", "Сегодня записей нет · Добавьте запись кнопкой SHEASY.", "No appointments today · Add one with the SHEASY button."],
       ["Yeni online qeyd · {client} · {service} · {date}, {time}", "Новая онлайн-запись · …", "New online booking · …"], ["Əsas · Təqvim · Müştərilər · Ayarlar", "Главная · Календарь · Клиенты · Настройки", "Home · Calendar · Clients · Settings"]],
-    appt: [["Qeyd", "Запись", "Appointment"], ["Gözlənilir / Tamamlandı / Ləğv edildi / Gəlmədi", "Ожидается / Завершено / Отменено / Не пришёл", "Upcoming / Completed / Cancelled / No-show"], ["Online · Online adı: {name}", "Онлайн · Имя при онлайн-записи: {name}", "Online · Name on online booking: {name}"],
+    appt: [["Zəng et · Mesaj (appt_call · appt_message)", "Позвонить · Написать", "Call · Message"], ["Salam, {clientName}! Qeydinizi xatırladıram: {date}, saat {time}, {serviceName}. Görüşənədək! {masterName} (wa_reminder, только scheduled)", "Здравствуйте, {clientName}! Напоминаю о записи: {date}, в {time}, {serviceName}. До встречи! {masterName}", "Hi {clientName}! A reminder of your appointment: {date} at {time}, {serviceName}. See you! {masterName}"], ["Qeyd", "Запись", "Appointment"], ["Gözlənilir / Tamamlandı / Ləğv edildi / Gəlmədi", "Ожидается / Завершено / Отменено / Не пришёл", "Upcoming / Completed / Cancelled / No-show"], ["Online · Online adı: {name}", "Онлайн · Имя при онлайн-записи: {name}", "Online · Name on online booking: {name}"],
       ["Xidmət · Tarix · Vaxt · Müddət · Qiymət · Qeyd", "Услуга · Дата · Время · Длительность · Цена · Заметка", "Service · Date · Time · Duration · Price · Note"], ["Zəng et · Redaktə et · Ləğv et · Gözlənilir et", "Позвонить · Редактировать · Отменить · Вернуть в ожидаемые", "Call · Edit · Cancel · Mark as upcoming"],
       ["Qeyd ləğv edilsin? · Vaxt online qeyd üçün dərhal boşalacaq.", "Отменить запись? · Время сразу освободится для онлайн-записи.", "Cancel the appointment? · The time becomes free for online booking right away."], ["Müştəriyə xəbər verin — Sheasy müştəriyə bildiriş göndərmir", "Сообщите клиенту — Sheasy не отправляет клиенту уведомлений", "Let the client know — Sheasy does not notify clients"]],
     form: [["Yeni qeyd · Qeydi redaktə et", "Новая запись · Редактировать запись", "New appointment · Edit appointment"], ["Müştəri · Ad və ya nömrə ilə axtarın", "Клиент · Поиск по имени или номеру", "Client · Search by name or number"], ["Yeni müştəri · Mövcuddan seç · Telefon (istəyə görə)", "Новый клиент · Выбрать из списка · Телефон (необязательно)", "New client · Pick existing · Phone (optional)"],
@@ -1048,10 +1060,10 @@ button.banner { min-height: var(--size-touchTargetMin); align-items: center; }
     { id: "welcome", name: "Welcome", task: "UI-22", render: welcome, copy: C.welcome, states: [["named", "С именем"], ["noname", "Без имени"], ["saving", "Отправка onboardingCompleted"]],
       note: "Без прогресса. Иконка Two Anchors вместо градиентной плитки (D-26/D-91: градиент только у бренда). Конфетти из кода можно оставить; при «уменьшить движение» — не играет." },
     { id: "home", name: "Home R1", task: "UI-25", render: home, copy: C.home, states: [["data", "Данные"], ["new", "Новый мастер + «поделитесь ссылкой»"], ["empty", "Сегодня пусто"], ["loading", "Загрузка"], ["push", "Push в foreground"]],
-      note: "D-41: без недельной карточки и без колокола; 4-я вкладка «Müştərilər». «Bu gün»: число и сумма не отменённых записей. Баннер «Online qeyd linkinizi paylaşın» — пока нет ни одной онлайн-записи (можно закрыть «Sonra»)." },
+      note: "UI-32: на карточке — две иконки 44×44 «Zəng et» / «Mesaj» справа в строке бейджей (D-60, D-102). У третьей записи (Aysel) нет телефона — кнопок нет, карточка как раньше. Тап по иконке не открывает деталь. D-41: без недельной карточки и без колокола; 4-я вкладка «Müştərilər». «Bu gün»: число и сумма не отменённых записей. Баннер «Online qeyd linkinizi paylaşın» — пока нет ни одной онлайн-записи (можно закрыть «Sonra»)." },
     { id: "appt", name: "Детали записи", task: "UI-25", render: appt, copy: C.appt,
-      states: [["scheduled", "Ожидается, будущая (ручная)"], ["online", "Онлайн, будущая"], ["started", "Онлайн, уже началась"], ["completed", "Tamamlandı"], ["no_show", "Gəlmədi"], ["cancelled", "Отменена"], ["cancel_confirm", "Подтверждение отмены"], ["cancel_hint", "Отменена онлайн: подсказка + Zəng et"]],
-      note: "«Tamamlandı» / «Gəlmədi» — только после начала записи. «Zəng et» — синий (действие, не успех; P-7). Отмена — одно подтверждение, затем для онлайн-записи подсказка «Müştəriyə xəbər verin…»." },
+      states: [["scheduled", "Ожидается, будущая (ручная)"], ["online", "Онлайн, будущая"], ["started", "Онлайн, уже началась"], ["completed", "Tamamlandı"], ["no_show", "Gəlmədi"], ["cancelled", "Отменена"], ["cancel_confirm", "Подтверждение отмены"], ["nophone", "Клиент без телефона"], ["cancel_hint", "Отменена онлайн: подсказка + Zəng et"]],
+      note: "UI-32: «Zəng et» + «Mesaj» — один ряд под шапкой, одинаковый размер (D-60, D-102). Без телефона — ни строки телефона, ни кнопок. «Mesaj» с текстом напоминания только у scheduled. «Tamamlandı» / «Gəlmədi» — только после начала записи. «Zəng et» — синий (действие, не успех; P-7). Отмена — одно подтверждение, затем для онлайн-записи подсказка «Müştəriyə xəbər verin…»." },
     { id: "form", name: "Новая / редактирование записи", task: "UI-26", render: form, copy: C.form,
       states: [["empty", "Пусто"], ["search", "Поиск клиента"], ["newclient", "Новый клиент"], ["filled", "Заполнено"], ["custom", "Другая услуга"], ["validation", "Ошибки"], ["overlap", "Пересечение"], ["edit", "Редактирование"], ["saving", "Сохранение"]],
       note: "Лист на весь экран над календарём (тап по SHEASY). Услуги — чипы (частые сверху), «Başqa xidmət» — своё название. Длительность и цена подставляются из услуги и редактируются." },

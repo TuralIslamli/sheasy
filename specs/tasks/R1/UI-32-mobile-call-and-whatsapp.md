@@ -25,7 +25,7 @@ Not in Figma. Appointment card: `docs/design/prototypes/mobile-r1/` (Home and Ca
 2. «Zəng et» → `tel:+994XXXXXXXXX` via `url_launcher`.
 3. «Mesaj» → `https://wa.me/994XXXXXXXXX` (digits of E.164 without `+`); for `status = scheduled` append `?text=` + `Uri.encodeComponent(ReminderText…)`; other statuses — no `text` (⚠️ Q-69).
 4. Open with `launchUrl(uri, mode: LaunchMode.externalApplication)`: the WhatsApp app if installed (universal / app link), otherwise the browser. No `whatsapp://` scheme, no `LSApplicationQueriesSchemes` / `<queries>` entries needed.
-5. Reminder text: `wa_reminder` when `profile.displayName != null`, else `wa_reminder_no_name`; language = current app locale (⚠️ Q-69); `{date}` = `DateFormat('d MMMM, EEEE', locale)` of the local date in Asia/Baku (AZ «5 dekabr, cümə»); `{time}` = `HH:mm` Asia/Baku; `{clientName}` = `client.name`; `{serviceName}` = appointment `serviceName`; `{masterName}` = `displayName`.
+5. Reminder text: `wa_reminder` when `profile.displayName != null`, else `wa_reminder_no_name`; language = current app locale (⚠️ Q-69); `{date}` = `DateFormat('d MMMM, EEEE', locale)` of the local date in Asia/Baku (AZ «5 dekabr, şənbə» for 2026-12-05); `{time}` = `HH:mm` Asia/Baku; `{clientName}` = `client.name`; `{serviceName}` = appointment `serviceName`; `{masterName}` = `displayName`.
 6. The master edits the text in WhatsApp; Sheasy has no in-app editor and stores nothing about the message.
 7. Tapping a button does not open the detail (the button consumes the tap); tapping elsewhere on the card opens the detail (D-50).
 8. No network call and no analytics event in R1.
