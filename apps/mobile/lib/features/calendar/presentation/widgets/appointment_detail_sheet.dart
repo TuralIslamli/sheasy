@@ -8,7 +8,7 @@ import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_status.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.dart';
-import 'package:sheasy/features/calendar/presentation/widgets/contact_actions_placeholder.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/contact_actions.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/online_badge.dart';
 import 'package:sheasy/features/services/domain/service_format.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
@@ -156,6 +156,11 @@ class _AppointmentDetailSheetState
               ),
               const SizedBox(height: 16),
               _Head(appointment: a),
+              if (a.clientPhone != null && a.clientPhone!.isNotEmpty) ...[
+                const SizedBox(height: 12),
+                ContactActions(
+                    appointment: a, layout: ContactActionsLayout.row),
+              ],
               const SizedBox(height: 12),
               _Pills(visual: visual, isOnline: a.isOnline),
               if (a.bookedName != null && a.bookedName!.isNotEmpty) ...[
@@ -245,11 +250,6 @@ class _Head extends StatelessWidget {
             ],
           ),
         ),
-        if (hasPhone)
-          ContactActionsPlaceholder(
-            phone: appointment.clientPhone!,
-            appointmentId: appointment.id,
-          ),
       ],
     );
   }
@@ -347,11 +347,11 @@ class _CancelOnlineHint extends StatelessWidget {
                 ),
                 if (phone != null && phone!.isNotEmpty) ...[
                   const SizedBox(height: 8),
-                  // «Zəng et» behaviour is UI-32; placeholder label only.
+                  // Text, not a button (D-102): the buttons are in the contact row.
                   Text(
                     l10n.appt_call,
                     style: AppTextStyles.labelSmStrong()
-                        .copyWith(color: context.accentBlue),
+                        .copyWith(color: context.textPrimary),
                   ),
                 ],
               ],

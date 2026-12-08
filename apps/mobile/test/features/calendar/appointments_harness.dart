@@ -119,6 +119,7 @@ Future<void> pumpScreen(
   bool dark = true,
   Locale locale = const Locale('az'),
   Size size = const Size(390, 844),
+  List<Override> overrides = const [],
 }) async {
   tester.view
     ..physicalSize = size
@@ -138,6 +139,7 @@ Future<void> pumpScreen(
           )),
       meProvider.overrideWith((ref) async => onboardedMe),
       secureCacheProvider.overrideWithValue(_NoCache()),
+      ...overrides,
     ],
     child: MaterialApp(
       locale: locale,

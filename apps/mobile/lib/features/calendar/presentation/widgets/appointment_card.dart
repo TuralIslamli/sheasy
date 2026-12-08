@@ -4,13 +4,13 @@ import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_status.dart';
-import 'package:sheasy/features/calendar/presentation/widgets/contact_actions_placeholder.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/contact_actions.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/online_badge.dart';
 import 'package:sheasy/features/services/domain/service_format.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 /// A calendar/home appointment card. Tapping the body opens the detail sheet;
-/// the quick-action slot (UI-32) sits below and does not open the detail.
+/// the quick actions (UI-32) sit in the badges row and do not open it.
 class AppointmentCard extends StatelessWidget {
   final Appointment appointment;
   final VoidCallback onTap;
@@ -77,18 +77,22 @@ class AppointmentCard extends StatelessWidget {
                               ),
                             ),
                             const SizedBox(height: 8),
-                            _Badges(
-                              time: appointment.timeLabel,
-                              duration: formatDuration(
-                                  l10n, appointment.durationMinutes),
-                              visual: visual,
-                              isOnline: appointment.isOnline,
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.center,
+                              children: [
+                                Expanded(
+                                  child: _Badges(
+                                    time: appointment.timeLabel,
+                                    duration: formatDuration(
+                                        l10n, appointment.durationMinutes),
+                                    visual: visual,
+                                    isOnline: appointment.isOnline,
+                                  ),
+                                ),
+                                if (hasPhone)
+                                  ContactActions(appointment: appointment),
+                              ],
                             ),
-                            if (hasPhone)
-                              ContactActionsPlaceholder(
-                                phone: appointment.clientPhone!,
-                                appointmentId: appointment.id,
-                              ),
                           ],
                         ),
                       ),
@@ -229,7 +233,11 @@ class _Pill extends StatelessWidget {
         color: bg,
         borderRadius: BorderRadius.circular(999),
       ),
-      child: child,
+      // Only a pill wider than the badges area shrinks (narrow screen with
+      // large text, next to the quick actions); its text stays about the
+      // default size. shortcut: no relayout of the actions under the badges;
+      // needs IntrinsicHeight replaced, do it if users report small text.
+      child: FittedBox(fit: BoxFit.scaleDown, child: child),
     );
   }
 }
