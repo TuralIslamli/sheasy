@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/day_cell.dart';
+import 'package:sheasy/core/theme/tokens.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
@@ -15,6 +17,9 @@ class CalendarCard extends StatelessWidget {
   final DateTime today;
   final DateTime visibleMonth;
   final Map<DateTime, int> dotCounts;
+
+  /// Dates inside a day off (UI-31); null = none.
+  final bool Function(DateTime day)? isDayOff;
   final ValueChanged<DateTime> onSelectDay;
   final VoidCallback onToggleView;
   final VoidCallback onPrevMonth;
@@ -31,6 +36,7 @@ class CalendarCard extends StatelessWidget {
     required this.onToggleView,
     required this.onPrevMonth,
     required this.onNextMonth,
+    this.isDayOff,
   });
 
   @override
@@ -78,14 +84,19 @@ class CalendarCard extends StatelessWidget {
               today: today,
               dotCounts: dotCounts,
               onSelect: onSelectDay,
+              isDayOff: isDayOff,
             ),
-            secondChild: MonthGrid(
-              visibleMonth: visibleMonth,
-              selectedDay: selectedDay,
-              today: today,
-              dotCounts: dotCounts,
-              onSelect: onSelectDay,
-            ),
+            secondChild: Column(children: [
+              MonthGrid(
+                visibleMonth: visibleMonth,
+                selectedDay: selectedDay,
+                today: today,
+                dotCounts: dotCounts,
+                onSelect: onSelectDay,
+                isDayOff: isDayOff,
+              ),
+              if (isDayOff != null) const _DayOffLegend(),
+            ]),
           ),
           const SizedBox(height: 12),
           _ToggleButton(isMonthView: isMonthView, onTap: onToggleView),
@@ -203,6 +214,26 @@ class _ToggleButton extends StatelessWidget {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// Month view legend: hatched dot + «İstirahət günləri» (M-schedule).
+class _DayOffLegend extends StatelessWidget {
+  const _DayOffLegend();
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        CustomPaint(
+            size: const Size.square(14), painter: DayOffHatchPainter(t.borderStrong)),
+        const SizedBox(width: 6),
+        Text(AppLocalizations.of(context).days_off_title,
+            style: AppTextStyles.labelSm().copyWith(color: t.textSecondary)),
+      ]),
     );
   }
 }

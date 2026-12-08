@@ -61,13 +61,17 @@ Map<String, Object?> appt({
 /// In-memory appointments backend. [statusError] makes the status endpoint
 /// answer `409 INVALID_STATUS_TRANSITION` once.
 class AppointmentsApi {
-  AppointmentsApi(this.items, {this.statusError = false});
+  AppointmentsApi(this.items, {this.statusError = false, this.daysOff = const []});
 
   final List<Map<String, Object?>> items;
+
+  /// `GET /v1/me/days-off` items (UI-31 calendar marks).
+  final List<Map<String, Object?>> daysOff;
   bool statusError;
 
   late final fake = FakeBackend((o) async {
     final segs = o.uri.pathSegments;
+    if (o.uri.path == '/v1/me/days-off') return (200, {'items': daysOff});
     if (o.method == 'GET' && segs.length == 2) {
       // /v1/appointments?from&to
       return (200, {'items': items});

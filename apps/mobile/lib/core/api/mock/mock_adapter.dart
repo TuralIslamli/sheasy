@@ -96,7 +96,48 @@ class MockAdapter implements HttpClientAdapter {
       return (200, {'slug': slug}, null);
     },
     'PUT /v1/me/working-hours': (o) => (200, o.data as Object, null),
-    'GET /v1/me/schedule-conflicts': (_) => (200, {'total': 0, 'items': <Object>[]}, null),
+    // UI-31: one ongoing vacation + one single day; conflicts are fixtures.
+    'GET /v1/me/days-off': (_) => (200, {'items': _daysOff}, null),
+    'POST /v1/me/days-off': (o) {
+      final b = Map<String, Object?>.from(o.data as Map);
+      if (_dayOffOverlaps(b['startDate'] as String, b['endDate'] as String, null)) {
+        return (409, _error('DAY_OFF_OVERLAP'), null);
+      }
+      final now = DateTime.now().toUtc().toIso8601String();
+      final d = <String, Object?>{
+        'id': '00000000-0000-0000-0001-${(++_dayOffSeq).toString().padLeft(12, '0')}',
+        'startDate': b['startDate'],
+        'endDate': b['endDate'],
+        'label': b['label'],
+        'createdAt': now,
+        'updatedAt': now,
+      };
+      _daysOff
+        ..add(d)
+        ..sort((x, y) => (x['startDate'] as String).compareTo(y['startDate'] as String));
+      return (201, d, null);
+    },
+    'PATCH /v1/me/days-off/{id}': (o) {
+      final d = _daysOff.where((x) => x['id'] == o.uri.pathSegments.last).firstOrNull;
+      if (d == null) return (404, _error('NOT_FOUND'), null);
+      final b = Map<String, Object?>.from(o.data as Map);
+      final start = (b['startDate'] ?? d['startDate']) as String;
+      final end = (b['endDate'] ?? d['endDate']) as String;
+      if (_dayOffOverlaps(start, end, d['id'] as String)) {
+        return (409, _error('DAY_OFF_OVERLAP'), null);
+      }
+      d
+        ..addAll(b)
+        ..['updatedAt'] = DateTime.now().toUtc().toIso8601String();
+      return (200, d, null);
+    },
+    'DELETE /v1/me/days-off/{id}': (o) {
+      final id = o.uri.pathSegments.last;
+      if (!_daysOff.any((x) => x['id'] == id)) return (404, _error('NOT_FOUND'), null);
+      _daysOff.removeWhere((x) => x['id'] == id);
+      return (204, <String, Object>{}, null);
+    },
+    'GET /v1/me/schedule-conflicts': (_) => (200, _scheduleConflicts(), null),
     'POST /v1/auth/refresh': (_) => (200, _tokens, null),
     'GET /v1/services': (_) => (200, {'items': _services}, null),
     'POST /v1/services': (o) {
@@ -298,6 +339,80 @@ class MockAdapter implements HttpClientAdapter {
       return (200, a, null);
     },
   };
+
+  late final List<Map<String, Object?>> _daysOff = _seedDaysOff();
+  int _dayOffSeq = 2;
+
+  static String _ymd(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  /// Ongoing vacation «Məzuniyyət» (started 3 days ago) and a single day.
+  static List<Map<String, Object?>> _seedDaysOff() {
+    final n = DateTime.now().toUtc().add(const Duration(hours: 4)); // Baku
+    final today = DateTime.utc(n.year, n.month, n.day);
+    Map<String, Object?> make(int i, DateTime start, DateTime end, String? label) => {
+          'id': '00000000-0000-0000-0001-${i.toString().padLeft(12, '0')}',
+          'startDate': _ymd(start),
+          'endDate': _ymd(end),
+          'label': label,
+          'createdAt': '2026-12-01T08:00:00Z',
+          'updatedAt': '2026-12-01T08:00:00Z',
+        };
+    return [
+      make(1, today.subtract(const Duration(days: 3)),
+          today.add(const Duration(days: 10)), 'Məzuniyyət'),
+      make(2, today.add(const Duration(days: 20)),
+          today.add(const Duration(days: 20)), null),
+    ];
+  }
+
+  bool _dayOffOverlaps(String start, String end, String? exceptId) => _daysOff.any((x) =>
+      x['id'] != exceptId &&
+      (x['startDate'] as String).compareTo(end) <= 0 &&
+      (x['endDate'] as String).compareTo(start) >= 0);
+
+  /// The first two future scheduled appointments, one per reason.
+  Map<String, Object?> _scheduleConflicts() {
+    final now = DateTime.now().toUtc();
+    final next = _appointments
+        .where((a) =>
+            a['status'] == 'scheduled' &&
+            DateTime.parse(a['startsAt'] as String).isAfter(now))
+        .take(2)
+        .toList();
+    final items = <Object>[
+      for (var i = 0; i < next.length; i++)
+        () {
+          final a = next[i];
+          final startsAt = DateTime.parse(a['startsAt'] as String).toUtc();
+          final c = a['client'] as Map;
+          final baku = startsAt.add(const Duration(hours: 4));
+          String hhmm(DateTime t) =>
+              '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
+          return {
+            'appointmentId': a['id'],
+            'startsAt': a['startsAt'],
+            'endsAt': a['endsAt'],
+            'localDate': _ymd(baku),
+            'localTime': hhmm(baku),
+            'serviceName': a['serviceName'],
+            'source': a['source'],
+            'client': {
+              'id': c['id'],
+              'name': c['name'],
+              'phoneNumber': c['phoneNumber'],
+            },
+            'reason': i == 0 ? 'day_off' : 'outside_working_hours',
+          };
+        }(),
+    ];
+    return {
+      'from': _ymd(DateTime.now().toUtc().add(const Duration(hours: 4))),
+      'to': _ymd(DateTime.now().toUtc().add(const Duration(days: 365, hours: 4))),
+      'total': items.length,
+      'items': items,
+    };
+  }
 
   Map<String, Object>? _overlap(DateTime start, DateTime end, String? exceptId) {
     final hit = _appointments.where((x) =>
@@ -561,6 +676,7 @@ class MockAdapter implements HttpClientAdapter {
     await Future<void>.delayed(const Duration(milliseconds: 200));
     final path = options.uri.path
         .replaceFirst(RegExp(r'^/v1/services/[^/]+$'), '/v1/services/{id}')
+        .replaceFirst(RegExp(r'^/v1/me/days-off/[^/]+$'), '/v1/me/days-off/{id}')
         .replaceFirst(
             RegExp(r'^/v1/appointments/[^/]+/status$'),
             '/v1/appointments/{id}/status')

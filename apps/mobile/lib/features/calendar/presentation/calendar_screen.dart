@@ -12,6 +12,8 @@ import 'package:sheasy/features/calendar/presentation/widgets/calendar_card.dart
 import 'package:sheasy/features/calendar/presentation/widgets/calendar_empty_state.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/day_summary.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/status_tabs.dart';
+import 'package:sheasy/features/schedule/domain/days_off_models.dart';
+import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
 import 'package:sheasy/features/services/domain/service_format.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
@@ -126,12 +128,19 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
     });
     final range = _range;
     final async = ref.watch(appointmentsProvider(range));
+    // UI-31 rule 7: days off cached for the session; a failed load just
+    // shows no markers.
+    final daysOff = ref.watch(daysOffProvider).valueOrNull ?? const <DayOff>[];
+    bool isDayOff(DateTime d) =>
+        daysOff.any((o) => !d.isBefore(o.start) && !d.isAfter(o.end));
 
     return Container(
       color: context.screenBg,
       child: RefreshIndicator(
-        onRefresh: () =>
-            ref.read(appointmentsProvider(range).notifier).refresh(),
+        onRefresh: () {
+          ref.invalidate(daysOffProvider);
+          return ref.read(appointmentsProvider(range).notifier).refresh();
+        },
         child: async.when(
           loading: () => const _CalendarSkeleton(),
           error: (_, __) => _CalendarError(
@@ -152,6 +161,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
             onPrevMonth: () => _shiftMonth(-1),
             onNextMonth: () => _shiftMonth(1),
             onFilterChanged: (f) => setState(() => _filter = f),
+            isDayOff: isDayOff,
             onAdd: () => openAddAppointmentSheet(context),
             onOpen: (a) => showAppointmentDetail(
               context,
@@ -182,6 +192,7 @@ class _CalendarBody extends StatelessWidget {
   final ValueChanged<CalendarFilter> onFilterChanged;
   final VoidCallback onAdd;
   final ValueChanged<Appointment> onOpen;
+  final bool Function(DateTime day) isDayOff;
 
   const _CalendarBody({
     required this.all,
@@ -199,6 +210,7 @@ class _CalendarBody extends StatelessWidget {
     required this.onFilterChanged,
     required this.onAdd,
     required this.onOpen,
+    required this.isDayOff,
   });
 
   @override
@@ -226,9 +238,11 @@ class _CalendarBody extends StatelessWidget {
           onToggleView: onToggleView,
           onPrevMonth: onPrevMonth,
           onNextMonth: onNextMonth,
+          isDayOff: isDayOff,
         ),
         const SizedBox(height: 16),
         DaySummary(
+          isDayOff: isDayOff(selectedDay),
           selectedDay: selectedDay,
           today: today,
           count: dayAppointments
