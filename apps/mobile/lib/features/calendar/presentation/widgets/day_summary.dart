@@ -44,19 +44,20 @@ class DaySummary extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Row(
+                // Wrap: date + «İstirahət» + today pill do not fit one line on
+                // narrow screens next to «+ Qeyd».
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
                     Text(
                       isToday ? l10n.cal_today : labels.dayMonth(selectedDay),
                       style: AppTextStyles.summaryTitle()
                           .copyWith(color: context.textPrimary),
                     ),
-                    if (isDayOff) ...[
-                      const SizedBox(width: 8),
-                      const _DayOffPill(),
-                    ],
-                    if (isToday) ...[
-                      const SizedBox(width: 8),
+                    if (isDayOff) const _DayOffPill(),
+                    if (isToday)
                       Container(
                         padding:
                             const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
@@ -70,7 +71,6 @@ class DaySummary extends StatelessWidget {
                               .copyWith(color: AppColors.badgeBlueText),
                         ),
                       ),
-                    ],
                   ],
                 ),
                 const SizedBox(height: 2),
