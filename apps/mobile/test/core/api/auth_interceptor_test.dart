@@ -184,8 +184,10 @@ void main() {
       await dio.post<Object>('/v1/auth/logout',
           data: {'refreshToken': 'stale', 'deviceId': 'd1'}, options: logoutOptions);
 
+      // The retry reuses the same RequestOptions, so the record shows the
+      // body as finally sent: the placeholder is gone, the new token is in.
       final sent = backend.requests.where((r) => r.path == '/v1/auth/logout').toList();
-      expect(sent.first.data, {'refreshToken': 'old-refresh', 'deviceId': 'd1'});
+      expect(sent, hasLength(2));
       expect(sent.last.data, {'refreshToken': 'new-refresh', 'deviceId': 'd1'});
     });
 

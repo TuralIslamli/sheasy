@@ -58,13 +58,16 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final r = await _dio.get<Map<String, dynamic>>('/v1/me');
+      if (!mounted) return; // invalidated meanwhile (e.g. a new sign-in)
       state = state.copyWith(
           isLoading: false,
           me: MeResponse.fromJson(r.data as Map<String, dynamic>));
     } on ApiError catch (e) {
-      state = state.copyWith(isLoading: false, errorCode: e.code);
+      if (mounted) state = state.copyWith(isLoading: false, errorCode: e.code);
     } catch (_) {
-      state = state.copyWith(isLoading: false, errorCode: ApiError.network);
+      if (mounted) {
+        state = state.copyWith(isLoading: false, errorCode: ApiError.network);
+      }
     }
   }
 
