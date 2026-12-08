@@ -1,0 +1,309 @@
+import 'package:clock/clock.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/api/api_error.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
+import 'package:sheasy/core/providers/locale_provider.dart';
+import 'package:sheasy/core/theme/text_styles.dart';
+import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/labeled_text_field.dart';
+import 'package:sheasy/core/widgets/primary_button.dart';
+import 'package:sheasy/features/auth/domain/email_format.dart';
+import 'package:sheasy/features/auth/presentation/widgets/countdown.dart';
+import 'package:sheasy/features/settings/domain/account_providers.dart';
+import 'package:sheasy/core/widgets/code_field.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+enum _Step { newEmail, currentCode, newCode }
+
+/// F-01: new address → code from the CURRENT address → code from the new
+/// address → `confirm`, which returns a new token pair (D-84).
+class EmailChangeScreen extends ConsumerStatefulWidget {
+  const EmailChangeScreen({super.key});
+
+  @override
+  ConsumerState<EmailChangeScreen> createState() => _EmailChangeScreenState();
+}
+
+class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
+  final _email = TextEditingController();
+  final _pin = TextEditingController();
+  _Step _step = _Step.newEmail;
+  String _newEmail = '';
+  String? _challengeId;
+  DateTime? _resendAt;
+  bool _busy = false;
+  bool _pinError = false;
+  String? _message;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _pin.dispose();
+    super.dispose();
+  }
+
+  String _errorText(AppLocalizations l, ApiError e) {
+    if (e.isOffline) return l.err_network;
+    if (e.code == 'VALIDATION_ERROR') return l.err_email_invalid;
+    return apiErrorText(l, e.messageKey);
+  }
+
+  void _fail(ApiError e) {
+    final l = AppLocalizations.of(context);
+    final left = e.details?['attemptsLeft'];
+    final wrongCode = e.code == 'OTP_INVALID';
+    if (wrongCode) _pin.clear();
+    setState(() {
+      _busy = false;
+      _pinError = wrongCode;
+      _message = wrongCode && left is int
+          ? l.err_otp_attempts_left(left)
+          : _errorText(l, e);
+    });
+  }
+
+  void _toCode(_Step step, String challengeId, int resendIn) {
+    _pin.clear();
+    setState(() {
+      _busy = false;
+      _pinError = false;
+      _message = null;
+      _step = step;
+      _challengeId = challengeId;
+      _resendAt = clock.now().add(Duration(seconds: resendIn));
+    });
+  }
+
+  /// Step 1, and «resend» of step 2 (the same call again).
+  Future<void> _start() async {
+    final email = normalizeEmail(_email.text);
+    if (!isEmailFormatValid(email)) {
+      setState(() => _message = AppLocalizations.of(context).err_email_invalid);
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    try {
+      final c = await ref
+          .read(accountRepositoryProvider)
+          .startEmailChange(email, ref.read(localeProvider).languageCode);
+      if (!mounted) return;
+      _newEmail = email;
+      _toCode(_Step.currentCode, c.challengeId, c.resendAvailableInSeconds);
+    } on ApiError catch (e) {
+      if (mounted) _fail(e);
+    }
+  }
+
+  Future<void> _verifyCurrent(String code) async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    try {
+      final c = await ref
+          .read(accountRepositoryProvider)
+          .verifyCurrent(_challengeId!, code);
+      if (!mounted) return;
+      _toCode(_Step.newCode, c.challengeId, c.resendAvailableInSeconds);
+    } on ApiError catch (e) {
+      if (mounted) _fail(e);
+    }
+  }
+
+  Future<void> _resendNew() async {
+    setState(() => _busy = true);
+    try {
+      final c = await ref.read(accountRepositoryProvider).resendNew(_challengeId!);
+      if (!mounted) return;
+      // The newest challenge id is the one to confirm.
+      _toCode(_Step.newCode, c.challengeId, c.resendAvailableInSeconds);
+    } on ApiError catch (e) {
+      if (mounted) _fail(e);
+    }
+  }
+
+  Future<void> _confirm(String code) async {
+    if (_busy) return;
+    final l = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final nav = Navigator.of(context);
+    setState(() {
+      _busy = true;
+      _message = null;
+    });
+    final store = ref.read(sessionStoreProvider);
+    try {
+      final refresh = await store.refreshToken();
+      if (refresh == null) {
+        setState(() {
+          _busy = false;
+          _message = l.error_generic;
+        });
+        return;
+      }
+      final r = await ref.read(accountRepositoryProvider).confirmEmailChange(
+            challengeId: _challengeId!,
+            code: code,
+            refreshToken: refresh,
+            deviceId: await store.deviceId(),
+          );
+      // The old tokens are dead: store the new pair before any other request.
+      await store.replaceTokens(r.tokens);
+      await store.saveLastEmail(r.me.email);
+      ref.invalidate(meProvider);
+      messenger.showSnackBar(SnackBar(content: Text(l.email_changed_toast)));
+      nav.pop();
+    } on ApiError catch (e) {
+      if (mounted) _fail(e);
+    }
+  }
+
+  void _back() {
+    if (_step == _Step.newEmail) {
+      Navigator.of(context).pop();
+    } else {
+      // A new step-1 code is needed to come back to the code screens.
+      _pin.clear();
+      setState(() {
+        _step = _Step.newEmail;
+        _message = null;
+        _pinError = false;
+      });
+    }
+  }
+
+  Widget _resend(AppLocalizations l, AppTokens t) {
+    final at = _resendAt;
+    if (at != null && clock.now().isBefore(at)) {
+      return Countdown(
+        deadline: at,
+        onDone: () => setState(() {}),
+        builder: (_, left) => Text(
+          l.code_resend_in((left.inMilliseconds / 1000).ceil()),
+          style: AppTextStyles.bodySm().copyWith(color: t.textSecondary),
+        ),
+      );
+    }
+    return TextButton(
+      style: TextButton.styleFrom(
+        padding: EdgeInsets.zero,
+        minimumSize: const Size(0, AppSize.touchTargetMin),
+        foregroundColor: t.textAccent,
+      ),
+      onPressed: _busy
+          ? null
+          : (_step == _Step.currentCode ? _start : _resendNew),
+      child: Text(l.code_resend, style: AppTextStyles.buttonTitle()),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final t = context.tokens;
+    final current = ref.watch(meProvider).valueOrNull?.email ?? '';
+    final isCode = _step != _Step.newEmail;
+
+    return PopScope(
+      canPop: _step == _Step.newEmail,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _back();
+      },
+      child: Scaffold(
+        backgroundColor: t.bgScreen,
+        appBar: AppBar(
+          backgroundColor: t.bgScreen,
+          elevation: 0,
+          leading: BackButton(color: t.textPrimary, onPressed: _back),
+          title: Text(isCode ? l.code_title : l.email_new_title,
+              style: AppTextStyles.titleSm().copyWith(color: t.textPrimary)),
+        ),
+        body: SafeArea(
+          child: ListView(
+            padding: const EdgeInsets.all(AppSpace.screenX),
+            children: [
+              if (!isCode) ...[
+                LabeledTextField(
+                  label: l.email_label,
+                  controller: _email,
+                  hint: l.email_placeholder,
+                  keyboardType: TextInputType.emailAddress,
+                  readOnly: _busy,
+                  error: _message,
+                  onChanged: (_) => setState(() => _message = null),
+                ),
+                const SizedBox(height: AppSpace.s6),
+                PrimaryButton(
+                  label: l.email_send_code,
+                  busy: _busy,
+                  onPressed: _email.text.trim().isEmpty ? null : _start,
+                ),
+              ] else ...[
+                Text(
+                  _step == _Step.currentCode
+                      ? l.email_change_code_current(current)
+                      : l.email_change_code_new(_newEmail),
+                  style: AppTextStyles.bodyMd().copyWith(color: t.textSecondary),
+                ),
+                const SizedBox(height: AppSpace.s6),
+                Center(
+                  child: CodeField(
+                    controller: _pin,
+                    enabled: !_busy,
+                    error: _pinError,
+                    onChanged: (_) => setState(() {
+                      _pinError = false;
+                      _message = null;
+                    }),
+                    onCompleted:
+                        _step == _Step.currentCode ? _verifyCurrent : _confirm,
+                  ),
+                ),
+                if (_message != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: AppSpace.s4),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Row(children: [
+                        Icon(LucideIcons.circleAlert,
+                            size: AppSize.iconSm, color: t.statusError),
+                        const SizedBox(width: AppSpace.s1),
+                        Expanded(
+                          child: Text(_message!,
+                              style: AppTextStyles.labelSm()
+                                  .copyWith(color: t.statusError)),
+                        ),
+                      ]),
+                    ),
+                  ),
+                const SizedBox(height: AppSpace.s4),
+                _resend(l, t),
+                if (_step == _Step.currentCode) ...[
+                  const SizedBox(height: AppSpace.s4),
+                  InkWell(
+                    onTap: () =>
+                        launchUrl(Uri(scheme: 'mailto', path: supportEmail)),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: AppSpace.s2),
+                      child: Text(l.email_change_no_access(supportEmail),
+                          style: AppTextStyles.bodySm().copyWith(
+                              color: t.textAccent,
+                              decoration: TextDecoration.underline)),
+                    ),
+                  ),
+                ],
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

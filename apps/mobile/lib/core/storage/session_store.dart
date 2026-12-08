@@ -52,6 +52,19 @@ class SessionStore {
     await _storage.delete(key: refreshTokenKey);
   }
 
+  /// Logout and logout-all (UI-30): tokens and device id go, the last email
+  /// stays for pre-fill.
+  Future<void> clearSession() async {
+    await clearTokens();
+    await _storage.delete(key: deviceIdKey);
+  }
+
+  /// Account deletion (UI-30): nothing of the account stays on the phone.
+  Future<void> clearAll() async {
+    await clearSession();
+    await _storage.delete(key: lastEmailKey);
+  }
+
   Future<String?> deviceId() => _storage.read(key: deviceIdKey);
   Future<void> saveDeviceId(String id) =>
       _storage.write(key: deviceIdKey, value: id);

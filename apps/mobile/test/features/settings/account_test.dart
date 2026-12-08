@@ -1,0 +1,511 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:pinput/pinput.dart';
+import 'package:sheasy/core/api/api_models.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
+import 'package:sheasy/core/providers/locale_provider.dart';
+import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
+import 'package:sheasy/features/settings/presentation/account_email_screen.dart';
+import 'package:sheasy/features/settings/presentation/settings_screen.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
+
+import '../../core/api/fake_backend.dart';
+import '../../test_me.dart';
+import '../auth/auth_harness.dart';
+import '../online_booking/online_booking_harness.dart' show meJson;
+
+final _l = lookupAppLocalizations(const Locale('az'));
+const _storage = FlutterSecureStorage();
+
+const _session = {
+  'sheasy_access_token': 'acc-1',
+  'sheasy_refresh_token': 'ref-1',
+  'sheasy_device_id': 'dev-1',
+  'sheasy_last_email': 'ali@sheasy.az',
+};
+
+/// Counts `SecureCache.wipe()` (the real wipe is covered by UI-20 tests).
+class SpyCache extends NoDiskCache {
+  int wipes = 0;
+  @override
+  Future<void> wipe() async => wipes++;
+}
+
+Map<String, Object> _challenge(String id) =>
+    {'challengeId': id, 'expiresInSeconds': 600, 'resendAvailableInSeconds': 60};
+
+/// In-memory account endpoints. Code `123456` is right, anything else is
+/// `OTP_INVALID` with 2 attempts left.
+class AccountApi {
+  AccountApi({bool relay = false})
+      : me = meJson(onboardedMe.copyWith(emailIsPrivateRelay: relay));
+
+  Map<String, Object> me;
+  bool offline = false;
+  String? takenEmail;
+
+  /// Holds logout, logout-all and DELETE /v1/me until completed.
+  Completer<void>? hold;
+  String newEmail = '';
+
+  late final fake = FakeBackend((o) async {
+    final body = o.data is Map ? o.data as Map : const {};
+    (int, Object) code(int status, Object ok) => body['code'] == '123456'
+        ? (status, ok)
+        : (400, {...err('OTP_INVALID'), 'details': {'attemptsLeft': 2}});
+    switch ('${o.method} ${o.path}') {
+      case 'GET /v1/me':
+        return (200, me);
+      case 'PATCH /v1/me':
+        return (200, me);
+      case 'POST /v1/auth/logout':
+      case 'POST /v1/auth/logout-all':
+        await hold?.future;
+        if (offline) throw DioException.connectionError(requestOptions: o, reason: 'offline');
+        return (204, <String, Object>{});
+      case 'POST /v1/me/deletion-code':
+        return (202, _challenge('d1'));
+      case 'DELETE /v1/me':
+        await hold?.future;
+        return code(204, <String, Object>{});
+      case 'POST /v1/me/email/change':
+        if (body['newEmail'] == takenEmail) return (409, err('EMAIL_TAKEN'));
+        newEmail = body['newEmail']! as String;
+        return (202, _challenge('c1'));
+      case 'POST /v1/me/email/verify-current':
+        return code(202, _challenge('c2'));
+      case 'POST /v1/me/email/resend-new':
+        return (202, _challenge('c3'));
+      case 'POST /v1/me/email/confirm':
+        if (body['code'] != '123456') return code(200, <String, Object>{});
+        me = {...me, 'email': newEmail};
+        return (200, {'me': me, 'tokens': tokens('new-acc', 'new-ref')});
+      case 'PATCH /v1/me/profile':
+        return (200, me);
+    }
+    return (404, err('NOT_FOUND'));
+  });
+
+  RequestOptions last(String method, String path) =>
+      fake.requests.lastWhere((r) => r.method == method && r.path == path);
+  bool called(String method, String path) =>
+      fake.requests.any((r) => r.method == method && r.path == path);
+}
+
+Future<SpyCache> pumpAccount(WidgetTester tester, AccountApi api,
+    {Widget home = const Scaffold(body: SettingsScreen())}) async {
+  final cache = SpyCache();
+  await pumpAuth(tester, api.fake,
+      home: home,
+      secure: _session,
+      size: const Size(390, 1600),
+      overrides: [
+        secureCacheProvider.overrideWithValue(cache),
+        // The real provider (server-driven), not the fixed test override.
+        meProvider.overrideWith((ref) async {
+          final r = await ref.watch(apiClientProvider).get<Map<String, dynamic>>('/v1/me');
+          return MeResponse.fromJson(r.data!);
+        }),
+      ]);
+  return cache;
+}
+
+Future<void> tapText(WidgetTester tester, String text) async {
+  await tester.tap(find.text(text));
+  await settle(tester, 8);
+}
+
+Future<void> tapInDialog(WidgetTester tester, String text) async {
+  await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.text(text)));
+  await settle(tester, 8);
+}
+
+Future<void> enterCode(WidgetTester tester, String code) async {
+  await tester.enterText(find.byType(Pinput), code);
+  await settle(tester, 8);
+}
+
+Future<String?> _stored(String key) => _storage.read(key: key);
+
+/// The screen goes away while the request is in flight (Leyla, UI-30).
+Future<void> leaveScreen(WidgetTester tester) async {
+  Navigator.of(tester.element(find.byType(Scaffold).first), rootNavigator: true)
+      .pushAndRemoveUntil(
+          MaterialPageRoute<void>(builder: (_) => const Scaffold(body: Text('away'))),
+          (_) => false);
+  await settle(tester, 8);
+  expect(find.byType(SettingsScreen), findsNothing);
+}
+
+/// Starts the held request, leaves the screen, then lets the request finish.
+Future<void> finishAfterLeaving(WidgetTester tester, AccountApi api,
+    Future<void> Function() start) async {
+  api.hold = Completer<void>();
+  await start();
+  await leaveScreen(tester);
+  api.hold!.complete();
+  await settle(tester, 8);
+  expect(find.byType(SignInScreen), findsNothing);
+}
+
+void main() {
+  group('settings list', () {
+    testWidgets('groups, existing rows and no «Pro»', (tester) async {
+      await pumpAccount(tester, AccountApi());
+      for (final s in [
+        _l.settings_business.toUpperCase(), _l.services_title, _l.schedule_title, _l.ob_title,
+        _l.settings_language, _l.settings_theme, _l.legal_terms, _l.legal_privacy,
+        _l.settings_email, _l.settings_logout, _l.logout_all, _l.delete_account,
+      ]) {
+        expect(find.text(s), findsOneWidget, reason: s);
+      }
+      expect(find.textContaining('Pro'), findsNothing);
+      await drain(tester);
+    });
+
+    testWidgets('AC1: language RU switches the app locale and sends PATCH /v1/me',
+        (tester) async {
+      final api = AccountApi();
+      await pumpAccount(tester, api);
+      final container =
+          ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
+      await tapText(tester, 'Dil');
+      await tapText(tester, 'Русский');
+      expect(container.read(localeProvider).languageCode, 'ru');
+      expect(api.last('PATCH', '/v1/me').data, {'locale': 'ru'});
+      await drain(tester);
+    });
+  });
+
+  group('logout', () {
+    testWidgets('online: POST /v1/auth/logout, then local wipe → Sign-in',
+        (tester) async {
+      final api = AccountApi();
+      final cache = await pumpAccount(tester, api);
+      await tapText(tester, 'Çıxış');
+      await tapInDialog(tester, 'Çıxış');
+      expect(api.last('POST', '/v1/auth/logout').data,
+          {'refreshToken': 'ref-1', 'deviceId': 'dev-1'});
+      expect(find.byType(SignInScreen), findsOneWidget);
+      expect(cache.wipes, 1);
+      expect(await _stored('sheasy_refresh_token'), isNull);
+      expect(await _stored('sheasy_last_email'), 'ali@sheasy.az');
+      await drain(tester);
+    });
+
+    testWidgets('AC2: offline — the local session is still cleared', (tester) async {
+      final api = AccountApi()..offline = true;
+      final cache = await pumpAccount(tester, api);
+      await tapText(tester, 'Çıxış');
+      await tapInDialog(tester, 'Çıxış');
+      expect(find.byType(SignInScreen), findsOneWidget);
+      expect(cache.wipes, 1);
+      expect(await _stored('sheasy_access_token'), isNull);
+      expect(await _stored('sheasy_refresh_token'), isNull);
+      await drain(tester);
+    });
+
+    testWidgets('screen gone during the request → the session is still wiped',
+        (tester) async {
+      final api = AccountApi();
+      final cache = await pumpAccount(tester, api);
+      await finishAfterLeaving(tester, api, () async {
+        await tapText(tester, 'Çıxış');
+        await tapInDialog(tester, 'Çıxış');
+      });
+      expect(cache.wipes, 1);
+      expect(await _stored('sheasy_refresh_token'), isNull);
+      expect(await _stored('sheasy_device_id'), isNull);
+      await drain(tester);
+    });
+
+    testWidgets('«Geri» keeps the session', (tester) async {
+      final api = AccountApi();
+      final cache = await pumpAccount(tester, api);
+      await tapText(tester, 'Çıxış');
+      await tapInDialog(tester, 'Geri');
+      expect(find.byType(SignInScreen), findsNothing);
+      expect(cache.wipes, 0);
+      expect(api.called('POST', '/v1/auth/logout'), isFalse);
+      await drain(tester);
+    });
+  });
+
+  group('logout on all devices', () {
+    testWidgets('online: POST logout-all, wipe, Sign-in with the toast',
+        (tester) async {
+      final api = AccountApi();
+      final cache = await pumpAccount(tester, api);
+      await tapText(tester, 'Bütün cihazlardan çıx');
+      expect(find.text('Bütün cihazlardan çıxılsın?'), findsOneWidget);
+      await tapInDialog(tester, 'Bütün cihazlardan çıx');
+      expect(api.called('POST', '/v1/auth/logout-all'), isTrue);
+      expect(api.last('POST', '/v1/auth/logout-all').data, isNull);
+      expect(find.byType(SignInScreen), findsOneWidget);
+      expect(find.text('Bütün cihazlardan çıxış edildi'), findsOneWidget);
+      expect(cache.wipes, 1);
+      expect(await _stored('sheasy_refresh_token'), isNull);
+      expect(await _stored('sheasy_device_id'), isNull);
+      expect(await _stored('sheasy_last_email'), 'ali@sheasy.az');
+      await drain(tester);
+    });
+
+    testWidgets('dialog gone during the request → the session is still wiped',
+        (tester) async {
+      final api = AccountApi();
+      final cache = await pumpAccount(tester, api);
+      await finishAfterLeaving(tester, api, () async {
+        await tapText(tester, 'Bütün cihazlardan çıx');
+        await tapInDialog(tester, 'Bütün cihazlardan çıx');
+      });
+      expect(cache.wipes, 1);
+      expect(await _stored('sheasy_refresh_token'), isNull);
+      expect(await _stored('sheasy_device_id'), isNull);
+      await drain(tester);
+    });
+
+    testWidgets('offline: nothing is wiped, the dialog shows err_network',
+        (tester) async {
+      final api = AccountApi()..offline = true;
+      final cache = await pumpAccount(tester, api);
+      await tapText(tester, 'Bütün cihazlardan çıx');
+      await tapInDialog(tester, 'Bütün cihazlardan çıx');
+      expect(find.text('İnternet bağlantısı yoxdur'), findsOneWidget);
+      expect(find.byType(SignInScreen), findsNothing);
+      expect(cache.wipes, 0);
+      expect(await _stored('sheasy_refresh_token'), 'ref-1');
+      await drain(tester);
+    });
+  });
+
+  group('delete account', () {
+    Future<SpyCache> openDelete(WidgetTester tester, AccountApi api) async {
+      final cache = await pumpAccount(tester, api);
+      await tapText(tester, 'Hesabı sil');
+      return cache;
+    }
+
+    testWidgets('«Kodu göndər» → POST deletion-code and the email in the text',
+        (tester) async {
+      final api = AccountApi();
+      await openDelete(tester, api);
+      expect(find.text(_l.delete_warning), findsOneWidget);
+      await tapText(tester, 'Kodu göndər');
+      expect(api.last('POST', '/v1/me/deletion-code').data, {'locale': 'az'});
+      expect(find.text(_l.delete_code_sent('ali@sheasy.az')), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('AC3: wrong code → attempts left, nothing wiped; right code → Sign-in',
+        (tester) async {
+      final api = AccountApi();
+      final cache = await openDelete(tester, api);
+      await tapText(tester, 'Kodu göndər');
+      FilledButton button() => tester.widget<FilledButton>(
+          find.widgetWithText(FilledButton, 'Hesabı həmişəlik sil'));
+      expect(button().onPressed, isNull); // fewer than 6 digits
+
+      await enterCode(tester, '111111');
+      await tapText(tester, 'Hesabı həmişəlik sil');
+      expect(find.text(_l.err_otp_attempts_left(2)), findsOneWidget);
+      expect(cache.wipes, 0);
+      expect(await _stored('sheasy_refresh_token'), 'ref-1');
+
+      await enterCode(tester, '123456');
+      await tapText(tester, 'Hesabı həmişəlik sil');
+      expect(api.last('DELETE', '/v1/me').data,
+          {'challengeId': 'd1', 'code': '123456'});
+      expect(find.byType(Dialog), findsNothing); // one confirmation, no dialog
+      expect(find.byType(SignInScreen), findsOneWidget);
+      expect(find.text('Hesabınız silindi'), findsOneWidget);
+      expect(cache.wipes, 1);
+      expect(await _stored('sheasy_refresh_token'), isNull);
+      expect(await _stored('sheasy_last_email'), isNull);
+      await drain(tester);
+    });
+
+    testWidgets('screen gone during DELETE /v1/me → everything is wiped',
+        (tester) async {
+      final api = AccountApi();
+      final cache = await openDelete(tester, api);
+      await tapText(tester, 'Kodu göndər');
+      await enterCode(tester, '123456');
+      await finishAfterLeaving(
+          tester, api, () => tapText(tester, 'Hesabı həmişəlik sil'));
+      expect(cache.wipes, 1);
+      expect(await _stored('sheasy_refresh_token'), isNull);
+      expect(await _stored('sheasy_device_id'), isNull);
+      expect(await _stored('sheasy_last_email'), isNull);
+      await drain(tester);
+    });
+
+    testWidgets('codes and tokens never reach the logs', (tester) async {
+      final logs = <String>[];
+      final old = debugPrint;
+      debugPrint = (m, {wrapWidth}) => logs.add(m ?? '');
+      final api = AccountApi();
+      await openDelete(tester, api);
+      await tapText(tester, 'Kodu göndər');
+      await enterCode(tester, '123456');
+      await tapText(tester, 'Hesabı həmişəlik sil');
+      debugPrint = old; // before the test ends: the binding checks it
+      final all = logs.join('\n');
+      for (final secret in ['123456', 'ref-1', 'acc-1']) {
+        expect(all.contains(secret), isFalse, reason: secret);
+      }
+      await drain(tester);
+    });
+  });
+
+  group('email', () {
+    Future<void> openChange(WidgetTester tester, AccountApi api) async {
+      await pumpAccount(tester, api, home: const AccountEmailScreen());
+      await tapText(tester, 'E-poçtu dəyiş');
+    }
+
+    Future<void> submitNew(WidgetTester tester, String email) async {
+      await tester.enterText(find.byType(TextField), email);
+      await tester.pump();
+      await tapText(tester, 'Kodu göndər');
+    }
+
+    testWidgets('shows the email, methods and the private-relay note',
+        (tester) async {
+      await pumpAccount(tester, AccountApi(relay: true),
+          home: const AccountEmailScreen());
+      expect(find.text('ali@sheasy.az'), findsOneWidget);
+      expect(find.text('Apple-ın gizli ünvanı'), findsOneWidget);
+      await drain(tester);
+      await pumpAccount(tester, AccountApi(), home: const AccountEmailScreen());
+      expect(find.text('Apple-ın gizli ünvanı'), findsNothing);
+      await drain(tester);
+    });
+
+    testWidgets('AC: step 1 → code to the CURRENT email + support hint',
+        (tester) async {
+      final api = AccountApi();
+      await openChange(tester, api);
+      await submitNew(tester, 'yeni@salon.az');
+      expect(api.last('POST', '/v1/me/email/change').data,
+          {'newEmail': 'yeni@salon.az', 'locale': 'az'});
+      expect(find.text(_l.email_change_code_current('ali@sheasy.az')), findsOneWidget);
+      expect(find.text(_l.email_change_no_access('support@sheasy.az')), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('AC: current code → verify-current → code to the NEW email, resend-new',
+        (tester) async {
+      final api = AccountApi();
+      await openChange(tester, api);
+      await submitNew(tester, 'yeni@salon.az');
+      await enterCode(tester, '123456');
+      expect(api.last('POST', '/v1/me/email/verify-current').data,
+          {'challengeId': 'c1', 'code': '123456'});
+      expect(find.text(_l.email_change_code_new('yeni@salon.az')), findsOneWidget);
+      expect(find.text(_l.email_change_no_access('support@sheasy.az')), findsNothing);
+
+      await tester.pump(const Duration(seconds: 61));
+      await tapText(tester, 'Kodu yenidən göndər');
+      expect(api.last('POST', '/v1/me/email/resend-new').data, {'challengeId': 'c2'});
+      await drain(tester);
+    });
+
+    testWidgets('AC: confirm sends the stored tokens; new pair is stored first',
+        (tester) async {
+      final api = AccountApi();
+      await openChange(tester, api);
+      await submitNew(tester, 'yeni@salon.az');
+      await enterCode(tester, '123456');
+      await tester.pump(const Duration(seconds: 61));
+      await tapText(tester, 'Kodu yenidən göndər');
+      await enterCode(tester, '123456');
+
+      // The newest challenge id (c3) from resend-new.
+      expect(api.last('POST', '/v1/me/email/confirm').data, {
+        'challengeId': 'c3',
+        'code': '123456',
+        'refreshToken': 'ref-1',
+        'deviceId': 'dev-1',
+      });
+      expect(await _stored('sheasy_access_token'), 'new-acc');
+      expect(await _stored('sheasy_refresh_token'), 'new-ref');
+      expect(await _stored('sheasy_last_email'), 'yeni@salon.az');
+      // The next API call (GET /v1/me) already uses the new access token.
+      expect(api.last('GET', '/v1/me').headers['Authorization'], 'Bearer new-acc');
+      expect(find.byType(AccountEmailScreen), findsOneWidget);
+      expect(find.text('yeni@salon.az'), findsOneWidget);
+      expect(find.text(_l.email_changed_toast), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('EMAIL_TAKEN in step 1 → err_email_taken', (tester) async {
+      final api = AccountApi()..takenEmail = 'yeni@salon.az';
+      await openChange(tester, api);
+      await submitNew(tester, 'yeni@salon.az');
+      expect(find.text(_l.err_email_taken), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('OTP_INVALID in step 2 → attempts left', (tester) async {
+      final api = AccountApi();
+      await openChange(tester, api);
+      await submitNew(tester, 'yeni@salon.az');
+      await enterCode(tester, '000000');
+      expect(find.text(_l.err_otp_attempts_left(2)), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('back from step 3 returns to step 1', (tester) async {
+      final api = AccountApi();
+      await openChange(tester, api);
+      await submitNew(tester, 'yeni@salon.az');
+      await enterCode(tester, '123456');
+      await tester.tap(find.byType(BackButton));
+      await settle(tester, 6);
+      expect(find.text('Yeni e-poçt'), findsOneWidget);
+      expect(find.byType(Pinput), findsNothing);
+      await drain(tester);
+    });
+  });
+
+  group('profile', () {
+    testWidgets('AC: phone «50 123 45 67» → PATCH contactPhone +994501234567',
+        (tester) async {
+      final api = AccountApi();
+      await pumpAccount(tester, api);
+      await tapText(tester, 'Əli M.');
+      await tester.enterText(find.byType(TextField).last, '501234567');
+      await tester.pump();
+      await tapText(tester, 'Saxla');
+      expect(api.last('PATCH', '/v1/me/profile').data,
+          {'contactPhone': '+994501234567'});
+      await drain(tester);
+    });
+
+    testWidgets('only changed fields: nothing changed → no PATCH; sectors '
+        'changed → only sectors (D-100)', (tester) async {
+      final api = AccountApi();
+      await pumpAccount(tester, api);
+      await tapText(tester, 'Əli M.');
+      await tapText(tester, 'Saxla');
+      expect(
+          api.fake.requests
+              .where((r) => r.method == 'PATCH' && r.path == '/v1/me/profile'),
+          isEmpty);
+
+      await tapText(tester, 'Əli M.');
+      await tester.ensureVisible(find.text('Masaj / SPA'));
+      await tapText(tester, 'Masaj / SPA');
+      await tapText(tester, 'Saxla');
+      expect(api.last('PATCH', '/v1/me/profile').data, {
+        'sectors': ['massage', 'barber']
+      });
+      await drain(tester);
+    });
+  });
+}

@@ -326,7 +326,10 @@ void main() {
       await settle(tester);
 
       expect(fake.count('/v1/auth/email/start'), 1, reason: 'same challenge');
-      final body = fake.requests.last.data as Map;
+      // After sign-in the app reloads its data, so pick the last verify.
+      final body = fake.requests
+          .lastWhere((r) => r.path == '/v1/auth/email/verify')
+          .data as Map;
       expect(body['acceptedTermsVersion'], '2026-12-15');
       expect(body['acceptedPrivacyPolicyVersion'], '2026-12-16');
       expect(find.byType(SectorStep), findsOneWidget);

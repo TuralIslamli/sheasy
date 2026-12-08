@@ -5,6 +5,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:sheasy/core/api/api_client.dart';
+import 'package:sheasy/core/api/api_models.dart';
+import 'package:sheasy/core/api/auth_interceptor.dart';
 import 'package:sheasy/core/api/mock/mock_adapter.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/storage/secure_cache.dart';
@@ -164,6 +166,89 @@ void main() {
     expect(backend.count(refreshPath), 1);
     expect(session.state, SessionStatus.active);
     expect(await store.refreshToken(), 'old-refresh');
+  });
+
+  group('UI-30 flags', () {
+    final logoutOptions = Options(extra: {
+      AuthInterceptor.refreshTokenInBody: true,
+      AuthInterceptor.silentExpiry: true,
+    });
+
+    test('refreshTokenInBody: the retry after a refresh carries the new '
+        'refresh token, never the rotated one', () async {
+      final backend = FakeBackend((o) async {
+        if (o.path == refreshPath) return (200, tokens('new-access', 'new-refresh'));
+        return protected(o);
+      });
+      final dio = build(backend);
+
+      await dio.post<Object>('/v1/auth/logout',
+          data: {'refreshToken': 'stale', 'deviceId': 'd1'}, options: logoutOptions);
+
+      // The retry reuses the same RequestOptions, so the record shows the
+      // body as finally sent: the placeholder is gone, the new token is in.
+      final sent = backend.requests.where((r) => r.path == '/v1/auth/logout').toList();
+      expect(sent, hasLength(2));
+      expect(sent.last.data, {'refreshToken': 'new-refresh', 'deviceId': 'd1'});
+    });
+
+    test('silentExpiry: a dead session during logout does not start '
+        '«session expired»', () async {
+      final backend = FakeBackend((o) async => o.path == refreshPath
+          ? (401, err('INVALID_REFRESH_TOKEN'))
+          : (401, err('UNAUTHORIZED')));
+      final dio = build(backend);
+
+      await expectLater(
+          dio.post<Object>('/v1/auth/logout',
+              data: {'refreshToken': 'x'}, options: logoutOptions),
+          throwsA(isA<DioException>()));
+
+      expect(session.state, SessionStatus.active);
+      expect(await store.refreshToken(), 'old-refresh',
+          reason: 'the caller wipes the session itself');
+    });
+
+    test('refresh 401 after the pair was replaced (email confirm) → retry '
+        'with the current access, the session stays', () async {
+      final backend = FakeBackend((o) async {
+        if (o.path == refreshPath) {
+          // Confirm committed meanwhile: new family stored, the old one revoked.
+          await store.replaceTokens(
+              AuthTokensResponse.fromJson(tokens('new-access', 'new-refresh')));
+          return (401, err('INVALID_REFRESH_TOKEN'));
+        }
+        return protected(o);
+      });
+      final dio = build(backend);
+
+      final r = await dio.get<Map<String, dynamic>>('/v1/a');
+
+      expect(r.data!['ok'], '/v1/a');
+      expect(session.state, SessionStatus.active);
+      expect(await store.refreshToken(), 'new-refresh');
+    });
+
+    test('a request started during a refresh waits and goes out with the '
+        'new token', () async {
+      final backend = FakeBackend((o) async {
+        if (o.path == refreshPath) {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          return (200, tokens('new-access', 'new-refresh'));
+        }
+        return protected(o);
+      });
+      final dio = build(backend);
+
+      final first = dio.get<Object>('/v1/a');
+      await Future<void>.delayed(const Duration(milliseconds: 30)); // refresh in flight
+      await Future.wait([first, dio.get<Object>('/v1/b')]);
+
+      final b = backend.requests.where((r) => r.path == '/v1/b').toList();
+      expect(b, hasLength(1));
+      expect(b.single.headers['Authorization'], 'Bearer new-access');
+      expect(backend.count(refreshPath), 1);
+    });
   });
 
   test('sends Bearer and Accept-Language', () async {

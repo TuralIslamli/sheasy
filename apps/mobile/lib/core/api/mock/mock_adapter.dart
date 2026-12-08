@@ -11,6 +11,13 @@ import 'package:dio/dio.dart';
 /// the 3rd wrong code → `429 OTP_ATTEMPTS_EXCEEDED` (Retry-After 600).
 class MockAdapter implements HttpClientAdapter {
   int _wrongCodes = 0;
+  String _newEmail = '';
+
+  static const _accountChallenge = {
+    'challengeId': '00000000-0000-0000-0000-0000000000c2',
+    'expiresInSeconds': 600,
+    'resendAvailableInSeconds': 60,
+  };
 
   late final _routes = <String, _Route>{
     'GET /v1/public/legal': (_) => (
@@ -53,6 +60,32 @@ class MockAdapter implements HttpClientAdapter {
       );
     },
     'GET /v1/me': (_) => (200, _me, null),
+    // UI-30: account. Any code except `123456` → OTP_INVALID.
+    'POST /v1/auth/logout': (_) => (204, <String, Object>{}, null),
+    'POST /v1/auth/logout-all': (_) => (204, <String, Object>{}, null),
+    'PATCH /v1/me': (o) {
+      _me['locale'] = (o.data as Map)['locale'];
+      return (200, _me, null);
+    },
+    'POST /v1/me/deletion-code': (_) => (202, _accountChallenge, null),
+    'DELETE /v1/me': (o) => (o.data as Map)['code'] == '123456'
+        ? (204, <String, Object>{}, null)
+        : (400, {..._error('OTP_INVALID'), 'details': {'attemptsLeft': 2}}, null),
+    'POST /v1/me/email/change': (o) {
+      _newEmail = (o.data as Map)['newEmail'] as String;
+      return (202, _accountChallenge, null);
+    },
+    'POST /v1/me/email/verify-current': (o) => (o.data as Map)['code'] == '123456'
+        ? (202, _accountChallenge, null)
+        : (400, {..._error('OTP_INVALID'), 'details': {'attemptsLeft': 2}}, null),
+    'POST /v1/me/email/resend-new': (_) => (202, _accountChallenge, null),
+    'POST /v1/me/email/confirm': (o) {
+      if ((o.data as Map)['code'] != '123456') {
+        return (400, {..._error('OTP_INVALID'), 'details': {'attemptsLeft': 2}}, null);
+      }
+      _me['email'] = _newEmail;
+      return (200, {'me': _me, 'tokens': _tokens}, null);
+    },
     'PATCH /v1/me/profile': (o) {
       final b = Map<String, dynamic>.from(o.data as Map);
       final profile = _me['profile'] as Map<String, Object?>;
