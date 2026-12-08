@@ -31,6 +31,8 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
   final _phoneFocus = FocusNode();
   late final Set<String> _sectors;
   late final Set<String> _initialSectors;
+  late final String _initialName;
+  late final String _initialDigits;
 
   bool _saving = false;
   bool _nameTouched = false;
@@ -49,6 +51,8 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     // Strip the fixed +994 so the editable field holds the 9 national digits.
     _phone = TextEditingController(
         text: formatPhoneDigits(phoneDigits(phone)));
+    _initialName = _nameText;
+    _initialDigits = _digits;
     if (widget.focusPhone) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _phoneFocus.requestFocus();
@@ -79,17 +83,28 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     });
     if (!_nameOk || !_phoneOk) return;
 
+    // Only changed fields (D-100 p.3): an unchanged `displayName` would still
+    // regenerate a not-yet-customized slug, i.e. the public link.
+    final nameChanged = _nameText != _initialName;
+    final phoneChanged = _digits != _initialDigits;
+    final sectorsChanged = !(_sectors.length == _initialSectors.length &&
+        _sectors.containsAll(_initialSectors));
+    if (!nameChanged && !phoneChanged && !sectorsChanged) {
+      Navigator.of(context).pop();
+      return;
+    }
     setState(() => _saving = true);
     final l = AppLocalizations.of(context);
     try {
       await ref.read(profileNotifierProvider.notifier).updateProfile(
-            displayName: _nameText, // empty string clears
-            contactPhone: _digits.isEmpty ? '' : '+994$_digits',
-            // Only when changed, in the display order of the sector list.
-            sectors: _sectors.length == _initialSectors.length &&
-                    _sectors.containsAll(_initialSectors)
-                ? null
-                : [for (final c in sectorCodes) if (_sectors.contains(c)) c],
+            displayName: nameChanged ? _nameText : null, // empty string clears
+            contactPhone: phoneChanged
+                ? (_digits.isEmpty ? '' : '+994$_digits')
+                : null,
+            // In the display order of the sector list.
+            sectors: sectorsChanged
+                ? [for (final c in sectorCodes) if (_sectors.contains(c)) c]
+                : null,
           );
       if (mounted) Navigator.of(context).pop();
     } on ApiError catch (e) {

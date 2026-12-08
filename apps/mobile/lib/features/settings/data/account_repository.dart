@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/api/api_models.dart';
+import 'package:sheasy/core/api/auth_interceptor.dart';
 
 /// Account endpoints of UI-30 (OpenAPI 0.5.0): logout, logout-all, language,
 /// email change (3 steps) and account deletion. Codes, challenge ids and
@@ -10,9 +11,15 @@ class AccountRepository {
 
   final Dio _dio;
 
+  /// The interceptor puts the current refresh token into the body (also on
+  /// a retry after a refresh) and never starts «session expired» here.
   Future<void> logout(String refreshToken, String? deviceId) => _call(() =>
       _dio.post<Object>('/v1/auth/logout',
-          data: {'refreshToken': refreshToken, 'deviceId': deviceId}));
+          data: {'refreshToken': refreshToken, 'deviceId': deviceId},
+          options: Options(extra: {
+            AuthInterceptor.refreshTokenInBody: true,
+            AuthInterceptor.silentExpiry: true,
+          })));
 
   Future<void> logoutAll() =>
       _call(() => _dio.post<Object>('/v1/auth/logout-all'));
@@ -37,13 +44,16 @@ class AccountRepository {
     String? deviceId,
   }) =>
       _call(() async {
+        // `refreshToken` must be the active one: a refresh just before or
+        // during this call would make the sent token stale (D-84).
         final r = await _dio.post<Map<String, dynamic>>('/v1/me/email/confirm',
             data: {
               'challengeId': challengeId,
               'code': code,
               'refreshToken': refreshToken,
               'deviceId': deviceId,
-            });
+            },
+            options: Options(extra: {AuthInterceptor.refreshTokenInBody: true}));
         return (
           me: MeResponse.fromJson(r.data!['me'] as Map<String, dynamic>),
           tokens: AuthTokensResponse.fromJson(

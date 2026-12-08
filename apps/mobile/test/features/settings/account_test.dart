@@ -411,26 +411,29 @@ void main() {
       await tester.enterText(find.byType(TextField).last, '501234567');
       await tester.pump();
       await tapText(tester, 'Saxla');
-      expect((api.last('PATCH', '/v1/me/profile').data as Map)['contactPhone'],
-          '+994501234567');
+      expect(api.last('PATCH', '/v1/me/profile').data,
+          {'contactPhone': '+994501234567'});
       await drain(tester);
     });
 
-    testWidgets('sectors: a changed selection is sent, an unchanged one is not',
-        (tester) async {
+    testWidgets('only changed fields: nothing changed → no PATCH; sectors '
+        'changed → only sectors (D-100)', (tester) async {
       final api = AccountApi();
       await pumpAccount(tester, api);
       await tapText(tester, 'Əli M.');
       await tapText(tester, 'Saxla');
-      expect((api.last('PATCH', '/v1/me/profile').data as Map).containsKey('sectors'),
-          isFalse);
+      expect(
+          api.fake.requests
+              .where((r) => r.method == 'PATCH' && r.path == '/v1/me/profile'),
+          isEmpty);
 
       await tapText(tester, 'Əli M.');
       await tester.ensureVisible(find.text('Masaj / SPA'));
       await tapText(tester, 'Masaj / SPA');
       await tapText(tester, 'Saxla');
-      expect((api.last('PATCH', '/v1/me/profile').data as Map)['sectors'],
-          ['massage', 'barber']);
+      expect(api.last('PATCH', '/v1/me/profile').data, {
+        'sectors': ['massage', 'barber']
+      });
       await drain(tester);
     });
   });

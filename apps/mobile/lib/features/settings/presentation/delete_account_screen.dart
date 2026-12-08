@@ -8,7 +8,7 @@ import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/features/settings/domain/account_providers.dart';
 import 'package:sheasy/features/settings/presentation/session_exit.dart';
-import 'package:sheasy/features/settings/presentation/widgets/code_field.dart';
+import 'package:sheasy/core/widgets/code_field.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 /// D-46: one confirmation. Warning → «Kodu göndər» → 6-digit code →

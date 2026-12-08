@@ -12,7 +12,7 @@ import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/features/auth/domain/email_format.dart';
 import 'package:sheasy/features/auth/presentation/widgets/countdown.dart';
 import 'package:sheasy/features/settings/domain/account_providers.dart';
-import 'package:sheasy/features/settings/presentation/widgets/code_field.dart';
+import 'package:sheasy/core/widgets/code_field.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 import 'package:url_launcher/url_launcher.dart';
 

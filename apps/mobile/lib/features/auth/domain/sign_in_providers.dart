@@ -2,7 +2,11 @@ import 'package:clock/clock.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
+import 'package:sheasy/core/navigation/main_tab.dart';
 import 'package:sheasy/features/auth/data/auth_repository.dart';
+import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
+import 'package:sheasy/features/clients/domain/clients_providers.dart';
+import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
 
 final authRepositoryProvider =
     Provider<AuthRepository>((ref) => AuthRepository(ref.watch(apiClientProvider)));
@@ -99,7 +103,16 @@ final completeSignInProvider = Provider((ref) =>
       await store.saveLastEmail(email);
       ref.read(sessionProvider.notifier).signedIn();
       ref.read(pendingChallengeProvider.notifier).state = null;
-      ref.invalidate(meProvider);
+      // Nothing of a previous account on this phone survives in memory
+      // (logout / deletion / expiry left it there, no screen shows it).
+      ref
+        ..invalidate(meProvider)
+        ..invalidate(appointmentsProvider)
+        ..invalidate(calendarFocusDayProvider)
+        ..invalidate(clientsListProvider)
+        ..invalidate(clientsQueryProvider)
+        ..invalidate(profileNotifierProvider)
+        ..invalidate(mainTabIndexProvider);
       if (session.isNewUser) return true;
       try {
         final me = await ref.read(meProvider.future);
