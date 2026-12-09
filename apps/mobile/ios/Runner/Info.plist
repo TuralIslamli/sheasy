@@ -2,13 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<!-- Permit cleartext only to loopback/.local for local dev against http://localhost:8080.
-		     Does not relax ATS for any public domain. -->
-		<key>NSAllowsLocalNetworking</key>
-		<true/>
-	</dict>
+	<!-- Release and Profile. No ATS exceptions here (CI checks it); the Debug
+	     build uses Info-Debug.plist. Keep both files in sync otherwise. -->
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
