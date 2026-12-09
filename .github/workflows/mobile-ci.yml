@@ -53,9 +53,20 @@ jobs:
           if grep -q 'NSAllows\|NSExceptionDomains\|NSAppTransportSecurity' ios/Runner/Info.plist; then
             echo "ATS exception in the release Info.plist"; exit 1
           fi
-          # Apart from the ATS block and comments the two plists are the same.
-          strip() { python3 -c 'import re,sys; s=open(sys.argv[1]).read(); s=re.sub(r"<!--.*?-->","",s,flags=re.S); s=re.sub(r"<key>NSAppTransportSecurity</key>\s*<dict>.*?</dict>","",s,flags=re.S); print(re.sub(r"\s+","",s))' "$1"; }
+          # Apart from the ATS block, the display name («Sheasy Dev», D-103) and
+          # comments the two plists are the same.
+          strip() { python3 -c 'import re,sys; s=open(sys.argv[1]).read(); s=re.sub(r"<!--.*?-->","",s,flags=re.S); s=re.sub(r"<key>NSAppTransportSecurity</key>\s*<dict>.*?</dict>","",s,flags=re.S); s=re.sub(r"<key>CFBundleDisplayName</key>\s*<string>[^<]*</string>","",s); print(re.sub(r"\s+","",s))' "$1"; }
           test "$(strip ios/Runner/Info.plist)" = "$(strip ios/Runner/Info-Debug.plist)"
+          grep -q '<string>Sheasy</string>' ios/Runner/Info.plist
+          # The plist is chosen in the project only; an xcconfig override would bypass the checks above.
+          if grep -n 'INFOPLIST_FILE' ios/Flutter/*.xcconfig; then
+            echo "INFOPLIST_FILE in ios/Flutter/*.xcconfig"; exit 1
+          fi
+          # D-103: only Debug uses the .dev bundle id.
+          ids=$(awk '/^[ \t]*PRODUCT_BUNDLE_IDENTIFIER =/ {f=$3} /name = / && f {print $3 f; f=""}' "$pbx" | tr -d ';"')
+          echo "$ids"
+          test "$(echo "$ids" | grep -c '\.dev')" = 2
+          test "$(echo "$ids" | grep -c '^Debugaz\.sheasy\.app\.dev')" = 2
 
       # Golden tests are excluded: baseline PNGs are not committed and
       # rendering differs between macOS and Linux. Run them locally on macOS.

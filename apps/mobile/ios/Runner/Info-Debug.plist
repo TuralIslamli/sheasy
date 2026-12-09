@@ -2,8 +2,9 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Debug only (MOB-09): the same as Info.plist plus the ATS exception for
-	     the developer's Mac in the local network. Keep both files in sync. -->
+	<!-- Debug only (MOB-09, D-103): the same as Info.plist plus the ATS
+	     exception for the developer's Mac in the local network and the
+	     «Sheasy Dev» name (bundle az.sheasy.app.dev). Keep both files in sync. -->
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<!-- Cleartext to the local network only (localhost, .local, LAN), for
@@ -16,7 +17,7 @@
 	<key>CFBundleDevelopmentRegion</key>
 	<string>$(DEVELOPMENT_LANGUAGE)</string>
 	<key>CFBundleDisplayName</key>
-	<string>Sheasy</string>
+	<string>Sheasy Dev</string>
 	<key>CFBundleExecutable</key>
 	<string>$(EXECUTABLE_NAME)</string>
 	<key>CFBundleIdentifier</key>
