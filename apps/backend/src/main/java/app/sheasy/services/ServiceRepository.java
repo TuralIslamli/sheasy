@@ -32,6 +32,11 @@ class ServiceRepository {
     }
 
     /** @throws org.springframework.dao.DuplicateKeyException the name is taken (unique index {@code services_business_name_uq}) */
+    /** Same lock order as appointments: the business row first, so the FK check of the insert cannot deadlock (FB-05). */
+    void lockBusiness(UUID businessId) {
+        jdbc.queryForList("SELECT id FROM businesses WHERE id = ? FOR UPDATE", businessId);
+    }
+
     void insert(UUID businessId, UUID id, ServiceChanges values, Instant now) {
         Timestamp timestamp = Timestamp.from(now);
         jdbc.update("INSERT INTO services (id, business_id, name, duration_minutes, price_amount, is_active, created_at, updated_at) "

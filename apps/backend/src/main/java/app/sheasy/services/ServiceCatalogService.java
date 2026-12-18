@@ -47,6 +47,7 @@ public class ServiceCatalogService {
     @Transactional
     public ServiceView create(UUID businessId, UUID actorUserId, ServiceChanges values) {
         UUID id = UUID.randomUUID();
+        repository.lockBusiness(businessId);
         try {
             repository.insert(businessId, id, values, clock.instant());
         } catch (DuplicateKeyException e) {
