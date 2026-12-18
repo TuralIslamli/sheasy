@@ -6,6 +6,7 @@ import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
 import 'package:sheasy/features/schedule/domain/working_hours_models.dart';
 import 'package:sheasy/features/schedule/domain/working_hours_providers.dart';
+import 'package:sheasy/features/schedule/presentation/common_break_sheet.dart';
 import 'package:sheasy/features/schedule/presentation/conflicts_banner.dart';
 import 'package:sheasy/features/schedule/presentation/day_editor_sheet.dart';
 import 'package:sheasy/features/schedule/presentation/days_off_section.dart';
@@ -111,6 +112,8 @@ class _WeekView extends ConsumerWidget {
           const SizedBox(height: AppSpace.s3),
           _WeekCard(week: week, t: t, l: l),
           const SizedBox(height: AppSpace.s3),
+          _CommonBreakRow(week: week, t: t, l: l),
+          const SizedBox(height: AppSpace.s3),
           _InfoLine(text: l.wh_no_effect, t: t),
           const SizedBox(height: AppSpace.s6),
           const DaysOffSection(),
@@ -159,33 +162,121 @@ class _WeekCard extends ConsumerWidget {
 
   Future<void> _openEditor(
       BuildContext context, WidgetRef ref, int dayIndex) async {
-    final notifier = ref.read(workingHoursProvider.notifier);
     final currentWeek = ref.read(workingHoursProvider).valueOrNull ?? week;
 
     final saved = await showDayEditorSheet(
       context,
       weekdayIndex: dayIndex,
       initial: currentWeek[dayIndex],
-      onSave: (updated) async {
+      onSave: (updated, copyTo) {
         final newWeek = [...currentWeek]..[dayIndex] = updated;
-        await notifier.save(newWeek);
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(AppLocalizations.of(context).saved),
-              behavior: SnackBarBehavior.floating,
-              margin: const EdgeInsets.fromLTRB(
-                  AppSpace.s4, 0, AppSpace.s4, 112),
-            ),
-          );
-        }
+        return _saveWeek(
+            context, ref, copyDay(newWeek, dayIndex, copyTo));
       },
     );
-    // UI-24 rule 7 / D-49: after a saved change, list the appointments that
-    // no longer fit (default range). Nothing is cancelled.
-    if (saved != null && context.mounted) {
-      await checkScheduleConflicts(context, ref);
-    }
+    if (saved != null && context.mounted) await checkScheduleConflicts(context, ref);
+  }
+}
+
+/// One `PUT` with all 7 days, then the toast. Throws on failure (the sheet
+/// shows `error_generic`).
+Future<void> _saveWeek(
+    BuildContext context, WidgetRef ref, WeekState week) async {
+  await ref.read(workingHoursProvider.notifier).save(week);
+  if (context.mounted) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(AppLocalizations.of(context).saved),
+        behavior: SnackBarBehavior.floating,
+        margin: const EdgeInsets.fromLTRB(AppSpace.s4, 0, AppSpace.s4, 112),
+      ),
+    );
+  }
+}
+
+/// FB-04 row «Ümumi fasilə»: the value is derived from the week (rule 2).
+class _CommonBreakRow extends ConsumerWidget {
+  const _CommonBreakRow({required this.week, required this.t, required this.l});
+
+  final WeekState week;
+  final AppTokens t;
+  final AppLocalizations l;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final hasDays = week.any((d) => d.isWorking);
+    final c = commonBreak(week);
+    final sub = !hasDays
+        ? l.wh_common_break_no_days
+        : c == null
+            ? l.wh_common_break_none
+            : l.wh_common_break_days(
+                c.start.toHHmm(), c.end.toHHmm(), daysWith(week, c).length);
+
+    return Opacity(
+      opacity: hasDays ? 1 : 0.5,
+      child: Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: t.bgSurface,
+          borderRadius: BorderRadius.circular(AppRadius.lg),
+          border: Border.all(color: t.borderDefault),
+        ),
+        child: Semantics(
+          button: true,
+          enabled: hasDays,
+          label: '${l.wh_common_break}: $sub${hasDays ? '. ${l.a11y_edit_day}' : ''}',
+          excludeSemantics: true,
+          child: InkWell(
+            onTap: hasDays ? () => _open(context, ref) : null,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 56),
+              padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpace.s4, vertical: AppSpace.s3),
+              child: Row(children: [
+                Container(
+                  width: 32,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: t.bgAccentSubtle,
+                    borderRadius: BorderRadius.circular(AppRadius.md),
+                  ),
+                  child: Icon(LucideIcons.coffee,
+                      size: AppSize.iconMd, color: t.textAccent),
+                ),
+                const SizedBox(width: AppSpace.s3),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(l.wh_common_break,
+                          style: AppTextStyles.labelLg()
+                              .copyWith(color: t.textPrimary)),
+                      Text(sub,
+                          style: AppTextStyles.labelSm()
+                              .copyWith(color: t.textSecondary)),
+                    ],
+                  ),
+                ),
+                Icon(LucideIcons.chevronRight,
+                    size: AppSize.iconMd, color: t.textSecondary),
+              ]),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _open(BuildContext context, WidgetRef ref) async {
+    final current = ref.read(workingHoursProvider).valueOrNull ?? week;
+    final saved = await showCommonBreakSheet(
+      context,
+      week: current,
+      onSave: (w) => _saveWeek(context, ref, w),
+    );
+    if (saved == true && context.mounted) await checkScheduleConflicts(context, ref);
   }
 }
 
