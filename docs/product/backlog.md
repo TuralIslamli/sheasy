@@ -90,6 +90,16 @@
 | TECH-36 | Хвосты UI-30 (Idrak): тесты `EMAIL_TAKEN` в шаге 2 и `OTP_INVALID` в шаге 3; integration-тест выход → реальный SecureCache пуст; при ревью следить, чтобы новые keepAlive-провайдеры аккаунта сбрасывались в `completeSignInProvider` | Yuri / Ivan | todo |
 | UI-32 | Mobile: звонок и WhatsApp из карточки и детали записи (D-102) | Yuri → Ivan → Idrak | done (#123) |
 | MOB-09 | Запуск debug-сборки на реальном iPhone через Xcode (скрипт, инструкция, ATS только в Debug, D-103) | Ivan → Leyla → Idrak | done (#131) |
+| FB-01 | Иконка приложения — логотип Sheasy вместо иконки Flutter (iOS + Android, Debug «Sheasy Dev» тоже) | Aleksandra → Ivan → Idrak | todo |
+| FB-02 | «İstifadə şərtləri» и «Məxfilik siyasəti» — экран в приложении вместо веб-страницы (её нет), офлайн, AZ/RU/EN, текст-черновик с пометкой «Layihə» (D-104) | Sergei → Ivan → Idrak | todo |
+| FB-03 | Онбординг «İxtisasınız nədir?» — живой визуал: 2–3 варианта прототипа, Tural выбирает | Aleksandra → Tural → Yuri/Ivan → Idrak | todo |
+| FB-04 | Рабочие часы: общий перерыв (fasilə) для всех дней одной настройкой, затем правка по дню; проверить то же для часов | Sergei → Aleksandra → Yuri → Ivan → Idrak | todo |
+| FB-05 | «Başqa xidmət» в записи автоматически добавляется в список услуг (цена, длительность), без дублей по названию | Sergei → Rufat/Ilgar + Yuri → Idrak | todo |
+| FB-06 | Выбор клиента из контактов телефона через системный пикер, без доступа ко всей адресной книге (D-105); существующий клиент по телефону — без дубля | Sergei → Ivan → Leyla → Idrak | todo |
+| FB-07 | В debug-сборке ссылка на онлайн-запись ведёт на тестовый web (`API_BASE_URL`-хост:3000), а не на `sheasy.az` | Yuri → Ivan → Idrak | todo |
+| FB-08 | Веб-страница онлайн-записи: кнопки (размер, состояния, главная всегда под рукой), скролл (лента дней/времени), отступы, отклик — цвета не трогаем | Aleksandra → Tural → Fidan → Idrak | todo |
+| MOB-10 | Тестовая сборка, которая открывается с иконки без Mac (profile/ad-hoc с dev bundle ID); облачный тестовый сервер — варианты и цена для Tural | Ivan + Qabil | todo |
+| TECH-37 | Dev-профиль backend: `REDIS_URL` по умолчанию `redis://127.0.0.1:6379` — `localhost` резолвится в `::1`, а Redis в docker слушает только IPv4 (500 после смены сети 18.12) | Ilgar → Rufat | todo |
 | SUP-04 | Leyla по AUTH-03: в runbook поддержки (release-1 §8.2) — сценарий «украли телефон с открытой почтой, email сменили»: как подтвердить личность мастера и вернуть аккаунт | Nigar | todo |
 | TECH-22 | Бэклог Idrak по BOOKING-02 (`docs/qa/BOOKING-02-qa.md`): Sergei — имена вида `www.casino.az` (§6.13 запрещает только `http`), OpenAPI 0.5.0 в AC, replay 24 ч отдаёт `confirmed` даже после отмены мастером и с другого устройства — записать в спеку; Fidan — 409 на свою же запись при повторе → «позвоните мастеру» | Sergei / Fidan | todo |
 | TECH-19 | Ежедневное обнуление `ip_hash`/`device_hash` в `online_bookings` старше 90 дней (§6.13 rule 8, data-models §10, SECURITY.md) — Leyla F-2 BOOKING-02. До беты | Ilgar → Rufat → Leyla | todo |

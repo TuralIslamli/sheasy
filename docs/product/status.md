@@ -2,6 +2,14 @@
 
 **Обновлено:** 08.12.2026 · Nigar (PO)
 
+## Тест на iPhone (18.12.2026)
+
+Tural прогнал R1 на своём iPhone (debug-сборка, сервер на его Mac, связь через режим модема по USB — гостевая и офисная Wi-Fi изолируют устройства). Вход, онбординг, услуги, записи, клиенты, онлайн-запись работают. Замечания — FB-01…FB-08 в backlog, плюс MOB-10 (сборка без Mac) и TECH-37 (Redis `localhost` → IPv6). Решения D-104, D-105.
+
+Запуск на Mac Tural: `~/Downloads/sheasy-run/` — `start-all.command` (всё), `relaunch.command` (только приложение), `get-code.command` (код входа из Mailpit), `stop-all.command`. Ограничения: корпоративный Mac Kapital Bank, Xcode из App Store недоступен; debug-сборка не открывается с иконки без `flutter run`.
+
+Порядок FB: FB-07, FB-05 (быстрые) → FB-02 → FB-01 → FB-04 → FB-06 → дизайн FB-03 и FB-08 (Tural выбирает варианты).
+
 ## Где мы сейчас
 
 Проект возобновлён после паузы в новом аккаунте Claude. Настроена команда агентов (`CLAUDE.md`, `.claude/agents/`). Mobile-код (Flutter) был в ветке `develop` — 28.11.2026 он слит в `main`, теперь `main` — единственная основная ветка. Backend и web ещё не начаты.
