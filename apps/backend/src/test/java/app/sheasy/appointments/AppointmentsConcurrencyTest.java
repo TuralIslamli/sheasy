@@ -111,4 +111,33 @@ class AppointmentsConcurrencyTest extends AppointmentsTestBase {
         JsonNode stored = appointment(fetch(id), 200);
         assertThat(stored.path("status").asText()).isEqualTo("completed");
     }
+
+    @Test
+    void twoParallelCreatesWithTheSameNewServiceNameShareOneService() throws Exception {
+        Instant at = slot(Duration.ofDays(3));
+        String first = body(at).replace("Manikür", "Kirpik");
+        String second = body(at.plus(Duration.ofHours(3))).replace("Manikür", "kirpik");
+
+        List<MvcResult> results = parallel(List.of(() -> create(first), () -> create(second)));
+
+        assertThat(statuses(results)).containsExactly(201, 201);
+        assertThat(appointment(results.get(0), 201).path("serviceId").asText()).isEqualTo(appointment(results.get(1), 201).path("serviceId").asText());
+        assertThat(count("SELECT count(*) FROM services WHERE business_id = ? AND lower(name) = 'kirpik'", business)).isEqualTo(1);
+    }
+
+    @Test
+    void anAppointmentWithANewServiceNameAndAParallelPostOfTheServiceNeverFail() throws Exception {
+        String appointment = body(slot(Duration.ofDays(3))).replace("Manikür", "Kirpik");
+        String service = "{\"name\":\"kirpik\",\"durationMinutes\":30,\"priceAmount\":\"5.00\"}";
+
+        List<MvcResult> results = parallel(List.of(() -> create(appointment),
+                () -> send(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/v1/services")
+                        .contentType(org.springframework.http.MediaType.APPLICATION_JSON).content(service), token)));
+
+        assertThat(statuses(results).get(0)).isEqualTo(201);
+        assertThat(statuses(results).get(1)).isIn(201, 409);
+        assertThat(count("SELECT count(*) FROM services WHERE business_id = ? AND deleted_at IS NULL AND lower(name) = 'kirpik'", business)).isEqualTo(1);
+        assertThat(appointment(results.get(0), 201).path("serviceId").asText())
+                .isEqualTo(jdbc.queryForObject("SELECT id::text FROM services WHERE business_id = ?", String.class, business));
+    }
 }

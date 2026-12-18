@@ -33,6 +33,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AppointmentService {
 
+    /** Service duration limits (SERVICE-01); a custom appointment outside them is saved without a service (FB-05 rule 6). */
+    private static final int MIN_SERVICE_MINUTES = 15;
+    private static final int MAX_SERVICE_MINUTES = 480;
+
     private final AppointmentRepository repository;
     private final ClientResolver clients;
     private final ServiceCatalogService services;
@@ -110,6 +114,13 @@ public class AppointmentService {
             price = price == null ? service.priceAmount() : price;
         }
         price = price == null ? new BigDecimal("0.00") : price;
+        UUID serviceId = input.serviceId();
+        if (serviceId == null && duration >= MIN_SERVICE_MINUTES && duration <= MAX_SERVICE_MINUTES) {
+            // FB-05 rules 1, 3-5: a custom service is saved to the master's services (or linked to the one with this name).
+            ServiceView service = services.findOrCreateByName(businessId, actorUserId, serviceName, duration, price);
+            serviceId = service.id();
+            serviceName = service.name();
+        }
         UUID clientId = input.clientId();
         if (clientId == null) {
             clientId = clients.findOrCreate(businessId, input.clientName(), input.clientPhone());
@@ -119,7 +130,7 @@ public class AppointmentService {
         Instant endsAt = input.startsAt().plus(duration, ChronoUnit.MINUTES);
         checkOverlap(businessId, input.startsAt(), endsAt, null, input.allowOverlap());
         UUID id = UUID.randomUUID();
-        repository.insert(businessId, id, clientId, input.serviceId(), serviceName, duration, price, input.startsAt(), endsAt,
+        repository.insert(businessId, id, clientId, serviceId, serviceName, duration, price, input.startsAt(), endsAt,
                 input.notes(), "manual", null, now);
         clients.onAppointmentCreated(businessId, clientId, now);
         // No name, phone or notes in the properties (D-59).
@@ -158,7 +169,7 @@ public class AppointmentService {
      *         {@code 409 APPOINTMENT_NOT_EDITABLE}, {@code 409 APPOINTMENT_OVERLAP}
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public AppointmentView update(UUID businessId, UUID id, AppointmentChanges changes) {
+    public AppointmentView update(UUID businessId, UUID actorUserId, UUID id, AppointmentChanges changes) {
         repository.lockBusiness(businessId);
         AppointmentView current = repository.find(businessId, id).orElseThrow(AppointmentService::notFound);
         if (!AppointmentStatus.scheduled.name().equals(current.status())) {
@@ -188,6 +199,12 @@ public class AppointmentService {
         serviceName = changes.serviceName() == null ? serviceName : changes.serviceName();
         duration = changes.durationMinutes() == null ? duration : changes.durationMinutes();
         price = changes.priceAmount() == null ? price : changes.priceAmount();
+        if (serviceId == null && changes.serviceName() != null && duration >= MIN_SERVICE_MINUTES && duration <= MAX_SERVICE_MINUTES) {
+            // FB-05 rule 2: only when the request carries a name; an edit of notes or time never links a service.
+            ServiceView service = services.findOrCreateByName(businessId, actorUserId, serviceName, duration, price);
+            serviceId = service.id();
+            serviceName = service.name();
+        }
         Instant startsAt = changes.startsAt() == null ? current.startsAt() : changes.startsAt();
         Instant endsAt = startsAt.plus(duration, ChronoUnit.MINUTES);
         // Only a moved or resized appointment is checked: editing the notes of one that was saved with allowOverlap must work.

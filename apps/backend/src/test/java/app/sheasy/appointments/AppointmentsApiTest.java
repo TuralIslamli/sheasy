@@ -172,10 +172,10 @@ class AppointmentsApiTest extends AppointmentsTestBase {
     }
 
     @Test
-    void aCustomServiceHasNoServiceIdAndTheDefaultPriceIsZero() throws Exception {
+    void aCustomServiceIsSavedWithAServiceIdAndTheDefaultPriceIsZero() throws Exception {
         JsonNode created = appointment(create(body(slot(Duration.ofDays(3)))), 201);
 
-        assertThat(created.path("serviceId").isNull()).isTrue();
+        assertThat(created.path("serviceId").asText()).isNotEmpty();
         assertThat(created.path("priceAmount").asText()).isEqualTo("0.00");
         assertThat(created.path("client").path("name").asText()).isEqualTo("Aysel Məmmədova");
         assertThat(created.path("client").path("phoneNumber").asText()).isEqualTo("+994501112233");
@@ -483,5 +483,159 @@ class AppointmentsApiTest extends AppointmentsTestBase {
         } catch (Exception e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    // ───────────── FB-05: «Başqa xidmət» is saved to the services ─────────────
+
+    private static final String CLIENT = "\"client\":{\"name\":\"Aysel\"}";
+
+    private String custom(String service, String rest, Instant at) {
+        return "{" + CLIENT + ",\"serviceName\":" + json(service) + "," + rest + ",\"startsAt\":\"" + at + "\"}";
+    }
+
+    private int services(UUID owner, String lowerName) {
+        return count("SELECT count(*) FROM services WHERE business_id = ? AND deleted_at IS NULL AND lower(name) = ?", owner, lowerName);
+    }
+
+    @Test
+    void invalidCustomServiceCreatesNoService() throws Exception {
+        Instant at = slot(Duration.ofDays(3));
+        assertInvalid(create(custom("   ", "\"durationMinutes\":30", at)), "serviceName");
+        assertInvalid(create(custom("x".repeat(61), "\"durationMinutes\":30", at)), "serviceName");
+        assertInvalid(create("{" + CLIENT + ",\"serviceName\":\"Yeni\",\"startsAt\":\"" + at + "\"}"), "durationMinutes");
+        assertInvalid(create(custom("Yeni", "\"durationMinutes\":30,\"priceAmount\":\"10000.01\"", at)), "priceAmount");
+        assertThat(count("SELECT count(*) FROM services WHERE business_id = ?", business)).isZero();
+    }
+
+    @Test
+    void aDurationOutsideTheServiceLimitsSavesTheAppointmentWithoutAService() throws Exception {
+        for (int minutes : new int[] {10, 600}) {
+            JsonNode created = appointment(create(custom("Uzun", "\"durationMinutes\":" + minutes, slot(Duration.ofDays(3 + minutes / 100)))), 201);
+            assertThat(created.path("serviceId").isNull()).isTrue();
+        }
+        assertThat(count("SELECT count(*) FROM services WHERE business_id = ?", business)).isZero();
+    }
+
+    @Test
+    void aNewCustomServiceIsCreatedWithTheAppointmentValuesAndOneEvent() throws Exception {
+        JsonNode created = appointment(create(custom("Kaş laminasiya", "\"durationMinutes\":90,\"priceAmount\":\"40.00\"", slot(Duration.ofDays(3)))), 201);
+
+        Map<String, Object> row = jdbc.queryForMap("SELECT id, name, duration_minutes, price_amount::text AS price, currency, is_active "
+                + "FROM services WHERE business_id = ?", business);
+        assertThat(created.path("serviceId").asText()).isEqualTo(row.get("id").toString());
+        assertThat(row).containsEntry("name", "Kaş laminasiya").containsEntry("duration_minutes", 90).containsEntry("price", "40.00")
+                .containsEntry("currency", "AZN").containsEntry("is_active", true);
+        assertThat(jdbc.queryForObject("SELECT properties::text FROM domain_events WHERE business_id = ? AND event_type = 'service.created'",
+                String.class, business)).doesNotContain("Kaş").contains("90", "40.00");
+
+        JsonNode noPrice = appointment(create(custom("Qaş", "\"durationMinutes\":30", slot(Duration.ofDays(4)))), 201);
+        assertThat(noPrice.path("priceAmount").asText()).isEqualTo("0.00");
+        assertThat(count("SELECT count(*) FROM services WHERE business_id = ? AND name = 'Qaş' AND price_amount = 0", business)).isEqualTo(1);
+    }
+
+    @Test
+    void anExistingServiceIsLinkedByNameIgnoringCaseAndSpacesAndIsNotChanged() throws Exception {
+        UUID existing = service(business, "Manikür", 60, "25.00");
+        UUID spaced = service(business, "Saç boyama", 60, "25.00");
+        java.sql.Timestamp updatedAt = jdbc.queryForObject("SELECT updated_at FROM services WHERE id = ?", java.sql.Timestamp.class, existing);
+
+        JsonNode linked = appointment(create(custom("  manikür  ", "\"durationMinutes\":45,\"priceAmount\":\"30.00\"", slot(Duration.ofDays(3)))), 201);
+        JsonNode inner = appointment(create(custom("Saç   boyama", "\"durationMinutes\":45", slot(Duration.ofDays(4)))), 201);
+
+        assertThat(linked.path("serviceId").asText()).isEqualTo(existing.toString());
+        assertThat(linked.path("serviceName").asText()).isEqualTo("Manikür");
+        assertThat(linked.path("durationMinutes").asInt()).isEqualTo(45);
+        assertThat(linked.path("priceAmount").asText()).isEqualTo("30.00");
+        assertThat(inner.path("serviceId").asText()).isEqualTo(spaced.toString());
+        assertThat(count("SELECT count(*) FROM services WHERE business_id = ?", business)).isEqualTo(2);
+        assertThat(count("SELECT count(*) FROM services WHERE id = ? AND duration_minutes = 60 AND price_amount = 25 AND updated_at = ?",
+                existing, updatedAt)).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM domain_events WHERE business_id = ? AND event_type = 'service.created'", business)).isZero();
+    }
+
+    @Test
+    void anInactiveServiceIsLinkedAndStaysInactiveAndADeletedOneIsReplaced() throws Exception {
+        UUID inactive = service(business, "Pedikür", 60, "10.00", false, false);
+        UUID deleted = service(business, "Masaj", 60, "10.00", true, true);
+
+        JsonNode linked = appointment(create(custom("pedikür", "\"durationMinutes\":30", slot(Duration.ofDays(3)))), 201);
+        JsonNode fresh = appointment(create(custom("Masaj", "\"durationMinutes\":30", slot(Duration.ofDays(4)))), 201);
+
+        assertThat(linked.path("serviceId").asText()).isEqualTo(inactive.toString());
+        assertThat(count("SELECT count(*) FROM services WHERE id = ? AND NOT is_active", inactive)).isEqualTo(1);
+        assertThat(fresh.path("serviceId").asText()).isNotEqualTo(deleted.toString());
+        assertThat(services(business, "masaj")).isEqualTo(1);
+    }
+
+    @Test
+    void twoAppointmentsWithTheSameNameShareOneService() throws Exception {
+        JsonNode first = appointment(create(custom("Kirpik", "\"durationMinutes\":30", slot(Duration.ofDays(3)))), 201);
+        JsonNode second = appointment(create(custom("kirpik", "\"durationMinutes\":30", slot(Duration.ofDays(4)))), 201);
+
+        assertThat(second.path("serviceId").asText()).isEqualTo(first.path("serviceId").asText());
+        assertThat(count("SELECT count(*) FROM services WHERE business_id = ? AND name = 'Kirpik'", business)).isEqualTo(1);
+    }
+
+    @Test
+    void aServiceIdKeepsTheOldBehaviourAndCreatesNothing() throws Exception {
+        UUID existing = service(business, "Manikür", 60, "25.00");
+
+        JsonNode created = appointment(create("{" + CLIENT + ",\"serviceId\":\"" + existing + "\",\"serviceName\":\"Other name\",\"startsAt\":\""
+                + slot(Duration.ofDays(3)) + "\"}"), 201);
+
+        assertThat(created.path("serviceId").asText()).isEqualTo(existing.toString());
+        assertThat(created.path("serviceName").asText()).isEqualTo("Other name");
+        assertThat(count("SELECT count(*) FROM services WHERE business_id = ?", business)).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM services WHERE id = ? AND name = 'Manikür'", existing)).isEqualTo(1);
+    }
+
+    @Test
+    void anotherBusinessServiceWithTheNameIsNotLinked() throws Exception {
+        UUID foreign = service(otherBusiness, "Manikür", 60, "25.00");
+
+        JsonNode created = appointment(create(custom("Manikür", "\"durationMinutes\":60", slot(Duration.ofDays(3)))), 201);
+
+        assertThat(created.path("serviceId").asText()).isNotEqualTo(foreign.toString());
+        assertThat(services(business, "manikür")).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM services WHERE business_id = ?", otherBusiness)).isEqualTo(1);
+    }
+
+    @Test
+    void editingToACustomServiceCreatesItAndALegacyCustomAppointmentIsLinkedOnlyWhenTheNameIsSent() throws Exception {
+        UUID manikur = service(business, "Manikür", 60, "25.00");
+        String id = appointment(create("{" + CLIENT + ",\"serviceId\":\"" + manikur + "\",\"startsAt\":\"" + slot(Duration.ofDays(3)) + "\"}"), 201)
+                .path("id").asText();
+
+        JsonNode edited = appointment(edit(id, "{\"serviceId\":null,\"serviceName\":\"Kaş laminasiya\",\"durationMinutes\":90,\"priceAmount\":\"40.00\"}"), 200);
+        assertThat(edited.path("serviceId").asText()).isNotEmpty().isNotEqualTo(manikur.toString());
+        assertThat(count("SELECT count(*) FROM services WHERE business_id = ? AND name = 'Kaş laminasiya' AND duration_minutes = 90", business)).isEqualTo(1);
+
+        UUID owner = client(business, "Leyla", null);
+        UUID legacy = row(business, owner, "scheduled", slot(Duration.ofDays(5)), 60);
+        jdbc.update("UPDATE appointments SET service_name = 'Köhnə' WHERE id = ?", legacy);
+        assertThat(appointment(edit(legacy, "{\"notes\":\"x\"}"), 200).path("serviceId").isNull()).isTrue();
+        assertThat(services(business, "köhnə")).isZero();
+        JsonNode linked = appointment(edit(legacy, "{\"serviceName\":\"Köhnə xidmət\"}"), 200);
+        assertThat(linked.path("serviceId").asText()).isNotEmpty();
+        assertThat(count("SELECT count(*) FROM services WHERE business_id = ? AND name = 'Köhnə xidmət' AND duration_minutes = 60 AND price_amount = 20", business))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void aFailedRequestLeavesNoServiceBehindAndTheOverlapRetryCreatesItOnce() throws Exception {
+        Instant at = slot(Duration.ofDays(3));
+        appointment(create(body(at)), 201);
+        String overlapping = custom("Kirpik", "\"durationMinutes\":30", at.plus(Duration.ofMinutes(10)));
+
+        error(create(overlapping), 409, "APPOINTMENT_OVERLAP");
+        assertThat(services(business, "kirpik")).isZero();
+        appointment(create(with(overlapping, "\"allowOverlap\":true")), 201);
+        assertThat(services(business, "kirpik")).isEqualTo(1);
+
+        error(create("{\"clientId\":\"" + UUID.randomUUID() + "\",\"serviceName\":\"Yeni\",\"durationMinutes\":30,\"startsAt\":\""
+                + slot(Duration.ofDays(6)) + "\"}"), 404, "CLIENT_NOT_FOUND");
+        UUID done = row(business, client(business, "Leyla", null), "completed", slot(Duration.ofDays(-3)), 60);
+        error(edit(done, "{\"serviceId\":null,\"serviceName\":\"Yeni\"}"), 409, "APPOINTMENT_NOT_EDITABLE");
+        assertThat(services(business, "yeni")).isZero();
     }
 }

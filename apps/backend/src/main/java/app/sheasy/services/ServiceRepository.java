@@ -59,4 +59,17 @@ class ServiceRepository {
         return jdbc.query("SELECT " + COLUMNS + " FROM services WHERE id = ? AND business_id = ? AND deleted_at IS NULL", VIEW,
                 id, businessId).stream().findFirst();
     }
+
+    /** FB-05: inserts unless a non-deleted service of the business has the name (case-insensitive); never throws on a name conflict. */
+    boolean insertIfAbsent(UUID businessId, UUID id, ServiceChanges values, Instant now) {
+        Timestamp timestamp = Timestamp.from(now);
+        return jdbc.update("INSERT INTO services (id, business_id, name, duration_minutes, price_amount, is_active, created_at, updated_at) "
+                        + "VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (business_id, lower(name)) WHERE deleted_at IS NULL DO NOTHING",
+                id, businessId, values.name(), values.durationMinutes(), values.priceAmount(), values.active(), timestamp, timestamp) == 1;
+    }
+
+    Optional<ServiceView> findByName(UUID businessId, String name) {
+        return jdbc.query("SELECT " + COLUMNS + " FROM services WHERE business_id = ? AND deleted_at IS NULL AND lower(name) = lower(?)",
+                VIEW, businessId, name).stream().findFirst();
+    }
 }
