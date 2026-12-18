@@ -35,11 +35,13 @@ final services = [
 const leyla = {'id': 'c1', 'name': 'Leyla Məmmədova', 'phoneNumber': '+994559876543'};
 
 /// [overlapOnce] → the first save answers `409 APPOINTMENT_OVERLAP`.
-FakeBackend api({bool overlapOnce = false}) {
+/// Like the server (FB-05), a POST with `serviceName` adds that service to the list.
+FakeBackend api({bool overlapOnce = false, List<Map<String, Object>> more = const []}) {
   var overlap = overlapOnce;
+  final list = [...services, ...more];
   return FakeBackend((o) async {
     final path = o.uri.path;
-    if (o.method == 'GET' && path == '/v1/services') return (200, {'items': services});
+    if (o.method == 'GET' && path == '/v1/services') return (200, {'items': list});
     if (o.method == 'GET' && path == '/v1/clients') return (200, {'items': [leyla]});
     if (o.method == 'GET' && path == '/v1/appointments/other') {
       return (
@@ -67,6 +69,8 @@ FakeBackend api({bool overlapOnce = false}) {
           }
         );
       }
+      final name = (o.data as Map)['serviceName'];
+      if (o.method == 'POST' && name != null) list.add(service('s3', '$name', 60, '0.00'));
       return (o.method == 'POST' ? 201 : 200,
           appt(id: 'new', startsAt: '2026-12-02T06:00:00Z', endsAt: '2026-12-02T07:00:00Z'));
     }
@@ -107,6 +111,12 @@ Future<void> tap(WidgetTester tester, Finder f) async {
   await tester.tap(f);
   await settle(tester, 6);
 }
+
+/// A service chip by its label, optionally by its selected state.
+Finder chip(String label, {bool? selected}) => find.byWidgetPredicate((w) =>
+    w is Semantics &&
+    w.properties.label == label &&
+    (selected == null || w.properties.selected == selected));
 
 Future<void> pickLeyla(WidgetTester tester) async {
   await tester.enterText(find.byType(TextField).first, 'Leyl');
@@ -250,6 +260,10 @@ void main() {
 
     expect(sent(fake, 'POST').single['serviceName'], 'Saç boyama');
     expect(fake.count('/v1/services'), before + 1);
+
+    // A new form shows the saved service as a chip.
+    await tap(tester, find.text('open'));
+    expect(chip('Saç boyama'), findsOneWidget);
     await drain(tester);
   });
 
@@ -264,6 +278,27 @@ void main() {
 
     expect(sent(fake, 'POST'), hasLength(1));
     expect(fake.count('/v1/services'), before);
+    await drain(tester);
+  });
+
+  // FB-05 AC18: the saved appointment now has serviceId → its chip is selected, no name field.
+  testWidgets('edit: appointment with a saved custom service → chip selected', (tester) async {
+    final fake = api(more: [service('s3', 'Saç boyama', 60, '0.00')]);
+    final a = Appointment.fromApi(models.Appointment.fromJson({
+      ...appt(
+          id: 'a1',
+          startsAt: '2026-12-03T08:00:00Z',
+          endsAt: '2026-12-03T09:00:00Z',
+          serviceName: 'Saç boyama',
+          durationMinutes: 60,
+          priceAmount: '0.00'),
+      'serviceId': 's3',
+    }));
+    await pumpForm(tester, fake, appointment: a);
+
+    expect(chip('Saç boyama', selected: true), findsOneWidget);
+    expect(chip('+ Başqa xidmət', selected: false), findsOneWidget);
+    expect(find.text('Xidmətin adı'), findsNothing);
     await drain(tester);
   });
 
