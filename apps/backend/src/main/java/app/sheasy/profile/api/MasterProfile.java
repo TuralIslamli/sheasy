@@ -26,9 +26,9 @@ public record MasterProfile(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"0", "5", "10", "15", "20", "30"}, defaultValue = "0") int bufferMinutes,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) Instant onboardingCompletedAt) {
 
-    /** {@code publicUrl = scheme + WEB_DOMAIN + "/" + slug} (rule 9, D-47). Local dev uses http for localhost. */
+    /** {@code publicUrl = scheme + WEB_DOMAIN + "/" + slug} (rule 9, D-47). Local dev (localhost, or a host with a port such as {@code 172.20.10.3:3000}) uses http. */
     static MasterProfile of(MeView.Business business, String webDomain) {
-        String scheme = webDomain.startsWith("localhost") || webDomain.startsWith("127.0.0.1") ? "http" : "https";
+        String scheme = webDomain.startsWith("localhost") || webDomain.startsWith("127.0.0.1") || webDomain.contains(":") ? "http" : "https";
         return new MasterProfile(business.displayName(), business.contactPhone(), business.sectors(), business.slug(),
                 business.slugCustomized(), scheme + "://" + webDomain + "/" + business.slug(), business.timezone(),
                 business.bookingEnabled(), business.bufferMinutes(), business.onboardingCompletedAt());
