@@ -24,9 +24,13 @@ class _LegalDocumentScreenState extends State<LegalDocumentScreen> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    // cache: false — read once per screen; a cached Future would also outlive
+    // the test zone that created it and never complete in the next test.
     _future ??= DefaultAssetBundle.of(context)
-        .loadString(LegalDocument.asset(
-            widget.doc, Localizations.localeOf(context).languageCode))
+        .loadString(
+            LegalDocument.asset(
+                widget.doc, Localizations.localeOf(context).languageCode),
+            cache: false)
         .then(LegalDocument.parse);
   }
 

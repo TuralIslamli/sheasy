@@ -66,7 +66,7 @@ void main() {
     await tapLink(tester, 'Məxfilik siyasəti');
     expect(appBarTitle('Məxfilik siyasəti'), findsOneWidget);
 
-    await tester.pageBack();
+    await tester.tap(find.byType(BackButton)); // app bar arrow
     await settle(tester);
     expect(find.byType(LegalDocumentScreen), findsNothing);
     expect(find.byType(SignInScreen), findsOneWidget);
