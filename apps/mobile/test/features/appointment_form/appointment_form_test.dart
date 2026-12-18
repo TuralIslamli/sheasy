@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -231,6 +232,47 @@ void main() {
     expect(find.text('Xidmət seçin və ya adını yazın'), findsOneWidget);
     expect(sent(fake, 'POST'), isEmpty);
     await drain(tester);
+  });
+
+  testWidgets('FB-05: custom service → POST body unchanged, services refetched after save',
+      (tester) async {
+    final fake = api();
+    await pumpForm(tester, fake);
+    await pickLeyla(tester);
+    await tap(tester, find.text('+ Başqa xidmət'));
+    await tester.enterText(find.widgetWithText(TextField, 'Məs.: Manikür'), 'Kaş laminasiya');
+    await settle(tester, 2);
+    final before = fake.count('/v1/services');
+    await tap(tester, find.text('Saxla'));
+    await drain(tester);
+
+    final body = sent(fake, 'POST').single;
+    expect(body['serviceName'], 'Kaş laminasiya');
+    expect(body.containsKey('serviceId'), isFalse);
+    expect(fake.count('/v1/services'), greaterThan(before));
+  });
+
+  testWidgets('FB-05: custom service save fails offline → no services refetch, form stays',
+      (tester) async {
+    final ok = api();
+    final fake = FakeBackend((o) async {
+      if (o.method == 'POST' && o.path == '/v1/appointments') {
+        throw DioException.connectionError(requestOptions: o, reason: 'offline');
+      }
+      return ok.handler(o);
+    });
+    await pumpForm(tester, fake);
+    await pickLeyla(tester);
+    await tap(tester, find.text('+ Başqa xidmət'));
+    await tester.enterText(find.widgetWithText(TextField, 'Məs.: Manikür'), 'Kaş laminasiya');
+    await settle(tester, 2);
+    final before = fake.count('/v1/services');
+    await tap(tester, find.text('Saxla'));
+    await drain(tester);
+
+    expect(find.byType(AppointmentFormSheet), findsOneWidget);
+    expect(find.text('Kaş laminasiya'), findsOneWidget);
+    expect(fake.count('/v1/services'), before);
   });
 
   testWidgets('edit: prefilled; PATCH sends only the changed note', (tester) async {
