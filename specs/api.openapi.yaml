@@ -1968,7 +1968,6 @@ components:
           nullable: true
         onlineBookingCount:
           type: integer
-          format: int64
           minimum: 0
           description: |
             Appointments of the business with `source = online`, any status (cancelled included; a deleted appointment is not counted).
