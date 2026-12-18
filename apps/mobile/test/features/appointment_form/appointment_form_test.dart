@@ -303,6 +303,24 @@ void main() {
     await drain(tester);
   });
 
+  // FB-05 AC35: hidden from online booking ≠ inactive; the form filters only by isActive.
+  testWidgets('hidden service (publicVisible=false) → chip shown and selectable', (tester) async {
+    final fake = api(more: [
+      {...service('s3', 'Saç boyama', 60, '0.00'), 'publicVisible': false},
+      {...service('s4', 'Köhnə', 30, '10.00'), 'isActive': false},
+    ]);
+    await pumpForm(tester, fake);
+    await pickLeyla(tester);
+
+    expect(chip('Köhnə'), findsNothing);
+    await tap(tester, find.text('Saç boyama'));
+    expect(chip('Saç boyama', selected: true), findsOneWidget);
+    await tap(tester, find.text('Saxla'));
+
+    expect(sent(fake, 'POST').single['serviceId'], 's3');
+    await drain(tester);
+  });
+
   testWidgets('edit: prefilled; PATCH sends only the changed note', (tester) async {
     final fake = api();
     final a = Appointment.fromApi(models.Appointment.fromJson(appt(

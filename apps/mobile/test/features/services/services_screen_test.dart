@@ -201,6 +201,8 @@ void main() {
     expect(find.text('Gizli'), findsOneWidget);
     expect(find.text('45 dəq · 30$_nb₼'), findsOneWidget);
     expect(find.text('1 saat · 40,50$_nb₼'), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'^Gel-lak, .*, Gizli$')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp(r'^Manikür, .*₼$')), findsOneWidget);
     await drain(tester);
   });
 
@@ -263,6 +265,9 @@ void main() {
     expect(find.text('Gizli'), findsOneWidget);
     await tapText(tester, 'Manikür');
     expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value, isFalse);
+    // AC34
+    expect(find.text('Söndürsəniz, müştərilər onu görməyəcək. Qeyd formasında qalır.'),
+        findsOneWidget);
     await tapText(tester, 'Online qeyddə göstər');
     await tapText(tester, 'Saxla');
     expect(api.bodies('PATCH'), [
