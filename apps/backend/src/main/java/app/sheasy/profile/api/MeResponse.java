@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.UUID;
 
 /**
- * {@code MeResponse} of specs/api.openapi.yaml 0.5.0. No {@code phoneNumber} (D-56); {@code subscriptionTier} is always
+ * {@code MeResponse} of specs/api.openapi.yaml 0.6.0. No {@code phoneNumber} (D-56); {@code subscriptionTier} is always
  * {@code free} (D-25, D-45).
  */
 public record MeResponse(
@@ -27,7 +27,7 @@ public record MeResponse(
         MeView.Account account = view.account();
         return new MeResponse(account.id(), account.email(), account.emailIsPrivateRelay(), view.signInMethods(),
                 account.locale(), view.business().subscriptionTier(), account.createdAt(),
-                MasterProfile.of(view.business(), webDomain), BookingReadiness.of(view.missing()));
+                MasterProfile.of(view.business(), view.onlineBookingCount(), webDomain), BookingReadiness.of(view.missing()));
     }
 
     /** The response carries the account email: it must not end up in a log line through {@code toString()}. */

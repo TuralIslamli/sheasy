@@ -62,6 +62,11 @@ class ProfileRepository {
         return jdbc.queryForObject(BUSINESS_COLUMNS + " FOR UPDATE", BUSINESS, businessId);
     }
 
+    /** Appointments created through the public page, any status (BOOK-03, D-95). */
+    long countOnlineBookings(UUID businessId) {
+        return jdbc.queryForObject("SELECT count(*) FROM appointments WHERE business_id = ? AND source = 'online'", Long.class, businessId);
+    }
+
     /** At least one active, not deleted service (data-models §7). */
     boolean hasActiveService(UUID businessId) {
         return Boolean.TRUE.equals(jdbc.queryForObject(

@@ -14,11 +14,11 @@ class MasterProfilePublicUrlTest {
 
     @Test
     void productionDomainIsHttps() {
-        assertThat(MasterProfile.of(BUSINESS, "sheasy.az").publicUrl()).isEqualTo("https://sheasy.az/tural");
+        assertThat(MasterProfile.of(BUSINESS, 0, "sheasy.az").publicUrl()).isEqualTo("https://sheasy.az/tural");
     }
 
     @Test
     void lanHostWithPortIsHttp() {
-        assertThat(MasterProfile.of(BUSINESS, "172.20.10.3:3000").publicUrl()).isEqualTo("http://172.20.10.3:3000/tural");
+        assertThat(MasterProfile.of(BUSINESS, 0, "172.20.10.3:3000").publicUrl()).isEqualTo("http://172.20.10.3:3000/tural");
     }
 }

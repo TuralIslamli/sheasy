@@ -1,9 +1,9 @@
 openapi: 3.0.3
 info:
   title: Sheasy API
-  version: 0.5.0
+  version: 0.6.0
   description: |
-    Source-of-truth API contract for Sheasy. Version 0.5.0 = Release 1 (R1) scope, see `specs/release-1.md`.
+    Source-of-truth API contract for Sheasy. Version 0.6.0 = Release 1 (R1) scope, see `specs/release-1.md`.
 
     Conventions:
     - All paths are prefixed with `/v1`. Base URL: `https://{API_DOMAIN}/v1` (see server variables). Domains (D-47): `{API_DOMAIN}` default `api.sheasy.az`, `{WEB_DOMAIN}` default `sheasy.az`; both are configuration (`API_DOMAIN`, `WEB_DOMAIN`), never hard-coded. `sheasy.com` redirects (308) to `sheasy.az`; there is no API on `sheasy.com`.
@@ -60,6 +60,11 @@ info:
     - `POST /v1/auth/refresh`: a pair replaced inside the 30 s grace is kept as `superseded`; presenting it is reuse (F-05).
     - `DELETE /v1/me` accepts either `{challengeId, code}` or `{appleIdentityToken, authorizationCode, rawNonce}` (F-07); new `400 REAUTH_FAILED`.
     - Code checks are atomic (F-02); limits are configuration (F-04). Behaviour of the codes and limits is otherwise unchanged.
+
+    Changes vs 0.5.0 (2026-12-18, BOOK-03, D-95; additive, clients generated from 0.5.0 stay valid):
+    - `MasterProfile.onlineBookingCount` (required, integer ≥ 0): number of the business's appointments with `source = online`, any status
+      (cancelled included). Mobile hides the Home banner «Online qeyd linkinizi paylaşın» (D-54) when the value is > 0. Returned wherever
+      `MeResponse` is returned (`GET/PATCH /v1/me`, `PATCH /v1/me/profile`, `POST /v1/me/email/confirm`).
 servers:
   - url: https://{apiDomain}
     description: Environment API host. Paths already include `/v1`. Production `api.sheasy.az`; staging host is set in R1-06 (e.g. `api-stg.sheasy.az`); local `localhost:8080` uses `http`.
@@ -1919,7 +1924,7 @@ components:
     MasterProfile:
       type: object
       description: The master's business (D-59 — stored as `businesses`; the API keeps the one-master shape).
-      required: [displayName, contactPhone, sectors, slug, slugCustomized, publicUrl, timezone, bookingEnabled, bufferMinutes, onboardingCompletedAt]
+      required: [displayName, contactPhone, sectors, slug, slugCustomized, publicUrl, timezone, bookingEnabled, bufferMinutes, onboardingCompletedAt, onlineBookingCount]
       properties:
         displayName:
           type: string
@@ -1961,6 +1966,13 @@ components:
           type: string
           format: date-time
           nullable: true
+        onlineBookingCount:
+          type: integer
+          format: int64
+          minimum: 0
+          description: |
+            Appointments of the business with `source = online`, any status (cancelled included; a deleted appointment is not counted).
+            Mobile hides the Home banner «Online qeyd linkinizi paylaşın» when > 0 (D-95). Computed, not stored.
     MeResponse:
       type: object
       required: [id, email, emailIsPrivateRelay, signInMethods, locale, subscriptionTier, createdAt, profile, bookingReadiness]
