@@ -139,6 +139,22 @@ void main() {
       final w = _w(override: {0: _day(breaks: [c])});
       expect(notFitting(w, old: c, next: _b('13:00', '13:30'), days: {0}), isEmpty);
     });
+
+    // A day that already has exactly [next] keeps one copy, not a duplicate:
+    // e.g. only Monday has 13:00–14:00 (no common break, AC-C10) and the
+    // master applies the default 13:00–14:00 to all days.
+    test('day that already has the new value fits, no duplicate', () {
+      final w = _w(override: {0: _day(breaks: [c])});
+      expect(notFitting(w, next: c, days: {0, 1}), isEmpty);
+      expect(applyCommonBreak(w, next: c, days: {0, 1})[0].breaks, [c]);
+    });
+
+    test('old replaced by a value the day already has: one copy', () {
+      final n = _b('12:00', '12:30');
+      final w = _w(override: {0: _day(breaks: [n, c])});
+      expect(notFitting(w, old: c, next: n, days: {0}), isEmpty);
+      expect(applyCommonBreak(w, old: c, next: n, days: {0})[0].breaks, [n]);
+    });
   });
 
   group('copyDay', () {

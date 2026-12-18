@@ -237,12 +237,9 @@ WeekState applyCommonBreak(WeekState week,
   for (final i in days) {
     final d = out[i];
     if (!d.isWorking) continue;
-    final at = old == null ? -1 : d.breaks.indexOf(old);
-    if (at >= 0) {
-      d.breaks[at] = next;
-    } else {
-      d.breaks.add(next);
-    }
+    // Replace = drop [old], then add [next] once (a day may already have it).
+    if (old != null) d.breaks.remove(old);
+    if (!d.breaks.contains(next)) d.breaks.add(next);
     d.breaks.sort((a, b) => a.start.value.compareTo(b.start.value));
   }
   return out;
@@ -266,7 +263,7 @@ Set<int> notFitting(WeekState week,
   for (final i in days) {
     final d = applied[i];
     if (!d.isWorking) continue;
-    final others = [...d.breaks]..remove(next);
+    final others = d.breaks.where((o) => o != next);
     final overlap = others.any((o) => next.start < o.end && next.end > o.start);
     if (!(d.start < next.start && next.end < d.end) ||
         overlap ||
