@@ -3,6 +3,7 @@ package app.sheasy.services;
 import app.sheasy.common.error.ApiException;
 import app.sheasy.common.error.ErrorCode;
 import app.sheasy.event.DomainEventPublisher;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
@@ -11,6 +12,7 @@ import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
@@ -54,6 +56,23 @@ public class ServiceCatalogService {
         events.publish(businessId, actorUserId, "service.created", id, Map.of("durationMinutes", values.durationMinutes(),
                 "priceAmount", values.priceAmount().toPlainString()));
         return repository.find(businessId, id).orElseThrow();
+    }
+
+    /**
+     * FB-05: the id of the non-deleted service with this name (case-insensitive, active or not), created active when
+     * there is none. An existing service is not changed. Runs in the appointment's transaction, after its business lock.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public UUID findOrCreateForAppointment(UUID businessId, UUID actorUserId, String name, int durationMinutes, BigDecimal priceAmount) {
+        UUID id = UUID.randomUUID();
+        BigDecimal price = priceAmount.setScale(2);
+        if (!repository.insertIfAbsent(businessId, id, name, durationMinutes, price, clock.instant())) {
+            return repository.findIdByName(businessId, name);
+        }
+        // The name is not an event property (D-59).
+        events.publish(businessId, actorUserId, "service.created", id, Map.of("durationMinutes", durationMinutes,
+                "priceAmount", price.toPlainString()));
+        return id;
     }
 
     /** @throws ApiException {@code 404 NOT_FOUND} (another master's or deleted service), {@code 409 SERVICE_NAME_EXISTS} */

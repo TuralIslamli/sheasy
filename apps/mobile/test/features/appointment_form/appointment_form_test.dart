@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sheasy/core/api/api_models.dart' as models;
 import 'package:sheasy/core/navigation/main_shell.dart';
 import 'package:sheasy/core/time/baku_time.dart';
+import 'package:sheasy/core/widgets/labeled_text_field.dart';
 import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
@@ -230,6 +231,39 @@ void main() {
     await tap(tester, find.text('Saxla'));
     expect(find.text('Xidmət seçin və ya adını yazın'), findsOneWidget);
     expect(sent(fake, 'POST'), isEmpty);
+    await drain(tester);
+  });
+
+  // FB-05 AC16: the server saves a custom service, so the services list is refetched.
+  testWidgets('custom service saved → services list is requested again', (tester) async {
+    final fake = api();
+    await pumpForm(tester, fake);
+    await pickLeyla(tester);
+    await tap(tester, find.text('+ Başqa xidmət'));
+    final name = find.descendant(
+        of: find.byWidgetPredicate((w) => w is LabeledTextField && w.label == 'Xidmətin adı'),
+        matching: find.byType(TextField));
+    await tester.enterText(name, 'Saç boyama');
+    await settle(tester, 2);
+    final before = fake.count('/v1/services');
+    await tap(tester, find.text('Saxla'));
+
+    expect(sent(fake, 'POST').single['serviceName'], 'Saç boyama');
+    expect(fake.count('/v1/services'), before + 1);
+    await drain(tester);
+  });
+
+  // FB-05 AC17: a listed service creates nothing, so no extra request.
+  testWidgets('listed service saved → services list is not requested again', (tester) async {
+    final fake = api();
+    await pumpForm(tester, fake);
+    await pickLeyla(tester);
+    await tap(tester, find.text('Pedikür'));
+    final before = fake.count('/v1/services');
+    await tap(tester, find.text('Saxla'));
+
+    expect(sent(fake, 'POST'), hasLength(1));
+    expect(fake.count('/v1/services'), before);
     await drain(tester);
   });
 

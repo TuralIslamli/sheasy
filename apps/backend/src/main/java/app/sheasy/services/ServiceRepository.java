@@ -1,5 +1,6 @@
 package app.sheasy.services;
 
+import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -37,6 +38,24 @@ class ServiceRepository {
         jdbc.update("INSERT INTO services (id, business_id, name, duration_minutes, price_amount, is_active, created_at, updated_at) "
                         + "VALUES (?, ?, ?, ?, ?, ?, ?, ?)", id, businessId, values.name(), values.durationMinutes(),
                 values.priceAmount(), values.active(), timestamp, timestamp);
+    }
+
+    /**
+     * Inserts an active service unless a non-deleted one with the same name (case-insensitive) exists. Never throws on a
+     * name conflict (a thrown error would abort the caller's transaction).
+     *
+     * @return {@code true} when the row was inserted
+     */
+    boolean insertIfAbsent(UUID businessId, UUID id, String name, int durationMinutes, BigDecimal priceAmount, Instant now) {
+        Timestamp timestamp = Timestamp.from(now);
+        return jdbc.update("INSERT INTO services (id, business_id, name, duration_minutes, price_amount, is_active, created_at, updated_at) "
+                        + "VALUES (?, ?, ?, ?, ?, true, ?, ?) ON CONFLICT (business_id, lower(name)) WHERE deleted_at IS NULL DO NOTHING",
+                id, businessId, name, durationMinutes, priceAmount, timestamp, timestamp) == 1;
+    }
+
+    UUID findIdByName(UUID businessId, String name) {
+        return jdbc.queryForObject("SELECT id FROM services WHERE business_id = ? AND lower(name) = lower(?) AND deleted_at IS NULL",
+                UUID.class, businessId, name);
     }
 
     /** Applies the properties that are not {@code null}. @throws org.springframework.dao.DuplicateKeyException the name is taken */
