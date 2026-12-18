@@ -56,6 +56,7 @@ Future<ProviderContainer> pumpAuth(
   MeResponse? me,
   Size size = const Size(390, 844),
   List<Override> overrides = const [],
+  Locale locale = const Locale('az'),
 }) async {
   initBakuTime();
   // A phone-sized surface (the default 800 × 600 is landscape).
@@ -81,7 +82,7 @@ Future<ProviderContainer> pumpAuth(
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       themeMode: dark ? ThemeMode.dark : ThemeMode.light,
-      locale: const Locale('az'),
+      locale: locale,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: home,

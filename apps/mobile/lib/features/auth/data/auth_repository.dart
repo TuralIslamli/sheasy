@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/api/api_models.dart';
+import 'package:sheasy/features/legal/legal_versions.dart';
 
 /// Email-code sign-in endpoints (OpenAPI 0.5.0). Every failure is an [ApiError].
 class AuthRepository {
@@ -24,7 +25,6 @@ class AuthRepository {
     required String challengeId,
     required String code,
     required String locale,
-    required LegalVersions legal,
   }) =>
       _call(() async {
         final r =
@@ -32,8 +32,9 @@ class AuthRepository {
           'challengeId': challengeId,
           'code': code,
           'locale': locale,
-          'acceptedTermsVersion': legal.termsVersion,
-          'acceptedPrivacyPolicyVersion': legal.privacyPolicyVersion,
+          // The bundled texts the master could read (FB-02 rule 10).
+          'acceptedTermsVersion': kTermsVersion,
+          'acceptedPrivacyPolicyVersion': kPrivacyPolicyVersion,
         });
         return AuthSessionResponse.fromJson(r.data!);
       });

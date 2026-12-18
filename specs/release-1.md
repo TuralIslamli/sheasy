@@ -583,9 +583,9 @@ Request fields: `serviceId`, `startsAt`, `clientName`, `clientPhone`, `consentAc
 
 ### 6.16 Master acceptance of Terms and Privacy Policy (D-48)
 
-1. Documents: Terms of Use and Privacy Policy, published at `https://{WEB_DOMAIN}/{locale}/legal/terms` and `/{locale}/legal/privacy` before public release (Q-56). Versions are backend config `TERMS_VERSION` and `PRIVACY_POLICY_VERSION`, format `YYYY-MM-DD`, one version id per document for all three languages.
+1. Documents: Terms of Use and Privacy Policy. The app shows them on its own screen from texts bundled in the app (FB-02, D-104); the same texts are published at `https://{WEB_DOMAIN}/{locale}/legal/terms` and `/{locale}/legal/privacy` before public release for the stores and the booking page (Q-56, REL-01). Versions are backend config `TERMS_VERSION` and `PRIVACY_POLICY_VERSION`, format `YYYY-MM-DD`, one version id per document for all three languages.
 2. The sign-in screen loads `GET /v1/public/legal` and shows «Davam etməklə İstifadə şərtləri və Məxfilik siyasəti ilə razılaşırsınız» under the sign-in buttons, with links (in-app browser). If the versions cannot be loaded, the sign-in buttons are disabled and the screen shows `err_network` with «Yenidən cəhd et».
-3. Every sign-in request (`/auth/email/verify`, `/auth/google`, `/auth/apple`) carries `acceptedTermsVersion` and `acceptedPrivacyPolicyVersion`. They are checked **only when the request creates an account**: they must equal the current config values, else `400 LEGAL_VERSION_MISMATCH` with `details.termsVersion`, `details.privacyPolicyVersion` (current); mobile shows `err_legal_version`, updates the line, and the master repeats the action (for email, the same challenge and code stay valid). For existing users they are ignored.
+3. Every sign-in request (`/auth/email/verify`, `/auth/google`, `/auth/apple`) carries `acceptedTermsVersion` and `acceptedPrivacyPolicyVersion`. They are checked **only when the request creates an account**: they must equal the current config values, else `400 LEGAL_VERSION_MISMATCH` with `details.termsVersion`, `details.privacyPolicyVersion` (current); mobile always sends the versions bundled with its texts and on mismatch shows `err_legal_version` («update the app», FB-02 rules 10–12); after the update the master repeats (for email, the same challenge and code stay valid within TTL). For existing users they are ignored.
 4. Stored on `users` at creation: `terms_accepted_at`, `terms_version`, `privacy_policy_version`. Never changed in R1 (re-acceptance flow is out of scope).
 
 ### 6.17 «Zəng et» and «Mesaj» (WhatsApp) for a client (D-57, D-60)
@@ -787,7 +787,7 @@ sequenceDiagram
 | `legal_accept` | Davam etməklə {terms} və {privacy} ilə razılaşırsınız | Продолжая, вы принимаете {terms} и {privacy} | By continuing, you accept the {terms} and {privacy} |
 | `legal_terms` | İstifadə şərtləri | Условия использования | Terms of Use |
 | `legal_privacy` | Məxfilik siyasəti | Политику конфиденциальности | Privacy Policy |
-| `err_legal_version` | Şərtlər yeniləndi. Zəhmət olmasa yenidən baxın | Условия обновились. Пожалуйста, ознакомьтесь снова | The terms have been updated. Please review them again |
+| `err_legal_version` | Şərtlər yeniləndi. Yeni hesab yaratmaq üçün tətbiqi yeniləyin | Условия обновились. Чтобы создать аккаунт, обновите приложение | The terms have been updated. Update the app to create an account |
 | `email_private_relay` | Apple-ın gizli ünvanı | Скрытый адрес Apple | Apple private address |
 | `onb_phone_label` | Telefon nömrəniz | Ваш номер телефона | Your phone number |
 | `onb_phone_hint` | Müştərilər qeydiyyatdan sonra bu nömrəyə zəng edəcək | Клиенты будут звонить на этот номер после записи | Clients will call this number after booking |

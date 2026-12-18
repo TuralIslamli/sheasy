@@ -5,6 +5,3 @@ const apiBaseUrl =
 
 /// Debug builds only (see buildApiDio); ignored in release.
 const useMocks = bool.fromEnvironment('USE_MOCKS');
-
-/// Public web host for legal pages (D-47): `https://$webDomain/{locale}/legal/terms`.
-const webDomain = String.fromEnvironment('WEB_DOMAIN', defaultValue: 'sheasy.az');
