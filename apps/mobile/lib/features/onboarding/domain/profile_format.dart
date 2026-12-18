@@ -14,6 +14,15 @@ String phoneDigits(String raw) {
   return d.length > 9 ? d.substring(0, 9) : d;
 }
 
+/// FB-06 rule 6: a number from the phone's contacts → 9 national digits, or
+/// `null` if it is not a `+994` number. Strict: never truncates (unlike
+/// [phoneDigits], which is for typing).
+String? azPhoneFromContact(String raw) {
+  final s = raw.replaceAll(
+      RegExp(r'[\s\-().\u200E\u200F\u202A-\u202E\u2066-\u2069]'), '');
+  return RegExp(r'^(?:\+994|00994|994|0)?([1-9]\d{8})$').firstMatch(s)?.group(1);
+}
+
 /// `XX XXX-XX-XX`.
 String formatPhoneDigits(String d) {
   final b = StringBuffer();

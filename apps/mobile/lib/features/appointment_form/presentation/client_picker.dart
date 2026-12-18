@@ -1,6 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_native_contact_picker/flutter_native_contact_picker.dart';
+import 'package:flutter_native_contact_picker/model/contact.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_models.dart';
@@ -10,6 +14,11 @@ import 'package:sheasy/core/widgets/labeled_text_field.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/onboarding/domain/profile_format.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
+
+/// FB-06: the system contact picker (one person + one number, no contacts
+/// permission). Overridden in widget tests.
+final contactPickerProvider = Provider<Future<Contact?> Function()>(
+    (ref) => FlutterNativeContactPicker().selectPhoneNumber);
 
 /// What the master chose in the «Müştəri» block.
 sealed class ClientChoice {
@@ -60,6 +69,8 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
   Timer? _debounce;
   List<ClientRef> _results = const [];
   int _requestSeq = 0;
+  bool _picking = false;
+  bool _phoneHint = false;
 
   @override
   void initState() {
@@ -108,6 +119,53 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
     final isPhone = RegExp(r'^[\d\s+()-]+$').hasMatch(q) && digits.length >= 3;
     _name.text = isPhone ? '' : q;
     _phone.text = isPhone ? formatPhoneDigits(digits) : '';
+    _phoneHint = false;
+    _emitNew();
+  }
+
+  /// FB-06: contact → existing client with the same phone, else a prefilled
+  /// [NewClient]. Only the picked name and number are read; nothing is logged
+  /// or stored (rule 13).
+  Future<void> _pickContact() async {
+    setState(() => _picking = true);
+    final Contact? contact;
+    try {
+      contact = await ref.read(contactPickerProvider)();
+    } on PlatformException {
+      if (mounted) {
+        setState(() => _picking = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(AppLocalizations.of(context).contacts_pick_error)));
+      }
+      return;
+    }
+    if (!mounted) return;
+    if (contact == null) return setState(() => _picking = false);
+
+    var name = (contact.fullName ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
+    if (name.length > 60) name = name.substring(0, 60);
+    final digits = azPhoneFromContact(contact.selectedPhoneNumber ?? '');
+
+    if (digits != null) {
+      try {
+        final found = await ref.read(appointmentsRepositoryProvider).searchClients(digits);
+        final match = found.where((c) => c.phoneNumber == '+994$digits').firstOrNull;
+        if (match != null) {
+          if (!mounted) return;
+          setState(() => _picking = false);
+          return widget.onChanged(ExistingClient(match));
+        }
+      } catch (_) {
+        // Rule 8: offline → new client; backend find-or-create links by phone.
+      }
+      if (!mounted) return;
+    }
+    setState(() {
+      _picking = false;
+      _phoneHint = digits == null;
+    });
+    _name.text = name;
+    _phone.text = formatPhoneDigits(digits ?? '');
     _emitNew();
   }
 
@@ -149,13 +207,25 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
           hint: '50 123-45-67',
           keyboardType: TextInputType.phone,
           inputFormatters: [AzPhoneInputFormatter()],
-          onChanged: (_) => _emitNew(),
+          onChanged: (_) {
+            if (_phoneHint) setState(() => _phoneHint = false);
+            _emitNew();
+          },
           prefix: Padding(
             padding: const EdgeInsets.only(left: AppSpace.s4, right: AppSpace.s3),
             child: Text('+994',
                 style: AppTextStyles.bodyMd().copyWith(color: t.textPrimary)),
           ),
         ),
+        if (_phoneHint)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpace.s1),
+            child: Semantics(
+              liveRegion: true,
+              child: Text(l.contacts_phone_not_az,
+                  style: AppTextStyles.labelSm().copyWith(color: t.textSecondary)),
+            ),
+          ),
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton(
@@ -195,6 +265,25 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
             ),
           ),
         ),
+        if (!kIsWeb)
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Semantics(
+              label: l.a11y_pick_contact,
+              excludeSemantics: true,
+              button: true,
+              child: TextButton.icon(
+                style: TextButton.styleFrom(
+                  padding: EdgeInsets.zero,
+                  minimumSize: const Size(0, AppSize.touchTargetMin),
+                  foregroundColor: t.textAccent,
+                ),
+                onPressed: widget.enabled && !_picking ? _pickContact : null,
+                icon: const Icon(LucideIcons.contactRound, size: AppSize.iconMd),
+                label: Text(l.appt_pick_contact, style: AppTextStyles.labelLg()),
+              ),
+            ),
+          ),
         if (q.isNotEmpty) ...[
           const SizedBox(height: AppSpace.s2),
           _Card(children: [
