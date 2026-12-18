@@ -57,7 +57,7 @@ class PublicServiceVisibilityTest extends BookingTestBase {
         for (String field : List.of("name", "durationMinutes", "priceAmount", "createdAt")) {
             assertThat(shown.path(field)).as(field).isEqualTo(before.path(field));
         }
-        assertThat(serviceIds(publicMaster(m))).containsExactly(m.service().toString(), id.toString());
+        assertThat(serviceIds(publicMaster(m))).containsExactlyInAnyOrder(m.service().toString(), id.toString());
         assertThat(slots(m, id).getResponse().getStatus()).isEqualTo(200);
         created(book(m, bodyFor(m, id)));
 
@@ -76,7 +76,7 @@ class PublicServiceVisibilityTest extends BookingTestBase {
 
         assertThat(visible.path("publicVisible").asBoolean()).isTrue();
         assertThat(hidden.path("publicVisible").asBoolean()).isFalse();
-        assertThat(serviceIds(publicMaster(m))).containsExactly(m.service().toString(), visible.path("id").asText());
+        assertThat(serviceIds(publicMaster(m))).containsExactlyInAnyOrder(m.service().toString(), visible.path("id").asText());
     }
 
     @Test
@@ -127,6 +127,9 @@ class PublicServiceVisibilityTest extends BookingTestBase {
         assertThat(count("SELECT count(*) FROM services WHERE id = ? AND NOT public_visible", hidden)).isEqualTo(1);
         notFound(slots(b, hidden));
     }
+
+    // The fixture service has the DB now() as created_at and API services the fixed test clock, so the public order
+    // (createdAt asc, covered by PublicMastersApiTest) is not asserted here.
 
     // ───────────── helpers ─────────────
 
