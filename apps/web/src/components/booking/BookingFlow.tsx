@@ -1,7 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
+import { useSearchParams } from 'next/navigation';
 import { AlertTriangle, ChevronLeft } from 'lucide-react';
 import type {
   PublicMaster,
@@ -23,11 +24,24 @@ import { Confirmation } from './Confirmation';
 
 type Step = 1 | 2 | 3;
 
+/** The step shown: the one requested in `?step=`, capped by what is selected
+ *  (a direct `?step=3` or a refresh without selection falls back to step 1). */
+export function resolveStep(
+  requested: string | null,
+  hasService: boolean,
+  hasSlot: boolean,
+): Step {
+  const n = Number(requested);
+  if (n === 3 && hasService && hasSlot) return 3;
+  if (n >= 2 && hasService) return 2;
+  return 1;
+}
+
 export function BookingFlow({ master }: { master: PublicMaster }) {
   const t = useTranslations();
   const locale = useLocale() as Locale;
 
-  const [step, setStep] = useState<Step>(1);
+  const searchParams = useSearchParams();
   const [service, setService] = useState<PublicService | null>(null);
   const [slot, setSlot] = useState<PublicSlot | null>(null);
   const [slotDate, setSlotDate] = useState<string | null>(null);
@@ -51,35 +65,35 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
     return () => clearTimeout(timer);
   }, [slotTakenToast]);
 
-  // --- browser history: one entry per step so Back returns to the previous
-  //     step (D-53). We push on forward navigation and listen for popstate.
-  const goTo = useCallback((next: Step, push: boolean) => {
-    setStep(next);
-    if (push && typeof window !== 'undefined') {
-      window.history.pushState({ step: next }, '');
-    }
-  }, []);
+  // --- browser history: the step lives in `?step=` so Back/Forward and iOS
+  //     swipe move between steps (D-53). Native pushState is synced by the
+  //     App Router (Next >= 14.1): it keeps `__NA` in the entry, so popstate is
+  //     a client-side restore, not a full reload, and no server request is made.
+  const requestedStep = searchParams.get('step');
+  const step = resolveStep(requestedStep, !!service, !!(slot && slotDate));
 
-  useEffect(() => {
-    if (typeof window === 'undefined') return;
-    // Seed the initial history state.
-    window.history.replaceState({ step: 1 }, '');
-    const onPop = (e: PopStateEvent) => {
-      const s = (e.state?.step as Step) ?? 1;
-      setStep(s);
-      setBanner(null);
-      // The slot-taken toast is kept: when the user is sent back to step 2
-      // after SLOT_UNAVAILABLE, the toast must stay visible.
-    };
-    window.addEventListener('popstate', onPop);
-    return () => window.removeEventListener('popstate', onPop);
-  }, []);
+  // Leaving or re-entering a step drops the form banner; the slot-taken toast
+  // is kept so it stays visible on step 2 after SLOT_UNAVAILABLE.
+  useEffect(() => setBanner(null), [step]);
+
+  const goTo = (next: Step) => {
+    const params = new URLSearchParams(searchParams.toString());
+    params.set('step', String(next));
+    // A stale `?step=` (direct link / refresh) is replaced, so Back does not
+    // land on a step that cannot be shown.
+    const stale = (requestedStep ?? '1') !== String(step);
+    window.history[stale ? 'replaceState' : 'pushState'](
+      null,
+      '',
+      `?${params.toString()}`,
+    );
+  };
 
   const handleSelectService = (s: PublicService) => {
     setService(s);
     setSlot(null);
     setSlotDate(null);
-    goTo(2, true);
+    goTo(2);
   };
 
   const handleChangeService = () => {
@@ -97,7 +111,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
     setBanner(null);
     setSlotTakenToast(false);
     idempotencyKey.current = newIdempotencyKey();
-    goTo(3, true);
+    goTo(3);
   };
 
   const handleChangeTime = () => {
