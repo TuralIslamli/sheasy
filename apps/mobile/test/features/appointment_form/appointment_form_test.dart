@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -265,6 +266,31 @@ void main() {
     // A new form shows the saved service as a chip.
     await tap(tester, find.text('open'));
     expect(chip('Saç boyama'), findsOneWidget);
+    await drain(tester);
+  });
+
+  // FB-05 AC19: no network → err_network, the form stays, the services list is not refetched.
+  testWidgets('custom service offline → err_network, nothing refetched', (tester) async {
+    final online = api();
+    final fake = FakeBackend((o) async {
+      if (o.method == 'POST') throw DioException.connectionError(requestOptions: o, reason: 'offline');
+      return online.handler(o);
+    });
+    await pumpForm(tester, fake);
+    await pickLeyla(tester);
+    await tap(tester, find.text('+ Başqa xidmət'));
+    await tester.enterText(
+        find.descendant(
+            of: find.byWidgetPredicate((w) => w is LabeledTextField && w.label == 'Xidmətin adı'),
+            matching: find.byType(TextField)),
+        'Saç boyama');
+    await settle(tester, 2);
+    final before = fake.count('/v1/services');
+    await tap(tester, find.text('Saxla'));
+
+    expect(find.text('İnternet bağlantısı yoxdur'), findsOneWidget);
+    expect(find.text('Yeni qeyd'), findsOneWidget);
+    expect(fake.count('/v1/services'), before);
     await drain(tester);
   });
 

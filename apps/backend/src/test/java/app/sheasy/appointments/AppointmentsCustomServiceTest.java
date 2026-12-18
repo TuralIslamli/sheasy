@@ -179,4 +179,29 @@ class AppointmentsCustomServiceTest extends AppointmentsTestBase {
         assertThat(services()).isZero();
         assertThat(serviceCreatedEvents()).isZero();
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ŞƏKƏR ÇÖĞ", "şəkər  çöğ", " Şəkər\u00A0Çöğ "})
+    void azerbaijaniLettersAndInnerSpacesMatchCaseInsensitively(String sent) throws Exception {
+        UUID existing = service(business, "Şəkər Çöğ", 60, "30.00");
+
+        JsonNode created = appointment(create(custom(sent, 60, null, slot(Duration.ofDays(3)))), 201);
+
+        assertThat(created.path("serviceId").asText()).isEqualTo(existing.toString());
+        assertThat(services()).isEqualTo(1);
+    }
+
+    @Test
+    void editingAnAppointmentToACustomServiceSavesNoService() throws Exception {
+        UUID existing = service(business, "Pedikür", 60, "45.00");
+        String id = appointment(create("{\"client\":{\"name\":\"Aysel\"},\"serviceId\":\"" + existing + "\",\"startsAt\":\""
+                + slot(Duration.ofDays(3)) + "\"}"), 201).path("id").asText();
+
+        JsonNode edited = appointment(edit(id, "{\"serviceId\":null,\"serviceName\":\"Yeni ad\",\"durationMinutes\":60}"), 200);
+
+        assertThat(edited.path("serviceId").isNull()).isTrue();
+        assertThat(edited.path("serviceName").asText()).isEqualTo("Yeni ad");
+        assertThat(services()).isEqualTo(1);
+        assertThat(serviceCreatedEvents()).isZero();
+    }
 }
