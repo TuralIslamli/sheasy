@@ -70,7 +70,7 @@ class OnlineBookingWriter {
         if (!profile.bookingAvailable()) {
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BOOKING_UNAVAILABLE, "Online booking is unavailable");
         }
-        ServiceView service = services.find(businessId, booking.serviceId()).filter(ServiceView::active)
+        ServiceView service = services.find(businessId, booking.serviceId()).filter(ServiceView::isPublic)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, ErrorCode.SERVICE_NOT_FOUND, "Service not found"));
         LocalDate date = LocalDate.ofInstant(booking.startsAt(), TimeConfig.BUSINESS_ZONE);
         List<Instant> free = engine.freeSlots(businessId, service.durationMinutes(), profile.bufferMinutes(), date, date, now).get(date);

@@ -53,4 +53,15 @@ class AppointmentsLoggingTest extends AppointmentsTestBase {
                 .doesNotContain("709990000").doesNotContain("Aysel");
         assertThat(output.getErr()).doesNotContain(NAME_MARKER).doesNotContain(NOTES_MARKER).doesNotContain(PHONE).doesNotContain("557771234");
     }
+
+    @Test
+    void aSavedCustomServiceNameIsNotLogged(CapturedOutput output) throws Exception {
+        String payload = payload(slot(Duration.ofDays(3)), "x").replace("Manikür", NAME_MARKER + "Service");
+
+        appointment(create(payload), 201);
+
+        assertThat(count("SELECT count(*) FROM services WHERE business_id = ?", business)).isEqualTo(1);
+        assertThat(output.getOut()).doesNotContain(NAME_MARKER);
+        assertThat(output.getErr()).doesNotContain(NAME_MARKER);
+    }
 }

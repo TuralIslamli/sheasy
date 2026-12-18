@@ -1,9 +1,9 @@
 openapi: 3.0.3
 info:
   title: Sheasy API
-  version: 0.5.0
+  version: 0.6.0
   description: |
-    Source-of-truth API contract for Sheasy. Version 0.5.0 = Release 1 (R1) scope, see `specs/release-1.md`.
+    Source-of-truth API contract for Sheasy. Version 0.6.0 = Release 1 (R1) scope, see `specs/release-1.md`. 0.6.0 (FB-05, D-107): `Service.publicVisible`; public booking uses only services with `isActive` and `publicVisible`.
 
     Conventions:
     - All paths are prefixed with `/v1`. Base URL: `https://{API_DOMAIN}/v1` (see server variables). Domains (D-47): `{API_DOMAIN}` default `api.sheasy.az`, `{WEB_DOMAIN}` default `sheasy.az`; both are configuration (`API_DOMAIN`, `WEB_DOMAIN`), never hard-coded. `sheasy.com` redirects (308) to `sheasy.az`; there is no API on `sheasy.com`.
@@ -1001,7 +1001,7 @@ paths:
       tags: [Services]
       summary: Create a service
       operationId: createService
-      description: No limit on the number of services (D-45).
+      description: No limit on the number of services (D-45). `publicVisible` defaults to `true`.
       requestBody:
         required: true
         content:
@@ -1032,6 +1032,9 @@ paths:
       tags: [Services]
       summary: Update a service (does not change existing appointments)
       operationId: updateService
+      description: |
+        `publicVisible` (D-107) controls only the public booking page, slots and online bookings; the service stays in
+        `GET /v1/services` and in the appointment form. `isActive=false` hides it from both.
       requestBody:
         required: true
         content:
@@ -1116,6 +1119,14 @@ paths:
       tags: [Appointments]
       summary: Create an appointment manually (status scheduled, source manual)
       operationId: createAppointment
+      description: |
+        Custom service (FB-05): when `serviceId` is absent, the server saves `serviceName` to the master's services in the same
+        transaction, with `durationMinutes` and `priceAmount` of the appointment (`0.00` if not sent), `isActive` true,
+        `publicVisible` false (D-107: hidden from the public booking page until the master turns it on), and returns
+        the appointment with that service's `serviceId`. If a non-deleted service with the same name already exists
+        (case-insensitive, after whitespace normalization; the rule of `services_business_name_uq`), no service is created: the
+        appointment is linked to the existing one, whose values (including `publicVisible`) stay unchanged. If `durationMinutes` is outside 15–480, no service
+        is saved and `serviceId` is null. No new error codes.
       requestBody:
         required: true
         content:
@@ -1451,7 +1462,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
-          description: MASTER_NOT_FOUND | SERVICE_NOT_FOUND
+          description: MASTER_NOT_FOUND | SERVICE_NOT_FOUND (unknown, deleted, inactive or not `publicVisible` service — one identical response)
           content:
             application/json:
               schema:
@@ -1514,7 +1525,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
-          description: MASTER_NOT_FOUND | SERVICE_NOT_FOUND
+          description: MASTER_NOT_FOUND | SERVICE_NOT_FOUND (unknown, deleted, inactive or not `publicVisible` service — one identical response)
           content:
             application/json:
               schema:
@@ -1905,7 +1916,7 @@ components:
     MissingReadinessItem:
       type: string
       enum: [display_name, contact_phone, services, working_hours, booking_disabled]
-      description: Fixed order display_name, contact_phone, services, working_hours, booking_disabled.
+      description: Fixed order display_name, contact_phone, services, working_hours, booking_disabled. `services` = no non-deleted service with `isActive` and `publicVisible` (D-107).
     BookingReadiness:
       type: object
       required: [ready, missing]
@@ -2239,7 +2250,7 @@ components:
     # ── services ──
     Service:
       type: object
-      required: [id, name, durationMinutes, priceAmount, currency, isActive, createdAt, updatedAt]
+      required: [id, name, durationMinutes, priceAmount, currency, isActive, publicVisible, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -2259,6 +2270,13 @@ components:
           $ref: "#/components/schemas/Currency"
         isActive:
           type: boolean
+          description: false → hidden everywhere except `GET /v1/services` (not in the appointment form, not public).
+        publicVisible:
+          type: boolean
+          description: |
+            D-107. Shown on the public booking page (`getPublicMaster`, `getPublicSlots`, `createPublicBooking`) only when
+            `isActive` and `publicVisible` are both true. Does not affect the master side. `false` for a service auto-saved from
+            a custom appointment service (FB-05); `true` by default otherwise.
         createdAt:
           type: string
           format: date-time
@@ -2283,6 +2301,9 @@ components:
         isActive:
           type: boolean
           default: true
+        publicVisible:
+          type: boolean
+          default: true
     UpdateServiceRequest:
       type: object
       minProperties: 1
@@ -2299,6 +2320,8 @@ components:
         priceAmount:
           $ref: "#/components/schemas/Money"
         isActive:
+          type: boolean
+        publicVisible:
           type: boolean
 
     # ── appointments ──
@@ -2328,7 +2351,7 @@ components:
           type: string
           format: uuid
           nullable: true
-          description: null for custom services or when the service was deleted.
+          description: null when the service was deleted, for a custom service that was not saved to the list (duration outside 15–480, FB-05), or after PATCH with `serviceId` null.
         serviceName:
           type: string
           maxLength: 60
@@ -2379,7 +2402,7 @@ components:
     CreateAppointmentRequest:
       type: object
       required: [startsAt]
-      description: Exactly one of `clientId` / `client`. If `serviceId` is absent, `serviceName` and `durationMinutes` are required.
+      description: Exactly one of `clientId` / `client`. If `serviceId` is absent, `serviceName` and `durationMinutes` are required and the custom service is saved to the master's services (FB-05, see `createAppointment`).
       properties:
         clientId:
           type: string
@@ -2609,7 +2632,7 @@ components:
           description: Equals backend flag `BOOKING_CAPTCHA_ENABLED` (default false). When true, the page renders Cloudflare Turnstile and sends `captchaToken`.
         services:
           type: array
-          description: Active services sorted by createdAt asc; empty when bookingAvailable=false.
+          description: Services with `isActive` and `publicVisible` (D-107), sorted by createdAt asc; empty when bookingAvailable=false.
           items:
             $ref: "#/components/schemas/PublicService"
     PublicSlot:
