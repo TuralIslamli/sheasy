@@ -84,17 +84,32 @@ describe('BookingFlow', () => {
     expect(fetchSlots).toHaveBeenCalled();
   });
 
-  it('advances to the form after picking a slot', async () => {
+  it('tapping a slot highlights it; «Davam et» advances to the form', async () => {
     fetchSlots.mockImplementation(slotsImpl);
     renderWithIntl(<BookingFlow master={master} />);
     await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
 
+    const cta = screen.getByRole('button', { name: 'Davam et' });
+    expect(cta).toBeDisabled();
+    expect(screen.getByText('Yuxarıdan uyğun vaxtı seçin')).toBeInTheDocument();
+
     const slot = await screen.findByRole('option', { name: '12:00' });
+    // Grouped by part of day; empty groups are hidden.
+    expect(screen.getByRole('listbox', { name: 'Gündüz' })).toBeInTheDocument();
+    expect(screen.queryByRole('listbox', { name: 'Səhər' })).not.toBeInTheDocument();
     await userEvent.click(slot);
 
+    // Still on step 2: slot highlighted, CTA enabled, hint gone.
+    expect(slot).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Vaxt seçin')).toBeInTheDocument();
+    expect(screen.queryByText('Yuxarıdan uyğun vaxtı seçin')).not.toBeInTheDocument();
+    expect(cta).toBeEnabled();
+
+    await userEvent.click(cta);
     await waitFor(() =>
       expect(screen.getByText('Məlumatlarınız')).toBeInTheDocument(),
     );
+    expect(screen.getByText('Addım 3 / 3')).toBeInTheDocument();
   });
 
   it('on SLOT_UNAVAILABLE shows the toast and returns to the time step', async () => {
@@ -106,6 +121,7 @@ describe('BookingFlow', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
     await userEvent.click(await screen.findByRole('option', { name: '12:00' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Davam et' }));
     await screen.findByText('Məlumatlarınız');
 
     await userEvent.type(
@@ -123,6 +139,8 @@ describe('BookingFlow', () => {
       ).toBeInTheDocument(),
     );
     expect(screen.getByText('Vaxt seçin')).toBeInTheDocument();
+    // The taken slot is no longer selected.
+    expect(screen.getByRole('button', { name: 'Davam et' })).toBeDisabled();
   });
 
   it('shows the confirmation on 201', async () => {
@@ -145,6 +163,7 @@ describe('BookingFlow', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
     await userEvent.click(await screen.findByRole('option', { name: '12:00' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Davam et' }));
     await screen.findByText('Məlumatlarınız');
     await userEvent.type(
       screen.getByLabelText('Telefon nömrəsi'),

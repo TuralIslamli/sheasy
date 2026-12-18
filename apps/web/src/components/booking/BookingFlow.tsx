@@ -86,9 +86,14 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
     window.history.back();
   };
 
+  // FB-08: a tap only highlights the slot; the bottom «Davam et» advances.
   const handleSelectSlot = (s: PublicSlot, date: string) => {
     setSlot(s);
     setSlotDate(date);
+  };
+
+  const handleContinue = () => {
+    if (!slot) return;
     setBanner(null);
     setSlotTakenToast(false);
     idempotencyKey.current = newIdempotencyKey();
@@ -146,6 +151,8 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
         case 'SLOT_UNAVAILABLE':
           // Slot just taken: back to step 2 with a toast and a fresh fetch.
           setSlotTakenToast(true);
+          setSlot(null);
+          setSlotDate(null);
           setRefreshToken((n) => n + 1);
           idempotencyKey.current = null;
           window.history.back();
@@ -184,7 +191,11 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
   const name = master.displayName ?? '';
 
   return (
-    <main className="mx-auto max-w-[480px] px-5 pb-10 pt-8">
+    <main
+      className={`mx-auto max-w-[480px] px-5 ${
+        step === 1 ? 'pb-10 pt-8' : 'pb-48'
+      }`}
+    >
       {step === 1 ? (
         <>
           <div className="flex min-h-[56px] items-center justify-between">
@@ -209,25 +220,32 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
               </span>
             </span>
           </div>
+          <Progress step={1} className="mt-5" />
         </>
       ) : (
-        <div className="-mx-2 flex min-h-[56px] items-center justify-between">
-          <button
-            type="button"
-            aria-label={t('common.back')}
-            onClick={() => window.history.back()}
-            className="grid h-touch w-touch place-items-center rounded-full text-primary"
-          >
-            <ChevronLeft className="h-5 w-5" aria-hidden="true" />
-          </button>
-          <span className="flex min-w-0 flex-1 items-center gap-2">
+        <header className="sticky top-0 z-30 -mx-5 bg-screen px-3 pb-2">
+          <div className="flex min-h-[56px] items-center gap-2">
+            <button
+              type="button"
+              aria-label={t('common.back')}
+              onClick={() => window.history.back()}
+              className="press grid min-h-touch min-w-touch place-items-center rounded-full text-primary active:bg-surface-raised"
+            >
+              <ChevronLeft className="h-5 w-5" aria-hidden="true" />
+            </button>
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent-subtle text-[13px] font-semibold text-accent">
               {initials(name)}
             </span>
-            <span className="truncate text-sm font-semibold">{name}</span>
-          </span>
-          <LocaleSwitch />
-        </div>
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate text-sm font-semibold">{name}</span>
+              <span className="text-xs text-secondary">
+                {t('steps.counter', { step })}
+              </span>
+            </span>
+            <LocaleSwitch />
+          </div>
+          <Progress step={step} className="px-2" />
+        </header>
       )}
 
       {step === 1 && (
@@ -242,7 +260,10 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
           slug={master.slug}
           service={service}
           onChangeService={handleChangeService}
+          selectedSlot={slot}
+          selectedSlotDate={slotDate}
           onSelectSlot={handleSelectSlot}
+          onContinue={handleContinue}
           refreshToken={refreshToken}
         />
       )}
@@ -274,5 +295,21 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
         </div>
       )}
     </main>
+  );
+}
+
+/** 3-segment progress bar; decorative — the step counter carries the text. */
+function Progress({ step, className = '' }: { step: Step; className?: string }) {
+  return (
+    <div aria-hidden="true" className={`flex gap-1 ${className}`}>
+      {[1, 2, 3].map((i) => (
+        <i
+          key={i}
+          className={`block h-1 flex-1 rounded-full ${
+            i <= step ? 'bg-accent-fill' : 'bg-border-default'
+          }`}
+        />
+      ))}
+    </div>
   );
 }

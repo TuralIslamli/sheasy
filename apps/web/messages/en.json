@@ -11,8 +11,10 @@
     "choose_service": "Choose a service",
     "choose_time": "Choose a time",
     "step_details": "Your details",
-    "counter": "{step}/3",
-    "change": "Change"
+    "counter": "Step {step} / 3",
+    "change": "Change",
+    "continue": "Continue",
+    "hint_pick_time": "Pick a suitable time above"
   },
   "time": {
     "today_short": "Today",
@@ -20,7 +22,13 @@
     "no_slots_horizon": "No free time in the next 30 days",
     "next_free_day": "Next free day: {date}",
     "choose_other_service": "Choose another service",
-    "slot_taken": "This time is already taken. Choose another"
+    "slot_taken": "This time is already taken. Choose another",
+    "tomorrow": "Tomorrow",
+    "closed": "Closed",
+    "morning": "Morning",
+    "afternoon": "Afternoon",
+    "evening": "Evening",
+    "slots_count": "{count, plural, one {# time} other {# times}}"
   },
   "form": {
     "name": "Your name",
@@ -32,7 +40,10 @@
     "retry": "Try again",
     "err_name": "Enter a valid name",
     "err_phone": "Enter a valid mobile number",
-    "err_consent": "Confirm consent to continue"
+    "err_consent": "Confirm consent to continue",
+    "hint_phone_consent": "Enter your phone number and tick the consent",
+    "hint_phone": "Enter your phone number",
+    "hint_consent": "Tick the consent"
   },
   "errors": {
     "limit_generic": "Booking limit reached. Call the master to book",
