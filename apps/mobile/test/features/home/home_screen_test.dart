@@ -125,6 +125,41 @@ void main() {
 
       expect(find.byType(ShareBookingBanner), findsNothing);
     });
+
+    testWidgets('share banner hides once a refreshed /v1/me reports a booking',
+        (tester) async {
+      var count = 0;
+      await pumpScreen(
+        tester,
+        api: AppointmentsApi([]),
+        home: HomeScreen(clock: clock),
+        overrides: [
+          meProvider.overrideWith((ref) async => onboardedMe.copyWith(
+              profile:
+                  onboardedMe.profile.copyWith(onlineBookingCount: count))),
+        ],
+      );
+      expect(find.byType(ShareBookingBanner), findsOneWidget);
+
+      count = 1;
+      ProviderScope.containerOf(tester.element(find.byType(HomeScreen)))
+          .invalidate(meProvider);
+      await tester.pumpAndSettle();
+      expect(find.byType(ShareBookingBanner), findsNothing);
+    });
+
+    testWidgets('share banner stays when /v1/me fails (offline)',
+        (tester) async {
+      await pumpScreen(
+        tester,
+        api: AppointmentsApi([]),
+        home: HomeScreen(clock: clock),
+        overrides: [
+          meProvider.overrideWith((ref) async => throw Exception('offline')),
+        ],
+      );
+      expect(find.byType(ShareBookingBanner), findsOneWidget);
+    });
   });
 
   group('MainShell', () {

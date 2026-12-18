@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:dio/dio.dart';
 import 'package:sheasy/core/api/api_models.dart';
+import 'package:sheasy/core/api/mock/mock_adapter.dart';
 
 void main() {
   test('priceAmount "30.50" round-trips without floating-point error', () {
@@ -64,5 +66,15 @@ void main() {
       'onlineBookingCount': 3,
     });
     expect(p.onlineBookingCount, 3);
+  });
+
+  test('mock GET /v1/me returns a parseable onlineBookingCount >= 0',
+      () async {
+    final dio = Dio(BaseOptions(baseUrl: 'http://mock'))
+      ..httpClientAdapter = MockAdapter();
+    final res = await dio.get<Map<String, dynamic>>('/v1/me');
+    expect((res.data!['profile'] as Map)['onlineBookingCount'], isA<int>());
+    final me = MeResponse.fromJson(res.data!);
+    expect(me.profile.onlineBookingCount, greaterThanOrEqualTo(0));
   });
 }
