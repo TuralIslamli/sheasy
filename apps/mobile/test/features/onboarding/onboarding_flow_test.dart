@@ -1,6 +1,5 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/navigation/main_shell.dart';
@@ -118,11 +117,10 @@ void main() {
     testWidgets('chip semantics: button + selected', (tester) async {
       final h = tester.ensureSemantics();
       await pumpFlow(tester);
-      SemanticsNode node() => tester.getSemantics(chip('Bərbər'));
-      expect(node().hasFlag(SemanticsFlag.isButton), isTrue);
-      expect(node().hasFlag(SemanticsFlag.isSelected), isFalse);
+      Object node() => tester.getSemantics(chip('Bərbər'));
+      expect(node(), containsSemantics(isButton: true, isSelected: false));
       await pick(tester, 'Bərbər');
-      expect(node().hasFlag(SemanticsFlag.isSelected), isTrue);
+      expect(node(), containsSemantics(isButton: true, isSelected: true));
       h.dispose();
     });
 
@@ -144,6 +142,29 @@ void main() {
           .last);
       expect(scale.transform.getMaxScaleOnAxis(), 1.0);
     });
+
+    for (final scale in [1.3, 2.0]) {
+      testWidgets('320 pt, text scale $scale: all 10 selected, no overflow',
+          (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await pumpAuth(tester, api(),
+            home: const OnboardingFlow(), me: blankMe, size: const Size(320, 640));
+        for (final label in [
+          'Manikür / Pedikür', 'Saç kəsmə / Düzəltmə', 'Saç boyama', //
+          'Kirpik / Qaş', 'Kosmetologiya', 'Masaj / SPA', 'Makiyaj / Vizaj',
+          'Bərbər', 'Döymə / Piersinq', 'Digər',
+        ]) {
+          await tester.ensureVisible(chip(label));
+          await pick(tester, label);
+        }
+        expect(find.text('10 seçilib'), findsOneWidget);
+        expect(enabled(tester, 'Davam et · 10 seçilib'), isTrue);
+        for (final c in tester.widgetList<SectorChip>(find.byType(SectorChip))) {
+          expect(c.selected, isTrue);
+        }
+      });
+    }
 
     testWidgets('network/5xx error keeps the selection and re-enables the button',
         (tester) async {
