@@ -13,14 +13,15 @@ import '../auth/auth_harness.dart';
 const _nb = ' ';
 
 Map<String, Object> svc(String id, String name, int minutes, String price,
-        {bool active = true}) =>
+        {bool visible = true}) =>
     {
       'id': id,
       'name': name,
       'durationMinutes': minutes,
       'priceAmount': price,
       'currency': 'AZN',
-      'isActive': active,
+      'isActive': true,
+      'publicVisible': visible,
       'createdAt': '2026-12-01T08:00:00Z',
       'updatedAt': '2026-12-01T08:00:00Z',
     };
@@ -41,7 +42,7 @@ class ServicesApi {
         if (taken.contains(b['name'])) return (409, err('SERVICE_NAME_EXISTS'));
         final s = svc('new-${items.length}', b['name']! as String,
             b['durationMinutes']! as int, b['priceAmount']! as String,
-            active: b['isActive']! as bool);
+            visible: b['publicVisible']! as bool);
         items.add(s);
         return (201, s);
       case 'PATCH':
@@ -146,7 +147,7 @@ void main() {
     await fill(tester, name: 'Pedikür', price: '45');
     await tapText(tester, 'Saxla');
     expect(api.bodies('POST'), [
-      {'name': 'Pedikür', 'durationMinutes': 60, 'priceAmount': '45.00', 'isActive': true}
+      {'name': 'Pedikür', 'durationMinutes': 60, 'priceAmount': '45.00', 'publicVisible': true}
     ]);
     expect(find.text('Pedikür'), findsOneWidget);
     expect(find.text('1 saat · 45$_nb₼'), findsOneWidget);
@@ -190,12 +191,12 @@ void main() {
     await drain(tester);
   });
 
-  testWidgets('AC4: inactive service shows «Gizli»', (tester) async {
+  testWidgets('AC4/AC31: hidden (publicVisible=false) service shows «Gizli»', (tester) async {
     await pumpServices(
         tester,
         ServicesApi([
           svc('a', 'Manikür', 45, '30.00'),
-          svc('b', 'Gel-lak', 60, '40.50', active: false),
+          svc('b', 'Gel-lak', 60, '40.50', visible: false),
         ]));
     expect(find.text('Gizli'), findsOneWidget);
     expect(find.text('45 dəq · 30$_nb₼'), findsOneWidget);
@@ -249,9 +250,25 @@ void main() {
     await tapText(tester, 'Online qeyddə göstər');
     await tapText(tester, 'Saxla');
     expect(api.bodies('PATCH'), [
-      {'isActive': false}
+      {'publicVisible': false}
     ]);
     expect(find.text('Gizli'), findsOneWidget);
+    await drain(tester);
+  });
+
+  testWidgets('AC32: turning «Online qeyddə göstər» on sends only publicVisible',
+      (tester) async {
+    final api = ServicesApi([svc('a', 'Manikür', 45, '30.00', visible: false)]);
+    await pumpServices(tester, api);
+    expect(find.text('Gizli'), findsOneWidget);
+    await tapText(tester, 'Manikür');
+    expect(tester.widget<SwitchListTile>(find.byType(SwitchListTile)).value, isFalse);
+    await tapText(tester, 'Online qeyddə göstər');
+    await tapText(tester, 'Saxla');
+    expect(api.bodies('PATCH'), [
+      {'publicVisible': true}
+    ]);
+    expect(find.text('Gizli'), findsNothing);
     await drain(tester);
   });
 
@@ -277,7 +294,7 @@ void main() {
 
   testWidgets('light theme renders the list', (tester) async {
     await pumpServices(
-        tester, ServicesApi([svc('a', 'Manikür', 45, '30.00', active: false)]),
+        tester, ServicesApi([svc('a', 'Manikür', 45, '30.00', visible: false)]),
         dark: false);
     expect(find.text('Gizli'), findsOneWidget);
     await drain(tester);

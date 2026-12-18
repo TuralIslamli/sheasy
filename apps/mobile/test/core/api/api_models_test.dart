@@ -10,6 +10,7 @@ void main() {
       'priceAmount': '30.50',
       'currency': 'AZN',
       'isActive': true,
+      'publicVisible': true,
       'createdAt': '2026-12-01T08:00:00Z',
       'updatedAt': '2026-12-01T08:00:00Z',
     };

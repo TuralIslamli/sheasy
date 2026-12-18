@@ -77,6 +77,7 @@ class Service with _$Service {
     required String priceAmount,
     required String currency,
     required bool isActive,
+    required bool publicVisible,
     required DateTime createdAt,
     required DateTime updatedAt,
   }) = _Service;

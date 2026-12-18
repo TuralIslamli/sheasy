@@ -23,6 +23,7 @@ Map<String, Object> service(String id, String name, int min, String price) => {
       'priceAmount': price,
       'currency': 'AZN',
       'isActive': true,
+      'publicVisible': true,
       'createdAt': '2026-12-01T08:00:00Z',
       'updatedAt': '2026-12-01T08:00:00Z',
     };
