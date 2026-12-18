@@ -43,6 +43,17 @@ class AppointmentsCustomServiceTest extends AppointmentsTestBase {
         assertThat(last.path("durationMinutes").asInt()).isEqualTo(120);
         assertThat(last.path("priceAmount").asText()).isEqualTo("80.00");
         assertThat(last.path("isActive").asBoolean()).isTrue();
+        assertThat(last.path("publicVisible").asBoolean()).isFalse();
+    }
+
+    @Test
+    void linkingAVisibleServiceKeepsItVisible() throws Exception {
+        UUID visible = service(business, "Manikür", 60, "30.00");
+
+        JsonNode created = appointment(create(custom("manikür", 60, null, slot(Duration.ofDays(3)))), 201);
+
+        assertThat(created.path("serviceId").asText()).isEqualTo(visible.toString());
+        assertThat(count("SELECT count(*) FROM services WHERE id = ? AND public_visible", visible)).isEqualTo(1);
     }
 
     @Test

@@ -62,10 +62,10 @@ class ProfileRepository {
         return jdbc.queryForObject(BUSINESS_COLUMNS + " FOR UPDATE", BUSINESS, businessId);
     }
 
-    /** At least one active, not deleted service (data-models §7). */
+    /** At least one active, publicly visible, not deleted service (data-models §7, D-107). */
     boolean hasActiveService(UUID businessId) {
         return Boolean.TRUE.equals(jdbc.queryForObject(
-                "SELECT EXISTS (SELECT 1 FROM services WHERE business_id = ? AND is_active AND deleted_at IS NULL)",
+                "SELECT EXISTS (SELECT 1 FROM services WHERE business_id = ? AND is_active AND public_visible AND deleted_at IS NULL)",
                 Boolean.class, businessId));
     }
 

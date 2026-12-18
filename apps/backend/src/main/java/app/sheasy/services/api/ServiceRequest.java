@@ -34,6 +34,7 @@ abstract class ServiceRequest {
     private Object durationMinutes;
     private Object priceAmount;
     private Object isActive;
+    private Object publicVisible;
 
     @Schema(type = "string", minLength = 1, maxLength = 60, description = "Trimmed, inner whitespace collapsed; unique per master case-insensitively.")
     public Object getName() {
@@ -77,6 +78,16 @@ abstract class ServiceRequest {
         present.add("isActive");
     }
 
+    @Schema(type = "boolean", defaultValue = "true")
+    public Object getPublicVisible() {
+        return publicVisible;
+    }
+
+    public void setPublicVisible(Object publicVisible) {
+        this.publicVisible = publicVisible;
+        present.add("publicVisible");
+    }
+
     /**
      * @param create {@code true}: name, duration and price are required and {@code isActive} defaults to {@code true};
      *               {@code false}: at least one property must be sent and only the sent ones are checked
@@ -90,11 +101,13 @@ abstract class ServiceRequest {
         String validName = create || present.contains("name") ? validName(errors) : null;
         Integer validDuration = create || present.contains("durationMinutes") ? validDuration(errors) : null;
         BigDecimal validPrice = create || present.contains("priceAmount") ? validPrice(errors) : null;
-        Boolean validActive = present.contains("isActive") ? validActive(errors) : create ? Boolean.TRUE : null;
+        Boolean validActive = present.contains("isActive") ? validFlag(errors, "isActive", isActive) : create ? Boolean.TRUE : null;
+        Boolean validVisible = present.contains("publicVisible") ? validFlag(errors, "publicVisible", publicVisible)
+                : create ? Boolean.TRUE : null;
         if (!errors.isEmpty()) {
             throw invalid(errors);
         }
-        return new ServiceChanges(validName, validDuration, validPrice, validActive);
+        return new ServiceChanges(validName, validDuration, validPrice, validActive, validVisible);
     }
 
     /** Collapse whitespace first, then strip: NBSP is whitespace for the regex but not for {@code strip()}. */
@@ -140,11 +153,11 @@ abstract class ServiceRequest {
         return price.compareTo(MAX_PRICE) > 0 ? error(errors, "priceAmount", "max") : price.setScale(2);
     }
 
-    private Boolean validActive(List<Map<String, String>> errors) {
-        if (isActive == null) {
-            return error(errors, "isActive", "required");
+    private static Boolean validFlag(List<Map<String, String>> errors, String field, Object value) {
+        if (value == null) {
+            return error(errors, field, "required");
         }
-        return isActive instanceof Boolean flag ? flag : error(errors, "isActive", "format");
+        return value instanceof Boolean flag ? flag : error(errors, field, "format");
     }
 
     /** Records the error and returns {@code null}, so a validator can {@code return error(...)}. */

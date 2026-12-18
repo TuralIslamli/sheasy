@@ -63,19 +63,29 @@ public class ServiceCatalogService {
 
     /**
      * FB-05: the id of the non-deleted service with this name (case-insensitive, active or not), created active when
-     * there is none. An existing service is not changed. Runs in the appointment's transaction, after its business lock.
+     * there is none, hidden from the public page (D-107). An existing service is not changed. Runs in the appointment's
+     * transaction, after its business lock. At most 2 attempts of insert → select: the conflicting row can be renamed or
+     * soft-deleted in between (same pattern as {@code ClientResolver.findOrCreate}).
+     *
+     * @throws IllegalStateException both attempts found neither a free name nor the conflicting row ({@code 500}, rolled back)
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public UUID findOrCreateForAppointment(UUID businessId, UUID actorUserId, String name, int durationMinutes, BigDecimal priceAmount) {
-        UUID id = UUID.randomUUID();
         BigDecimal price = priceAmount.setScale(2);
-        if (!repository.insertIfAbsent(businessId, id, name, durationMinutes, price, clock.instant())) {
-            return repository.findIdByName(businessId, name);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            UUID id = UUID.randomUUID();
+            if (repository.insertIfAbsent(businessId, id, name, durationMinutes, price, clock.instant())) {
+                // The name is not an event property (D-59).
+                events.publish(businessId, actorUserId, "service.created", id, Map.of("durationMinutes", durationMinutes,
+                        "priceAmount", price.toPlainString()));
+                return id;
+            }
+            Optional<UUID> existing = repository.findIdByName(businessId, name);
+            if (existing.isPresent()) {
+                return existing.get();
+            }
         }
-        // The name is not an event property (D-59).
-        events.publish(businessId, actorUserId, "service.created", id, Map.of("durationMinutes", durationMinutes,
-                "priceAmount", price.toPlainString()));
-        return id;
+        throw new IllegalStateException("Service name conflict did not resolve after 2 attempts");
     }
 
     /** @throws ApiException {@code 404 NOT_FOUND} (another master's or deleted service), {@code 409 SERVICE_NAME_EXISTS} */
