@@ -25,6 +25,29 @@ void main() {
     expect(LegalDocument.parse('@version 2026-12-01\n## A').draft, isFalse);
   });
 
+  test('parser edge cases: CRLF, empty file, empty section', () {
+    final crlf = LegalDocument.parse(
+        '@version 2026-12-01\r\n@status draft\r\n## A\r\n- item\r\n');
+    expect(crlf.version, '2026-12-01');
+    expect(crlf.draft, isTrue);
+    expect(crlf.blocks.map((b) => (b.kind, b.text)), [
+      (LegalBlockKind.heading, 'A'),
+      (LegalBlockKind.bullet, 'item'),
+    ]);
+
+    final empty = LegalDocument.parse('');
+    expect(empty.version, '');
+    expect(empty.draft, isFalse);
+    expect(empty.blocks, isEmpty);
+
+    // A heading with no content before the next one is kept as is.
+    expect(
+        LegalDocument.parse('@version 2026-12-01\n## A\n\n## B')
+            .blocks
+            .map((b) => b.text),
+        ['A', 'B']);
+  });
+
   test('AC-S3: asset by language; any other code → az', () {
     expect(LegalDocument.asset(LegalDoc.terms, 'en'), 'assets/legal/terms_en.txt');
     expect(LegalDocument.asset(LegalDoc.privacy, 'ru'), 'assets/legal/privacy_ru.txt');
