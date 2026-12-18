@@ -143,7 +143,7 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
     if (contact == null) return setState(() => _picking = false);
 
     var name = (contact.fullName ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
-    if (name.length > 60) name = name.substring(0, 60);
+    if (name.characters.length > 60) name = name.characters.take(60).toString();
     final digits = azPhoneFromContact(contact.selectedPhoneNumber ?? '');
 
     if (digits != null) {
