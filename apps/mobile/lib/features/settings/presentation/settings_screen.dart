@@ -1,13 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:sheasy/core/api/api_config.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/providers/locale_provider.dart';
 import 'package:sheasy/core/providers/theme_provider.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/features/legal/domain/legal_document.dart';
+import 'package:sheasy/features/legal/presentation/legal_document_screen.dart';
 import 'package:sheasy/features/onboarding/presentation/sector_step.dart';
 import 'package:sheasy/features/online_booking/presentation/online_booking_screen.dart';
 import 'package:sheasy/features/profile/presentation/profile_edit_screen.dart';
@@ -18,7 +19,6 @@ import 'package:sheasy/features/settings/presentation/account_email_screen.dart'
 import 'package:sheasy/features/settings/presentation/delete_account_screen.dart';
 import 'package:sheasy/features/settings/presentation/session_exit.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 /// Language names are shown in their own language everywhere.
 const _languages = [
@@ -98,11 +98,6 @@ class SettingsScreen extends ConsumerWidget {
     }
   }
 
-  Future<void> _legal(WidgetRef ref, String page) => launchUrl(
-        Uri.https(webDomain, '/${ref.read(localeProvider).languageCode}/legal/$page'),
-        mode: LaunchMode.inAppBrowserView,
-      );
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
@@ -161,11 +156,11 @@ class SettingsScreen extends ConsumerWidget {
         _Row(
             icon: LucideIcons.info,
             label: l.legal_terms,
-            onTap: () => _legal(ref, 'terms')),
+            onTap: () => LegalDocumentScreen.open(context, LegalDoc.terms)),
         _Row(
             icon: LucideIcons.lock,
             label: l.legal_privacy,
-            onTap: () => _legal(ref, 'privacy')),
+            onTap: () => LegalDocumentScreen.open(context, LegalDoc.privacy)),
         _Group(l.settings_account),
         _Row(
             icon: LucideIcons.mail,

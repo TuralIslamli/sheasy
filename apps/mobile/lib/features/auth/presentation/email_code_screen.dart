@@ -71,8 +71,7 @@ class _EmailCodeScreenState extends ConsumerState<EmailCodeScreen>
 
   Future<void> _verify(String code) async {
     final challenge = _challenge;
-    final legal = ref.read(legalProvider).versions;
-    if (_verifying || code == _submitted || challenge == null || legal == null) {
+    if (_verifying || code == _submitted || challenge == null) {
       return;
     }
     _submitted = code;
@@ -83,7 +82,6 @@ class _EmailCodeScreenState extends ConsumerState<EmailCodeScreen>
             challengeId: challenge.challengeId,
             code: code,
             locale: ref.read(localeProvider).languageCode,
-            legal: legal,
           );
       final onboarding =
           await ref.read(completeSignInProvider)(widget.email, session);
@@ -131,7 +129,7 @@ class _EmailCodeScreenState extends ConsumerState<EmailCodeScreen>
         });
       case 'LEGAL_VERSION_MISMATCH':
         // New account only; the challenge stays valid (UI-21).
-        ref.read(legalProvider.notifier).mismatch(e.details);
+        ref.read(legalProvider.notifier).mismatch();
         Navigator.of(context).popUntil((r) => r.isFirst);
       case ApiError.network:
         // Digits stay; editing a digit or resending retries.

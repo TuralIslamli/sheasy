@@ -8,6 +8,7 @@ import 'package:sheasy/core/navigation/main_tab.dart';
 import 'package:sheasy/features/auth/data/auth_repository.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/clients/domain/clients_providers.dart';
+import 'package:sheasy/features/legal/legal_versions.dart';
 import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
 
 final authRepositoryProvider =
@@ -24,6 +25,14 @@ class LegalState {
   final bool mismatch;
 
   bool get failed => !loading && versions == null;
+
+  /// Server versions differ from the bundled texts or the last sign-in got
+  /// `LEGAL_VERSION_MISMATCH`: show `err_legal_version` (FB-02 rules 11–12).
+  bool get outdated =>
+      mismatch ||
+      (versions != null &&
+          (versions!.termsVersion != kTermsVersion ||
+              versions!.privacyPolicyVersion != kPrivacyPolicyVersion));
 }
 
 final legalProvider =
@@ -46,22 +55,11 @@ class LegalNotifier extends StateNotifier<LegalState> {
     }
   }
 
-  /// `details` of `LEGAL_VERSION_MISMATCH` carry the current versions.
-  void mismatch(Map<String, dynamic>? details) {
-    final current = details == null ? null : _tryParse(details);
-    state = LegalState(versions: current ?? state.versions, mismatch: true);
-  }
+  /// No retry with `details` versions: the app sends only bundled ones.
+  void mismatch() => state = LegalState(versions: state.versions, mismatch: true);
 
   void clearMismatch() {
     if (state.mismatch) state = LegalState(versions: state.versions);
-  }
-
-  static LegalVersions? _tryParse(Map<String, dynamic> d) {
-    try {
-      return LegalVersions.fromJson(d);
-    } catch (_) {
-      return null;
-    }
   }
 }
 

@@ -62,7 +62,7 @@ class SignInScreen extends ConsumerWidget {
               ),
             ),
           )
-        : legal.mismatch
+        : legal.outdated
             ? AuthBanner(
                 kind: AuthBannerKind.warning,
                 icon: LucideIcons.info,
