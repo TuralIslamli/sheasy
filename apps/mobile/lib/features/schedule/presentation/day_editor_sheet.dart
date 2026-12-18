@@ -13,7 +13,7 @@ Future<DayState?> showDayEditorSheet(
   BuildContext context, {
   required int weekdayIndex,
   required DayState initial,
-  required Future<void> Function(DayState) onSave,
+  required Future<void> Function(DayState, Set<int> copyTo) onSave,
 }) =>
     showModalBottomSheet<DayState>(
       context: context,
@@ -39,7 +39,8 @@ class DayEditorSheet extends StatefulWidget {
 
   final int weekdayIndex;
   final DayState initial;
-  final Future<void> Function(DayState) onSave;
+  /// [copyTo]: 0-based weekday indices that get this day's hours and breaks.
+  final Future<void> Function(DayState, Set<int> copyTo) onSave;
 
   @override
   State<DayEditorSheet> createState() => _DayEditorSheetState();
@@ -47,9 +48,10 @@ class DayEditorSheet extends StatefulWidget {
 
 class _DayEditorSheetState extends State<DayEditorSheet> {
   late DayState _day;
-  _Picker? _open;
+  TimePickerField? _open;
   bool _busy = false;
   String? _serverError;
+  final Set<int> _copyTo = {};
 
   @override
   void initState() {
@@ -98,7 +100,7 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
       _serverError = null;
     });
     try {
-      await widget.onSave(_day);
+      await widget.onSave(_day, {..._copyTo});
       if (mounted) Navigator.of(context).pop(_day);
     } catch (e) {
       if (!mounted) return;
@@ -174,8 +176,10 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
                       subtitle:
                           _day.isWorking ? null : l.wh_off_sub,
                       value: _day.isWorking,
-                      onChanged: (v) => setState(
-                          () => _day = _day.copyWith(isWorking: v)),
+                      onChanged: (v) => setState(() {
+                        _day = _day.copyWith(isWorking: v);
+                        if (!v) _copyTo.clear();
+                      }),
                       t: t,
                     ),
                     if (!_day.isWorking) ...[
@@ -186,7 +190,7 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
                     ],
                     if (_day.isWorking) ...[
                       const SizedBox(height: AppSpace.s5),
-                      _TimePairSection(
+                      TimePairSection(
                         label: l.wh_hours_label,
                         startCaption: l.wh_start,
                         endCaption: l.wh_end,
@@ -198,26 +202,25 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
                             ? null
                             : l.err_hours_order,
                         onToggleStart: () => setState(() => _open =
-                            _open == _Picker.start ? null : _Picker.start),
+                            _open == TimePickerField.start ? null : TimePickerField.start),
                         onToggleEnd: () => setState(() =>
                             _open =
-                                _open == _Picker.end ? null : _Picker.end),
+                                _open == TimePickerField.end ? null : TimePickerField.end),
                         t: t,
                       ),
                       if (_open != null) ...[
                         const SizedBox(height: AppSpace.s2),
                         TimeWheelPicker(
                           key: ValueKey(_open),
-                          minutes: _open == _Picker.start
+                          minutes: _open == TimePickerField.start
                               ? _day.start.value
                               : _day.end.value,
                           onChanged: (m) => setState(() {
-                            if (_open == _Picker.start) {
+                            if (_open == TimePickerField.start) {
                               _day.start = TimeOfDayMinutes(m);
                             } else {
                               _day.end = TimeOfDayMinutes(m);
                             }
-                            _open = null;
                           }),
                         ),
                       ],
@@ -227,6 +230,17 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
                         onAdd: _addBreak,
                         onEdit: _editBreak,
                         onDelete: _deleteBreak,
+                        t: t,
+                        l: l,
+                      ),
+                      const SizedBox(height: AppSpace.s4),
+                      Divider(height: 1, thickness: 1, color: t.borderDefault),
+                      const SizedBox(height: AppSpace.s4),
+                      _CopyToSection(
+                        from: widget.weekdayIndex,
+                        selected: _copyTo,
+                        onToggle: (i) => setState(() =>
+                            _copyTo.contains(i) ? _copyTo.remove(i) : _copyTo.add(i)),
                         t: t,
                         l: l,
                       ),
@@ -263,7 +277,7 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
   }
 }
 
-enum _Picker { start, end }
+enum TimePickerField { start, end }
 
 class _SwitchRow extends StatelessWidget {
   const _SwitchRow({
@@ -322,8 +336,9 @@ class _SwitchRow extends StatelessWidget {
   }
 }
 
-class _TimePairSection extends StatelessWidget {
-  const _TimePairSection({
+class TimePairSection extends StatelessWidget {
+  const TimePairSection({
+    super.key,
     required this.label,
     required this.startCaption,
     required this.endCaption,
@@ -342,7 +357,7 @@ class _TimePairSection extends StatelessWidget {
   final String endCaption;
   final TimeOfDayMinutes start;
   final TimeOfDayMinutes end;
-  final _Picker? openPicker;
+  final TimePickerField? openPicker;
   final bool hasError;
   final String? errorText;
   final VoidCallback onToggleStart;
@@ -362,7 +377,7 @@ class _TimePairSection extends StatelessWidget {
           _TimeCell(
             caption: startCaption,
             value: start.toHHmm(),
-            active: openPicker == _Picker.start,
+            active: openPicker == TimePickerField.start,
             hasError: false,
             onTap: onToggleStart,
             t: t,
@@ -376,7 +391,7 @@ class _TimePairSection extends StatelessWidget {
           _TimeCell(
             caption: endCaption,
             value: end.toHHmm(),
-            active: openPicker == _Picker.end,
+            active: openPicker == TimePickerField.end,
             hasError: hasError,
             onTap: onToggleEnd,
             t: t,
@@ -461,6 +476,51 @@ class _TimeCell extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// FB-04 rule 11: chips of the other 6 weekdays (days off included).
+class _CopyToSection extends StatelessWidget {
+  const _CopyToSection({
+    required this.from,
+    required this.selected,
+    required this.onToggle,
+    required this.t,
+    required this.l,
+  });
+
+  final int from;
+  final Set<int> selected;
+  final void Function(int) onToggle;
+  final AppTokens t;
+  final AppLocalizations l;
+
+  @override
+  Widget build(BuildContext context) {
+    final short = l.cal_weekday_short.split(',');
+    final full = l.weekday_full_names.split(',');
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(l.wh_copy_to_days.toUpperCase(),
+            style: AppTextStyles.labelSm()
+                .copyWith(color: t.textSecondary, letterSpacing: 0.6)),
+        const SizedBox(height: AppSpace.s1),
+        Text(l.wh_copy_hint,
+            style: AppTextStyles.labelSm().copyWith(color: t.textSecondary)),
+        const SizedBox(height: AppSpace.s3),
+        Wrap(spacing: AppSpace.s1_5, runSpacing: AppSpace.s1_5, children: [
+          for (var i = 0; i < 7; i++)
+            if (i != from)
+              DayChip(
+                label: short[i],
+                semanticLabel: full[i],
+                selected: selected.contains(i),
+                onTap: () => onToggle(i),
+              ),
+        ]),
+      ],
     );
   }
 }
