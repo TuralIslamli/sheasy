@@ -268,11 +268,11 @@ void main() {
     await settle(tester, 2);
     final before = fake.count('/v1/services');
     await tap(tester, find.text('Saxla'));
-    await drain(tester);
 
     expect(find.byType(AppointmentFormSheet), findsOneWidget);
     expect(find.text('Kaş laminasiya'), findsOneWidget);
     expect(fake.count('/v1/services'), before);
+    await drain(tester);
   });
 
   testWidgets('edit: prefilled; PATCH sends only the changed note', (tester) async {
