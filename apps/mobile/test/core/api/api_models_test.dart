@@ -48,5 +48,21 @@ void main() {
     expect(me.profile.displayName, isNull);
     expect(me.profile.onboardingCompletedAt, isNull);
     expect(me.bookingReadiness.missing, ['display_name']);
+    // Absent field falls back to 0 (banner stays visible).
+    expect(me.profile.onlineBookingCount, 0);
+  });
+
+  test('MasterProfile parses onlineBookingCount', () {
+    final p = MasterProfile.fromJson({
+      'sectors': <String>[],
+      'slug': 'u-1',
+      'slugCustomized': false,
+      'publicUrl': 'https://sheasy.az/u-1',
+      'timezone': 'Asia/Baku',
+      'bookingEnabled': true,
+      'bufferMinutes': 0,
+      'onlineBookingCount': 3,
+    });
+    expect(p.onlineBookingCount, 3);
   });
 }

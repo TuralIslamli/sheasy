@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/theme/colors.dart';
@@ -18,15 +19,7 @@ import 'package:sheasy/l10n/app_localizations.dart';
 class HomeScreen extends ConsumerStatefulWidget {
   final DateTime? clock;
 
-  /// Count of online bookings received so far. 0 → the share banner shows;
-  /// > 0 → it is hidden (D-54).
-  ///
-  /// TODO(UI-28): wire from API once field added. `GET /v1/me` has no booking
-  /// count in `specs/api.openapi.yaml` (MeResponse) yet, so this stays 0 until
-  /// the backend exposes it (needs a new spec field, Nigar → Sergei).
-  final int onlineBookingCount;
-
-  const HomeScreen({super.key, this.clock, this.onlineBookingCount = 0});
+  const HomeScreen({super.key, this.clock});
 
   @override
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
@@ -65,7 +58,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   Widget build(BuildContext context) {
     final now = toBaku(widget.clock ?? DateTime.now());
     final async = ref.watch(appointmentsProvider(_range));
-    final showBanner = widget.onlineBookingCount == 0 && !_bannerDismissed;
+    // D-54: the share banner hides once the first online booking arrives.
+    final onlineBookings =
+        ref.watch(meProvider).valueOrNull?.profile.onlineBookingCount ?? 0;
+    final showBanner = onlineBookings == 0 && !_bannerDismissed;
 
     return Container(
       color: context.screenBg,

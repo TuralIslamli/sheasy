@@ -3,11 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:sheasy/core/navigation/main_shell.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_card.dart';
 import 'package:sheasy/features/home/presentation/home_screen.dart';
 import 'package:sheasy/features/home/presentation/widgets/share_booking_banner.dart';
 
+import '../../test_me.dart';
 import '../calendar/appointments_harness.dart';
 
 void main() {
@@ -96,7 +98,7 @@ void main() {
       expect(find.text('SHEASY düyməsi ilə qeyd əlavə edin.'), findsOneWidget);
     });
 
-    testWidgets('share banner shows while onlineBookingCount == 0',
+    testWidgets('share banner shows while profile.onlineBookingCount == 0',
         (tester) async {
       final api = AppointmentsApi([]);
       await pumpScreen(tester, api: api, home: HomeScreen(clock: clock));
@@ -108,13 +110,17 @@ void main() {
       expect(find.byType(ShareBookingBanner), findsNothing);
     });
 
-    testWidgets('share banner hidden when onlineBookingCount > 0',
+    testWidgets('share banner hidden when profile.onlineBookingCount > 0',
         (tester) async {
       final api = AppointmentsApi([]);
       await pumpScreen(
         tester,
         api: api,
-        home: HomeScreen(clock: clock, onlineBookingCount: 2),
+        home: HomeScreen(clock: clock),
+        overrides: [
+          meProvider.overrideWith((ref) async => onboardedMe.copyWith(
+              profile: onboardedMe.profile.copyWith(onlineBookingCount: 1))),
+        ],
       );
 
       expect(find.byType(ShareBookingBanner), findsNothing);
