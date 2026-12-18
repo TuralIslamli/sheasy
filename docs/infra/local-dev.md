@@ -74,7 +74,7 @@ cd apps/backend && ./mvnw spring-boot:run
 |---|---|---|
 | `SPRING_PROFILES_ACTIVE` | `dev` | секреты хостинга |
 | `DB_URL`, `DB_USER`, `DB_PASSWORD` | `jdbc:postgresql://localhost:5432/sheasy_dev`, `sheasy`, из `infra/.env` | секреты хостинга (из управляемой БД) |
-| `REDIS_URL` | `redis://localhost:6379` | секреты хостинга |
+| `REDIS_URL` | `redis://127.0.0.1:6379` | секреты хостинга |
 | `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_KID` | сгенерировать (ниже) | секреты хостинга; свой ключ на каждое окружение |
 | `HMAC_SECRET`, `OTP_PEPPER`, `WEB_INTERNAL_KEY` | сгенерировать (ниже) | секреты хостинга; `WEB_INTERNAL_KEY` — также в server-side env Vercel |
 | `WEB_DOMAIN`, `API_DOMAIN`, `CORS_ALLOWED_ORIGINS` | `localhost:3000`, `localhost:8080`, `http://localhost:3000` | prod: `sheasy.az`, `api.sheasy.az`, `https://sheasy.az` (D-47) |

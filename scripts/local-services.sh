@@ -48,7 +48,7 @@ redis_start() {
     redis-server --port 6379 --bind 127.0.0.1 --save "" --appendonly no --daemonize yes >/dev/null
     sleep 0.5
   fi
-  echo "redis: $(redis-cli -p 6379 ping) (localhost:6379)"
+  echo "redis: $(redis-cli -p 6379 ping) (127.0.0.1:6379)"
 }
 
 case "${1:-}" in

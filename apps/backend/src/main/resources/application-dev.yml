@@ -6,7 +6,7 @@ spring:
     password: ${DB_PASSWORD:sheasy}
   data:
     redis:
-      url: ${REDIS_URL:redis://localhost:6379}
+      url: ${REDIS_URL:redis://127.0.0.1:6379}
 
 springdoc:
   api-docs:
