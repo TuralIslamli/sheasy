@@ -1,7 +1,9 @@
 import 'dart:async';
 
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sheasy/features/schedule/presentation/sheet_helpers.dart';
 
 import '../auth/auth_harness.dart';
 import 'schedule_harness.dart';
@@ -15,6 +17,19 @@ Future<void> _openRow(WidgetTester tester) async {
 }
 
 const _notFitStart = 'Bu günlərə sığmır';
+const _orderErr = 'Başlama vaxtı bitmə vaxtından əvvəl olmalıdır';
+
+/// Opens the «Başlama»/«Bitmə» wheel, turns the hours by [steps]
+/// (positive = later) in one drag, closes the wheel.
+Future<void> _wheelHours(WidgetTester tester, String caption, int steps) async {
+  await tapText(tester, caption);
+  await tester.drag(find.byType(CupertinoPicker).first, Offset(0, -36.0 * steps));
+  await settle(tester, 8);
+  await tapText(tester, caption);
+}
+
+bool _chipSelected(WidgetTester tester, String label) =>
+    tester.widget<DayChip>(find.widgetWithText(DayChip, label)).selected;
 
 void main() {
   group('row', () {
@@ -130,6 +145,93 @@ void main() {
       await drain(tester);
     });
 
+    testWidgets('start = end and start > end: err_hours_order, no PUT (AC-V1, V2)', (tester) async {
+      final api = ScheduleApi()..weekDays = weekW();
+      await pumpSchedule(tester, api);
+      await _openRow(tester);
+      await _wheelHours(tester, 'Başlama', 1); // 14:00 – 14:00
+      expect(find.text(_orderErr), findsOneWidget);
+      expect(saveEnabled(tester), isFalse);
+      // Several hours in one drag land in the start field (the wheel used to
+      // close after the first tick and write the rest into the end field).
+      await _wheelHours(tester, 'Başlama', 2); // 16:00 – 14:00
+      expect(find.text('16:00'), findsOneWidget);
+      expect(find.text('14:00'), findsOneWidget);
+      expect(find.text(_orderErr), findsOneWidget);
+      expect(saveEnabled(tester), isFalse);
+      expect(api.requests('PUT', '/v1/me/working-hours'), isEmpty);
+      await drain(tester);
+    });
+
+    testWidgets('overlap with a day break: chip in error (AC-V4)', (tester) async {
+      final api = ScheduleApi()
+        ..weekDays = weekW(override: {1: whDay(1, breaks: [('12:30', '13:30')])});
+      await pumpSchedule(tester, api);
+      await _openRow(tester);
+      expect(textContaining('sığmır: Be.'), findsOneWidget);
+      expect(saveEnabled(tester), isFalse);
+      await drain(tester);
+    });
+
+    testWidgets('4th break on a day: chip in error (AC-V6)', (tester) async {
+      final api = ScheduleApi()
+        ..weekDays = weekW(override: {
+          1: whDay(1, breaks: [('11:00', '11:15'), ('12:00', '12:15'), ('16:00', '16:15')])
+        });
+      await pumpSchedule(tester, api);
+      await _openRow(tester);
+      expect(textContaining('sığmır: Be.'), findsOneWidget);
+      expect(saveEnabled(tester), isFalse);
+      await drain(tester);
+    });
+
+    testWidgets('a day that already has the default break is not an error', (tester) async {
+      final api = ScheduleApi()
+        ..weekDays = weekW(override: {1: whDay(1, breaks: [('13:00', '14:00')])});
+      await pumpSchedule(tester, api);
+      expect(find.text('Təyin edilməyib'), findsOneWidget); // AC-C10
+      await _openRow(tester);
+      expect(textContaining(_notFitStart), findsNothing);
+      await tapText(tester, 'Saxla');
+      final days = _putDays(api);
+      for (var i = 0; i < 6; i++) {
+        expect((days[i]! as Map)['breaks'], [
+          {'start': '13:00', 'end': '14:00'}
+        ]);
+      }
+      await drain(tester);
+    });
+
+    testWidgets('changed day is not selected and keeps its break (AC-C5)', (tester) async {
+      final api = ScheduleApi()
+        ..weekDays = [
+          for (var wd = 1; wd <= 7; wd++)
+            whDay(wd,
+                on: wd <= 6,
+                breaks: wd == 5 ? [('13:30', '14:30')] : [('13:00', '14:00')])
+        ];
+      await pumpSchedule(tester, api);
+      expect(find.text('13:00 – 14:00 · 5 gün'), findsOneWidget);
+      await _openRow(tester);
+      for (final d in ['Be', 'Ça', 'Çə', 'Ca', 'Şə']) {
+        expect(_chipSelected(tester, d), isTrue, reason: d);
+      }
+      expect(_chipSelected(tester, 'Cü'), isFalse);
+      await _wheelHours(tester, 'Başlama', -1); // 12:00
+      await _wheelHours(tester, 'Bitmə', -1); // 13:00
+      await tapText(tester, 'Saxla');
+      final days = _putDays(api);
+      for (final i in [0, 1, 2, 3, 5]) {
+        expect((days[i]! as Map)['breaks'], [
+          {'start': '12:00', 'end': '13:00'}
+        ]);
+      }
+      expect((days[4]! as Map)['breaks'], [
+        {'start': '13:30', 'end': '14:30'}
+      ]);
+      await drain(tester);
+    });
+
     testWidgets('all chips off: save disabled, no text (AC-V7)', (tester) async {
       await pumpSchedule(tester, ScheduleApi()..weekDays = weekW());
       await _openRow(tester);
@@ -233,6 +335,23 @@ void main() {
       expect(d(6)['breaks'], d(0)['breaks']);
       expect(d(1)['breaks'], d(0)['breaks']);
       expect(d(2)['breaks'], isEmpty); // not selected
+      await drain(tester);
+    });
+
+    testWidgets('copy replaces the target day breaks (AC-C15)', (tester) async {
+      final api = ScheduleApi()
+        ..weekDays = weekW(override: {
+          1: whDay(1, breaks: [('13:00', '14:00')]),
+          2: whDay(2, breaks: [('11:00', '11:15'), ('16:00', '16:30')]),
+        });
+      await pumpSchedule(tester, api);
+      await openMonday(tester);
+      await tester.ensureVisible(find.text('Ça'));
+      await tapText(tester, 'Ça');
+      await tapText(tester, 'Saxla');
+      expect((_putDays(api)[1]! as Map)['breaks'], [
+        {'start': '13:00', 'end': '14:00'}
+      ]);
       await drain(tester);
     });
 

@@ -221,7 +221,6 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
                             } else {
                               _day.end = TimeOfDayMinutes(m);
                             }
-                            _open = null;
                           }),
                         ),
                       ],

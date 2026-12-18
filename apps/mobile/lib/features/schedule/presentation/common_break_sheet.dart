@@ -149,7 +149,6 @@ class _CommonBreakSheetState extends State<CommonBreakSheet> {
                         } else {
                           _end = TimeOfDayMinutes(m);
                         }
-                        _open = null;
                       }),
                     ),
                   ],
