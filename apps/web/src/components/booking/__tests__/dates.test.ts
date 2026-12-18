@@ -1,4 +1,4 @@
-import { addDays, daysBetween, todayInBaku } from '../dates';
+import { addDays, daysBetween, partOfDay, todayInBaku } from '../dates';
 
 describe('addDays', () => {
   it('adds days across month boundaries', () => {
@@ -23,5 +23,16 @@ describe('todayInBaku', () => {
 
   it('returns YYYY-MM-DD shape', () => {
     expect(todayInBaku()).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+});
+
+describe('partOfDay', () => {
+  it('splits at 12:00 and 17:00', () => {
+    expect(partOfDay('00:00')).toBe('morning');
+    expect(partOfDay('11:45')).toBe('morning');
+    expect(partOfDay('12:00')).toBe('afternoon');
+    expect(partOfDay('16:59')).toBe('afternoon');
+    expect(partOfDay('17:00')).toBe('evening');
+    expect(partOfDay('23:30')).toBe('evening');
   });
 });

@@ -94,3 +94,19 @@ body {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* FB-08: one pressed rule for everything tappable (scale .97; background is set per component). */
+.press {
+  -webkit-tap-highlight-color: transparent;
+  transition:
+    transform 0.12s ease,
+    background-color 0.12s ease;
+}
+.press:active:not(:disabled) {
+  transform: scale(0.97);
+}
+@media (prefers-reduced-motion: reduce) {
+  .press:active:not(:disabled) {
+    transform: none;
+  }
+}

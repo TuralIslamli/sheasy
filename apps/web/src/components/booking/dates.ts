@@ -36,3 +36,13 @@ export function deviceNotInBaku(): boolean {
     return false;
   }
 }
+
+export type PartOfDay = 'morning' | 'afternoon' | 'evening';
+export const PARTS_OF_DAY: PartOfDay[] = ['morning', 'afternoon', 'evening'];
+
+/** Group for a Baku local "HH:mm": before 12:00 morning, before 17:00 afternoon, else evening. */
+export function partOfDay(localTime: string): PartOfDay {
+  const hour = Number(localTime.slice(0, 2));
+  if (hour < 12) return 'morning';
+  return hour < 17 ? 'afternoon' : 'evening';
+}

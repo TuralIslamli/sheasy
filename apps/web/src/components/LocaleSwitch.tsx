@@ -35,7 +35,7 @@ export function LocaleSwitch() {
             lang={locale}
             aria-pressed={active}
             onClick={() => switchTo(locale)}
-            className={`h-touch w-touch rounded-md text-center text-xs font-semibold uppercase ${
+            className={`min-h-touch min-w-touch rounded-md text-center text-xs font-semibold uppercase ${
               active ? 'bg-accent-fill text-on-accent' : 'text-primary'
             }`}
           >
