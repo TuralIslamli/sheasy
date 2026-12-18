@@ -26,7 +26,7 @@ class ProfilePiiToStringTest {
     private static final MeView.Business BUSINESS = new MeView.Business(NAME + " Əliyeva", PHONE, List.of(Sector.barber),
             "slug-x", false, "Asia/Baku", true, 0, "free", null);
     private static final MeView VIEW = new MeView(ACCOUNT, List.of(SignInMethod.email), BUSINESS,
-            List.of(MissingReadiness.services));
+            List.of(MissingReadiness.services), 0);
 
     private static void assertNoPii(Object value) {
         assertThat(value.toString()).doesNotContain(NAME, PHONE, PHONE_DIGITS, EMAIL, "qzxmailmarker");
@@ -50,7 +50,7 @@ class ProfilePiiToStringTest {
 
     @Test
     void masterProfileAndMeResponse() {
-        MasterProfile profile = MasterProfile.of(BUSINESS, "sheasy.az");
+        MasterProfile profile = MasterProfile.of(BUSINESS, 0, "sheasy.az");
         assertThat(profile.displayName()).contains(NAME); // the marker really is inside the object
         assertNoPii(profile);
         MeResponse response = MeResponse.of(VIEW, "sheasy.az");

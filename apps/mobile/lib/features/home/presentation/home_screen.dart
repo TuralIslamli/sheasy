@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/theme/colors.dart';
@@ -18,15 +19,7 @@ import 'package:sheasy/l10n/app_localizations.dart';
 class HomeScreen extends ConsumerStatefulWidget {
   final DateTime? clock;
 
-  /// Count of online bookings received so far. 0 → the share banner shows;
-  /// > 0 → it is hidden (D-54).
-  ///
-  /// TODO(UI-28): wire from API once field added. `GET /v1/me` has no booking
-  /// count in `specs/api.openapi.yaml` (MeResponse) yet, so this stays 0 until
-  /// the backend exposes it (needs a new spec field, Nigar → Sergei).
-  final int onlineBookingCount;
-
-  const HomeScreen({super.key, this.clock, this.onlineBookingCount = 0});
+  const HomeScreen({super.key, this.clock});
 
   @override
   ConsumerState<HomeScreen> createState() => _HomeScreenState();
@@ -58,6 +51,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       ref.read(appointmentsProvider(_range).notifier).refresh();
+      _refreshOnlineBookingCount();
+    }
+  }
+
+  // BOOK-03: while the share banner shows, re-read /v1/me so it hides after the first online booking.
+  void _refreshOnlineBookingCount() {
+    if ((ref.read(meProvider).valueOrNull?.profile.onlineBookingCount ?? 0) ==
+        0) {
+      ref.invalidate(meProvider);
     }
   }
 
@@ -65,13 +67,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   Widget build(BuildContext context) {
     final now = toBaku(widget.clock ?? DateTime.now());
     final async = ref.watch(appointmentsProvider(_range));
-    final showBanner = widget.onlineBookingCount == 0 && !_bannerDismissed;
+    // D-54: the share banner hides once the first online booking arrives.
+    final onlineBookings =
+        ref.watch(meProvider).valueOrNull?.profile.onlineBookingCount ?? 0;
+    final showBanner = onlineBookings == 0 && !_bannerDismissed;
 
     return Container(
       color: context.screenBg,
       child: RefreshIndicator(
-        onRefresh: () =>
-            ref.read(appointmentsProvider(_range).notifier).refresh(),
+        onRefresh: () {
+          _refreshOnlineBookingCount();
+          return ref.read(appointmentsProvider(_range).notifier).refresh();
+        },
         child: ListView(
           padding: const EdgeInsets.only(bottom: 112),
           children: [
@@ -91,7 +98,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     ),
                     const SizedBox(height: 24),
                   ],
-                  _Content(async: async, today: _today, now: now, range: _range),
+                  _Content(
+                      async: async, today: _today, now: now, range: _range),
                 ],
               ),
             ),
@@ -215,7 +223,8 @@ class _EmptyDay extends StatelessWidget {
       decoration: BoxDecoration(
         color: context.surface,
         borderRadius: BorderRadius.circular(16),
-        border: context.isDark ? null : Border.all(color: context.surfaceBorder),
+        border:
+            context.isDark ? null : Border.all(color: context.surfaceBorder),
         boxShadow: const [
           BoxShadow(
             color: Color(0x33000000),
@@ -247,8 +256,8 @@ class _EmptyDay extends StatelessWidget {
           Text(
             l10n.home_empty_hint,
             textAlign: TextAlign.center,
-            style:
-                AppTextStyles.emptyHint().copyWith(color: context.textSecondary),
+            style: AppTextStyles.emptyHint()
+                .copyWith(color: context.textSecondary),
           ),
         ],
       ),
