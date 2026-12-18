@@ -142,8 +142,30 @@ void main() {
       expect(find.byType(ShareBookingBanner), findsOneWidget);
 
       count = 1;
-      ProviderScope.containerOf(tester.element(find.byType(HomeScreen)))
-          .invalidate(meProvider);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.byType(ShareBookingBanner), findsNothing);
+    });
+
+    testWidgets('pull-to-refresh re-reads /v1/me and hides the banner',
+        (tester) async {
+      var count = 0;
+      await pumpScreen(
+        tester,
+        api: AppointmentsApi([]),
+        home: HomeScreen(clock: clock),
+        overrides: [
+          meProvider.overrideWith((ref) async => onboardedMe.copyWith(
+              profile:
+                  onboardedMe.profile.copyWith(onlineBookingCount: count))),
+        ],
+      );
+      expect(find.byType(ShareBookingBanner), findsOneWidget);
+
+      count = 1;
+      await tester.fling(
+          find.byType(ListView).first, const Offset(0, 400), 1000);
       await tester.pumpAndSettle();
       expect(find.byType(ShareBookingBanner), findsNothing);
     });

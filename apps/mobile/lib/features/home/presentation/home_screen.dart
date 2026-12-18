@@ -51,6 +51,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
       ref.read(appointmentsProvider(_range).notifier).refresh();
+      _refreshOnlineBookingCount();
+    }
+  }
+
+  // BOOK-03: while the share banner shows, re-read /v1/me so it hides after the first online booking.
+  void _refreshOnlineBookingCount() {
+    if ((ref.read(meProvider).valueOrNull?.profile.onlineBookingCount ?? 0) ==
+        0) {
+      ref.invalidate(meProvider);
     }
   }
 
@@ -66,8 +75,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     return Container(
       color: context.screenBg,
       child: RefreshIndicator(
-        onRefresh: () =>
-            ref.read(appointmentsProvider(_range).notifier).refresh(),
+        onRefresh: () {
+          _refreshOnlineBookingCount();
+          return ref.read(appointmentsProvider(_range).notifier).refresh();
+        },
         child: ListView(
           padding: const EdgeInsets.only(bottom: 112),
           children: [
@@ -87,7 +98,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     ),
                     const SizedBox(height: 24),
                   ],
-                  _Content(async: async, today: _today, now: now, range: _range),
+                  _Content(
+                      async: async, today: _today, now: now, range: _range),
                 ],
               ),
             ),
@@ -211,7 +223,8 @@ class _EmptyDay extends StatelessWidget {
       decoration: BoxDecoration(
         color: context.surface,
         borderRadius: BorderRadius.circular(16),
-        border: context.isDark ? null : Border.all(color: context.surfaceBorder),
+        border:
+            context.isDark ? null : Border.all(color: context.surfaceBorder),
         boxShadow: const [
           BoxShadow(
             color: Color(0x33000000),
@@ -243,8 +256,8 @@ class _EmptyDay extends StatelessWidget {
           Text(
             l10n.home_empty_hint,
             textAlign: TextAlign.center,
-            style:
-                AppTextStyles.emptyHint().copyWith(color: context.textSecondary),
+            style: AppTextStyles.emptyHint()
+                .copyWith(color: context.textSecondary),
           ),
         ],
       ),
