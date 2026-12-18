@@ -26,6 +26,7 @@ class AppTokens {
     required this.statusWarning,
     required this.statusWarningSubtle,
     required this.statusInfoSubtle,
+    required this.shadowCardRaised,
   });
 
   final Color bgScreen;
@@ -48,6 +49,9 @@ class AppTokens {
   final Color statusWarningSubtle;
   final Color statusInfoSubtle;
 
+  /// tokens.json `shadow.cardRaised` (dark / light).
+  final List<BoxShadow> shadowCardRaised;
+
   static const dark = AppTokens._(
     bgScreen: Color(0xFF030712),
     bgSurface: Color(0xFF101828),
@@ -68,6 +72,9 @@ class AppTokens {
     statusWarning: Color(0xFFF59E0B),
     statusWarningSubtle: Color(0x26F59E0B),
     statusInfoSubtle: Color(0x331C398E),
+    shadowCardRaised: [
+      BoxShadow(color: Color(0x4D000000), offset: Offset(0, 2), blurRadius: 12),
+    ],
   );
 
   static const light = AppTokens._(
@@ -90,6 +97,9 @@ class AppTokens {
     statusWarning: Color(0xFFB45309),
     statusWarningSubtle: Color(0xFFFEF3C7),
     statusInfoSubtle: Color(0xFFDBEAFE),
+    shadowCardRaised: [
+      BoxShadow(color: Color(0x1A111827), offset: Offset(0, 4), blurRadius: 12),
+    ],
   );
 }
 
@@ -116,6 +126,17 @@ abstract final class AppSpace {
 abstract final class AppRadius {
   static const md = 12.0;
   static const lg = 16.0;
+  static const xl = 20.0;
+  static const full = 999.0;
+}
+
+/// tokens.json `gradient.brand` (135°).
+abstract final class AppGradient {
+  static const brand = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0xFF1A56DB), Color(0xFF3B82F6)],
+  );
 }
 
 abstract final class AppSize {

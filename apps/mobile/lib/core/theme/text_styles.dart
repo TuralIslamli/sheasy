@@ -259,6 +259,12 @@ class AppTextStyles {
         height: 16 / 12,
       );
 
+  static TextStyle caption() => GoogleFonts.inter(
+        fontSize: 12,
+        fontWeight: FontWeight.w400,
+        height: 16 / 12,
+      );
+
   static TextStyle labelSmStrong() => GoogleFonts.inter(
         fontSize: 12,
         fontWeight: FontWeight.w600,
