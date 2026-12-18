@@ -91,8 +91,9 @@ public class AppointmentsController {
     @ApiResponse(responseCode = "404", description = "NOT_FOUND | SERVICE_NOT_FOUND | CLIENT_NOT_FOUND", content = @Content(mediaType = JSON, schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "409", description = "APPOINTMENT_NOT_EDITABLE | APPOINTMENT_OVERLAP", content = @Content(mediaType = JSON, schema = @Schema(implementation = ErrorResponse.class)))
     @PatchMapping(path = "/v1/appointments/{appointmentId}", consumes = JSON, produces = JSON)
-    public AppointmentResponse update(@PathVariable("appointmentId") UUID appointmentId, @RequestBody UpdateAppointmentRequest request) {
-        return AppointmentResponse.of(service.update(business.currentBusinessId(), appointmentId, request.toChanges(clock.instant())));
+    public AppointmentResponse update(@Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user,
+                                      @PathVariable("appointmentId") UUID appointmentId, @RequestBody UpdateAppointmentRequest request) {
+        return AppointmentResponse.of(service.update(business.currentBusinessId(), user.userId(), appointmentId, request.toChanges(clock.instant())));
     }
 
     @Operation(operationId = "changeAppointmentStatus", summary = "Change appointment status",

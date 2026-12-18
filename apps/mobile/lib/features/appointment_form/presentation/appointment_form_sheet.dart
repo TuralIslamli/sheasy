@@ -179,6 +179,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
       final saved = a == null ? await repo.create(body) : await repo.update(a.id, body);
       // UI-26 rule 5: show and refresh the appointment's day in the Calendar.
       ref.invalidate(appointmentsProvider);
+      ref.invalidate(servicesProvider); // FB-05: backend may have created a service
       ref.read(calendarFocusDayProvider.notifier).state = saved.day;
       ref.read(mainTabIndexProvider.notifier).state = 1;
       if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
