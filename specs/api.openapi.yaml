@@ -1,9 +1,9 @@
 openapi: 3.0.3
 info:
   title: Sheasy API
-  version: 0.5.0
+  version: 0.5.1
   description: |
-    Source-of-truth API contract for Sheasy. Version 0.5.0 = Release 1 (R1) scope, see `specs/release-1.md`.
+    Source-of-truth API contract for Sheasy. Version 0.5.x = Release 1 (R1) scope, see `specs/release-1.md`.
 
     Conventions:
     - All paths are prefixed with `/v1`. Base URL: `https://{API_DOMAIN}/v1` (see server variables). Domains (D-47): `{API_DOMAIN}` default `api.sheasy.az`, `{WEB_DOMAIN}` default `sheasy.az`; both are configuration (`API_DOMAIN`, `WEB_DOMAIN`), never hard-coded. `sheasy.com` redirects (308) to `sheasy.az`; there is no API on `sheasy.com`.
@@ -60,6 +60,13 @@ info:
     - `POST /v1/auth/refresh`: a pair replaced inside the 30 s grace is kept as `superseded`; presenting it is reuse (F-05).
     - `DELETE /v1/me` accepts either `{challengeId, code}` or `{appleIdentityToken, authorizationCode, rawNonce}` (F-07); new `400 REAUTH_FAILED`.
     - Code checks are atomic (F-02); limits are configuration (F-04). Behaviour of the codes and limits is otherwise unchanged.
+
+    Changes vs 0.5.0 (2026-12-18, FB-05; behaviour only, no schema change — clients built on 0.5.0 stay valid):
+    - `POST /v1/appointments` without `serviceId` and `PATCH /v1/appointments/{appointmentId}` that leaves the appointment without `serviceId`
+      and sends `serviceName`: the backend links a non-deleted service of the master with the same `lower(name)` (also inactive; the service
+      is not changed) or creates one (`durationMinutes`, `priceAmount` of the appointment, `isActive: true`) in the same transaction, and the
+      response `serviceId` is that service. Skipped when `durationMinutes` is outside the service range 15–480 (`serviceId` stays `null`).
+      Appointment endpoints never return `SERVICE_NAME_EXISTS`. Spec: `specs/tasks/FB-05-other-service-autosave.md`.
 servers:
   - url: https://{apiDomain}
     description: Environment API host. Paths already include `/v1`. Production `api.sheasy.az`; staging host is set in R1-06 (e.g. `api-stg.sheasy.az`); local `localhost:8080` uses `http`.
@@ -2379,7 +2386,11 @@ components:
     CreateAppointmentRequest:
       type: object
       required: [startsAt]
-      description: Exactly one of `clientId` / `client`. If `serviceId` is absent, `serviceName` and `durationMinutes` are required.
+      description: |
+        Exactly one of `clientId` / `client`. If `serviceId` is absent, `serviceName` and `durationMinutes` are required.
+        Without `serviceId` (custom service, FB-05): the master's non-deleted service with the same `lower(name)` is linked (unchanged, also if inactive),
+        otherwise a service is created from `serviceName`, `durationMinutes` and `priceAmount` (absent → `0.00`); the response `serviceId` is filled.
+        Not done when `durationMinutes` is outside 15–480 (the service range): then `serviceId` stays `null`.
       properties:
         clientId:
           type: string
@@ -2413,6 +2424,9 @@ components:
     UpdateAppointmentRequest:
       type: object
       minProperties: 1
+      description: |
+        Partial update. If the appointment ends up without `serviceId` and the request contains `serviceName`, the service is linked or created
+        as for `CreateAppointmentRequest` (FB-05), with the resulting duration and price.
       properties:
         clientId:
           type: string

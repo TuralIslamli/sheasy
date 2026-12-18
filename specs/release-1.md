@@ -484,7 +484,7 @@ else → [start, end) of weekday(D) minus every break [bStart, bEnd) of weekday(
    | cancelled | no | no | no | — |
 
    Other → `409 INVALID_STATUS_TRANSITION`. No automatic status changes in R1 (a past `scheduled` stays `scheduled` until the master marks it) (D-41).
-3. Snapshot fields copied at creation and editable only by the master: `serviceName`, `durationMinutes`, `priceAmount`. If `serviceId` is given, missing snapshot fields default from the service. If `serviceId` is absent, `serviceName` and `durationMinutes` are required, `priceAmount` defaults to `0.00`.
+3. Snapshot fields copied at creation and editable only by the master: `serviceName`, `durationMinutes`, `priceAmount`. If `serviceId` is given, missing snapshot fields default from the service. If `serviceId` is absent, `serviceName` and `durationMinutes` are required, `priceAmount` defaults to `0.00`. Without `serviceId` the backend links the master's non-deleted service with the same `lower(name)` (also inactive; not modified) or creates one from the appointment's name, duration and price, in the same transaction; skipped when the duration is outside 15–480 (FB-05, `specs/tasks/FB-05-other-service-autosave.md`).
 4. `endsAt = startsAt + durationMinutes`; `startsAt` must be on a 5-minute boundary (manual) and 15-minute grid (online).
 5. Manual create / edit: overlap with any non-cancelled appointment of the master → `409 APPOINTMENT_OVERLAP` with `details.conflicts[]`, unless the request has `allowOverlap=true`. Outside working hours, inside a break or on a day off is allowed without warning.
 6. Manual `startsAt` range: from now − 365 days to now + 365 days (`400 VALIDATION_ERROR`).

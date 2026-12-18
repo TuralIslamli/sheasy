@@ -218,7 +218,7 @@ Derived (computed by query, not stored): `visits_count`, `last_visit_at`, `next_
 | `id` | uuid | no | | PK; also the public `bookingId` |
 | `business_id` | uuid | no | | FK → `businesses.id` ON DELETE CASCADE |
 | `client_id` | uuid | no | | FK → `clients.id` ON DELETE CASCADE |
-| `service_id` | uuid | yes | | FK → `services.id` ON DELETE SET NULL; `NULL` for custom services |
+| `service_id` | uuid | yes | | FK → `services.id` ON DELETE SET NULL; a custom service name is linked to / creates a service (FB-05), so `NULL` only for custom durations outside 15–480 and appointments created before FB-05 |
 | `service_name` | varchar(60) | no | | snapshot |
 | `duration_minutes` | smallint | no | | snapshot; `CHECK (duration_minutes BETWEEN 5 AND 720 AND duration_minutes % 5 = 0)` |
 | `price_amount` | numeric(10,2) | no | `0` | snapshot; `CHECK (price_amount BETWEEN 0 AND 10000)` |
@@ -398,3 +398,4 @@ Code already in `main` that depends on the old schema (AUTH-00) and must follow 
 | 2026-11-29 | **SMS-OTP and password removed**: `users.phone_number`, `password_hash`, `password_changed_at` and the SMS Redis keys (`otp:sms:*`, `vt:*`, `login:*`) are gone; added `users.email*`, `auth_identities`, `tokens_valid_after`; master phone moved to `businesses.contact_phone` (not verified) | D-56 |
 | 2026-11-29 | Security review F-01…F-14: email change purposes `email_change_current` / `email_change_new`; `superseded` refresh children; `cfg:email_daily_cap`, `logoutall:user:*`; atomic Lua check of codes; Apple token format `v1:` + AAD; devices deleted on logout-all / email change. No table or column change (V1 baseline and §16 unchanged) | F-01…F-08 |
 | 2026-11-29 | `master_profiles` → `businesses` + `business_members`; `master_id` → `business_id`; `master_slugs` → `business_slugs`; `subscription_tier` moved to `businesses`; new `business_entitlements`, `domain_events` | D-59 |
+| 2026-12-18 | `appointments.service_id`: custom service names are linked to / create a `services` row (no schema change) | FB-05 |
