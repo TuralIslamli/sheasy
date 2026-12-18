@@ -1,0 +1,79 @@
+/* FB-03 · onboarding step 1 «İxtisasınız nədir?» — variant styles on top of _lib/base.css.
+   Brand colours via var(--token). Variant B adds a local sector hue set (NOT in tokens yet — see README, open question). */
+.glyph svg { width: 100%; height: 100%; }
+
+/* ---------- A: illustrated cards ---------- */
+.cards { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.card-s { position: relative; display: flex; flex-direction: column; border-radius: var(--radius-xl); overflow: hidden; text-align: left;
+  background: var(--bg-surface); border: var(--size-borderWidth) solid var(--border-strong); color: var(--text-primary);
+  transition: transform .15s ease, border-color .15s ease, box-shadow .15s ease; }
+.card-s:active { transform: scale(.97); }
+.card-s .art { height: 92px; position: relative; display: grid; place-items: center; background: var(--bg-accentSubtle); color: var(--text-accent); overflow: hidden; }
+.card-s .art i { position: absolute; border-radius: var(--radius-full); background: var(--text-accent); opacity: .12; display: block; }
+.card-s .art .glyph { width: 44px; height: 44px; position: relative; transition: transform .25s cubic-bezier(.34,1.56,.64,1); }
+.card-s .lbl { padding: var(--space-3); min-height: 56px; display: flex; align-items: center; }
+.card-s .badge { position: absolute; top: var(--space-2); right: var(--space-2); width: 26px; height: 26px; border-radius: var(--radius-full);
+  display: grid; place-items: center; background: var(--bg-surface); border: 2px solid var(--border-strong); color: var(--text-onAccent); }
+.card-s .badge svg { width: 14px; height: 14px; stroke-width: 3; }
+.card-s.on { border-color: var(--border-focus); box-shadow: 0 0 0 1px var(--border-focus); }
+.card-s.on .art { background: var(--gradient-brand); color: var(--text-onAccent); }
+.card-s.on .art i { background: var(--brand-white); opacity: .18; }
+.card-s.on .art .glyph { transform: scale(1.12) rotate(-6deg); }
+.card-s.on .badge { background: var(--accent-fill); border-color: var(--brand-white); }
+
+/* ---------- B: colour tiles with a pop on select ---------- */
+.ctiles { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); }
+.ctile { position: relative; display: flex; flex-direction: column; justify-content: space-between; gap: var(--space-3); min-height: 104px;
+  padding: var(--space-3); border-radius: var(--radius-xl); text-align: left; background: var(--h-bg); color: var(--text-primary);
+  border: var(--size-borderWidth) solid transparent; transition: background .2s ease, color .2s ease, transform .15s ease; overflow: hidden; }
+.ctile:active { transform: scale(.96); }
+.ctile .glyph { width: 30px; height: 30px; color: var(--h-ink); }
+.ctile .tick { position: absolute; top: var(--space-3); right: var(--space-3); width: 24px; height: 24px; border-radius: var(--radius-full);
+  border: 2px solid var(--h-ink); display: grid; place-items: center; opacity: .55; }
+.ctile .tick svg { width: 14px; height: 14px; stroke-width: 3; }
+.ctile.on { background: var(--h-fill); color: var(--brand-white); }
+.ctile.on .glyph { color: var(--brand-white); animation: pop .35s cubic-bezier(.34,1.56,.64,1); }
+.ctile.on .tick { opacity: 1; background: var(--brand-white); border-color: var(--brand-white); color: var(--h-fill); animation: pop .35s cubic-bezier(.34,1.56,.64,1) .05s both; }
+.ctile.on::after { content: ""; position: absolute; width: 140px; height: 140px; right: -50px; bottom: -60px; border-radius: 50%;
+  background: var(--brand-white); opacity: .12; animation: ripple .45s ease-out; }
+@keyframes pop { 0% { transform: scale(.6); } 60% { transform: scale(1.18); } 100% { transform: scale(1); } }
+@keyframes ripple { from { transform: scale(.2); opacity: .3; } to { transform: scale(1); opacity: .12; } }
+/* local sector hues: light = 100 bg / 700 ink+fill; dark = 700 @ 24% bg / 300 ink, 700 fill (white text ≥ 5:1 on every fill) */
+[data-theme="light"] .ctile { --h-bg: var(--hl); --h-ink: var(--hf); }
+[data-theme="dark"] .ctile { --h-bg: color-mix(in srgb, var(--hf) 24%, var(--bg-surface)); --h-ink: var(--hd); }
+.ctile { --h-fill: var(--hf); }
+
+/* ---------- C: live preview + icon chips ---------- */
+/* preview = the master's public booking page header (web is light-first, so it uses the same surface tokens as the screen) */
+.preview { border-radius: var(--radius-xl); padding: var(--space-4); background: var(--bg-surface); color: var(--text-primary); position: relative; overflow: hidden;
+  border: var(--size-borderWidth) solid var(--border-strong); box-shadow: var(--shadow-cardRaised); }
+.preview::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 4px; background: var(--gradient-brand); }
+.preview .url { display: inline-flex; gap: var(--space-1); align-items: center; padding: 2px var(--space-2); border-radius: var(--radius-full); background: var(--bg-surfaceRaised); color: var(--text-primary); }
+.preview .url svg { width: 12px; height: 12px; }
+.preview .who { display: flex; gap: var(--space-3); align-items: flex-start; margin-top: var(--space-3); }
+.preview .av { width: 48px; height: 48px; border-radius: var(--radius-full); background: var(--bg-accentSubtle); color: var(--text-accent); display: grid; place-items: center; flex: none; }
+.preview .av svg { width: 24px; height: 24px; }
+.preview .tags { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-top: var(--space-1_5); min-height: 26px; }
+.preview .tag { display: inline-flex; align-items: center; gap: 4px; padding: 3px var(--space-2); border-radius: var(--radius-full); background: var(--bg-accentSubtle); color: var(--text-accent); animation: tagin .3s cubic-bezier(.34,1.56,.64,1); }
+.preview .tag .glyph { width: 14px; height: 14px; }
+.preview .ph { color: var(--text-secondary); }
+@keyframes tagin { from { transform: translateY(6px) scale(.8); } to { transform: none; } }
+.ichips { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.ichip { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--size-touchTargetMin); padding: 0 var(--space-4) 0 var(--space-3);
+  border-radius: var(--radius-full); background: var(--bg-surface); border: var(--size-borderWidth) solid var(--border-strong); color: var(--text-primary);
+  transition: background .15s ease, border-color .15s ease, transform .15s ease; }
+.ichip:active { transform: scale(.96); }
+.ichip .glyph { width: 22px; height: 22px; color: var(--text-accent); }
+.ichip.on { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--text-onAccent); }
+.ichip.on .glyph { color: var(--text-onAccent); animation: pop .3s cubic-bezier(.34,1.56,.64,1); }
+.counter { display: inline-flex; align-items: center; gap: var(--space-1); }
+
+/* snackbar (mobile, above the bottom bar) */
+.snack { position: absolute; left: 16px; right: 16px; bottom: 156px; z-index: 45; background: var(--bg-surfaceRaised); color: var(--text-primary);
+  border: var(--size-borderWidth) solid var(--border-strong); border-radius: var(--radius-lg); padding: var(--space-1) var(--space-1) var(--space-1) var(--space-4);
+  display: flex; gap: var(--space-2); align-items: center; box-shadow: var(--shadow-elevated); }
+
+@media (prefers-reduced-motion: reduce) {
+  .ctile.on .glyph, .ctile.on .tick, .ctile.on::after, .ichip.on .glyph, .preview .tag { animation: none; }
+  .card-s .art .glyph { transition: none; }
+}
