@@ -47,7 +47,8 @@ class SheetHeader extends StatelessWidget {
         ),
         IconButton(
           tooltip: AppLocalizations.of(context).close,
-          onPressed: () => Navigator.of(context).pop(),
+          // maybePop so a PopScope in the sheet (unsaved-changes guard) runs.
+          onPressed: () => Navigator.of(context).maybePop(),
           icon: Icon(Icons.close, size: AppSize.iconMd, color: t.textSecondary),
         ),
       ]),
