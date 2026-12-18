@@ -218,7 +218,7 @@ Derived (computed by query, not stored): `visits_count`, `last_visit_at`, `next_
 | `id` | uuid | no | | PK; also the public `bookingId` |
 | `business_id` | uuid | no | | FK → `businesses.id` ON DELETE CASCADE |
 | `client_id` | uuid | no | | FK → `clients.id` ON DELETE CASCADE |
-| `service_id` | uuid | yes | | FK → `services.id` ON DELETE SET NULL; `NULL` for custom services |
+| `service_id` | uuid | yes | | FK → `services.id` ON DELETE SET NULL; a custom service on create is saved to `services` and linked (FB-05); `NULL` when it was not saved (duration outside 15–480) or after PATCH `serviceId: null` |
 | `service_name` | varchar(60) | no | | snapshot |
 | `duration_minutes` | smallint | no | | snapshot; `CHECK (duration_minutes BETWEEN 5 AND 720 AND duration_minutes % 5 = 0)` |
 | `price_amount` | numeric(10,2) | no | `0` | snapshot; `CHECK (price_amount BETWEEN 0 AND 10000)` |

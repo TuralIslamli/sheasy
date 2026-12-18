@@ -15,7 +15,7 @@ The calendar is the core of R1: the master creates, edits and cancels appointmen
 
 ### Business Rules
 1. Exactly one of `clientId` / `client` → else `400 VALIDATION_ERROR`. `clientId` of another master → `404 CLIENT_NOT_FOUND`. `client` → find-or-create (CLIENT-01); `client.phoneNumber` any `+994` + 9 digits, optional.
-2. `serviceId` (active or inactive, not deleted, own) → defaults `serviceName`, `durationMinutes`, `priceAmount` from service; explicit values override. Unknown/deleted/foreign → `404 SERVICE_NOT_FOUND`. Without `serviceId`: `serviceName` and `durationMinutes` required (`400 VALIDATION_ERROR`), `priceAmount` default `"0.00"`.
+2. `serviceId` (active or inactive, not deleted, own) → defaults `serviceName`, `durationMinutes`, `priceAmount` from service; explicit values override. Unknown/deleted/foreign → `404 SERVICE_NOT_FOUND`. Without `serviceId`: `serviceName` and `durationMinutes` required (`400 VALIDATION_ERROR`), `priceAmount` default `"0.00"`. The custom service is saved to the master's services and linked to the appointment — rules in [FB-05](FB-05-custom-service-autosave.md).
 3. `durationMinutes` 5–720, multiple of 5; `priceAmount` per Money pattern 0–10000; `notes` 0–500.
 4. `startsAt` on a 5-minute boundary (seconds = 0) and within now − 365 d … now + 365 d → else `400 VALIDATION_ERROR`. `endsAt = startsAt + durationMinutes`.
 5. Overlap: any non-cancelled appointment of the master with `A.startsAt < endsAt AND startsAt < A.endsAt` (excluding itself on edit) → `409 APPOINTMENT_OVERLAP`, `details.conflicts = [{id, startsAt, endsAt}]`, unless `allowOverlap = true`. Working hours, breaks and days off are not checked for manual appointments (no warning, D-43; they appear in `GET /v1/me/schedule-conflicts`, PROFILE-05).
