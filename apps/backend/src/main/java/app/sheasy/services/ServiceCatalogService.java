@@ -46,6 +46,9 @@ public class ServiceCatalogService {
     /** @throws ApiException {@code 409 SERVICE_NAME_EXISTS} */
     @Transactional
     public ServiceView create(UUID businessId, UUID actorUserId, ServiceChanges values) {
+        // FB-05: the appointment's business lock first, as in POST /v1/appointments; else its FK key-share lock on
+        // businesses waits for an appointment that waits for this name in the unique index (deadlock).
+        repository.lockBusiness(businessId);
         UUID id = UUID.randomUUID();
         try {
             repository.insert(businessId, id, values, clock.instant());

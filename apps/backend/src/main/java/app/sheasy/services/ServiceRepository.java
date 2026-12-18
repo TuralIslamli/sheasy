@@ -58,6 +58,11 @@ class ServiceRepository {
                 UUID.class, businessId, name);
     }
 
+    /** The per-business lock (data-models §3), released at the end of the surrounding transaction. */
+    void lockBusiness(UUID businessId) {
+        jdbc.queryForList("SELECT id FROM businesses WHERE id = ? FOR UPDATE", UUID.class, businessId);
+    }
+
     /** Applies the properties that are not {@code null}. @throws org.springframework.dao.DuplicateKeyException the name is taken */
     Optional<ServiceView> update(UUID businessId, UUID id, ServiceChanges values, Instant now) {
         return jdbc.query("UPDATE services SET name = COALESCE(?, name), duration_minutes = COALESCE(?, duration_minutes), "
