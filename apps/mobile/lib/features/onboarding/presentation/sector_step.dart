@@ -78,12 +78,17 @@ class _SectorStepState extends ConsumerState<SectorStep> {
           BookingPagePreview(labels: [for (final c in _ordered) (c, sectorLabel(l, c))]),
           const SizedBox(height: AppSpace.s5),
           Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text(l.onb_sectors_label,
-                  style: AppTextStyles.labelLg().copyWith(color: t.textPrimary)),
-              Text(n == 0 ? l.onb_sectors_multi : l.onb_sectors_count(n),
-                  style: AppTextStyles.labelSm().copyWith(color: t.textSecondary)),
+              Expanded(
+                child: Text(l.onb_sectors_label,
+                    style: AppTextStyles.labelLg().copyWith(color: t.textPrimary)),
+              ),
+              const SizedBox(width: AppSpace.s2),
+              Flexible(
+                child: Text(n == 0 ? l.onb_sectors_multi : l.onb_sectors_count(n),
+                    textAlign: TextAlign.end,
+                    style: AppTextStyles.caption().copyWith(color: t.textSecondary)),
+              ),
             ],
           ),
           const SizedBox(height: AppSpace.s3),
@@ -124,17 +129,6 @@ IconData sectorIcon(String code) => switch (code) {
       _ => LucideIcons.sparkle,
     };
 
-// shortcut: radius.xl / radius.full, shadow.cardRaised and gradient.brand are
-// not in lib/core/theme/tokens.dart yet; local copies of tokens.json values,
-// move to core when Ivan adds them.
-const _radiusXl = 20.0;
-const _radiusFull = 999.0;
-const _brandGradient = LinearGradient(
-  begin: Alignment.topLeft,
-  end: Alignment.bottomRight,
-  colors: [Color(0xFF1A56DB), Color(0xFF3B82F6)],
-);
-
 bool _reduceMotion(BuildContext c) => MediaQuery.disableAnimationsOf(c);
 
 /// A-onboarding §3.2: mock header of the public booking page.
@@ -148,7 +142,6 @@ class BookingPagePreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final t = context.tokens;
-    final dark = Theme.of(context).brightness == Brightness.dark;
     return Semantics(
       container: true,
       excludeSemantics: true,
@@ -159,15 +152,9 @@ class BookingPagePreview extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
           color: t.bgSurface,
-          borderRadius: BorderRadius.circular(_radiusXl),
+          borderRadius: BorderRadius.circular(AppRadius.xl),
           border: Border.all(color: t.borderStrong),
-          boxShadow: [
-            BoxShadow(
-              color: dark ? const Color(0x4D000000) : const Color(0x1A111827),
-              offset: Offset(0, dark ? 2 : 4),
-              blurRadius: 12,
-            ),
-          ],
+          boxShadow: t.shadowCardRaised,
         ),
         child: Stack(
           children: [
@@ -176,7 +163,7 @@ class BookingPagePreview extends StatelessWidget {
               left: 0,
               right: 0,
               height: 4,
-              child: DecoratedBox(decoration: BoxDecoration(gradient: _brandGradient)),
+              child: DecoratedBox(decoration: BoxDecoration(gradient: AppGradient.brand)),
             ),
             Padding(
               padding: const EdgeInsets.all(AppSpace.s4),
@@ -188,14 +175,14 @@ class BookingPagePreview extends StatelessWidget {
                         horizontal: AppSpace.s2, vertical: 2),
                     decoration: BoxDecoration(
                       color: t.bgSurfaceRaised,
-                      borderRadius: BorderRadius.circular(_radiusFull),
+                      borderRadius: BorderRadius.circular(AppRadius.full),
                     ),
                     child: Row(mainAxisSize: MainAxisSize.min, children: [
                       Icon(LucideIcons.lock, size: 12, color: t.textPrimary),
                       const SizedBox(width: AppSpace.s1),
                       Flexible(
                         child: Text(l.onb_preview_url,
-                            style: AppTextStyles.labelSm()
+                            style: AppTextStyles.caption()
                                 .copyWith(color: t.textPrimary)),
                       ),
                     ]),
@@ -276,11 +263,11 @@ class _SectorTag extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: AppSpace.s2, vertical: 3),
         decoration: BoxDecoration(
           color: t.bgAccentSubtle,
-          borderRadius: BorderRadius.circular(_radiusFull),
+          borderRadius: BorderRadius.circular(AppRadius.full),
         ),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
           Icon(sectorIcon(code), size: 14, color: t.textAccent),
-          const SizedBox(width: 4),
+          const SizedBox(width: AppSpace.s1),
           Flexible(
             child: Text(label,
                 style: AppTextStyles.labelSmStrong().copyWith(color: t.textAccent)),
@@ -352,7 +339,7 @@ class _SectorChipState extends State<SectorChip> {
                 AppSpace.s3, AppSpace.s2, AppSpace.s4, AppSpace.s2),
             decoration: BoxDecoration(
               color: sel ? t.accentFill : t.bgSurface,
-              borderRadius: BorderRadius.circular(_radiusFull),
+              borderRadius: BorderRadius.circular(AppRadius.full),
               border: Border.all(color: sel ? t.accentFill : t.borderStrong),
             ),
             child: Row(mainAxisSize: MainAxisSize.min, children: [
