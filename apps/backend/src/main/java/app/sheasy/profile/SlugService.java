@@ -198,6 +198,27 @@ public class SlugService implements SlugAutoRegeneration {
      * exactly the split at {@code -}.
      */
     public static boolean containsBrandToken(String text) {
+        // TECH-06 (Leyla): both readings, so Cyrillic "Шеасы" (transliterated) and "Sheаsу" (look-alikes) are caught.
+        return foldedHasBrandToken(text) || foldedHasBrandToken(latinLookAlikes(text));
+    }
+
+    /**
+     * Brand check only (TextFold stays a transliteration): Cyrillic and Greek letters that look like Latin ones. Greek ν and
+     * υ read as {@code y}: no brand token has {@code v} or {@code u}, and Sheasν / Sheasυ must be caught.
+     */
+    private static final String LOOK_ALIKE_FROM = "аеорсухіѕһјкмнтвАЕОРСУХІЅҺЈКМНТВαεορνυκΑΕΟΡΝΥΚ";
+    private static final String LOOK_ALIKE_TO = "aeopcyxishjkmhtbAEOPCYXISHJKMHTBaeopyykAEOPNYK";
+
+    private static String latinLookAlikes(String text) {
+        StringBuilder latin = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            int at = LOOK_ALIKE_FROM.indexOf(text.charAt(i));
+            latin.append(at >= 0 ? LOOK_ALIKE_TO.charAt(at) : text.charAt(i));
+        }
+        return latin.toString();
+    }
+
+    private static boolean foldedHasBrandToken(String text) {
         // Skeleton (Leyla F-1): look-alike digits as letters; 1 is tried both as i and as l.
         // F-2: fold first (ş, ə…), then NFKD without marks (é → e, fullwidth Ｓ → s).
         String plain = Normalizer.normalize(TextFold.fold(text), Normalizer.Form.NFKD).replaceAll("\\p{M}+", "")

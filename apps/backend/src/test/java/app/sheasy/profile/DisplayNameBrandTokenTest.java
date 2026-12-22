@@ -31,4 +31,19 @@ class DisplayNameBrandTokenTest {
     void azerbaijaniNamesAreAllowed(String name) {
         assertThat(SlugService.containsBrandToken(name)).as(name).isFalse();
     }
+
+    /** TECH-06 (Leyla): Cyrillic and Greek letters that look Latin. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Sheas\u0443", "S\u04BBeasy", "\u0405heasy", "Sheas\u03BD", "She\u03B1sy", "B\u0456rbank",
+            "\u0412\u0456r\u0420\u0430y", "K\u0430pit\u03B1l B\u0430nk", "SHE\u0391SY"})
+    void homoglyphsOfBrandsAreReserved(String name) {
+        assertThat(SlugService.containsBrandToken(name)).as(name).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Анна Петрова", "Сабина Керимова", "Ольга Сергеевна", "Айсель Ахмедова", "Тахмина Вагабова",
+            "Елена", "Мехрибан Расулова", "Ελένη Παπαδοπούλου"})
+    void ordinaryCyrillicAndGreekNamesAreAllowed(String name) {
+        assertThat(SlugService.containsBrandToken(name)).as(name).isFalse();
+    }
 }
