@@ -6,6 +6,7 @@ import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/providers/locale_provider.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/features/clients/domain/client_format.dart';
 import 'package:sheasy/features/settings/domain/account_providers.dart';
 import 'package:sheasy/features/settings/presentation/session_exit.dart';
@@ -40,7 +41,8 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
     if (e.code == 'DELETE_LOCKED_RECENT_EMAIL_CHANGE') {
       final until = DateTime.tryParse('${e.details?['lockedUntil']}');
       if (until != null) {
-        return l.err_delete_locked_email_until(clientDate(l, until));
+        return l.err_delete_locked_email_until(
+            '${clientDate(l, until)}, ${formatBakuTime(until)}');
       }
     }
     return apiErrorText(l, e.messageKey);

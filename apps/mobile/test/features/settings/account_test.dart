@@ -349,7 +349,7 @@ void main() {
         (tester) async {
       await openDelete(tester, AccountApi()..deleteLock = lock);
       await tapText(tester, 'Kodu göndər');
-      expect(find.text(_l.err_delete_locked_email_until('30 dekabr')),
+      expect(find.text(_l.err_delete_locked_email_until('30 dekabr, 02:00')),
           findsOneWidget);
       expect(find.byType(Pinput), findsNothing);
       await drain(tester);
@@ -363,7 +363,7 @@ void main() {
       api.deleteLock = lock;
       await enterCode(tester, '123456');
       await tapText(tester, 'Hesabı həmişəlik sil');
-      expect(find.text(_l.err_delete_locked_email_until('30 dekabr')),
+      expect(find.text(_l.err_delete_locked_email_until('30 dekabr, 02:00')),
           findsOneWidget);
       expect(cache.wipes, 0);
       expect(await _stored('sheasy_refresh_token'), 'ref-1');
