@@ -21,6 +21,9 @@ class AppointmentsRepository {
   final Dio _dio;
   final SecureCache _cache;
 
+  /// The day of the last clean-up of past ranges, yyyy-MM-dd.
+  String? _cleanedOn;
+
   static const boxName = 'appointments_cache';
   static final _ymd = DateFormat('yyyy-MM-dd');
 
@@ -101,7 +104,10 @@ class AppointmentsRepository {
       final box = await _cache.open<String>(boxName);
       await box.put(key, jsonEncode(items));
       // Ranges that ended before today would pile up on the phone, one per day.
+      // Once a day: a past month opened today can be reopened offline (M-2).
       final today = _ymd.format(bakuToday());
+      if (_cleanedOn == today) return;
+      _cleanedOn = today;
       await box.deleteAll([
         for (final String k in box.keys)
           if (k != key && k.split('_').last.compareTo(today) < 0) k
