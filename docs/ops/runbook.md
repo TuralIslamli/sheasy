@@ -47,6 +47,7 @@
 | `EMAIL_PROVIDER` | нет | провайдер писем с кодом входа | строка `[a-z][a-z0-9-]*`. В `prod` значение `stub` запрещено (D-66). Провайдер ещё не выбран — до выбора `prod` не стартует |
 | `EMAIL_PROVIDER_API_KEY` | **да** | ключ API почтового провайдера | из аккаунта провайдера; обязателен, если `EMAIL_PROVIDER` ≠ `stub` |
 | `SUPPORT_EMAIL` | нет | адрес поддержки в письмах/ответах | например `support@sheasy.az` |
+| `SUPPORT_ACTORS` | нет | кто может вызывать инструменты поддержки (`/app/sheasy-support`, заголовок `X-Support-Actor`) | список через запятую, каждое имя `^[a-z][a-z0-9_-]{1,31}$`. Пока Render Hobby и Render-логин только у Tural — `tural` (S1). Второе имя — только вместе с личным Render-логином (Pro, S8). Пусто → старт падает |
 | `TERMS_VERSION`, `PRIVACY_POLICY_VERSION` | нет | версии опубликованных текстов | дата `YYYY-MM-DD` версии (Q-56). Меняется одним деплоем вместе с текстом на сайте (Leyla BOOKING-02 F-6) |
 
 Необязательные (есть значения по умолчанию в `application.yml`) **[по коду]**:
@@ -65,6 +66,7 @@
 | `TURNSTILE_SECRET_KEY` | пусто | **секрет**; из Cloudflare Turnstile; обязателен при `BOOKING_CAPTCHA_ENABLED=true` |
 | `GOOGLE_CLIENT_IDS` | пусто | OAuth client id из Google Cloud Console. Пока не обязателен: вход через Google (AUTH-02) ещё не в коде. Станет обязательным вместе с AUTH-02 |
 | `APPLE_BUNDLE_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` (**секрет**, ключ `.p8`), `APPLE_TOKEN_ENC_KEY` (**секрет**, AES-256-GCM, `openssl rand -base64 32`, ровно 32 байта по спеке AUTH-02 п. 7a) | пусто | Sign in with Apple, из Apple Developer (D-64). Пока не обязательны: AUTH-02 ещё не в коде, аккаунта Apple нет (D-109). Станут обязательными вместе с AUTH-02 |
+| `SUPPORT_ENABLED`, `SUPPORT_PORT` | `true`, `8081` | порт инструментов поддержки, слушает только `127.0.0.1` внутри контейнера. Нигде не публикуется (нет в `EXPOSE`, compose, Render). Выключать (`false`) только если нужно отключить инструменты поддержки |
 | `SERVER_PORT` | `8080` (в Dockerfile) | платформа должна слать трафик на этот порт (на Render — `PORT=8080`) |
 
 **Не читаются кодом:** `SMS_PROVIDER`, `SMS_DAILY_CAP` — остаток до перехода на вход по e-mail (D-56); из `infra/.env.example` и `deploy-plan.md` убраны. В облако не заводим.

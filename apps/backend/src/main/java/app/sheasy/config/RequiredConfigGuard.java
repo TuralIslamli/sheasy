@@ -41,7 +41,7 @@ public class RequiredConfigGuard implements EnvironmentPostProcessor, Ordered {
             "JWT_PRIVATE_KEY", "JWT_PUBLIC_KEY", "JWT_KID",
             "HMAC_SECRET", "OTP_PEPPER", "WEB_INTERNAL_KEY", "FCM_CREDENTIALS",
             "TRUSTED_PROXY_HOPS",
-            "EMAIL_PROVIDER", "SUPPORT_EMAIL",
+            "EMAIL_PROVIDER", "SUPPORT_EMAIL", "SUPPORT_ACTORS",
             "TERMS_VERSION", "PRIVACY_POLICY_VERSION");
     // shortcut: GOOGLE_CLIENT_IDS and APPLE_* are not required while no code reads them (Google/Apple sign-in is AUTH-02,
     // no Apple account, D-109); AUTH-02 makes them required again for the provider it switches on.

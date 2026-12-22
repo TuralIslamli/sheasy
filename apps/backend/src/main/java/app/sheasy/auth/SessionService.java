@@ -209,6 +209,12 @@ public class SessionService {
         return families == null ? 0 : families;
     }
 
+    /** Number of families in {@code rt:user:{userId}} (support preview, specs/support-tools.md §3.2). Read only. */
+    public long activeFamilies(UUID userId) {
+        Long families = redis.opsForZSet().zCard(USER + userId);
+        return families == null ? 0 : families;
+    }
+
     /**
      * Read-only check that {@code refreshToken} is an active token of {@code userId}: known, not rotated, not
      * {@code superseded}, its family still in {@code rt:user:{userId}} and not older than {@code tokens_valid_after}

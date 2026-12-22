@@ -44,4 +44,21 @@ class RequiredConfigGuardTest {
         assertThatThrownBy(() -> guard.postProcessEnvironment(env, null))
                 .hasMessageContaining("Missing required configuration").hasMessageContaining("HMAC_SECRET");
     }
+
+    /** SUP-T0 S-SEC-5: no support actor list in stg/prod → startup fails naming SUPPORT_ACTORS. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"prod", "stg"})
+    void supportActorsAreRequiredInDeployedProfiles(String profile) {
+        MockEnvironment env = prod();
+        env.setActiveProfiles(profile);
+        env.setProperty("SUPPORT_ACTORS", "");
+        assertThatThrownBy(() -> guard.postProcessEnvironment(env, null))
+                .hasMessageContaining("Missing required configuration").hasMessageContaining("SUPPORT_ACTORS");
+    }
+
+    @Test
+    void invalidSupportActorNameFailsStartup() {
+        assertThatThrownBy(() -> new app.sheasy.supporttools.SupportProperties(true, 8081, java.util.List.of("tural", "Rufat")))
+                .hasMessageContaining("SUPPORT_ACTORS");
+    }
 }

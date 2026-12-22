@@ -315,6 +315,8 @@ class DeployedProfileStartupTest {
         config.put("EMAIL_HTTP_PROVIDER_NAME", "postmark");
         config.put("EMAIL_HTTP_URL", "https://email-provider.invalid/send");
         config.put("SUPPORT_EMAIL", "support@sheasy.az");
+        config.put("SUPPORT_ACTORS", "tural");
+        config.put("SUPPORT_PORT", "0");
         config.put("GOOGLE_CLIENT_IDS", "ios-client.apps.googleusercontent.com,server-client.apps.googleusercontent.com");
         config.put("APPLE_BUNDLE_ID", "az.sheasy.app");
         config.put("APPLE_TEAM_ID", "TEAM123456");
