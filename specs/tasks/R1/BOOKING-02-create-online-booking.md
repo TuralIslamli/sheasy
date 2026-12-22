@@ -15,7 +15,7 @@ A client books a free slot with name + phone, without OTP (D-33); the booking is
 
 ### Business Rules
 1. Headers: `Idempotency-Key` UUID, `X-Device-Id` UUID → missing/invalid → `400 VALIDATION_ERROR`.
-2. `clientName`: trim, collapse spaces, 2–60 chars, regex `^[\p{L}][\p{L} .'-]*$` (no digits, `@`, `/`, `:`) → `400 VALIDATION_ERROR`.
+2. `clientName`: person-name rule of release-1 §6.11 rule 9 (D-123): NFC, collapse whitespace and trim, invisible character (`Cf`, Hangul fillers) → `400 VALIDATION_ERROR {field: clientName, code: format}`, 2–60 code points, regex `^[\p{L}][\p{L} .'-]*$` (no digits, `@`, `/`, `:`) → `400 VALIDATION_ERROR`.
 3. `clientPhone`: `^\+994[0-9]{9}$` → else `400 VALIDATION_ERROR`; the 2 digits after `+994` must be in config `ALLOWED_MOBILE_PREFIXES` (default `10,50,51,55,60,70,77,99`) → else `400 PHONE_NOT_ALLOWED`.
 4. `consentAccepted` must be `true` → `400 CONSENT_REQUIRED`. Store `consent_accepted_at = now()`, `privacy_policy_version` = config `PRIVACY_POLICY_VERSION`, `locale` = request `locale` (language of the consent text shown; one version id covers AZ/RU/EN).
 5. `website` (honeypot) non-empty → `422 BOOKING_REJECTED`; nothing stored; metric `booking_honeypot_total`.

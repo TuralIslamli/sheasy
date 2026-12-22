@@ -1,8 +1,8 @@
 # Data Models
 
-Status: R1 (Release 1), draft for review · Updated 2026-11-29 by Sergei (security review F-01…F-14: Redis keys §14, Apple token format §2; D-56 email / Google / Apple sign-in, D-59 business workspace, entitlements, events; earlier: D-43 schedule, D-45 no limits, D-46 deletion, D-48 security)
+Status: R1 (Release 1), draft for review · Updated 2026-12-22 by Sergei (DOC-02: composite FKs `appointments → clients / services` and `UNIQUE (business_id, id)` as built in APPT-01); earlier 2026-11-29 (security review F-01…F-14: Redis keys §14, Apple token format §2; D-56 email / Google / Apple sign-in, D-59 business workspace, entitlements, events; earlier: D-43 schedule, D-45 no limits, D-46 deletion, D-48 security)
 Database: PostgreSQL 16 (ADR-0002), migrations with Flyway. Ephemeral state: Redis (ADR-0004).
-Scope: `specs/release-1.md`. API contract: `specs/api.openapi.yaml` 0.5.0.
+Scope: `specs/release-1.md`. API contract: `specs/api.openapi.yaml` 0.5.2.
 Migration: `apps/backend/src/main/resources/db/migration/V1__baseline.sql` is merged but has not been applied to any shared database; it is rewritten to this document by task PROFILE-06 (§14 lists every change).
 
 ## Conventions
@@ -191,6 +191,7 @@ Rules enforced by the application (inside the per-business lock): no overlap bet
 | `created_at`, `updated_at` | timestamptz | no | `now()` | |
 
 Indexes: `UNIQUE (business_id, lower(name)) WHERE deleted_at IS NULL`; `(business_id, created_at) WHERE deleted_at IS NULL`.
+Constraint `services_business_id_uq UNIQUE (business_id, id)`: target of the composite FK `appointments (business_id, service_id)` (§9). `id` alone is already unique; the pair lets the database guarantee that an appointment never points to another business's service.
 No limit on the number of services (D-45).
 
 ## 8. `clients`
@@ -207,7 +208,8 @@ A person in one business's book. Created only through appointments (manual or on
 | `last_activity_at` | timestamptz | no | `now()` | max(last completed `starts_at`, last appointment `created_at`); maintained by the application on appointment create / status change |
 | `created_at`, `updated_at` | timestamptz | no | `now()` | |
 
-Indexes: `UNIQUE (business_id, phone_number) WHERE phone_number IS NOT NULL`; `(business_id, last_activity_at DESC)`. No `pg_trgm` in R1 (D-51); `ILIKE` without index is acceptable for ≤ 1 000 clients per business.
+Indexes: `UNIQUE (business_id, phone_number) WHERE phone_number IS NOT NULL`; `(business_id, last_activity_at DESC)`.
+Constraint `clients_business_id_uq UNIQUE (business_id, id)`: target of the composite FK `appointments (business_id, client_id)` (§9; Leyla F-3 of the CLIENT-01 review). No `pg_trgm` in R1 (D-51); `ILIKE` without index is acceptable for ≤ 1 000 clients per business.
 
 Derived (computed by query, not stored): `visits_count`, `last_visit_at`, `next_appointment_at`, `total_spent_amount` — see release-1 §6.11.
 
@@ -217,8 +219,8 @@ Derived (computed by query, not stored): `visits_count`, `last_visit_at`, `next_
 |---|---|---|---|---|
 | `id` | uuid | no | | PK; also the public `bookingId` |
 | `business_id` | uuid | no | | FK → `businesses.id` ON DELETE CASCADE |
-| `client_id` | uuid | no | | FK → `clients.id` ON DELETE CASCADE |
-| `service_id` | uuid | yes | | FK → `services.id` ON DELETE SET NULL; `NULL` for custom services |
+| `client_id` | uuid | no | | composite FK `appointments_client_fk (business_id, client_id)` → `clients (business_id, id)` ON DELETE CASCADE |
+| `service_id` | uuid | yes | | composite FK `appointments_service_fk (business_id, service_id)` → `services (business_id, id)` ON DELETE SET NULL (`service_id`) — only `service_id` becomes `NULL`, `business_id` stays (PostgreSQL ≥ 15 column list); `NULL` for custom services. Services are soft-deleted in R1 (§7), so in practice no service row is removed while its appointments exist |
 | `service_name` | varchar(60) | no | | snapshot |
 | `duration_minutes` | smallint | no | | snapshot; `CHECK (duration_minutes BETWEEN 5 AND 720 AND duration_minutes % 5 = 0)` |
 | `price_amount` | numeric(10,2) | no | `0` | snapshot; `CHECK (price_amount BETWEEN 0 AND 10000)` |
@@ -388,6 +390,7 @@ Kept for continuity; will be specified fully when their release is planned.
 | 7 | New `business_entitlements` (§12), `domain_events` (§13) | D-59 |
 | 8 | Unchanged: `devices` (still `user_id`), helper `array_has_unique_elements`, all other CHECKs and indexes | — |
 | 9 | Table count: 11 → **15** (`users`, `auth_identities`, `businesses`, `business_members`, `business_slugs`, `working_days`, `working_breaks`, `days_off`, `services`, `clients`, `appointments`, `online_bookings`, `devices`, `business_entitlements`, `domain_events`) | — |
+| 10 | `clients`, `services`: `UNIQUE (business_id, id)`; `appointments.client_id` / `service_id`: composite FKs `(business_id, client_id)` → `clients (business_id, id)` ON DELETE CASCADE and `(business_id, service_id)` → `services (business_id, id)` ON DELETE SET NULL (`service_id`). Added in APPT-01 (in the V1 baseline, not a new migration) | Leyla F-3 (CLIENT-01), APPT-01 review F-1: an appointment can never reference a client or service of another business, even through an application bug |
 
 Code already in `main` that depends on the old schema (AUTH-00) and must follow in PROFILE-06: `UserEntity.passwordChangedAt` / `UserRepository.findPasswordChangedAtById` / `JwtAuthenticationFilter` → `tokens_valid_after`; `RequiredConfigGuard` (`SMS_PROVIDER` → `EMAIL_PROVIDER`, plus the new required keys of release-1 §8.1); `application*.yml` `sms.*` → `email.*`; schema test (15 tables).
 
@@ -400,3 +403,4 @@ Code already in `main` that depends on the old schema (AUTH-00) and must follow 
 | 2026-11-29 | **SMS-OTP and password removed**: `users.phone_number`, `password_hash`, `password_changed_at` and the SMS Redis keys (`otp:sms:*`, `vt:*`, `login:*`) are gone; added `users.email*`, `auth_identities`, `tokens_valid_after`; master phone moved to `businesses.contact_phone` (not verified) | D-56 |
 | 2026-11-29 | Security review F-01…F-14: email change purposes `email_change_current` / `email_change_new`; `superseded` refresh children; `cfg:email_daily_cap`, `logoutall:user:*`; atomic Lua check of codes; Apple token format `v1:` + AAD; devices deleted on logout-all / email change. No table or column change (V1 baseline and §16 unchanged) | F-01…F-08 |
 | 2026-11-29 | `master_profiles` → `businesses` + `business_members`; `master_id` → `business_id`; `master_slugs` → `business_slugs`; `subscription_tier` moved to `businesses`; new `business_entitlements`, `domain_events` | D-59 |
+| 2026-12-22 | `UNIQUE (business_id, id)` on `clients` and `services`; composite FKs `appointments (business_id, client_id)` and `(business_id, service_id)` (as built in APPT-01) | Leyla F-3 (CLIENT-01), APPT-01 review; DOC-02 |
