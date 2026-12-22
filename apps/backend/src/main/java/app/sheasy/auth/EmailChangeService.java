@@ -9,8 +9,10 @@ import app.sheasy.common.logging.PiiMasker;
 import app.sheasy.devices.DeviceService;
 import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -145,17 +147,37 @@ public class EmailChangeService {
 
     /** Rule 12, one transaction; SUP-T7: the change is logged (HMAC of both addresses) in the same transaction. */
     private Account apply(UUID userId, String newEmail, UUID deviceId) {
+        Account old = change(userId, newEmail, OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
+        if (old == null) {
+            throw unauthorized();
+        }
+        devices.deleteAllExcept(userId, deviceId);
+        return old;
+    }
+
+    /**
+     * SUP-T3 (specs/support-tools.md §3.3 rule 5): the same database change as {@link #confirm}, every device deleted.
+     * Joins the caller's transaction; {@code newEmail} is already normalized and valid. {@code null} when the user does
+     * not exist. A unique violation on {@code users.email} is thrown as {@link DuplicateKeyException}.
+     */
+    public SupportChange applyBySupport(UUID userId, String newEmail) {
+        // Microseconds, as stored: changedAt + 7 days equals the lockedUntil the deletion endpoints compute.
+        OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant().truncatedTo(ChronoUnit.MICROS), ZoneOffset.UTC);
+        Account old = change(userId, newEmail, now);
+        return old == null ? null
+                : new SupportChange(old.email(), old.locale(), now.toInstant(), devices.deleteAllExcept(userId, null));
+    }
+
+    private Account change(UUID userId, String newEmail, OffsetDateTime now) {
         List<Account> rows = jdbc.query("SELECT email, locale FROM users WHERE id = ? FOR UPDATE",
                 (rs, row) -> new Account(rs.getString("email"), AppLocale.valueOf(rs.getString("locale"))), userId);
         if (rows.isEmpty()) {
-            throw unauthorized();
+            return null;
         }
-        OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
         jdbc.update("UPDATE users SET email = ?, email_verified_at = ?, email_is_private_relay = ?, tokens_valid_after = ?, "
                 + "updated_at = ? WHERE id = ?", newEmail, now, newEmail.endsWith(RELAY_SUFFIX), now, now, userId);
         jdbc.update("INSERT INTO email_change_log (id, user_id, changed_at, old_email_hash, new_email_hash) VALUES (?, ?, ?, ?, ?)",
                 UUID.randomUUID(), userId, now, hasher.hash(rows.get(0).email()), hasher.hash(newEmail));
-        devices.deleteAllExcept(userId, deviceId);
         return rows.get(0);
     }
 
@@ -215,6 +237,15 @@ public class EmailChangeService {
 
     private static ApiException unauthorized() {
         return new ApiException(HttpStatus.UNAUTHORIZED, ErrorCode.UNAUTHORIZED, "Authentication required");
+    }
+
+    /** Result of {@link #applyBySupport}; {@code toString} hides the previous address. */
+    public record SupportChange(String oldEmail, AppLocale locale, Instant changedAt, int devicesDeleted) {
+
+        @Override
+        public String toString() {
+            return "SupportChange[changedAt=" + changedAt + ", devicesDeleted=" + devicesDeleted + "]";
+        }
     }
 
     /** {@code toString} hides the address. */

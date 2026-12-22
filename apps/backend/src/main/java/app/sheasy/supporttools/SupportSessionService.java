@@ -75,8 +75,8 @@ public class SupportSessionService {
         return new ApiException(HttpStatus.NOT_FOUND, ErrorCode.NOT_FOUND, "Account not found");
     }
 
-    /** {@code null} when every attempt failed. */
-    private Long revokeInRedis(UUID userId) {
+    /** {@code null} when every attempt failed (also used by SUP-T3, §3.3 rule 6). */
+    Long revokeInRedis(UUID userId) {
         for (int attempt = 0; ; attempt++) {
             try {
                 return sessions.revokeAllInRedis(userId);
