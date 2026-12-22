@@ -147,3 +147,9 @@ sheasy:
     turnstile-secret-key: ${TURNSTILE_SECRET_KEY:}
   push:
     fcm-credentials: ${FCM_CREDENTIALS}
+  # Support tools (specs/support-tools.md §2.4): loopback-only port 127.0.0.1:${SUPPORT_PORT}, never published.
+  # SUPPORT_ACTORS (comma list, required in stg/prod): `tural` while only Tural has a Render login (S1, Hobby).
+  support:
+    enabled: ${SUPPORT_ENABLED:true}
+    port: ${SUPPORT_PORT:8081}
+    actors: ${SUPPORT_ACTORS:}

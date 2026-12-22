@@ -13,14 +13,20 @@ RUN ./mvnw -B -q -DskipTests package \
  && cp target/*.jar /src/app.jar
 
 FROM eclipse-temurin:21-jre
-# curl is used only by HEALTHCHECK
+# curl: HEALTHCHECK and /app/sheasy-support
+# Home with ~/.ssh (0700) for Render SSH (specs/support-tools.md §2.3); nothing in the image listens on port 22.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends curl \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd --system --gid 10001 app \
- && useradd --system --uid 10001 --gid app --no-create-home --shell /usr/sbin/nologin app
+ && useradd --system --uid 10001 --gid app --create-home --home-dir /home/app --shell /usr/sbin/nologin app \
+ && install -d -m 0700 -o app -g app /home/app/.ssh
 WORKDIR /app
 COPY --from=build --chown=app:app /src/app.jar /app/app.jar
+# Support tools client (specs/support-tools.md §2.5): root-owned, read+execute only. It calls the loopback support port
+# 127.0.0.1:${SUPPORT_PORT:-8081}, which is never published (no EXPOSE, not routed by Render).
+COPY scripts/sheasy-support /app/sheasy-support
+RUN chown root:root /app/sheasy-support && chmod 0555 /app/sheasy-support
 USER 10001:10001
 # JVM sizing follows the container memory limit; exit (and let the platform restart) on OOM.
 ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError" \

@@ -5,6 +5,7 @@ import org.springframework.boot.jackson.autoconfigure.JsonMapperBuilderCustomize
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import tools.jackson.core.JsonParser;
+import tools.jackson.core.StreamReadFeature;
 import tools.jackson.databind.DeserializationContext;
 import tools.jackson.databind.DeserializationFeature;
 import tools.jackson.databind.MapperFeature;
@@ -26,6 +27,9 @@ import tools.jackson.databind.type.LogicalType;
  * TECH-05 (Idrak PROFILE-01 D1): no type coercion. A number is not an enum index ({@code {"locale":1}} was {@code ru}),
  * {@code 15.9} is not an integer, {@code "15"} is not a number or boolean, and a number or boolean is not a string. Each
  * is {@code 400 VALIDATION_ERROR} with {@code {field, enum|format}}.
+ * <p>
+ * SUP-T0 (specs/support-tools.md §2.4 rule 5): a key twice in one object ({@code {"confirm":false,"confirm":true}}) is
+ * {@code 400 VALIDATION_ERROR} for the whole API, so an ambiguous body is never read «last value wins».
  */
 @Configuration(proxyBeanMethods = false)
 public class JsonInputConfig {
@@ -38,6 +42,7 @@ public class JsonInputConfig {
     /** Static, so a unit test can build the same mapper without the Spring context. */
     public static void apply(JsonMapper.Builder builder) {
         builder.addModule(new SimpleModule("sheasy-json-input").addDeserializer(String.class, new NoControlCharacters()))
+                .enable(StreamReadFeature.STRICT_DUPLICATE_DETECTION)
                 .enable(EnumFeature.FAIL_ON_NUMBERS_FOR_ENUMS)
                 .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT)
                 .disable(MapperFeature.ALLOW_COERCION_OF_SCALARS)
