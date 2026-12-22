@@ -86,7 +86,8 @@ public class SlugService implements SlugAutoRegeneration {
     }
 
     /**
-     * Rule 4: reserves {@code usta-} + 6 SecureRandom {@code [a-z0-9]} for {@code businessId} ({@code source='random'}).
+     * Rule 4: reserves {@code usta-} + 6 SecureRandom {@code [a-z0-9]} for {@code businessId} ({@code source='random'}),
+     * skipping a reserved one (rule 2).
      * The caller inserts the business with this slug in the same transaction ({@code business_slugs_business_fk} is
      * deferred), so the slug row never exists without its owner (Leyla F-4).
      */
@@ -97,7 +98,8 @@ public class SlugService implements SlugAutoRegeneration {
             for (int i = 0; i < 6; i++) {
                 slug.append(ALPHABET.charAt(random.nextInt(ALPHABET.length())));
             }
-            if (insert(slug.toString(), businessId, "random")) {
+            // TECH-14: brand tokens too, e.g. usta-sheasy (~1 in 2 billion).
+            if (!isReserved(slug.toString()) && insert(slug.toString(), businessId, "random")) {
                 return slug.toString();
             }
         }
