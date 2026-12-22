@@ -54,13 +54,16 @@ public class ProfileService {
         Instant now = clock.instant();
         String displayName = changes.setDisplayName() ? changes.displayName() : current.displayName();
         String contactPhone = changes.setContactPhone() ? changes.contactPhone() : current.contactPhone();
+        String address = changes.setAddress() ? changes.address() : current.address();
+        String addressVisibility = changes.addressVisibility() != null ? changes.addressVisibility() : current.addressVisibility();
         List<Sector> sectors = changes.sectors() != null ? changes.sectors() : current.sectors();
         boolean bookingEnabled = changes.bookingEnabled() != null ? changes.bookingEnabled() : current.bookingEnabled();
         int bufferMinutes = changes.bufferMinutes() != null ? changes.bufferMinutes() : current.bufferMinutes();
         boolean firstCompletion = changes.completeOnboarding() && current.onboardingCompletedAt() == null;
         Instant completedAt = firstCompletion ? now : current.onboardingCompletedAt();
 
-        repository.updateBusiness(businessId, displayName, contactPhone, sectors, bookingEnabled, bufferMinutes, completedAt, now);
+        repository.updateBusiness(businessId, displayName, contactPhone, address, addressVisibility, sectors, bookingEnabled,
+                bufferMinutes, completedAt, now);
         if (changes.setDisplayName() && displayName != null) {
             slugs.regenerateFromName(businessId, displayName);
         }
@@ -75,7 +78,8 @@ public class ProfileService {
     public PublicProfile publicProfile(UUID businessId) {
         MeView.Business business = repository.findBusiness(businessId);
         return new PublicProfile(business.slug(), business.displayName(), business.sectors(), business.bufferMinutes(),
-                missing(businessId, business).isEmpty(), business.contactPhone());
+                missing(businessId, business).isEmpty(), business.contactPhone(), business.address(),
+                "public".equals(business.addressVisibility()));
     }
 
     private MeView view(UUID userId, UUID businessId) {

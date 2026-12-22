@@ -490,6 +490,8 @@ class AccountDeletionTest extends AuthIntegrationTest {
         UUID client = UUID.randomUUID();
         UUID service = UUID.randomUUID();
         UUID appointment = UUID.randomUUID();
+        // FB-11: the address goes with the account (the businesses row is deleted).
+        jdbc.update("UPDATE businesses SET address = 'Nizami küç. 5' WHERE id = ?", business);
         jdbc.update("INSERT INTO working_days (business_id, weekday, start_time, end_time) VALUES (?, 1, '09:00', '18:00')", business);
         jdbc.update("INSERT INTO working_breaks (id, business_id, weekday, start_time, end_time) VALUES (?, ?, 1, '13:00', '14:00')",
                 UUID.randomUUID(), business);

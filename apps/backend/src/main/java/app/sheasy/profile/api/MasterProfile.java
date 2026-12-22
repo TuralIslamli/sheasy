@@ -17,6 +17,8 @@ import java.util.List;
 public record MasterProfile(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, minLength = 2, maxLength = 60) String displayName,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, pattern = "^\\+994[0-9]{9}$") String contactPhone,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, minLength = 5, maxLength = 200) String address,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"after_booking", "public"}) String addressVisibility,
         @NotNull @ArraySchema(maxItems = 13, uniqueItems = true) List<Sector> sectors,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String slug,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean slugCustomized,
@@ -30,12 +32,13 @@ public record MasterProfile(
     /** {@code publicUrl = scheme + WEB_DOMAIN + "/" + slug} (rule 9, D-47). Local dev (localhost, or a host with a port such as {@code 172.20.10.3:3000}) uses http. */
     static MasterProfile of(MeView.Business business, long onlineBookingCount, String webDomain) {
         String scheme = webDomain.startsWith("localhost") || webDomain.startsWith("127.0.0.1") || webDomain.contains(":") ? "http" : "https";
-        return new MasterProfile(business.displayName(), business.contactPhone(), business.sectors(), business.slug(),
+        return new MasterProfile(business.displayName(), business.contactPhone(), business.address(),
+                business.addressVisibility(), business.sectors(), business.slug(),
                 business.slugCustomized(), scheme + "://" + webDomain + "/" + business.slug(), business.timezone(),
                 business.bookingEnabled(), business.bufferMinutes(), business.onboardingCompletedAt(), onlineBookingCount);
     }
 
-    /** Name and phone are PII: never part of a log line through {@code toString()}. */
+    /** Name, phone and address are PII: never part of a log line through {@code toString()}. */
     @Override
     public String toString() {
         return "MasterProfile[***]";

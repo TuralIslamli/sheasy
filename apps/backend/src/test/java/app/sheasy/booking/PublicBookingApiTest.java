@@ -154,7 +154,8 @@ class PublicBookingApiTest extends BookingTestBase {
         assertThat(json.fieldNames()).toIterable().containsExactlyInAnyOrder("bookingId", "status", "master", "serviceName",
                 "durationMinutes", "priceAmount", "currency", "startsAt", "endsAt", "localDate", "localTime", "clientName");
         assertThat(json.path("status").asText()).isEqualTo("confirmed");
-        assertThat(json.path("master").toString()).isEqualTo("{\"displayName\":\"Aynur Nails\",\"phoneNumber\":\"+994557771234\"}");
+        assertThat(json.path("master").toString()).isEqualTo(
+                "{\"displayName\":\"Aynur Nails\",\"phoneNumber\":\"+994557771234\",\"address\":null}");
         assertThat(json.path("serviceName").asText()).isEqualTo("Manikür");
         assertThat(json.path("durationMinutes").asInt()).isEqualTo(60);
         assertThat(json.path("priceAmount").asText()).isEqualTo("20.00");
