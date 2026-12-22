@@ -102,8 +102,9 @@ Source: `docs/security/PROFILE-02-review.md`.
 
 - Every authenticated request counts in `rl:api:{userId}`: 300 per fixed 60 s window → `429 RATE_LIMITED` without details, with `Retry-After`. Counted before endpoint limits and body validation; requests without a valid token are not counted.
 - **Fail open, only this limit** (Leyla F-1): if Redis is unavailable the request is served, the metric `sheasy.ratelimit.api.fail_open` is incremented and a warning is logged (no user id or token). Every other limiter stays fail closed (`500`).
+- Large list export signal (TECH-44): items of `GET /v1/clients`, `/v1/clients/{id}/appointments`, `/v1/appointments` summed per user in `rl:export:{userId}` (60 min fixed window); at 10 000 one `WARN list_export_large` (user id only) and metric `sheasy.list.export.large`. Not a limit; Redis errors skip the count.
+- Future appointments cap (TECH-44, Leyla PROFILE-05 F-1): 2000 `scheduled` with `startsAt > now` per master → manual `422 APPOINTMENT_LIMIT`, online `429 BOOKING_LIMIT_REACHED` (limit `future`).
 - Follow-ups (not done):
-  - an alert on an unusually large export of lists (Leyla CLIENT-01 F-2);
   - runbook for renaming or hiding a master by hand after an impersonation complaint (TECH-17 F-4);
   - one-off check of existing `display_name` values against the brand rule before the beta (TECH-17 F-4);
   - confusable letters across scripts (ICU `SpoofChecker`) for display names, after R1 (TECH-17 F-4).
