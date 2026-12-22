@@ -152,7 +152,7 @@ void main() {
       expect(s.height, greaterThanOrEqualTo(44));
       expect(s.width, greaterThanOrEqualTo(44));
     }
-    expect(find.byType(SectorChip), findsNWidgets(10));
+    expect(find.byType(SectorChip), findsNWidgets(13));
     expect(tester.getSize(find.widgetWithText(TextButton, 'Keç')).height,
         greaterThanOrEqualTo(44));
     final gradients = tester
@@ -239,6 +239,9 @@ void main() {
       'makeup': LucideIcons.brush,
       'barber': LucideIcons.armchair,
       'tattoo': LucideIcons.anchor,
+      'fitness': LucideIcons.dumbbell,
+      'yoga': LucideIcons.flower2,
+      'pilates': LucideIcons.personStanding,
       'other': LucideIcons.sparkle,
     });
   });

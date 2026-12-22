@@ -11,6 +11,9 @@
   "sector_makeup": "Makeup / Visage",
   "sector_barber": "Barber",
   "sector_tattoo": "Tattoo / Piercing",
+  "sector_fitness": "Fitness",
+  "sector_yoga": "Yoga",
+  "sector_pilates": "Pilates",
   "sector_other": "Other",
 
   "greeting_morning": "Good morning,",

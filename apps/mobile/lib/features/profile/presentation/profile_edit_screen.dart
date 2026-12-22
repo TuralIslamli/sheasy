@@ -225,7 +225,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
             ],
             const SizedBox(height: AppSpace.s6),
 
-            // Sectors (UI-30): multi-select, 10 options.
+            // Sectors (UI-30): multi-select, all sectorCodes.
             _FieldLabel(l.profile_sectors),
             const SizedBox(height: AppSpace.s2),
             LayoutBuilder(builder: (context, c) {

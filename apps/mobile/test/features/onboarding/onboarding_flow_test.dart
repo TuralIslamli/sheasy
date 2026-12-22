@@ -144,7 +144,7 @@ void main() {
     });
 
     for (final scale in [1.3, 2.0]) {
-      testWidgets('320 pt, text scale $scale: all 10 selected, no overflow',
+      testWidgets('320 pt, text scale $scale: all 13 selected, no overflow',
           (tester) async {
         tester.platformDispatcher.textScaleFactorTestValue = scale;
         addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
@@ -153,13 +153,13 @@ void main() {
         for (final label in [
           'Manikür / Pedikür', 'Saç kəsmə / Düzəltmə', 'Saç boyama', //
           'Kirpik / Qaş', 'Kosmetologiya', 'Masaj / SPA', 'Makiyaj / Vizaj',
-          'Bərbər', 'Döymə / Piersinq', 'Digər',
+          'Bərbər', 'Döymə / Piersinq', 'Fitnes', 'Yoqa', 'Pilates', 'Digər',
         ]) {
           await tester.ensureVisible(chip(label));
           await pick(tester, label);
         }
-        expect(find.text('10 seçilib'), findsOneWidget);
-        expect(enabled(tester, 'Davam et · 10 seçilib'), isTrue);
+        expect(find.text('13 seçilib'), findsOneWidget);
+        expect(enabled(tester, 'Davam et · 13 seçilib'), isTrue);
         for (final c in tester.widgetList<SectorChip>(find.byType(SectorChip))) {
           expect(c.selected, isTrue);
         }

@@ -12,6 +12,9 @@
   "sector_makeup": "Makiyaj / Vizaj",
   "sector_barber": "Bərbər",
   "sector_tattoo": "Döymə / Piersinq",
+  "sector_fitness": "Fitnes",
+  "sector_yoga": "Yoqa",
+  "sector_pilates": "Pilates",
   "sector_other": "Digər",
 
   "greeting_morning": "Sabahınız xeyir,",

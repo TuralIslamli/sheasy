@@ -38,7 +38,7 @@ Tokens used across the screens: `bg.screen`, `bg.surface`, `bg.surfaceRaised`, `
 **Source: prototype `docs/design/prototypes/onboarding-sector/variant-c.html`** (states `empty`, `some`, `many`, `saving`, `error`; light / dark). Chosen by Tural for FB-03 on 18.12.2026 (variants A and B rejected, see the prototype README). Not in Figma. Replaces the 2-column tile grid of 04.12.2026 (`SectorTile`).
 Current code: `apps/mobile/lib/features/onboarding/presentation/sector_step.dart` (the shell `OnboardingShell` from §2 stays as is).
 
-What does not change: multi-select; the 10 sectors of OpenAPI `Sector` in the order below; save `PATCH /v1/me/profile {sectors}` (codes in display order, as now); «Keç» saves nothing; 3-dot progress; no Back on this step. A «Məşqçi» (trainer) sector is **not** added: it is an API / product question waiting for Tural.
+What does not change: multi-select; the 13 sectors in the order below (FB-09, 22.12.2026: Tural added `fitness`, `yoga`, `pilates`; OpenAPI `Sector` must get the same 3 codes — Sergei); save `PATCH /v1/me/profile {sectors}` (codes in display order, as now); «Keç» saves nothing; 3-dot progress; no Back on this step. A generic «Məşqçi» (trainer) sector is **not** added — Tural chose the three specialties instead (FB-09).
 
 ### 3.1 Layout (top → bottom, inside the §2 shell)
 
@@ -47,7 +47,7 @@ What does not change: multi-select; the 10 sectors of OpenAPI `Sector` in the or
 3. `space.2`: subtitle `onb_sector_hint` (`bodyMd`, `text.secondary`, max 3 lines).
 4. `space.6` (shell): **Preview card** `BookingPagePreview` (§3.2).
 5. `space.5` (20): **section row** — left «Sahələr» `onb_sectors_label` (`labelLg`, `text.primary`); right the counter (`caption`, `text.secondary`): `onb_sectors_multi` «Çoxlu seçim» when 0 selected, else `onb_sectors_count` «{count} seçilib».
-6. `space.3` (12): **chips** `SectorChip` × 10 in a `Wrap`, spacing `space.2` (8), run spacing `space.2`, left-aligned, width by content (§3.3).
+6. `space.3` (12): **chips** `SectorChip` × 13 in a `Wrap`, spacing `space.2` (8), run spacing `space.2`, left-aligned, width by content (§3.3).
 7. Bottom bar (shell): primary button + «Keç» (§3.4).
 
 Everything from the title down scrolls under the bottom bar (the preview is **not** sticky). On iPhone 14 (390 × 844) the preview and the first 8–9 chips are visible without scrolling; at 320 pt or text scale 1.3 the last rows need a scroll. Accepted for this task; a sticky / collapsing preview would be a separate 💡.
@@ -92,6 +92,9 @@ Selected vs not selected is shown by fill (solid vs outline), not by hue only; c
 | `makeup` | `sector_makeup` | Makiyaj / Vizaj | Макияж / Визаж | Makeup / Visage | `brush` |
 | `barber` | `sector_barber` | Bərbər | Барбер | Barber | `armchair` |
 | `tattoo` | `sector_tattoo` | Döymə / Piersinq | Тату / Пирсинг | Tattoo / Piercing | `anchor` |
+| `fitness` | `sector_fitness` | Fitnes | Фитнес | Fitness | `dumbbell` |
+| `yoga` | `sector_yoga` | Yoqa | Йога | Yoga | `flower2` |
+| `pilates` | `sector_pilates` | Pilates | Пилатес | Pilates | `personStanding` |
 | `other` | `sector_other` | Digər | Другое | Other | `sparkle` |
 
 ### 3.4 Buttons
@@ -115,6 +118,9 @@ All icons are from `lucide_icons_flutter` (already in `pubspec.yaml`, locked 3.1
 | `massage` | `stone` | close (prototype: stacked stones) |
 | `makeup` | `brush` | stand-in (prototype: lipstick) |
 | `barber` | `armchair` | stand-in (prototype: barber pole; Lucide has none — a barber chair, chosen so it differs from `hair_cut` scissors) |
+| `fitness` | `dumbbell` | FB-09, no prototype glyph |
+| `yoga` | `flower2` | FB-09, no prototype glyph (lotus-like flower; Lucide has no lotus) |
+| `pilates` | `personStanding` | FB-09, no prototype glyph (body / posture) |
 | URL pill | `lock` | yes |
 | Avatar | `user` | yes |
 
@@ -142,7 +148,7 @@ Reduced motion = `MediaQuery.disableAnimationsOf(context)` (iOS «Reduce Motion�
 | Nothing selected (default; also after the app was killed — no pre-fill, §1) | placeholder `onb_preview_empty` | «Çoxlu seçim» | all not selected | disabled, «Ən azı birini seçin» | enabled | `empty` |
 | 2 selected (e.g. Manikür, Kirpik) | 2 tags in fixed order | «2 seçilib» | 2 selected | enabled, «Davam et · 2 seçilib» | enabled | `some` |
 | 5 selected incl. «Digər» | 5 tags, wrap to 2–3 rows; card grows | «5 seçilib» | 5 selected | «Davam et · 5 seçilib» | enabled | `many` |
-| 10 selected | 10 tags (card grows, content scrolls) | «10 seçilib» | all selected | «Davam et · 10 seçilib» | enabled | — |
+| 13 selected (all) | 13 tags (card grows, content scrolls) | «13 seçilib» | all selected | «Davam et · 13 seçilib» | enabled | — |
 | Saving | unchanged | unchanged | taps ignored, look unchanged | spinner (label hidden), disabled | disabled | `saving` |
 | No network / 5xx | unchanged, selection kept | unchanged | enabled again | enabled, «Davam et · N seçilib» | enabled | `error` |
 
@@ -239,6 +245,9 @@ All keys of these screens (new ones marked):
 | `onb_sectors_count` (new, FB-03; `{count}` int) | {count} seçilib | Выбрано: {count} | {count} selected |
 | `onb_sector_cta` (new, FB-03; `{count}` int; replaces `onb_sector_save`) | Davam et · {count} seçilib | Продолжить · выбрано {count} | Continue · {count} selected |
 | `onb_sector_cta_none` (new, FB-03) | Ən azı birini seçin | Выберите хотя бы одну | Pick at least one |
+| `sector_fitness` (new, FB-09) | Fitnes | Фитнес | Fitness |
+| `sector_yoga` (new, FB-09) | Yoqa | Йога | Yoga |
+| `sector_pilates` (new, FB-09) | Pilates | Пилатес | Pilates |
 | `skip` | Keç | Пропустить | Skip |
 | `onb_name_title` | Adınız | Ваше имя | Your name |
 | `onb_name_sub` (new) | Online qeyd səhifənizdə və salamlamada göstərilir | Показывается на странице онлайн-записи и в приветствии | Shown on your booking page and in the greeting |
@@ -286,4 +295,4 @@ All colours from tokens in both themes (prototype `theme=dark|light`). iOS and A
 2. `err_phone_not_allowed` in release-1 §9 («Yalnız Azərbaycan mobil nömrələri qəbul edilir») conflicts with the contact-phone rule «landlines allowed» (§6.1 rule 2) if it were used here. This screen does not use it (uses `err_phone_incomplete` / `err_phone_invalid`). Nigar / Sergei: confirm `err_phone_not_allowed` is only for client phones.
 3. New keys in §7 need to be added to release-1 §9 and UI-22 (outside the design write zone) — Sergei.
 4. FB-03: 6 sector icons are Lucide stand-ins (§3.5), not the custom glyphs shown in `variant-c.html`. Exact glyphs = separate asset task (`flutter_svg` or icon font) — Nigar / Tural to decide whether it is needed.
-5. FB-03: a «Məşqçi» (trainer) sector is not in OpenAPI `Sector`; waiting for Tural. If added, it is one more chip and one more row in the §3.3 table (API change first — Sergei).
+5. FB-09: Tural decided (22.12.2026) — no generic «Məşqçi»; three sectors `fitness`, `yoga`, `pilates` added (§3.3). OpenAPI `Sector` enum and `sectors.maxItems` (now 10) must be updated to 13 codes / 13 items — Sergei / Rufat.

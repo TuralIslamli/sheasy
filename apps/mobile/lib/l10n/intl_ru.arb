@@ -11,6 +11,9 @@
   "sector_makeup": "Макияж / Визаж",
   "sector_barber": "Барбер",
   "sector_tattoo": "Тату / Пирсинг",
+  "sector_fitness": "Фитнес",
+  "sector_yoga": "Йога",
+  "sector_pilates": "Пилатес",
   "sector_other": "Другое",
 
   "greeting_morning": "Доброе утро,",

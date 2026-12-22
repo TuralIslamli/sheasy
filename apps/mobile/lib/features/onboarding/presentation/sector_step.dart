@@ -12,7 +12,8 @@ import 'package:sheasy/l10n/app_localizations.dart';
 /// Sector codes (OpenAPI `Sector`, release-1 §6.1) in display order.
 const sectorCodes = [
   'manicure', 'hair_cut', 'hair_color', 'eyelash', 'cosmetology', //
-  'massage', 'makeup', 'barber', 'tattoo', 'other',
+  'massage', 'makeup', 'barber', 'tattoo', 'fitness', 'yoga', 'pilates', //
+  'other',
 ];
 
 String sectorLabel(AppLocalizations l, String code) => switch (code) {
@@ -25,6 +26,9 @@ String sectorLabel(AppLocalizations l, String code) => switch (code) {
       'makeup' => l.sector_makeup,
       'barber' => l.sector_barber,
       'tattoo' => l.sector_tattoo,
+      'fitness' => l.sector_fitness,
+      'yoga' => l.sector_yoga,
+      'pilates' => l.sector_pilates,
       _ => l.sector_other,
     };
 
@@ -126,6 +130,9 @@ IconData sectorIcon(String code) => switch (code) {
       'makeup' => LucideIcons.brush,
       'barber' => LucideIcons.armchair,
       'tattoo' => LucideIcons.anchor,
+      'fitness' => LucideIcons.dumbbell,
+      'yoga' => LucideIcons.flower2,
+      'pilates' => LucideIcons.personStanding,
       _ => LucideIcons.sparkle,
     };
 
