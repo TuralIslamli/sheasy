@@ -41,7 +41,7 @@ class ServiceRepository {
     }
 
     /**
-     * Inserts an active service hidden from the public page (D-107) unless a non-deleted one with the same name (case-insensitive) exists. Never throws on a
+     * Inserts an active service hidden from the public page (D-107) unless a non-deleted one with the same name (az_fold, TECH-07) exists. Never throws on a
      * name conflict (a thrown error would abort the caller's transaction).
      *
      * @return {@code true} when the row was inserted
@@ -49,13 +49,13 @@ class ServiceRepository {
     boolean insertIfAbsent(UUID businessId, UUID id, String name, int durationMinutes, BigDecimal priceAmount, Instant now) {
         Timestamp timestamp = Timestamp.from(now);
         return jdbc.update("INSERT INTO services (id, business_id, name, duration_minutes, price_amount, is_active, public_visible, "
-                        + "created_at, updated_at) VALUES (?, ?, ?, ?, ?, true, false, ?, ?) ON CONFLICT (business_id, lower(name)) WHERE deleted_at IS NULL DO NOTHING",
+                        + "created_at, updated_at) VALUES (?, ?, ?, ?, ?, true, false, ?, ?) ON CONFLICT (business_id, az_fold(name)) WHERE deleted_at IS NULL DO NOTHING",
                 id, businessId, name, durationMinutes, priceAmount, timestamp, timestamp) == 1;
     }
 
     /** Empty when there is no such non-deleted service; never throws on 0 rows. */
     Optional<UUID> findIdByName(UUID businessId, String name) {
-        return jdbc.queryForList("SELECT id FROM services WHERE business_id = ? AND lower(name) = lower(?) AND deleted_at IS NULL",
+        return jdbc.queryForList("SELECT id FROM services WHERE business_id = ? AND az_fold(name) = az_fold(?) AND deleted_at IS NULL",
                 UUID.class, businessId, name).stream().findFirst();
     }
 
