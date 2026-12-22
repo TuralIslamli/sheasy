@@ -22,11 +22,12 @@ class ServiceTile extends StatelessWidget {
     final l = AppLocalizations.of(context);
     final t = context.tokens;
     final s = service;
+    final hidden = !s.publicVisible || !s.isActive;
     final details = '${formatDuration(l, s.durationMinutes)} · ${formatMoney(s.priceAmount)}';
     return Semantics(
       button: true,
       excludeSemantics: true,
-      label: '${s.name}, $details${s.isActive ? '' : ', ${l.service_hidden_badge}'}',
+      label: '${s.name}, $details${hidden ? ', ${l.service_hidden_badge}' : ''}',
       onTap: onTap,
       child: InkWell(
         onTap: onTap,
@@ -45,13 +46,13 @@ class ServiceTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyles.labelLg().copyWith(
-                          color: s.isActive ? t.textPrimary : t.textSecondary)),
+                          color: hidden ? t.textSecondary : t.textPrimary)),
                   Text(details,
                       style: AppTextStyles.bodySm().copyWith(color: t.textSecondary)),
                 ],
               ),
             ),
-            if (!s.isActive) ...[
+            if (hidden) ...[
               const SizedBox(width: AppSpace.s3),
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: AppSpace.s2, vertical: 2),

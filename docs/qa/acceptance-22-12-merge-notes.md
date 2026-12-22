@@ -3,3 +3,4 @@
 Branch `chore/acceptance-22-12` from `origin/main` (ae6928a). One line per merge.
 
 - #152 feat/FB-09-fitness-sectors — no conflicts. Adds V3__sectors_fitness_yoga_pilates.sql, OpenAPI 0.5.0 → 0.6.0.
+- #137 docs/fb-05-custom-service — conflict: specs/api.openapi.yaml (info.version/description; both branches 0.5.0 → 0.6.0). Resolved: 0.7.0, description names 0.6.0 = FB-09 sectors, 0.7.0 = FB-05 publicVisible; all FB-05 schema changes auto-merged. Migrations V1 untouched, V2__services_public_visible + V3__sectors both present. ServiceResponse.java javadoc 0.6.0 → 0.7.0.

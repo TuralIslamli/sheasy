@@ -111,4 +111,26 @@ class AppointmentsConcurrencyTest extends AppointmentsTestBase {
         JsonNode stored = appointment(fetch(id), 200);
         assertThat(stored.path("status").asText()).isEqualTo("completed");
     }
+
+    @Test
+    void parallelCustomServicesOfOneNameAndAServicePostShareOneService() throws Exception {
+        Instant at = slot(Duration.ofDays(3));
+        List<Callable<MvcResult>> calls = new ArrayList<>();
+        for (int i = 0; i < 10; i++) {
+            String payload = "{\"client\":{\"name\":\"Aysel\"},\"serviceName\":\"Yeni\",\"durationMinutes\":30,\"startsAt\":\""
+                    + at.plus(Duration.ofHours(i)) + "\"}";
+            calls.add(() -> create(payload));
+        }
+        calls.add(() -> send(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/v1/services")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"yeni\",\"durationMinutes\":30,\"priceAmount\":\"10\"}"), token));
+
+        List<MvcResult> results = parallel(calls);
+
+        assertThat(statuses(results.subList(0, 10))).containsOnly(201);
+        assertThat(statuses(results.subList(10, 11)).get(0)).isIn(201, 409);
+        UUID service = jdbc.queryForObject("SELECT id FROM services WHERE business_id = ? AND lower(name) = 'yeni' AND deleted_at IS NULL",
+                UUID.class, business);
+        assertThat(count("SELECT count(*) FROM appointments WHERE business_id = ? AND service_id = ?", business, service)).isEqualTo(10);
+    }
 }

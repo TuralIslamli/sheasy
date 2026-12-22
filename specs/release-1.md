@@ -174,7 +174,7 @@ As a new master, I want a short optional setup, so that the app and my booking p
 ### US-M-08 Share my booking link
 
 - [ ] Settings → «Online qeyd» shows my link `https://sheasy.az/<slug>` (from `{WEB_DOMAIN}`), buttons «Kopyala» and «Paylaş» (system share sheet).
-- [ ] Given any prerequisite is missing (display name, contact phone, at least 1 active service, at least 1 working day, switch ON), then the screen shows a checklist of missing items with shortcuts, and the public page shows «Usta hazırda online qeyd qəbul etmir».
+- [ ] Given any prerequisite is missing (display name, contact phone, at least 1 active service shown online (`isActive` and `publicVisible`, D-107), at least 1 working day, switch ON), then the screen shows a checklist of missing items with shortcuts, and the public page shows «Usta hazırda online qeyd qəbul etmir».
 - [ ] The screen shows «Nömrəniz qeydiyyatdan sonra müştəriyə göstərilir» and the contact phone (D-44: the client calls the master to cancel or reschedule).
 - [ ] I can change my slug (3–30 chars, `a–z`, `0–9`, `-`); availability is checked as I type; the old link keeps working and redirects to the new one.
 - [ ] I can switch online booking OFF and ON.
@@ -213,7 +213,7 @@ As a master, I want to call a client or open WhatsApp with a ready reminder in o
 
 As a client, I want to book a master through their link without an app or account.
 
-- [ ] Opening `https://sheasy.az/<slug>` shows the master's name, sectors, and active services with duration and price («45 dəq · 30 ₼»).
+- [ ] Opening `https://sheasy.az/<slug>` shows the master's name, sectors, and active services shown online (`publicVisible`, D-107) with duration and price («45 dəq · 30 ₼»).
 - [ ] After choosing a service, I see dates for the next 30 days; dates without free slots (incl. the master's days off, fully booked days, non-working weekdays) are disabled without a reason; for a chosen date I see free start times; times inside the master's breaks are never offered.
 - [ ] I enter name and phone (`+994`), tick consent (which says that data goes to the master and is stored by Sheasy on servers in the EU), and tap «Qeydiyyatı təsdiqlə».
 - [ ] Given the slot is still free, then I see the confirmation: «Qeydiyyatınız təsdiqləndi», master name, service, date, time, price, and the master's phone with the hint «Ləğv etmək və ya vaxtı dəyişmək üçün ustaya zəng edin».

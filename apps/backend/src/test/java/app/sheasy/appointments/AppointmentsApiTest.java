@@ -172,10 +172,12 @@ class AppointmentsApiTest extends AppointmentsTestBase {
     }
 
     @Test
-    void aCustomServiceHasNoServiceIdAndTheDefaultPriceIsZero() throws Exception {
+    void aCustomServiceIsSavedToTheServicesAndTheDefaultPriceIsZero() throws Exception {
         JsonNode created = appointment(create(body(slot(Duration.ofDays(3)))), 201);
 
-        assertThat(created.path("serviceId").isNull()).isTrue();
+        // FB-05: the custom service is saved to «Xidmətlər» and linked.
+        assertThat(created.path("serviceId").asText()).isEqualTo(jdbc.queryForObject(
+                "SELECT id::text FROM services WHERE business_id = ? AND name = 'Manikür' AND price_amount = 0", String.class, business));
         assertThat(created.path("priceAmount").asText()).isEqualTo("0.00");
         assertThat(created.path("client").path("name").asText()).isEqualTo("Aysel Məmmədova");
         assertThat(created.path("client").path("phoneNumber").asText()).isEqualTo("+994501112233");

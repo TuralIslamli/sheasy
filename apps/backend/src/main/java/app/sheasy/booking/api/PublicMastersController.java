@@ -81,7 +81,7 @@ public class PublicMastersController {
         UUID businessId = slugs.resolve(slug);
         PublicProfile profile = profiles.publicProfile(businessId);
         List<PublicService> list = profile.bookingAvailable()
-                ? services.list(businessId, true).stream().map(PublicService::of).toList() : List.of();
+                ? services.list(businessId, true).stream().filter(ServiceView::isPublic).map(PublicService::of).toList() : List.of();
         return ResponseEntity.ok().cacheControl(CacheControl.maxAge(Duration.ofSeconds(60)).cachePublic())
                 .body(PublicMaster.of(profile, captchaEnabled, list));
     }
@@ -113,7 +113,7 @@ public class PublicMastersController {
         if (!profile.bookingAvailable()) {
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BOOKING_UNAVAILABLE, "Online booking is unavailable");
         }
-        ServiceView service = services.find(businessId, serviceId).filter(ServiceView::active)
+        ServiceView service = services.find(businessId, serviceId).filter(ServiceView::isPublic)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, ErrorCode.SERVICE_NOT_FOUND, "Service not found"));
         var free = engine.freeSlots(businessId, service.durationMinutes(), profile.bufferMinutes(), from, to, now);
         return ResponseEntity.ok().cacheControl(CacheControl.noStore())
