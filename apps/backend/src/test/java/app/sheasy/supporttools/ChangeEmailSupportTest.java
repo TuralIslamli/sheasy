@@ -273,8 +273,8 @@ class ChangeEmailSupportTest extends SupportPortTestBase {
         assertThat(((Timestamp) row.get("updated_at")).toInstant()).isEqualTo(changedAt);
         Map<String, Object> log = jdbc.queryForMap("SELECT changed_at, old_email_hash, new_email_hash FROM email_change_log "
                 + "WHERE user_id = ?", user);
-        assertThat(log.get("old_email_hash")).isEqualTo(hasher.hash(old));
-        assertThat(log.get("new_email_hash")).isEqualTo(hasher.hash(newEmail));
+        assertThat(log.get("old_email_hash")).isEqualTo(hasher.hashEmail(old));
+        assertThat(log.get("new_email_hash")).isEqualTo(hasher.hashEmail(newEmail));
         assertThat(((Timestamp) log.get("changed_at")).toInstant()).isEqualTo(changedAt);
         assertThat(devices(user)).isZero();
         assertThat(redis.hasKey("rt:user:" + user)).isFalse();

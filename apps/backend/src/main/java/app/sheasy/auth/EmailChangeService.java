@@ -177,7 +177,7 @@ public class EmailChangeService {
         jdbc.update("UPDATE users SET email = ?, email_verified_at = ?, email_is_private_relay = ?, tokens_valid_after = ?, "
                 + "updated_at = ? WHERE id = ?", newEmail, now, newEmail.endsWith(RELAY_SUFFIX), now, now, userId);
         jdbc.update("INSERT INTO email_change_log (id, user_id, changed_at, old_email_hash, new_email_hash) VALUES (?, ?, ?, ?, ?)",
-                UUID.randomUUID(), userId, now, hasher.hash(rows.get(0).email()), hasher.hash(newEmail));
+                UUID.randomUUID(), userId, now, hasher.hashEmail(rows.get(0).email()), hasher.hashEmail(newEmail));
         return rows.get(0);
     }
 
