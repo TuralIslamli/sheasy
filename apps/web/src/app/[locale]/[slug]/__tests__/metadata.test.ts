@@ -3,12 +3,19 @@ import { generateMetadata as notFoundMetadata } from '../../not-found';
 import BookingPage, { generateMetadata } from '../page';
 
 const mockFetch = jest.fn();
+let mockRequestLocale: 'az' | 'ru' | 'en' = 'az';
 
 jest.mock('@/lib/api-server', () => ({
   fetchPublicMaster: () => mockFetch(),
 }));
 jest.mock('next-intl/server', () => ({
-  getTranslations: () => Promise.resolve((k: string) => k),
+  // Without a locale next-intl takes it from the request (middleware header).
+  getTranslations: (arg: unknown) =>
+    Promise.resolve((k: string) =>
+      arg === 'notFound'
+        ? jest.requireActual(`../../../../../messages/${mockRequestLocale}.json`).notFound[k]
+        : k,
+    ),
   setRequestLocale: () => {},
 }));
 jest.mock('@/components/booking/BookingFlow', () => ({}));
@@ -55,19 +62,24 @@ it('keeps the master address out of all metadata (FB-11)', async () => {
   expect(JSON.stringify(meta)).not.toContain('Nümunə');
 });
 
-it('gives a 404 page without the master in title or Open Graph (TECH-62)', async () => {
-  mockFetch.mockResolvedValue({ status: 'not_found' });
-  const params = Promise.resolve({ locale: 'az', slug: 'sara' });
-  await expect(generateMetadata({ params })).resolves.toEqual({
-    title: 'Sheasy',
-    robots: { index: false },
-  });
-  await expect(BookingPage({ params })).rejects.toMatchObject({
-    digest: 'NEXT_NOT_FOUND',
-  });
-});
-
-it('gives the 404 page a neutral title (TECH-62)', async () => {
-  // getTranslations is mocked to return the key.
-  await expect(notFoundMetadata()).resolves.toEqual({ title: 'not_found — Sheasy' });
-});
+// CAND3-1: the server HTML takes the title from not-found.tsx, the browser
+// applies the page metadata after hydration. Both must give the same title.
+it.each([
+  ['az', 'Səhifə tapılmadı — Sheasy'],
+  ['ru', 'Страница не найдена — Sheasy'],
+  ['en', 'Page not found — Sheasy'],
+] as const)(
+  '404 in %s: the same neutral title before and after hydration (TECH-62, CAND3-1)',
+  async (locale, title) => {
+    mockRequestLocale = locale;
+    mockFetch.mockResolvedValue({ status: 'not_found' });
+    await expect(notFoundMetadata()).resolves.toEqual({ title });
+    for (const slug of ['sara', 'legal']) {
+      const params = Promise.resolve({ locale, slug });
+      await expect(generateMetadata({ params })).resolves.toEqual({ title });
+      await expect(BookingPage({ params })).rejects.toMatchObject({
+        digest: 'NEXT_NOT_FOUND',
+      });
+    }
+  },
+);

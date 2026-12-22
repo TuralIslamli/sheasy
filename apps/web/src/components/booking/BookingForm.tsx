@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type MutableRefObject } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { AlertTriangle, Check, WifiOff } from 'lucide-react';
 import type { PublicService, PublicSlot } from '@/lib/types';
@@ -22,6 +22,7 @@ export type SubmitBanner =
   | 'maybe_booked'
   | 'unavailable'
   | 'check_fields'
+  | 'rejected'
   | null;
 
 /** Fields the server rejected (VALIDATION_ERROR / PHONE_NOT_ALLOWED): the text to show there. */
@@ -40,8 +41,9 @@ interface Props {
   /** Bump to reset the Turnstile widget (after CAPTCHA_INVALID). */
   captchaResetToken: number;
   serverFieldErrors?: ServerFieldErrors;
-  /** Values kept in memory while the client picks another time; null = not kept. */
-  draft?: MutableRefObject<BookingFormValues | null>;
+  /** Values to start with, and where to keep them. PII: memory only, never stored. */
+  draft?: BookingFormValues;
+  onDraftChange?: (values: BookingFormValues) => void;
   onChangeTime: () => void;
   onSubmit: (values: {
     name: string;
@@ -62,15 +64,16 @@ export function BookingForm({
   captchaResetToken,
   serverFieldErrors,
   draft,
+  onDraftChange,
   onChangeTime,
   onSubmit,
 }: Props) {
   const t = useTranslations();
   const locale = useLocale() as Locale;
 
-  const [name, setName] = useState(draft?.current?.name ?? '');
-  const [national, setNational] = useState(draft?.current?.national ?? '');
-  const [consent, setConsent] = useState(draft?.current?.consent ?? false); // not pre-ticked (D-48)
+  const [name, setName] = useState(draft?.name ?? '');
+  const [national, setNational] = useState(draft?.national ?? '');
+  const [consent, setConsent] = useState(draft?.consent ?? false); // not pre-ticked (D-48)
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [website, setWebsite] = useState(''); // honeypot
   const [touched, setTouched] = useState(false);
@@ -78,16 +81,20 @@ export function BookingForm({
   const [blurred, setBlurred] = useState({ name: false, phone: false });
   // Server-rejected fields; cleared when the client edits that field.
   const [serverErr, setServerErr] = useState<ServerFieldErrors>({});
-  useEffect(() => {
-    if (draft?.current) draft.current = { name, national, consent };
-  }, [draft, name, national, consent]);
+  useEffect(
+    () => onDraftChange?.({ name, national, consent }),
+    [onDraftChange, name, national, consent],
+  );
   useEffect(() => setServerErr(serverFieldErrors ?? {}), [serverFieldErrors]);
 
   const values: BookingFormValues = { name, national, consent };
   const errors = validateBookingForm(values);
   const formValid = isBookingFormValid(values);
   const blocked =
-    banner === 'limit' || banner === 'maybe_booked' || banner === 'unavailable';
+    banner === 'limit' ||
+    banner === 'maybe_booked' ||
+    banner === 'unavailable' ||
+    banner === 'rejected';
   const showErrors = touched;
   const nameError =
     (showErrors || blurred.name ? errors.name : undefined) ?? serverErr.name;
@@ -104,17 +111,18 @@ export function BookingForm({
 
   const ctaLabel = banner === 'network' ? t('form.retry') : t('form.cta');
 
-  // Disabled CTA says what is missing (FB-08).
+  // Disabled CTA names the first thing that is missing (FB-08, D-176).
+  const missing =
+    errors.name ??
+    (errors.phone && errors.consent
+      ? 'hint_phone_consent'
+      : errors.phone
+        ? 'hint_phone'
+        : errors.consent
+          ? 'hint_consent'
+          : (serverErr.name ?? serverErr.phone));
   const hint =
-    submitting || blocked || formValid
-      ? undefined
-      : errors.phone && errors.consent
-        ? t('form.hint_phone_consent')
-        : errors.phone
-          ? t('form.hint_phone')
-          : errors.consent
-            ? t('form.hint_consent')
-            : t(`form.${errors.name ?? 'err_name'}`);
+    submitting || blocked || !missing ? undefined : t(`form.${missing}`);
 
   return (
     <div>
@@ -316,6 +324,9 @@ export function BookingForm({
         )}
         {banner === 'unavailable' && (
           <Banner icon="alert" text={t('errors.unavailable')} />
+        )}
+        {banner === 'rejected' && (
+          <Banner icon="alert" text={t('errors.rejected')} />
         )}
         {banner === 'check_fields' && (
           <Banner icon="alert" text={t('errors.check_fields')} />
