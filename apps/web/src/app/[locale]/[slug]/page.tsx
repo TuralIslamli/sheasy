@@ -30,8 +30,10 @@ export async function generateMetadata({
     : master.sectors.map((s) => t(s)).join(', ');
 
   const canonical = `https://${WEB_DOMAIN}/${locale}/${master.slug}`;
+  // FSI…PDI isolate an RTL name so «— Sheasy» keeps its place (TECH-45).
+  const title = `\u2068${master.displayName}\u2069 — Sheasy`;
   return {
-    title: `${master.displayName} — Sheasy`,
+    title,
     description,
     alternates: {
       canonical,
@@ -42,7 +44,7 @@ export async function generateMetadata({
       },
     },
     openGraph: {
-      title: `${master.displayName} — Sheasy`,
+      title,
       description,
       url: canonical,
     },

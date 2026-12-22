@@ -56,6 +56,43 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
   // and restored before paint, so the client stays on the same step.
   const storageKey = `sheasy:booking:${master.slug}`;
   const [restored, setRestored] = useState(false);
+  // Idempotency key is stable per (service, slot, phone) attempt; reused on
+  // retry after a network error, regenerated on a fresh attempt.
+  const idempotencyKey = useRef<string | null>(null);
+  // TECH-22: an earlier attempt for this slot ended without an answer
+  // (network / 5xx), so the booking may already exist on the server.
+  const unansweredAttempt = useRef(false);
+  // Body the current key was used with; a changed body needs a new key
+  // (same key + other body = 409 IDEMPOTENCY_CONFLICT). Memory only, never stored.
+  const keyedBody = useRef<string | null>(null);
+  // `serviceId|startsAt` of the attempt the key and the flag belong to.
+  const attemptFor = useRef<string | null>(null);
+  // TECH-45: key restored after a reload; the body it was used with is not
+  // stored (PII), so the first submit reuses it whatever the body is.
+  const keyBodyUnknown = useRef(false);
+
+  // TECH-45: key + flag (no PII, D-118) survive a reload; cleared once the
+  // server gave a definite answer (no key and no flag left).
+  const attemptKey = `${storageKey}:attempt`;
+  const saveAttempt = (unanswered = unansweredAttempt.current) => {
+    try {
+      if (idempotencyKey.current || unanswered) {
+        sessionStorage.setItem(
+          attemptKey,
+          JSON.stringify({
+            key: idempotencyKey.current,
+            unanswered,
+            for: attemptFor.current,
+          }),
+        );
+      } else {
+        sessionStorage.removeItem(attemptKey);
+      }
+    } catch {
+      // storage unavailable: the attempt is just not kept across a reload
+    }
+  };
+
   useClientLayoutEffect(() => {
     try {
       const saved = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null');
@@ -70,8 +107,19 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
     } catch {
       // storage unavailable or corrupt: start from step 1
     }
+    try {
+      const a = JSON.parse(sessionStorage.getItem(attemptKey) ?? 'null');
+      if (typeof a?.key === 'string') {
+        idempotencyKey.current = a.key;
+        keyBodyUnknown.current = true;
+      }
+      unansweredAttempt.current = a?.unanswered === true;
+      attemptFor.current = typeof a?.for === 'string' ? a.for : null;
+    } catch {
+      // corrupt: a fresh attempt
+    }
     setRestored(true);
-  }, [storageKey, master.services]);
+  }, [storageKey, attemptKey, master.services]);
   useEffect(() => {
     if (!restored) return; // do not overwrite the saved selection before it is read
     try {
@@ -91,16 +139,6 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
   const [captchaResetToken, setCaptchaResetToken] = useState(0);
   const [confirmation, setConfirmation] =
     useState<PublicBookingConfirmation | null>(null);
-
-  // Idempotency key is stable per (service, slot, phone) attempt; reused on
-  // retry after a network error, regenerated on a fresh attempt.
-  const idempotencyKey = useRef<string | null>(null);
-  // TECH-22: an earlier attempt for this slot ended without an answer
-  // (network / 5xx), so the booking may already exist on the server.
-  const unansweredAttempt = useRef(false);
-  // Body the current key was used with; a changed body needs a new key
-  // (same key + other body = 409 IDEMPOTENCY_CONFLICT). Memory only, never stored.
-  const keyedBody = useRef<string | null>(null);
 
   // Auto-dismiss the slot-taken toast after a few seconds.
   useEffect(() => {
@@ -159,8 +197,15 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
     if (!slot) return;
     setBanner(null);
     setSlotTakenToast(false);
-    idempotencyKey.current = newIdempotencyKey();
-    unansweredAttempt.current = false;
+    // TECH-45: the same slot again after «maybe booked» is still the same
+    // attempt: keep the key (a replay can return the booking) and the flag.
+    if (!(unansweredAttempt.current && attemptFor.current === `${service?.id}|${slot.startsAt}`)) {
+      idempotencyKey.current = newIdempotencyKey();
+      unansweredAttempt.current = false;
+      attemptFor.current = null;
+      keyBodyUnknown.current = false;
+      saveAttempt();
+    }
     goTo(3);
   };
 
@@ -179,13 +224,18 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
     const phone = toE164(values.national);
     if (!phone) return;
     const body = JSON.stringify([service.id, slot.startsAt, values.name.trim(), phone, locale]);
-    if (!idempotencyKey.current || keyedBody.current !== body) {
+    const bodyUnknown = keyBodyUnknown.current;
+    if (!idempotencyKey.current || (keyedBody.current !== body && !bodyUnknown)) {
       idempotencyKey.current = newIdempotencyKey();
     }
     keyedBody.current = body;
+    keyBodyUnknown.current = false;
+    attemptFor.current = `${service.id}|${slot.startsAt}`;
 
     setSubmitting(true);
     setBanner(null);
+    // A reload before the answer comes leaves an unanswered attempt.
+    saveAttempt(true);
     try {
       const data = await createBooking(
         master.slug,
@@ -202,22 +252,24 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
         idempotencyKey.current,
       );
       setConfirmation(data);
-      try {
-        sessionStorage.removeItem(storageKey);
-      } catch {
-        // ignore
-      }
       // New top-level screen; a fresh key for any future attempt.
       idempotencyKey.current = null;
       unansweredAttempt.current = false;
+      try {
+        sessionStorage.removeItem(storageKey);
+        sessionStorage.removeItem(attemptKey);
+      } catch {
+        // ignore
+      }
     } catch (err) {
-      handleError(err);
+      handleError(err, bodyUnknown);
+      saveAttempt();
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleError = (err: unknown) => {
+  const handleError = (err: unknown, bodyUnknown: boolean) => {
     const unanswered = !(err instanceof ApiError) || err.httpStatus >= 500;
     if (err instanceof ApiError) {
       switch (err.code) {
@@ -247,6 +299,13 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
           idempotencyKey.current = newIdempotencyKey();
           return;
         case 'IDEMPOTENCY_CONFLICT':
+          if (bodyUnknown) {
+            // Restored key, other name/phone than before the reload: a new
+            // key; the flag stays (the earlier attempt may still exist).
+            setBanner('network');
+            idempotencyKey.current = newIdempotencyKey();
+            return;
+          }
           // The body is unchanged (a changed body already got a new key), so
           // the first request with this key is still running: keep the key,
           // the retry gets its replay (BookingIdempotency.claim).

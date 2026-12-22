@@ -12,3 +12,13 @@ it.each([
   expect(m.errors.maybe_booked.length).toBeGreaterThan(0);
   expect(m.confirmation.confirmed_sub).toContain('<bdi>{name}</bdi>');
 });
+
+// D-129: the form-step banners show no master phone, so they must not ask to call.
+it.each([
+  ['az', az, /zəng/i],
+  ['ru', ru, /звон/i],
+  ['en', en, /call/i],
+])('%s form banners do not promise a call', (_l, m, call) => {
+  expect(m.errors.maybe_booked).not.toMatch(call);
+  expect(m.errors.limit_generic).not.toMatch(call);
+});
