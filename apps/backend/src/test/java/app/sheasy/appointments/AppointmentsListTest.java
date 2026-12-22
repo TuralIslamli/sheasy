@@ -8,6 +8,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.test.web.servlet.MvcResult;
 
 /** APPT-01 rule 9: the list is computed by local dates of Asia/Baku (UTC+4, no daylight saving). Rows are inserted directly, so the dates do not depend on today. */
 class AppointmentsListTest extends AppointmentsTestBase {
@@ -73,6 +74,33 @@ class AppointmentsListTest extends AppointmentsTestBase {
 
         assertThat(ids(list("2026-12-01", "2027-02-01"))).containsExactly(inside.toString());
         assertInvalid(list("2026-12-01", "2027-02-02"), "to");
+    }
+
+    /** TECH-44, Leyla F-1: cancelled rows count too; the status filter narrows the result below the cap. */
+    @Test
+    void aRangeOfAtMost5000AppointmentsIsListedAndMoreIsRangeTooLarge() throws Exception {
+        UUID owner = client(business, "Leyla", null);
+        // One statement: 5000 rows every 5 minutes from Dec 1 (about 17 days), every second one cancelled.
+        jdbc.update("INSERT INTO appointments (id, business_id, client_id, service_name, duration_minutes, price_amount, starts_at, "
+                + "ends_at, status, source) SELECT gen_random_uuid(), ?, ?, 'X', 5, 0, '2026-12-01T00:00:00Z'::timestamptz + i * interval "
+                + "'5 minutes', '2026-12-01T00:05:00Z'::timestamptz + i * interval '5 minutes', CASE WHEN i % 2 = 0 THEN 'scheduled' "
+                + "ELSE 'cancelled' END, 'manual' FROM generate_series(0, ? - 1) i", business, owner, AppointmentService.LIST_LIMIT);
+
+        assertThat(size(list("2026-12-01", "2027-01-31"))).isEqualTo(AppointmentService.LIST_LIMIT);
+
+        row(business, owner, "cancelled", Instant.parse("2027-01-31T10:00:00Z"), 30);
+        var json = error(list("2026-12-01", "2027-01-31"), 400, "VALIDATION_ERROR");
+        assertThat(json.path("details").path("fields").get(0).path("field").asText()).isEqualTo("to");
+        assertThat(json.path("details").path("fields").get(0).path("code").asText()).isEqualTo("range_too_large");
+        assertThat(size(list("2026-12-01", "2027-01-31", "status", "scheduled"))).isEqualTo(AppointmentService.LIST_LIMIT / 2);
+        assertThat(ids(list("2026-12-01", "2026-12-01"))).hasSize(12 * 24 - 48); // Dec 1 in Baku starts at 20:00 UTC on Nov 30
+        assertThat(ids(listAs(otherToken, "2026-12-01", "2027-01-31"))).isEmpty();
+    }
+
+    /** {@code items} of a {@code 200}, without the per-item schema check of {@link #ids} (too slow for thousands). */
+    static int size(MvcResult result) throws Exception {
+        assertThat(result.getResponse().getStatus()).isEqualTo(200);
+        return JSON.readTree(result.getResponse().getContentAsString()).path("items").size();
     }
 
     @Test

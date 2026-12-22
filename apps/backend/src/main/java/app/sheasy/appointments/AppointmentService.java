@@ -33,6 +33,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AppointmentService {
 
+    /** TECH-44 (Leyla PROFILE-05 F-1, D-45): technical, not a tariff limit; ~100 days fully booked at 20 a day. */
+    public static final int FUTURE_LIMIT = 2000;
+    /** TECH-44, Leyla F-1: most rows one {@code GET /v1/appointments} returns; past and cancelled rows are not capped elsewhere. */
+    public static final int LIST_LIMIT = 5000;
+
     private final AppointmentRepository repository;
     private final ClientResolver clients;
     private final ServiceCatalogService services;
@@ -50,6 +55,7 @@ public class AppointmentService {
 
     /**
      * Rule 9: {@code from} and {@code to} are local dates (Asia/Baku), both inclusive; an empty {@code statuses} means all.
+     * More than {@link #LIST_LIMIT} rows → {@code {field: to, code: range_too_large}}.
      *
      * @throws ApiException {@code 400 VALIDATION_ERROR}
      */
@@ -68,8 +74,12 @@ public class AppointmentService {
         if (ChronoUnit.DAYS.between(from, to) > 62) {
             throw FieldErrors.invalid("to", "max");
         }
-        return repository.list(businessId, from.atStartOfDay(TimeConfig.BUSINESS_ZONE).toInstant(),
-                to.plusDays(1).atStartOfDay(TimeConfig.BUSINESS_ZONE).toInstant(), statusFilter(statuses));
+        List<AppointmentView> items = repository.list(businessId, from.atStartOfDay(TimeConfig.BUSINESS_ZONE).toInstant(),
+                to.plusDays(1).atStartOfDay(TimeConfig.BUSINESS_ZONE).toInstant(), statusFilter(statuses), LIST_LIMIT + 1);
+        if (items.size() > LIST_LIMIT) {
+            throw FieldErrors.invalid("to", "range_too_large");
+        }
+        return items;
     }
 
     /** Streams scheduled appointments with {@code startsAt} in {@code [from, to)}, sorted by {@code startsAt} (PROFILE-05 conflicts). */
@@ -93,12 +103,15 @@ public class AppointmentService {
 
     /**
      * @throws ApiException {@code 404 CLIENT_NOT_FOUND} (another business's {@code clientId}), {@code 404 SERVICE_NOT_FOUND},
-     *         {@code 409 APPOINTMENT_OVERLAP}
+     *         {@code 409 APPOINTMENT_OVERLAP}, {@code 422 APPOINTMENT_LIMIT}
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AppointmentView create(UUID businessId, UUID actorUserId, NewAppointment input) {
         repository.lockBusiness(businessId);
         Instant now = clock.instant();
+        if (input.startsAt().isAfter(now)) {
+            checkFutureLimit(businessId, now);
+        }
         String serviceName = input.serviceName();
         Integer duration = input.durationMinutes();
         BigDecimal price = input.priceAmount();
@@ -133,6 +146,12 @@ public class AppointmentService {
         repository.lockBusiness(businessId);
     }
 
+    /** TECH-44: whether the master already has {@link #FUTURE_LIMIT} scheduled future appointments. Call after {@link #lockBusiness}. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean futureLimitReached(UUID businessId, Instant now) {
+        return repository.countFuture(businessId, now, FUTURE_LIMIT) >= FUTURE_LIMIT;
+    }
+
     /**
      * BOOKING-02 rules 12–13, in the caller's transaction after {@link #lockBusiness} and the slot check: finds or creates
      * the client by phone, inserts a scheduled online appointment with the service snapshot. A known client keeps its
@@ -155,7 +174,7 @@ public class AppointmentService {
 
     /**
      * @throws ApiException {@code 404 NOT_FOUND}, {@code 404 CLIENT_NOT_FOUND}, {@code 404 SERVICE_NOT_FOUND},
-     *         {@code 409 APPOINTMENT_NOT_EDITABLE}, {@code 409 APPOINTMENT_OVERLAP}
+     *         {@code 409 APPOINTMENT_NOT_EDITABLE}, {@code 409 APPOINTMENT_OVERLAP}, {@code 422 APPOINTMENT_LIMIT}
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public AppointmentView update(UUID businessId, UUID id, AppointmentChanges changes) {
@@ -190,12 +209,17 @@ public class AppointmentService {
         price = changes.priceAmount() == null ? price : changes.priceAmount();
         Instant startsAt = changes.startsAt() == null ? current.startsAt() : changes.startsAt();
         Instant endsAt = startsAt.plus(duration, ChronoUnit.MINUTES);
+        Instant now = clock.instant();
+        // A past scheduled appointment moved into the future is one more future appointment (TECH-44).
+        if (startsAt.isAfter(now) && !current.startsAt().isAfter(now)) {
+            checkFutureLimit(businessId, now);
+        }
         // Only a moved or resized appointment is checked: editing the notes of one that was saved with allowOverlap must work.
         if (!startsAt.equals(current.startsAt()) || !endsAt.equals(current.endsAt())) {
             checkOverlap(businessId, startsAt, endsAt, id, changes.allowOverlap());
         }
         repository.update(businessId, id, clientId, serviceId, serviceName, duration, price, startsAt, endsAt,
-                changes.setNotes() ? changes.notes() : current.notes(), clock.instant());
+                changes.setNotes() ? changes.notes() : current.notes(), now);
         return repository.find(businessId, id).orElseThrow();
     }
 
@@ -240,6 +264,12 @@ public class AppointmentService {
             }
         }
         return filter;
+    }
+
+    private void checkFutureLimit(UUID businessId, Instant now) {
+        if (futureLimitReached(businessId, now)) {
+            throw new ApiException(HttpStatus.UNPROCESSABLE_CONTENT, ErrorCode.APPOINTMENT_LIMIT, "Too many future appointments");
+        }
     }
 
     /** Rule 5. Details carry ids and times only, never client data. */

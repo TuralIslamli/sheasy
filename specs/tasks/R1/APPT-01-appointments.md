@@ -28,7 +28,7 @@ The calendar is the core of R1: the master creates, edits and cancels appointmen
    5. A PATCH whose values equal the current ones → `200`, `updated_at` is set to now.
    6. The composite FKs of `data-models.md` §9 (`(business_id, client_id)`, `(business_id, service_id)`) make a cross-business reference impossible in the database as well.
 8. Status transitions: scheduled→completed|no_show only if `startsAt ≤ now`; scheduled→cancelled any time; completed↔no_show; completed|no_show→scheduled (no overlap check: the time is already taken by this appointment, D-73); cancelled → nothing. Else `409 INVALID_STATUS_TRANSITION` with `details.from`, `details.to`. Same status → `200` no change. Set `status_changed_at`; `cancelled_at` when cancelled. No automatic status changes (D-41).
-9. List: `from`, `to` local dates (Asia/Baku), `to ≥ from`, `to − from ≤ 62` days → else `400 VALIDATION_ERROR`; includes appointments with `startsAt` in `[from 00:00, to+1 00:00)` local; `status` filter comma-separated valid values; sort `startsAt` asc.
+9. List: `from`, `to` local dates (Asia/Baku), `to ≥ from`, `to − from ≤ 62` days → else `400 VALIDATION_ERROR`; includes appointments with `startsAt` in `[from 00:00, to+1 00:00)` local; `status` filter comma-separated valid values; sort `startsAt` asc. More than 5000 appointments after the filter → `400 VALIDATION_ERROR` `{field: to, code: range_too_large}` (TECH-44).
 10. All writes take the per-business lock (`businesses FOR UPDATE`) so overlap checks are consistent with online bookings.
 11. Response `client` = `{id, name, phoneNumber}`; `bookedName` returned as stored.
 

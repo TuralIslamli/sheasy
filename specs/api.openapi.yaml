@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Sheasy API
-  version: 0.5.2
+  version: 0.5.3
   description: |
     Source-of-truth API contract for Sheasy. Version 0.5.x = Release 1 (R1) scope, see `specs/release-1.md`.
 
@@ -52,6 +52,14 @@ info:
     - `MeResponse`: `phoneNumber` removed; `email`, `emailIsPrivateRelay`, `signInMethods` added. `MasterProfile.contactPhone` (not verified) and
       `UpdateProfileRequest.contactPhone`; readiness item `contact_phone` (D-56, D-44).
     - `PHONE_NOT_ALLOWED` now applies only to the client phone of an online booking.
+
+    Changes vs 0.5.2 (2026-12-22, TECH-44; additive, no schema shape changes):
+    - Technical cap (not a tariff limit, D-45) of 2000 scheduled future appointments (`startsAt > now`) per master. `POST /v1/appointments`
+      with a future `startsAt`, or `PATCH /v1/appointments/{appointmentId}` that moves a past appointment into the future, when the master
+      already has 2000 → `422 APPOINTMENT_LIMIT` without `details`. Online booking at the cap → `429 BOOKING_LIMIT_REACHED` (limit `future`, only logged).
+    - New error code `APPOINTMENT_LIMIT`.
+    - `GET /v1/appointments` returns at most 5000 appointments (all statuses, after the `status` filter); more in the range →
+      `400 VALIDATION_ERROR` with `{field: to, code: range_too_large}` — narrow the range or the `status` filter (Leyla F-1).
 
     Changes vs 0.5.1 (2026-12-22, documentation of decided and built behaviour; no schema shape changes, no new error codes):
     - Person names (D-123, TECH-47): `NewClientInput.name`, `UpdateClientRequest.name`, `CreatePublicBookingRequest.clientName` follow the same
@@ -1106,7 +1114,7 @@ paths:
         - name: to
           in: query
           required: true
-          description: Inclusive; `to - from` ≤ 62 days.
+          description: "Inclusive; `to - from` ≤ 62 days. More than 5000 appointments in the range (after the `status` filter) → `400 VALIDATION_ERROR` `{field: to, code: range_too_large}` (TECH-44)."
           schema:
             type: string
             format: date
@@ -1166,6 +1174,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: APPOINTMENT_LIMIT (2000 scheduled future appointments, TECH-44)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
   /v1/appointments/{appointmentId}:
     parameters:
       - $ref: "#/components/parameters/AppointmentId"
@@ -1213,6 +1227,12 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
           description: APPOINTMENT_NOT_EDITABLE | APPOINTMENT_OVERLAP
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "422":
+          description: APPOINTMENT_LIMIT (a past appointment moved into the future at 2000 scheduled future appointments, TECH-44)
           content:
             application/json:
               schema:
@@ -1503,7 +1523,8 @@ paths:
       description: |
         Creates appointment (status scheduled, source online), finds or creates the client by phone, then (after commit) sends push to the master.
         Limits (D-48): L1 2 active future online bookings per phone per master; L2 5 per phone / 24 h; L3 5 per X-Device-Id / 24 h;
-        L4 10 POSTs per IP / 60 min and 30 / 24 h; L5 20 per master / 24 h; L7 3 per (IP, master) / 24 h.
+        L4 10 POSTs per IP / 60 min and 30 / 24 h; L5 20 per master / 24 h; L7 3 per (IP, master) / 24 h;
+        the master already has 2000 scheduled future appointments (TECH-44, limit `future`).
         Every limit returns the same `429 BOOKING_LIMIT_REACHED` without `details` and with `Retry-After: 3600`; the limit type is only logged.
         When backend flag `BOOKING_CAPTCHA_ENABLED=true` (`PublicMaster.captchaRequired`), `captchaToken` (Cloudflare Turnstile) is required.
         There is no endpoint for the client to cancel or reschedule (D-44); the confirmation contains the master's phone.
@@ -1714,7 +1735,7 @@ components:
             INVALID_REFRESH_TOKEN, LEGAL_VERSION_MISMATCH,
             SLUG_INVALID, SLUG_RESERVED, SLUG_TAKEN, SLUG_CHANGE_LIMIT, WORKING_HOURS_INVALID, DAY_OFF_INVALID, DAY_OFF_OVERLAP, DAY_OFF_LIMIT,
             SERVICE_NAME_EXISTS, SERVICE_NOT_FOUND, CLIENT_NOT_FOUND, CLIENT_PHONE_EXISTS,
-            APPOINTMENT_OVERLAP, APPOINTMENT_NOT_EDITABLE, INVALID_STATUS_TRANSITION,
+            APPOINTMENT_OVERLAP, APPOINTMENT_NOT_EDITABLE, APPOINTMENT_LIMIT, INVALID_STATUS_TRANSITION,
             MASTER_NOT_FOUND, BOOKING_UNAVAILABLE, SLOT_UNAVAILABLE, BOOKING_LIMIT_REACHED, BOOKING_REJECTED, CONSENT_REQUIRED, CAPTCHA_INVALID, IDEMPOTENCY_CONFLICT.
         message:
           type: string

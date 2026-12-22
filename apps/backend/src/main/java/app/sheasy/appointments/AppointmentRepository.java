@@ -57,15 +57,19 @@ class AppointmentRepository {
         return jdbc.query(SELECT + "WHERE a.business_id = ? AND a.id = ?", VIEW, businessId, id).stream().findFirst();
     }
 
-    /** Appointments with {@code startsAt} in {@code [from, to)}, sorted by {@code startsAt}; {@code statuses} are valid enum names. */
-    List<AppointmentView> list(UUID businessId, Instant from, Instant to, Collection<AppointmentStatus> statuses) {
+    /**
+     * Appointments with {@code startsAt} in {@code [from, to)}, sorted by {@code startsAt}, at most {@code limit} rows;
+     * {@code statuses} are valid enum names.
+     */
+    List<AppointmentView> list(UUID businessId, Instant from, Instant to, Collection<AppointmentStatus> statuses, int limit) {
         List<Object> args = new ArrayList<>(List.of(businessId, Timestamp.from(from), Timestamp.from(to)));
         StringBuilder sql = new StringBuilder(SELECT).append("WHERE a.business_id = ? AND a.starts_at >= ? AND a.starts_at < ?");
         if (!statuses.isEmpty()) {
             sql.append(" AND a.status IN (").append(String.join(",", statuses.stream().map(s -> "?").toList())).append(")");
             statuses.forEach(status -> args.add(status.name()));
         }
-        return jdbc.query(sql.append(" ORDER BY a.starts_at, a.id").toString(), VIEW, args.toArray());
+        args.add(limit);
+        return jdbc.query(sql.append(" ORDER BY a.starts_at, a.id LIMIT ?").toString(), VIEW, args.toArray());
     }
 
     /**
@@ -89,6 +93,12 @@ class AppointmentRepository {
                 rs.getObject("client_id", UUID.class), rs.getString("name"), rs.getString("phone_number"),
                 rs.getString("service_name"), rs.getString("source"), rs.getObject("starts_at", OffsetDateTime.class).toInstant(),
                 rs.getObject("ends_at", OffsetDateTime.class).toInstant())));
+    }
+
+    /** Scheduled appointments with {@code startsAt > now}, counted up to {@code cap} (TECH-44). */
+    int countFuture(UUID businessId, Instant now, int cap) {
+        return jdbc.queryForObject("SELECT count(*) FROM (SELECT 1 FROM appointments WHERE business_id = ? "
+                + "AND status = 'scheduled' AND starts_at > ? LIMIT ?) f", Integer.class, businessId, Timestamp.from(now), cap);
     }
 
     /** Non-cancelled appointments that overlap {@code [startsAt, endsAt)}, except {@code exceptId} (may be {@code null}). */
