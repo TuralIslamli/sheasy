@@ -38,7 +38,9 @@ export function UnavailablePage({
             {initials(name)}
           </span>
           <span className="flex min-w-0 flex-col">
-            <h1 className="text-2xl font-bold">{name}</h1>
+            <h1 className="text-2xl font-bold">
+              <bdi>{name}</bdi>
+            </h1>
             {sectors && sectors.length > 0 && (
               <span className="text-sm text-secondary">
                 {sectors.map((s) => t(`sectors.${s}`)).join(' · ')}
