@@ -65,8 +65,8 @@ TEST_REDIS_URL=redis://127.0.0.1:6379 \
 | `TRUSTED_PROXY_HOPS` | `0` | required |
 | `EMAIL_PROVIDER` (`stub` in dev/test), `SUPPORT_EMAIL`, `TERMS_VERSION`, `PRIVACY_POLICY_VERSION` | dev values | required |
 | `EMAIL_PROVIDER_API_KEY` (secret) | empty | required unless `EMAIL_PROVIDER=stub` |
-| `GOOGLE_CLIENT_IDS` (comma-separated: iOS client id, server client id) | empty | required |
-| `APPLE_BUNDLE_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` (`.p8`), `APPLE_TOKEN_ENC_KEY` (32 random bytes) | empty | required (secrets) |
+| `GOOGLE_CLIENT_IDS` (comma-separated: iOS client id, server client id) | empty | optional until AUTH-02 (Google sign-in) is in the code |
+| `APPLE_BUNDLE_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` (`.p8`), `APPLE_TOKEN_ENC_KEY` (32 random bytes) | empty | secrets; optional until AUTH-02 (Apple sign-in) is in the code (D-109) |
 | `EMAIL_HTTP_PROVIDER_NAME`, `EMAIL_HTTP_URL` (HTTP email adapter; `EMAIL_PROVIDER` must equal the name) | empty | required unless `EMAIL_PROVIDER=stub`; any other `EMAIL_PROVIDER` fails startup |
 | `EMAIL_FROM`, `EMAIL_DAILY_CAP` | `Sheasy <no-reply@sheasy.az>`, `500` | same defaults; runtime override of the cap: Redis `cfg:email_daily_cap` (1–100000, re-read ≤ 60 s) |
 | `OTP_ADDR_HOURLY`, `OTP_ADDR_DAILY`, `OTP_IP_HOURLY`, `OTP_IP_DAILY`, `OTP_VERIFY_IP_HOURLY`, `OTP_USER_DAILY`, `SOCIAL_IP_15MIN` | `5`, `10`, `10`, `30`, `30`, `5`, `20` | same defaults; each an integer ≥ 1, else startup fails naming the variable |
