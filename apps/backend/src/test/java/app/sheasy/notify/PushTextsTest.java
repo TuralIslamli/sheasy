@@ -8,6 +8,8 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZonedDateTime;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** NOTIFY-02 rules 3–4: titles, relative days, month names in Asia/Baku, 30-character cut. */
 class PushTextsTest {
@@ -73,5 +75,25 @@ class PushTextsTest {
         String emojiAt31 = "a".repeat(30) + "😀";
         assertThat(PushTexts.cut(emojiAt31)).isEqualTo("a".repeat(30) + "…");
         assertThat(PushTexts.cut(emojiAt31)).doesNotContain("\uD83D");
+    }
+
+    private static final String ENGLAND = "🏴\uDB40\uDC67\uDB40\uDC62\uDB40\uDC65\uDB40\uDC6E\uDB40\uDC67\uDB40\uDC7F";
+
+    /** TECH-69: the cut counts visible characters, so the 30th is kept whole and the 31st is dropped whole. */
+    @ParameterizedTest
+    @ValueSource(strings = {"🇦🇿", "👩\u200D🦰", "🙂\u200D↔\uFE0F", "👍🏽", "👩🏽\u200D💻", ENGLAND, "s\u0327", "e\u0323\u0302", "❤\uFE0F"})
+    void aCompositeCharacterIsNeverSplit(String character) {
+        String last = "a".repeat(29) + character;
+        assertThat(PushTexts.cut(last)).isEqualTo(last);
+        assertThat(PushTexts.cut(last + "b")).isEqualTo(last + "…");
+        assertThat(PushTexts.cut("a".repeat(30) + character)).isEqualTo("a".repeat(30) + "…");
+        assertThat(PushTexts.cut(character.repeat(30))).isEqualTo(character.repeat(30));
+        assertThat(PushTexts.cut(character.repeat(31))).isEqualTo(character.repeat(30) + "…");
+    }
+
+    /** Neighbouring flags are pairs of the same kind of letters: the cut stays between the pairs. */
+    @Test
+    void flagsInARowAreCutBetweenFlags() {
+        assertThat(PushTexts.cut("a".repeat(29) + "🇦🇿🇹🇷")).isEqualTo("a".repeat(29) + "🇦🇿…");
     }
 }
