@@ -47,11 +47,12 @@ class RequiredConfigGuardTest {
 
     /** SUP-T0 S-SEC-5: no support actor list in stg/prod → startup fails naming SUPPORT_ACTORS. */
     @org.junit.jupiter.params.ParameterizedTest
-    @org.junit.jupiter.params.provider.ValueSource(strings = {"prod", "stg"})
-    void supportActorsAreRequiredInDeployedProfiles(String profile) {
+    @org.junit.jupiter.params.provider.CsvSource(delimiter = '|', value = {"prod|''", "stg|''", "prod|' , '", "stg|,",
+            "prod|' ,, '"})
+    void supportActorsAreRequiredInDeployedProfiles(String profile, String actors) {
         MockEnvironment env = prod();
         env.setActiveProfiles(profile);
-        env.setProperty("SUPPORT_ACTORS", "");
+        env.setProperty("SUPPORT_ACTORS", actors);
         assertThatThrownBy(() -> guard.postProcessEnvironment(env, null))
                 .hasMessageContaining("Missing required configuration").hasMessageContaining("SUPPORT_ACTORS");
     }

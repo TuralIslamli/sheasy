@@ -4,9 +4,12 @@ import static app.sheasy.auth.EmailCodeLimitsTest.assertError;
 import static app.sheasy.auth.EmailCodeLimitsTest.assertRateLimited;
 import static app.sheasy.auth.EmailCodeLimitsTest.retryAfter;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 import app.sheasy.auth.email.EmailMessage;
+import app.sheasy.common.error.ApiException;
+import app.sheasy.common.error.ErrorCode;
 import app.sheasy.support.SpecSchemaContract;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.sql.Timestamp;
@@ -15,6 +18,8 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -48,6 +53,9 @@ class AccountDeletionTest extends AuthIntegrationTest {
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    AccountDeletionService deletions;
 
     @AfterEach
     void restoreRedis() {
@@ -347,6 +355,50 @@ class AccountDeletionTest extends AuthIntegrationTest {
             }
         }
         assertThat(userExists(a.id())).isFalse();
+    }
+
+    /** Leyla L-2: an email change committed while the in-app deletion waits for the user row locks the deletion. */
+    @Test
+    void emailChangeCommittedWhileInAppDeletionWaitsForTheRowLocksIt() throws Exception {
+        Account a = account();
+        String body = codeBody(requestCodeOk(a.token()), lastCode(a.email()));
+        CompletableFuture<MvcResult> deletion = new CompletableFuture<>();
+
+        holdingUserRow(a.id(), () -> logEmailChange(a.id(), clock.instant()), () -> {
+            CompletableFuture.runAsync(() -> {
+                try {
+                    deletion.complete(delete(a.token(), body));
+                } catch (Throwable e) {
+                    deletion.completeExceptionally(e);
+                }
+            });
+            awaitLockWaiter(jdbc);
+        });
+
+        assertError(deletion.get(10, TimeUnit.SECONDS), 409, "DELETE_LOCKED_RECENT_EMAIL_CHANGE");
+        assertThat(userExists(a.id())).isTrue();
+    }
+
+    /** Leyla L-2, support variant (SUP-T4 uses the same delete transaction). */
+    @Test
+    void emailChangeCommittedWhileSupportDeletionWaitsForTheRowLocksIt() throws Exception {
+        Account a = account();
+        CompletableFuture<AccountDeletionService.Deletion> deletion = new CompletableFuture<>();
+
+        holdingUserRow(a.id(), () -> logEmailChange(a.id(), clock.instant()), () -> {
+            CompletableFuture.runAsync(() -> {
+                try {
+                    deletion.complete(deletions.deleteBySupport(a.id(), () -> { }));
+                } catch (Throwable e) {
+                    deletion.completeExceptionally(e);
+                }
+            });
+            awaitLockWaiter(jdbc);
+        });
+
+        assertThatThrownBy(() -> deletion.get(10, TimeUnit.SECONDS)).cause().isInstanceOfSatisfying(ApiException.class,
+                e -> assertThat(e.code()).isEqualTo(ErrorCode.DELETE_LOCKED_RECENT_EMAIL_CHANGE));
+        assertThat(userExists(a.id())).isTrue();
     }
 
     @Test

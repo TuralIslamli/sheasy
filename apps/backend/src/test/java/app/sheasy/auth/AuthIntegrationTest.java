@@ -16,6 +16,9 @@ import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
@@ -25,7 +28,9 @@ import org.springframework.data.redis.connection.RedisConnection;
 import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** Clean Redis, stub sender and cap cache before every test; helpers for the email sign-in flow. */
 abstract class AuthIntegrationTest extends IntegrationTest {
@@ -38,6 +43,9 @@ abstract class AuthIntegrationTest extends IntegrationTest {
 
     @Autowired
     StringRedisTemplate redis;
+
+    @Autowired
+    TransactionTemplate transactions;
 
     @Autowired
     EmailSender emailSender;
@@ -151,5 +159,47 @@ abstract class AuthIntegrationTest extends IntegrationTest {
                 id, email);
         createBusiness(id);
         return id;
+    }
+
+    /**
+     * Runs {@code inTransaction} in a transaction on another thread (row of {@code user} locked {@code FOR UPDATE}
+     * first) and commits it only after {@code whileHeld} has run here.
+     */
+    void holdingUserRow(UUID user, Runnable inTransaction, ThrowingRunnable whileHeld) throws Exception {
+        CountDownLatch locked = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        CompletableFuture<Void> holder = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
+            jdbc.queryForList("SELECT 1 FROM users WHERE id = ? FOR UPDATE", user);
+            inTransaction.run();
+            locked.countDown();
+            try {
+                assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
+            } catch (InterruptedException e) {
+                throw new IllegalStateException(e);
+            }
+        }));
+        assertThat(locked.await(10, TimeUnit.SECONDS)).isTrue();
+        try {
+            whileHeld.run();
+        } finally {
+            release.countDown();
+            holder.get(10, TimeUnit.SECONDS);
+        }
+    }
+
+    /** Waits until some session of this database waits for a lock (the request under test reached the locked row). */
+    static void awaitLockWaiter(JdbcTemplate jdbc) throws InterruptedException {
+        for (int i = 0; i < 200; i++) {
+            if (jdbc.queryForObject("SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' "
+                    + "AND datname = current_database()", Integer.class) > 0) {
+                return;
+            }
+            Thread.sleep(50);
+        }
+        throw new AssertionError("nobody waits for the row lock");
+    }
+
+    interface ThrowingRunnable {
+        void run() throws Exception;
     }
 }
