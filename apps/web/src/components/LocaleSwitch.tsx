@@ -17,7 +17,8 @@ export function LocaleSwitch() {
     document.cookie = `${localeCookie}=${locale}; path=/; max-age=31536000; samesite=lax`;
     const segments = pathname.split('/');
     segments[1] = locale; // replace locale segment
-    router.replace(segments.join('/'));
+    // Keep `?step=` so the client stays on the same booking step (TECH-39).
+    router.replace(segments.join('/') + window.location.search);
   };
 
   return (

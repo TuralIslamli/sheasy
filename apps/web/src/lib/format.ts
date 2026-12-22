@@ -34,6 +34,19 @@ export function formatDuration(minutes: number, locale: Locale): string {
   return `${h} ${units.h} ${m} ${units.m}`;
 }
 
+// Chrome/Android ship ICU without `az` data (Intl gives "M12 22, Tue"), and
+// the server (full ICU) and browser would disagree, so AZ names are ours.
+// Same strings as full-ICU `az-AZ` (Node, Safari).
+const AZ_MONTHS = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avqust', 'sentyabr', 'oktyabr', 'noyabr', 'dekabr'];
+const AZ_WEEKDAYS = ['bazar', 'bazar ertəsi', 'çərşənbə axşamı', 'çərşənbə', 'cümə axşamı', 'cümə', 'şənbə'];
+const AZ_WEEKDAYS_SHORT = ['B.', 'B.E.', 'Ç.A.', 'Ç.', 'C.A.', 'C.', 'Ş.'];
+
+/** YYYY-MM-DD → [month index 0–11, weekday index 0 = Sunday]. */
+function azParts(date: string): [number, number] {
+  const [y, m, d] = date.split('-').map(Number);
+  return [m - 1, new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+}
+
 const INTL_LOCALE: Record<Locale, string> = {
   az: 'az-AZ',
   ru: 'ru-RU',
@@ -46,6 +59,10 @@ const INTL_LOCALE: Record<Locale, string> = {
  * (the backend already returns Asia/Baku local dates).
  */
 export function formatLongDate(date: string, locale: Locale): string {
+  if (locale === 'az') {
+    const [month, weekday] = azParts(date);
+    return `${dayOfMonth(date)} ${AZ_MONTHS[month]}, ${AZ_WEEKDAYS[weekday]}`;
+  }
   const [y, m, d] = date.split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
   return new Intl.DateTimeFormat(INTL_LOCALE[locale], {
@@ -74,6 +91,7 @@ export function dayOfMonth(date: string): number {
 
 /** Short weekday label for the date strip, e.g. "çər" / "Tue". */
 export function formatWeekday(date: string, locale: Locale): string {
+  if (locale === 'az') return AZ_WEEKDAYS_SHORT[azParts(date)[1]];
   const [y, m, d] = date.split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
   return new Intl.DateTimeFormat(INTL_LOCALE[locale], {
@@ -89,6 +107,7 @@ export function formatMonthRange(
   locale: Locale,
 ): string {
   const fmt = (date: string, opts: Intl.DateTimeFormatOptions) => {
+    if (locale === 'az' && opts.month) return AZ_MONTHS[azParts(date)[0]];
     const [y, m, d] = date.split('-').map(Number);
     const dt = new Date(Date.UTC(y, m - 1, d));
     return new Intl.DateTimeFormat(INTL_LOCALE[locale], {

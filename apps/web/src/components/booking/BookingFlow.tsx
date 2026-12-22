@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
 import { AlertTriangle, ChevronLeft } from 'lucide-react';
@@ -21,6 +21,11 @@ import { ServiceList } from './ServiceList';
 import { TimeStep } from './TimeStep';
 import { BookingForm, type SubmitBanner } from './BookingForm';
 import { Confirmation } from './Confirmation';
+import { todayInBaku } from './dates';
+
+// useLayoutEffect warns during SSR in React 18; it only matters in the browser.
+const useClientLayoutEffect =
+  typeof window === 'undefined' ? useEffect : useLayoutEffect;
 
 type Step = 1 | 2 | 3;
 
@@ -45,6 +50,39 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
   const [service, setService] = useState<PublicService | null>(null);
   const [slot, setSlot] = useState<PublicSlot | null>(null);
   const [slotDate, setSlotDate] = useState<string | null>(null);
+
+  // TECH-39: a language switch changes the [locale] segment, which remounts
+  // this component. The selection (no PII) is kept in sessionStorage per slug
+  // and restored before paint, so the client stays on the same step.
+  const storageKey = `sheasy:booking:${master.slug}`;
+  const [restored, setRestored] = useState(false);
+  useClientLayoutEffect(() => {
+    try {
+      const saved = JSON.parse(sessionStorage.getItem(storageKey) ?? 'null');
+      const s = master.services.find((x) => x.id === saved?.serviceId);
+      if (s) {
+        setService(s);
+        if (saved.slot?.startsAt && saved.slotDate >= todayInBaku()) {
+          setSlot(saved.slot);
+          setSlotDate(saved.slotDate);
+        }
+      }
+    } catch {
+      // storage unavailable or corrupt: start from step 1
+    }
+    setRestored(true);
+  }, [storageKey, master.services]);
+  useEffect(() => {
+    if (!restored) return; // do not overwrite the saved selection before it is read
+    try {
+      sessionStorage.setItem(
+        storageKey,
+        JSON.stringify({ serviceId: service?.id, slot, slotDate }),
+      );
+    } catch {
+      // private mode / quota: progress is just not kept across a language switch
+    }
+  }, [restored, storageKey, service, slot, slotDate]);
 
   const [submitting, setSubmitting] = useState(false);
   const [banner, setBanner] = useState<SubmitBanner>(null);
@@ -106,6 +144,11 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
     setSlotDate(date);
   };
 
+  const handleSlotGone = useCallback(() => {
+    setSlot(null);
+    setSlotDate(null);
+  }, []);
+
   const handleContinue = () => {
     if (!slot) return;
     setBanner(null);
@@ -150,6 +193,11 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
         idempotencyKey.current,
       );
       setConfirmation(data);
+      try {
+        sessionStorage.removeItem(storageKey);
+      } catch {
+        // ignore
+      }
       // New top-level screen; a fresh key for any future attempt.
       idempotencyKey.current = null;
     } catch (err) {
@@ -277,6 +325,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
           selectedSlot={slot}
           selectedSlotDate={slotDate}
           onSelectSlot={handleSelectSlot}
+          onSlotGone={handleSlotGone}
           onContinue={handleContinue}
           refreshToken={refreshToken}
         />
