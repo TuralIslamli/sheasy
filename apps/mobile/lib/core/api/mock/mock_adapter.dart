@@ -119,7 +119,8 @@ class MockAdapter implements HttpClientAdapter {
     'GET /v1/me/working-hours': (_) => (200, _workingHours(), null),
     // UI-28 slug management. A few reserved/taken examples for manual QA.
     'GET /v1/me/profile/slug-availability': (o) {
-      final value = (o.uri.queryParameters['value'] ?? '').toLowerCase();
+      final value = o.uri.queryParameters['slug']?.toLowerCase();
+      if (value == null) return (400, _error('VALIDATION_ERROR'), null);
       if (value.length < 3 || value.length > 30 ||
           !RegExp(r'^[a-z0-9-]+$').hasMatch(value)) {
         return (200, {'available': false, 'reason': 'invalid'}, null);
