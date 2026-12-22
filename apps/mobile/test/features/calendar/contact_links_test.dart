@@ -69,6 +69,9 @@ void main() {
         'Leyla (qonşu)',
         'Ayşə-Nur',
         'Əli',
+        'Aysel',
+        'Əli Məmmədov',
+        'Aysel (2) 1234',
         'Aysel 🌸',
         'Aysel 123456',
         'Dr. Leyla',
@@ -89,6 +92,12 @@ void main() {
         '+994-55-123-45-67',
         '055–123–45–67',
         '٠٥٥١٢٣٤',
+        'win．az',
+        'win。az',
+        'win｡az',
+        'ali＠x',
+        'win／az',
+        '050(12)34(56)78',
       ]) {
         expect(ReminderText.looksLikeContact(name), isTrue, reason: name);
       }
