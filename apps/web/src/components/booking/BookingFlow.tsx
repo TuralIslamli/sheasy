@@ -74,6 +74,9 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
       const s = (e.state?.step as Step) ?? 1;
       setStep(s);
       setBanner(null);
+      // A server field error belongs to the form left behind: a reopened
+      // form starts clean.
+      setServerFieldErrors({});
       // The slot-taken toast is kept: when the user is sent back to step 2
       // after SLOT_UNAVAILABLE, the toast must stay visible.
     };

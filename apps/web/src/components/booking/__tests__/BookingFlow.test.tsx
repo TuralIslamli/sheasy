@@ -231,6 +231,30 @@ describe('BookingFlow', () => {
     ).toBeEnabled();
   });
 
+  it('drops the server name error after going back a step and reopening the form', async () => {
+    fetchSlots.mockImplementation(slotsImpl);
+    createBooking.mockRejectedValue(
+      new ApiError(400, 'VALIDATION_ERROR', 'Request is invalid', {
+        fields: [{ field: 'clientName', code: 'too_short' }],
+      }),
+    );
+    await openForm();
+    await fillAndSubmit();
+    await screen.findByText('Adınızı düzgün daxil edin');
+
+    window.history.back();
+    await userEvent.click(await screen.findByRole('option', { name: '12:00' }));
+    await screen.findByText('Məlumatlarınız');
+
+    expect(
+      screen.queryByText('Adınızı düzgün daxil edin'),
+    ).not.toBeInTheDocument();
+    expect(screen.getByLabelText('Adınız')).toHaveAttribute(
+      'aria-invalid',
+      'false',
+    );
+  });
+
   it('on VALIDATION_ERROR without known fields shows a check-details text', async () => {
     fetchSlots.mockImplementation(slotsImpl);
     createBooking.mockRejectedValue(new ApiError(400, 'VALIDATION_ERROR'));
