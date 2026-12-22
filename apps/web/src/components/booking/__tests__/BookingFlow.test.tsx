@@ -327,7 +327,7 @@ describe('BookingFlow', () => {
       await userEvent.click(await screen.findByRole('button', { name: 'Yenidən cəhd et' }));
 
       expect(
-        await screen.findByText(/ustaya zəng edin/),
+        await screen.findByText(/ustaya özünüz bildiyiniz yolla yazın/),
       ).toBeInTheDocument();
       expect(screen.getByText('Məlumatlarınız')).toBeInTheDocument();
       expect(
