@@ -292,11 +292,25 @@ class SlugApiTest extends IntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"Əə", "Sheasy Team", "Support Team", "Kapital Bank"})
+    @ValueSource(strings = {"Əə", "Support Team"})
     void tooShortOrReservedByPrefixNameKeepsTheRandomSlug(String name) throws Exception {
         Master master = master();
         String random = slugOf(master);
         setName(master, name);
+        assertThat(slugOf(master)).isEqualTo(random);
+    }
+
+    /** TECH-17: a name with a brand token is rejected by the profile before the slug, so the random slug stays. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Sheasy Team", "Kapital Bank"})
+    void brandNameIsRejectedAndKeepsTheRandomSlug(String name) throws Exception {
+        Master master = master();
+        String random = slugOf(master);
+        MvcResult result = mvc.perform(patch("/v1/me/profile").header(HttpHeaders.AUTHORIZATION, "Bearer " + token(master))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"displayName\":\"" + name + "\"}")).andReturn();
+        String body = result.getResponse().getContentAsString();
+        assertThat(result.getResponse().getStatus()).as(body).isEqualTo(400);
+        assertThat(body).contains("\"field\":\"displayName\"", "\"code\":\"reserved\"");
         assertThat(slugOf(master)).isEqualTo(random);
     }
 
