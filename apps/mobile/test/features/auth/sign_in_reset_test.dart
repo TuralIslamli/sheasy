@@ -120,9 +120,8 @@ void main() {
     expect(ofA(), findsWidgets); // header and the name field
     expect(find.byType(TextField), findsWidgets);
 
-    // Settings → «Çıxış»: wipe, invalidate /me, Sign-in replaces everything.
+    // Settings → «Çıxış»: wipe, Sign-in replaces everything.
     await c.read(sessionProvider.notifier).signOutLocally();
-    c.invalidate(meProvider);
     await show(const Text('sign-in'));
 
     final signingIn = signIn('b@sheasy.az', 'acc-b', 'ref-b');

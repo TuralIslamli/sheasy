@@ -20,6 +20,7 @@ import 'package:sheasy/features/settings/presentation/settings_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/api/fake_backend.dart';
+import 'features/online_booking/online_booking_harness.dart' show meJson;
 import 'test_me.dart';
 
 class _NoDiskCache extends SecureCache {
@@ -28,11 +29,13 @@ class _NoDiskCache extends SecureCache {
   Future<void> wipe() async => wiped = true;
 }
 
+/// With [api]: the real `/v1/me` and the real session expiry, over [api].
 Future<ProviderContainer> _pumpApp(WidgetTester tester, _NoDiskCache cache,
     {bool dark = true,
     bool signedIn = true,
     bool keepStorage = false,
-    MeResponse? me}) async {
+    MeResponse? me,
+    FakeBackend? api}) async {
   SharedPreferences.setMockInitialValues({'sheasy_dark': dark});
   if (!keepStorage) {
     FlutterSecureStorage.setMockInitialValues({
@@ -46,12 +49,15 @@ Future<ProviderContainer> _pumpApp(WidgetTester tester, _NoDiskCache cache,
       ));
   await tester.pumpWidget(ProviderScope(
     overrides: [
-      me == null ? meOverride : meProvider.overrideWith((ref) async => me),
+      if (api == null)
+        me == null ? meOverride : meProvider.overrideWith((ref) async => me),
       secureCacheProvider.overrideWithValue(cache),
       apiClientProvider.overrideWith((ref) => buildApiDio(
           store: ref.watch(sessionStoreProvider),
-          onSessionExpired: () async {},
-          adapter: legal,
+          onSessionExpired: api == null
+              ? () async {}
+              : () => ref.read(sessionProvider.notifier).expire(),
+          adapter: api ?? legal,
           debug: false)),
     ],
     child: const SheasyApp(),
@@ -145,6 +151,51 @@ void main() {
     expect(find.byType(MainShell), findsNothing);
     await _drain(tester);
   });
+
+  // Nigar, PR #202: leaving refetched /v1/me without a token while Home was
+  // still under Sign-in → 401 → «Sessiyanın vaxtı bitib» after a normal exit.
+  for (final (exit, toast) in [
+    ('Çıxış', null),
+    ('Bütün cihazlardan çıx', 'Bütün cihazlardan çıxış edildi'),
+  ]) {
+    testWidgets('«$exit»: no /v1/me without a token, no session_expired',
+        (tester) async {
+      final me = meJson(onboardedMe);
+      (me['profile']! as Map)['onboardingCompletedAt'] = '2026-12-01T00:00:00Z';
+      final api = FakeBackend((o) async {
+        if (o.path.startsWith('/v1/public/')) {
+          return (200, {'termsVersion': '2026-12-01', 'privacyPolicyVersion': '2026-12-01'});
+        }
+        if (o.headers['Authorization'] == null) return (401, err('UNAUTHORIZED'));
+        return o.path == '/v1/me' ? (200, me) : (200, <String, Object>{});
+      });
+      final container = await _pumpApp(tester, _NoDiskCache(), api: api);
+      expect(find.byType(MainShell), findsOneWidget);
+      expect(api.count('/v1/me'), greaterThan(0));
+
+      await tester.tap(find.byKey(const ValueKey('nav_tab_settings')));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.scrollUntilVisible(find.text(exit), 200);
+      await tester.ensureVisible(find.text(exit)); // above the tab bar
+      await tester.pump();
+      await tester.tap(find.text(exit));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.text(exit)));
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+
+      expect(
+          api.requests.where(
+              (r) => r.path == '/v1/me' && r.headers['Authorization'] == null),
+          isEmpty);
+      expect(container.read(sessionProvider), SessionStatus.active);
+      expect(find.text('Sessiyanın vaxtı bitib. Yenidən daxil olun'), findsNothing);
+      expect(find.byType(SignInScreen), findsOneWidget);
+      if (toast != null) expect(find.text(toast), findsOneWidget);
+      await _drain(tester);
+    });
+  }
 
   testWidgets('audit №8: cold start without a language saved on the phone → '
       'the account locale from /v1/me', (tester) async {
