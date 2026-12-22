@@ -244,20 +244,20 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
                         t: t,
                         l: l,
                       ),
-                      if (_serverError != null) ...[
-                        const SizedBox(height: AppSpace.s3),
-                        Row(children: [
-                          Icon(LucideIcons.circleAlert,
-                              size: AppSize.iconSm,
-                              color: t.statusError),
-                          const SizedBox(width: AppSpace.s1_5),
-                          Expanded(
-                            child: Text(_serverError!,
-                                style: AppTextStyles.labelSm()
-                                    .copyWith(color: t.statusError)),
-                          ),
-                        ]),
-                      ],
+                    ],
+                    if (_serverError != null) ...[
+                      const SizedBox(height: AppSpace.s3),
+                      Row(children: [
+                        Icon(LucideIcons.circleAlert,
+                            size: AppSize.iconSm,
+                            color: t.statusError),
+                        const SizedBox(width: AppSpace.s1_5),
+                        Expanded(
+                          child: Text(_serverError!,
+                              style: AppTextStyles.labelSm()
+                                  .copyWith(color: t.statusError)),
+                        ),
+                      ]),
                     ],
                   ],
                 ),
