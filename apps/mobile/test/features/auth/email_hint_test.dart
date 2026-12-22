@@ -1,0 +1,234 @@
+import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/features/auth/domain/email_format.dart';
+import 'package:sheasy/features/auth/presentation/email_entry_screen.dart';
+
+import '../../core/api/fake_backend.dart';
+import 'auth_harness.dart';
+
+const sendBtn = 'Kodu göndər';
+const needInput = 'E-poçt ünvanınızı yazın. Nümunə: aynur@gmail.com';
+const example = 'Nümunə: aynur@gmail.com';
+const needAt = 'Ünvanda @ işarəsi olmalıdır';
+const needName = '@ işarəsindən əvvəl adı yazın';
+const needDomain = '@ işarəsindən sonra domeni yazın, məsələn: gmail.com';
+const oneAt = 'Ünvanda yalnız bir @ ola bilər';
+const invalid = 'E-poçt ünvanı düzgün deyil';
+String badChar(String c) =>
+    '«$c» simvolu ünvanda ola bilməz. Yalnız latın hərfləri, rəqəmlər və . _ - +';
+
+/// Spec «Edge cases», row by row.
+final edgeCases = <(String, EmailIssueKind?, String)>[
+  ('', EmailIssueKind.empty, needInput),
+  ('aynur', EmailIssueKind.noAt, needAt),
+  ('aynur@', EmailIssueKind.noDomain, needDomain),
+  ('aynur@gmail', EmailIssueKind.noDomain, needDomain),
+  ('aynur@gmail.c', EmailIssueKind.noDomain, needDomain),
+  ('aynur@gmail.com', null, example),
+  ('Aynur@Gmail.COM ', null, example),
+  ('aynur məmmədova@gmail.com', EmailIssueKind.badChar, badChar('boşluq')),
+  ('aynur@gmaıl.com', EmailIssueKind.badChar, badChar('ı')),
+  ('aynur@@gmail.com', EmailIssueKind.manyAt, oneAt),
+  ('@gmail.com', EmailIssueKind.noName, needName),
+  ('aynur@gmail..com', EmailIssueKind.invalid, invalid),
+];
+
+Future<void> pumpEmail(WidgetTester tester, FakeBackend fake,
+        {bool dark = true,
+        Locale locale = const Locale('az'),
+        Size size = const Size(390, 844)}) =>
+    pumpAuth(tester, fake,
+        home: const EmailEntryScreen(initialEmail: ''),
+        dark: dark,
+        locale: locale,
+        size: size);
+
+Future<void> type(WidgetTester tester, String text) async {
+  await tester.enterText(find.byType(TextField), text);
+  await tester.pump();
+}
+
+bool enabled(WidgetTester t) =>
+    t.widget<FilledButton>(find.byType(FilledButton)).onPressed != null;
+
+TextField field(WidgetTester t) => t.widget<TextField>(find.byType(TextField));
+
+/// Colour of the hint text and icon, the icon and the resting/focused border.
+void expectLook(WidgetTester tester, String hint, {required bool error}) {
+  final t = tester.element(find.byType(TextField)).tokens;
+  final color = error ? t.statusError : t.textSecondary;
+  expect(tester.widget<Text>(find.text(hint)).style!.color, color);
+  final icon = tester.widget<Icon>(
+      find.byIcon(error ? LucideIcons.circleAlert : LucideIcons.info));
+  expect(icon.color, color);
+  final d = field(tester).decoration!;
+  expect((d.enabledBorder! as OutlineInputBorder).borderSide.color,
+      error ? t.statusError : t.borderStrong);
+  expect((d.focusedBorder! as OutlineInputBorder).borderSide.color,
+      error ? t.statusError : t.borderFocus);
+}
+
+void main() {
+  test('emailIssue: every row of the edge cases table', () {
+    for (final (input, kind, _) in edgeCases) {
+      expect(emailIssue(input)?.kind, kind, reason: input);
+    }
+    expect(emailIssue('aynur@gmaıl.com')!.char, 'ı');
+    expect(emailIssue('a😀@gmail.com')!.char, '😀');
+    expect(emailIssue('${'a' * 64}@gmail.com'), isNull);
+    expect(emailIssue('${'a' * 65}@gmail.com')!.kind, EmailIssueKind.tooLong);
+    expect(emailIssue('a@${'b' * 250}.com')!.kind, EmailIssueKind.tooLong);
+  });
+
+  for (final (input, _, hint) in edgeCases) {
+    testWidgets('edge case «$input»', (tester) async {
+      await pumpEmail(tester, backend());
+      await type(tester, input);
+      expect(find.text(hint), findsOneWidget);
+      expect(enabled(tester), hint == example);
+      await drain(tester);
+    });
+  }
+
+  testWidgets('a long hint wraps, never truncates (320 pt, text scale 1.3)',
+      (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpEmail(tester, backend(), size: const Size(320, 568));
+    await type(tester, 'ay nur@gmail.com');
+    final hint =
+        tester.renderObject<RenderParagraph>(find.text(badChar('boşluq')));
+    expect(hint.didExceedMaxLines, isFalse);
+    expect(tester.takeException(), isNull);
+    await drain(tester);
+  });
+
+  for (final dark in [false, true]) {
+    testWidgets('look: neutral → error on blur → valid (dark: $dark)',
+        (tester) async {
+      await pumpEmail(tester, backend(), dark: dark);
+      expect(field(tester).decoration!.hintText, 'aynur@gmail.com');
+      expectLook(tester, needInput, error: false);
+      expect(enabled(tester), isFalse);
+
+      await type(tester, 'aynur');
+      expectLook(tester, needAt, error: false);
+
+      FocusManager.instance.primaryFocus!.unfocus();
+      await settle(tester, 2);
+      expectLook(tester, needAt, error: true);
+
+      await type(tester, 'aynur@gmail.com');
+      expectLook(tester, example, error: false);
+      expect(enabled(tester), isTrue);
+      await drain(tester);
+    });
+  }
+
+  for (final how in ['tap on the disabled button', 'keyboard «Send»']) {
+    testWidgets('$how: focus, error look, haptic, no request', (tester) async {
+      final haptics = <Object?>[];
+      tester.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'HapticFeedback.vibrate') {
+          haptics.add(call.arguments);
+        }
+        return null;
+      });
+      addTearDown(() => tester.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null));
+      final fake = backend();
+      await pumpEmail(tester, fake);
+      await type(tester, 'aynur');
+      if (how.startsWith('tap')) {
+        // Leave the field first, so that the focus is taken back by the tap.
+        FocusManager.instance.primaryFocus!.unfocus();
+        await settle(tester, 2);
+        await tester.tap(find.text(sendBtn));
+      } else {
+        await tester.testTextInput.receiveAction(TextInputAction.send);
+      }
+      await settle(tester, 2);
+
+      expect(field(tester).focusNode!.hasFocus, isTrue);
+      expectLook(tester, needAt, error: true);
+      expect(haptics, ['HapticFeedbackType.selectionClick']);
+      expect(fake.requests.where((r) => r.path == '/v1/auth/email/start'),
+          isEmpty);
+      await drain(tester);
+    });
+  }
+
+  testWidgets('400 VALIDATION_ERROR on email → err_email_invalid at the field',
+      (tester) async {
+    await pumpEmail(
+        tester,
+        backend(
+            start: (_) async => (
+                  400,
+                  {
+                    ...err('VALIDATION_ERROR'),
+                    'details': {
+                      'fields': [
+                        {'field': 'email', 'code': 'invalid'}
+                      ]
+                    }
+                  }
+                )));
+    await type(tester, 'aynur@gmail.com');
+    await tester.tap(find.text(sendBtn));
+    await settle(tester);
+    expect(find.text(invalid), findsOneWidget); // no banner next to it
+    expectLook(tester, invalid, error: true);
+
+    await type(tester, 'leyla@gmail.com');
+    expectLook(tester, example, error: false);
+    await drain(tester);
+  });
+
+  testWidgets('semantics: live hint; disabled button says why', (tester) async {
+    final handle = tester.ensureSemantics();
+    await pumpEmail(tester, backend());
+    await type(tester, 'ay');
+    expect(tester.getSemantics(find.text(needAt)),
+        containsSemantics(label: needAt, isLiveRegion: true));
+    // Same reason while typing → same label, nothing new to announce.
+    await type(tester, 'aynur');
+    expect(tester.getSemantics(find.text(needAt)),
+        containsSemantics(label: needAt, isLiveRegion: true));
+    expect(
+        tester.getSemantics(find.text(sendBtn)),
+        containsSemantics(
+            label: sendBtn,
+            hint: needAt,
+            isButton: true,
+            hasEnabledState: true,
+            isEnabled: false,
+            hasTapAction: true));
+    await type(tester, 'aynur@gmail.com');
+    expect(tester.getSemantics(find.text(sendBtn)),
+        containsSemantics(label: sendBtn, hint: '', isEnabled: true));
+    handle.dispose();
+    await drain(tester);
+  });
+
+  testWidgets('space and hints in RU and EN', (tester) async {
+    for (final (locale, hint) in [
+      (
+        'ru',
+        'Символ «пробел» нельзя использовать. '
+            'Только латинские буквы, цифры и . _ - +'
+      ),
+      ('en', "«space» can't be used. Only Latin letters, digits and . _ - +"),
+    ]) {
+      await pumpEmail(tester, backend(), locale: Locale(locale));
+      await type(tester, 'ay nur@gmail.com');
+      expect(find.text(hint), findsOneWidget);
+      await drain(tester);
+    }
+  });
+}
