@@ -35,7 +35,9 @@ class DisplayNameBrandTokenTest {
     /** TECH-06 (Leyla): Cyrillic and Greek letters that look Latin. */
     @ParameterizedTest
     @ValueSource(strings = {"Sheas\u0443", "S\u04BBeasy", "\u0405heasy", "Sheas\u03BD", "She\u03B1sy", "B\u0456rbank",
-            "\u0412\u0456r\u0420\u0430y", "K\u0430pit\u03B1l B\u0430nk", "SHE\u0391SY"})
+            "\u0412\u0456r\u0420\u0430y", "K\u0430pit\u03B1l B\u0430nk", "SHE\u0391SY",
+            "\u0392irbank", "\u0392\u0399\u0420bank", "S\u0397easy", "B\u03B9rbank", "B\u04CFrbank", "B\u04C0rbank",
+            "\u039C\u03A7 Sheasy"})
     void homoglyphsOfBrandsAreReserved(String name) {
         assertThat(SlugService.containsBrandToken(name)).as(name).isTrue();
     }

@@ -198,22 +198,28 @@ public class SlugService implements SlugAutoRegeneration {
      * exactly the split at {@code -}.
      */
     public static boolean containsBrandToken(String text) {
-        // TECH-06 (Leyla): both readings, so Cyrillic "Шеасы" (transliterated) and "Sheаsу" (look-alikes) are caught.
-        return foldedHasBrandToken(text) || foldedHasBrandToken(latinLookAlikes(text));
+        // TECH-06 (Leyla): Cyrillic is read both ways, so "Шеасы" (transliterated) and "Sheаsу" (look-alikes) are caught.
+        // Greek is not transliterated by TextFold, so its look-alikes apply in both readings ("ΒΙРbank" mixes the two).
+        return foldedHasBrandToken(latinLookAlikes(text, false)) || foldedHasBrandToken(latinLookAlikes(text, true));
     }
 
     /**
      * Brand check only (TextFold stays a transliteration): Cyrillic and Greek letters that look like Latin ones. Greek ν and
-     * υ read as {@code y}: no brand token has {@code v} or {@code u}, and Sheasν / Sheasυ must be caught.
+     * υ read as {@code y}: no brand token has {@code v} or {@code u}, and Sheasν / Sheasυ must be caught. Cyrillic Ӏ/ӏ
+     * (palochka) becomes {@code 1}, which the skeleton tries both as {@code i} and as {@code l}.
+     * shortcut: Latin small capitals (ꜱʜᴇᴀꜱʏ) and other scripts are not mapped, add them if one is seen in a real name.
      */
-    private static final String LOOK_ALIKE_FROM = "аеорсухіѕһјкмнтвАЕОРСУХІЅҺЈКМНТВαεορνυκΑΕΟΡΝΥΚ";
-    private static final String LOOK_ALIKE_TO = "aeopcyxishjkmhtbAEOPCYXISHJKMHTBaeopyykAEOPNYK";
+    private static final String LOOK_ALIKE_FROM =
+            "аеорсухіѕһјкмнтвАЕОРСУХІЅҺЈКМНТВӀӏαεορνυκιΑΕΟΡΝΥΚΒΗΙΤΖΜΧ";
+    private static final String LOOK_ALIKE_TO =
+            "aeopcyxishjkmhtbAEOPCYXISHJKMHTB11aeopyykiAEOPNYKBHITZMX";
 
-    private static String latinLookAlikes(String text) {
+    private static String latinLookAlikes(String text, boolean cyrillic) {
         StringBuilder latin = new StringBuilder(text.length());
         for (int i = 0; i < text.length(); i++) {
-            int at = LOOK_ALIKE_FROM.indexOf(text.charAt(i));
-            latin.append(at >= 0 ? LOOK_ALIKE_TO.charAt(at) : text.charAt(i));
+            char c = text.charAt(i);
+            int at = cyrillic || Character.UnicodeBlock.of(c) != Character.UnicodeBlock.CYRILLIC ? LOOK_ALIKE_FROM.indexOf(c) : -1;
+            latin.append(at >= 0 ? LOOK_ALIKE_TO.charAt(at) : c);
         }
         return latin.toString();
     }
