@@ -14,7 +14,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -274,7 +273,6 @@ class ClientsApiTest extends ClientsTestBase {
     }
 
     @Test
-    @Disabled("TECH-07: lower() maps I to i, so the dotless «ı» does not match «I»")
     void dotlessILowerCaseFindsUpperCaseI() throws Exception {
         client(business, "ILQAR", null, Instant.now());
 

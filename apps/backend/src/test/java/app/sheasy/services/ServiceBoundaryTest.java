@@ -17,7 +17,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -259,14 +258,68 @@ class ServiceBoundaryTest extends IntegrationTest {
 
     /**
      * In Azerbaijani the capital of ı is I, so «Iş» and «ış» are one name. Reproduces QA defect SERVICE-01 D1: CI run
-     * 46834193495 got 201 for «ış» after «Iş» (PostgreSQL lower('Iş') = 'iş', not 'ış'), two services with the same name.
-     * Enable after the uniqueness check is made Azerbaijani-aware.
+     * 46834193495 got 201 for «ış» after «Iş» (PostgreSQL lower('Iş') = 'iş', not 'ış'). Fixed by az_fold (TECH-07).
      */
-    @Disabled("QA defect D1 (SERVICE-01): lower() in the unique index maps I to i, so «Iş» and «ış» are not a conflict")
     @Test
     void dotlessCapitalIIsTheSameNameAsDotlessLowercaseI() throws Exception {
         expect(create(body("Iş", 60, "\"30\"")), 201);
         error(create(body("ış", 60, "\"30\"")), 409, "SERVICE_NAME_EXISTS");
         assertThat(rows()).isEqualTo(1);
+    }
+
+    /** D-70: one name regardless of case and Azerbaijani letters — I/İ/ı/i, ə, ş, ç, ğ, ö, ü fold to Latin. */
+    @ParameterizedTest
+    @CsvSource({"İş,ış", "iş,Iş", "ış,İŞ", "Ədəb,edeb", "Şam,sam", "Çay,CAY", "Dağ,dag", "Öz,oz", "Üz,uz",
+            "Məmmədova Ülkər,MEMMEDOVA ULKER"})
+    void namesThatDifferOnlyInAzerbaijaniLettersOrCaseConflict(String first, String second) throws Exception {
+        expect(create(body(first, 60, "\"30\"")), 201);
+        error(create(body(second, 60, "\"30\"")), 409, "SERVICE_NAME_EXISTS");
+        assertThat(rows()).isEqualTo(1);
+    }
+
+    @Test
+    void renamingToAFoldedDuplicateConflicts() throws Exception {
+        expect(create(body("Qaş", 60, "\"30\"")), 201);
+        UUID other = createdId(body("Kirpik", 60, "\"30\""));
+        error(update(other, "{\"name\":\"qas\"}"), 409, "SERVICE_NAME_EXISTS");
+    }
+
+    /** TECH-07 QA: Cyrillic still conflicts by case only; AZ and Cyrillic spellings are different names. */
+    @Test
+    void cyrillicNamesConflictByCaseOnly() throws Exception {
+        expect(create(body("Маникюр", 60, "\"30\"")), 201);
+        error(create(body("МАНИКЮР", 60, "\"30\"")), 409, "SERVICE_NAME_EXISTS");
+        expect(create(body("Manikür", 60, "\"30\"")), 201);
+        assertThat(rows()).isEqualTo(2);
+    }
+
+    /** TECH-07 QA: % and _ are ordinary characters for uniqueness (no LIKE semantics). */
+    @Test
+    void percentAndUnderscoreInNamesAreLiteral() throws Exception {
+        expect(create(body("Endirim 50%", 60, "\"30\"")), 201);
+        error(create(body("ENDİRİM 50%", 60, "\"30\"")), 409, "SERVICE_NAME_EXISTS");
+        expect(create(body("Endirim 500", 60, "\"30\"")), 201);
+        expect(create(body("a_b", 60, "\"30\"")), 201);
+        expect(create(body("axb", 60, "\"30\"")), 201);
+    }
+
+    @Test
+    void renamingOwnNameToAFoldedVariantSucceeds() throws Exception {
+        UUID id = createdId(body("Qaş", 60, "\"30\""));
+        assertThat(expect(update(id, "{\"name\":\"QAS\"}"), 200).path("name").asText()).isEqualTo("QAS");
+        assertThat(expect(update(id, "{\"name\":\"qaş\"}"), 200).path("name").asText()).isEqualTo("qaş");
+    }
+
+    /** TECH-07 QA: a deleted service does not block its folded name; the new live one does. */
+    @Test
+    void deletedServiceDoesNotBlockItsFoldedName() throws Exception {
+        UUID old = createdId(body("Qaş", 60, "\"30\""));
+        assertThat(remove(old).getResponse().getStatus()).isEqualTo(204);
+        UUID renamed = createdId(body("Kirpik", 60, "\"30\""));
+
+        expect(create(body("qas", 60, "\"30\"")), 201);
+        error(create(body("QAŞ", 60, "\"30\"")), 409, "SERVICE_NAME_EXISTS");
+        error(update(renamed, "{\"name\":\"Qaş\"}"), 409, "SERVICE_NAME_EXISTS");
+        assertThat(rows()).isEqualTo(3);
     }
 }

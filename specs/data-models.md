@@ -191,7 +191,7 @@ Rules enforced by the application (inside the per-business lock): no overlap bet
 | `deleted_at` | timestamptz | yes | | soft delete |
 | `created_at`, `updated_at` | timestamptz | no | `now()` | |
 
-Indexes: `UNIQUE (business_id, lower(name)) WHERE deleted_at IS NULL`; `(business_id, created_at) WHERE deleted_at IS NULL`.
+Indexes: `UNIQUE (business_id, az_fold(name)) WHERE deleted_at IS NULL` — `az_fold(t) = lower(translate(t, 'İIıƏəŞşÇçĞğÖöÜü', 'iiieessccggoouu'))`: names differing only in case or Azerbaijani letters are one name (D-70, TECH-07); `(business_id, created_at) WHERE deleted_at IS NULL`.
 No limit on the number of services (D-45).
 
 ## 8. `clients`
@@ -208,7 +208,7 @@ A person in one business's book. Created only through appointments (manual or on
 | `last_activity_at` | timestamptz | no | `now()` | max(last completed `starts_at`, last appointment `created_at`); maintained by the application on appointment create / status change |
 | `created_at`, `updated_at` | timestamptz | no | `now()` | |
 
-Indexes: `UNIQUE (business_id, phone_number) WHERE phone_number IS NOT NULL`; `(business_id, last_activity_at DESC)`. No `pg_trgm` in R1 (D-51); `ILIKE` without index is acceptable for ≤ 1 000 clients per business.
+Indexes: `UNIQUE (business_id, phone_number) WHERE phone_number IS NOT NULL`; `(business_id, last_activity_at DESC)`. No `pg_trgm` in R1 (D-51); name search is `az_fold(name) LIKE az_fold(pattern)` (D-70, see §7) without index, acceptable for ≤ 1 000 clients per business. Name order (tie-break) uses the ICU collation `az` (Azerbaijani alphabet), not byte order (TECH-07).
 
 Derived (computed by query, not stored): `visits_count`, `last_visit_at`, `next_appointment_at`, `total_spent_amount` — see release-1 §6.11.
 

@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Services with prices (SERVICE-01). Existing appointments keep their own snapshot of name, duration and price, so
- * nothing here touches {@code appointments}. The unique index on {@code (business_id, lower(name))} among non-deleted
+ * nothing here touches {@code appointments}. The unique index on {@code (business_id, az_fold(name))} (D-70) among non-deleted
  * rows decides name conflicts, so parallel requests cannot both succeed.
  */
 @Service
