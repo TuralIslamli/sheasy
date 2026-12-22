@@ -45,7 +45,7 @@ class ContactActions extends ConsumerWidget {
     // Watched so the name is loaded by tap time; select: a card rebuilds only
     // when the name changes, not on every /me reload.
     final master = ref.watch(
-        meProvider.select((me) => me.valueOrNull?.profile.displayName));
+        currentMeProvider.select((me) => me?.profile.displayName));
 
     void call() => _run(context,
         () => ref.read(telLauncherProvider)(Uri(scheme: 'tel', path: phone)));

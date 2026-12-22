@@ -13,6 +13,9 @@ final workingHoursRepositoryProvider = Provider<WorkingHoursRepository>(
 class WorkingHoursNotifier extends AsyncNotifier<WeekState> {
   @override
   Future<WeekState> build() async {
+    // A new account reloads: «İş qrafiki» shows loading, not the previous
+    // account's week (whose day editor would PUT it into this account).
+    ref.watch(accountEpochProvider);
     if (_useMocks) return mockWeekState();
     final repo = ref.read(workingHoursRepositoryProvider);
     return repo.get();

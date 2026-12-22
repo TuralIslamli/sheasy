@@ -114,4 +114,20 @@ void main() {
     expect(e.isOffline, isTrue);
     expect(e.messageKey, 'offline');
   });
+
+  test('fieldErrors: `fields` that is not a list → empty, no throw '
+      '(Leyla, PR #202)', () {
+    for (final fields in [{'field': 'name'}, 'name', 1, null]) {
+      expect(ApiError('VALIDATION_ERROR', details: {'fields': fields}).fieldErrors,
+          isEmpty);
+    }
+    expect(
+        const ApiError('VALIDATION_ERROR', details: {
+          'fields': [
+            {'field': 'name', 'code': 'format'},
+            'junk',
+          ]
+        }).fieldErrors,
+        {'name': 'format'});
+  });
 }

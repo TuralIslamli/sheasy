@@ -108,9 +108,10 @@ final completeSignInProvider = Provider((ref) =>
       // keeps a provider's last value through `invalidate` until the reload
       // succeeds, so this list alone does not hide it from the next account:
       // appointments and clients are autoDispose and leave with the signed-in
-      // screens.
-      // shortcut: `meProvider` and `daysOffProvider` still show the previous
-      // account's value if their reload fails; scope them the same way (backlog).
+      // screens; /v1/me and the working week follow the epoch.
+      // shortcut: `daysOffProvider` still shows the previous account's value
+      // if its reload fails; scope it the same way (AUD-05, in progress).
+      ref.read(accountEpochProvider.notifier).state++;
       ref
         ..invalidate(meProvider)
         ..invalidate(appointmentsProvider)

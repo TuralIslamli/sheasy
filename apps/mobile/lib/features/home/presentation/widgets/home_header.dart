@@ -14,7 +14,7 @@ class HomeHeader extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final name = ref.watch(meProvider).valueOrNull?.profile.displayName ?? '';
+    final name = ref.watch(currentMeProvider)?.profile.displayName ?? '';
     final isDark = ref.watch(isDarkModeProvider);
 
     return Padding(

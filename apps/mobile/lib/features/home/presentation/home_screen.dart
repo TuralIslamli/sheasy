@@ -84,7 +84,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   // BOOK-03: while the share banner shows, re-read /v1/me so it hides after the first online booking.
   void _refreshOnlineBookingCount() {
-    if ((ref.read(meProvider).valueOrNull?.profile.onlineBookingCount ?? 0) ==
+    if ((ref.read(currentMeProvider)?.profile.onlineBookingCount ?? 0) ==
         0) {
       ref.invalidate(meProvider);
     }
@@ -96,7 +96,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final async = ref.watch(appointmentsProvider(_range));
     // D-54: the share banner hides once the first online booking arrives.
     final onlineBookings =
-        ref.watch(meProvider).valueOrNull?.profile.onlineBookingCount ?? 0;
+        ref.watch(currentMeProvider)?.profile.onlineBookingCount ?? 0;
     final showBanner = onlineBookings == 0 && !_bannerDismissed;
 
     return Container(
