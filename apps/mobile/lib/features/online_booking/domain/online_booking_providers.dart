@@ -156,9 +156,13 @@ class SlugAvailabilityNotifier extends StateNotifier<SlugAvailabilityState> {
   final OnlineBookingRepository _repo;
   Timer? _debounce;
 
+  /// The text the status is about; a late answer about another one is dropped.
+  String _value = '';
+
   /// Triggers debounced availability check (400 ms, spec §business-rules 2).
   void onValueChanged(String value) {
     _debounce?.cancel();
+    _value = value;
     if (value.isEmpty) {
       state = const SlugAvailabilityState();
       return;
@@ -170,7 +174,7 @@ class SlugAvailabilityNotifier extends StateNotifier<SlugAvailabilityState> {
   Future<void> _check(String value) async {
     try {
       final result = await _repo.checkSlugAvailability(value);
-      if (!mounted) return;
+      if (!mounted || value != _value) return;
       if (result.available) {
         state = state.copyWith(status: SlugCheckStatus.available);
       } else {
@@ -178,17 +182,16 @@ class SlugAvailabilityNotifier extends StateNotifier<SlugAvailabilityState> {
           'invalid' => SlugCheckStatus.invalid,
           'reserved' => SlugCheckStatus.reserved,
           'taken' => SlugCheckStatus.taken,
-          _ => SlugCheckStatus.invalid,
+          _ => throw const FormatException('unknown slug reason'),
         };
         state = state.copyWith(status: s);
       }
-    } on ApiError catch (e) {
-      if (!mounted) return;
-      if (e.code == 'SLUG_CHANGE_LIMIT') {
-        state = state.copyWith(status: SlugCheckStatus.limitReached);
-      } else {
-        state = state.copyWith(status: SlugCheckStatus.idle);
-      }
+    } catch (e) {
+      if (!mounted || value != _value) return;
+      // Shown under the field; the next edit clears it and checks again.
+      state = state.copyWith(
+          status: SlugCheckStatus.idle,
+          saveError: e is ApiError ? e.code : ApiError.unknown);
     }
   }
 

@@ -26,7 +26,7 @@ class DateRangePicker extends StatefulWidget {
   final DateTime end;
   final DateTime minDate;
   final DateTime maxDate;
-  /// Null while the owner is saving: the days are announced as unavailable.
+  /// Null while the owner is saving: the days and the arrows are unavailable.
   final ValueChanged<DateTime>? onTap;
 
   @override
@@ -74,7 +74,7 @@ class _DateRangePickerState extends State<DateRangePicker> {
         _NavButton(
           icon: LucideIcons.chevronLeft,
           label: l.a11y_prev_month,
-          onTap: _canPrev ? () => _go(-1) : null,
+          onTap: widget.onTap != null && _canPrev ? () => _go(-1) : null,
         ),
         Expanded(
           child: Center(
@@ -85,7 +85,7 @@ class _DateRangePickerState extends State<DateRangePicker> {
         _NavButton(
           icon: LucideIcons.chevronRight,
           label: l.a11y_next_month,
-          onTap: _canNext ? () => _go(1) : null,
+          onTap: widget.onTap != null && _canNext ? () => _go(1) : null,
         ),
       ]),
       Row(children: [

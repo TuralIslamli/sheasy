@@ -179,12 +179,14 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
         if (match != null) {
           if (!mounted) return;
           setState(() => _picking = false);
+          if (!widget.enabled) return; // the form is being saved (D-189)
           return widget.onChanged(ExistingClient(match));
         }
       } catch (_) {
         // Rule 8: offline → new client; backend find-or-create links by phone.
       }
       if (!mounted) return;
+      if (!widget.enabled) return setState(() => _picking = false);
     }
     if (!widget.allowNew) {
       // Edit takes only an existing client: search by the contact, with the note.

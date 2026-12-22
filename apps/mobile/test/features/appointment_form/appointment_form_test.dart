@@ -104,11 +104,14 @@ FakeBackend api({
 }
 
 Future<ProviderContainer> pumpForm(WidgetTester tester, FakeBackend fake,
-    {Appointment? appointment, List<Override> overrides = const []}) async {
+    {Appointment? appointment,
+    List<Override> overrides = const [],
+    bool dark = true}) async {
   final c = await pumpAuth(
     tester,
     fake,
     overrides: overrides,
+    dark: dark,
     size: const Size(390, 1200),
     home: Builder(
       builder: (context) => Scaffold(
