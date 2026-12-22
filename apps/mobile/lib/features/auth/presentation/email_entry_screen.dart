@@ -266,8 +266,6 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
                           const SizedBox(width: AppSpace.s1),
                           Expanded(
                             child: Text(hint,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
                                 style: AppTextStyles.labelSm()
                                     .copyWith(color: hintColor)),
                           ),

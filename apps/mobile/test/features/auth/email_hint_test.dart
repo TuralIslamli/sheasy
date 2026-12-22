@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -37,11 +38,14 @@ final edgeCases = <(String, EmailIssueKind?, String)>[
 ];
 
 Future<void> pumpEmail(WidgetTester tester, FakeBackend fake,
-        {bool dark = true, Locale locale = const Locale('az')}) =>
+        {bool dark = true,
+        Locale locale = const Locale('az'),
+        Size size = const Size(390, 844)}) =>
     pumpAuth(tester, fake,
         home: const EmailEntryScreen(initialEmail: ''),
         dark: dark,
-        locale: locale);
+        locale: locale,
+        size: size);
 
 Future<void> type(WidgetTester tester, String text) async {
   await tester.enterText(find.byType(TextField), text);
@@ -75,7 +79,8 @@ void main() {
     }
     expect(emailIssue('aynur@gmaıl.com')!.char, 'ı');
     expect(emailIssue('a😀@gmail.com')!.char, '😀');
-    expect(emailIssue('${'a' * 65}@gmail.com')!.kind, EmailIssueKind.noName);
+    expect(emailIssue('${'a' * 64}@gmail.com'), isNull);
+    expect(emailIssue('${'a' * 65}@gmail.com')!.kind, EmailIssueKind.tooLong);
     expect(emailIssue('a@${'b' * 250}.com')!.kind, EmailIssueKind.tooLong);
   });
 
@@ -88,6 +93,19 @@ void main() {
       await drain(tester);
     });
   }
+
+  testWidgets('a long hint wraps, never truncates (320 pt, text scale 1.3)',
+      (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpEmail(tester, backend(), size: const Size(320, 568));
+    await type(tester, 'ay nur@gmail.com');
+    final hint =
+        tester.renderObject<RenderParagraph>(find.text(badChar('boşluq')));
+    expect(hint.didExceedMaxLines, isFalse);
+    expect(tester.takeException(), isNull);
+    await drain(tester);
+  });
 
   for (final dark in [false, true]) {
     testWidgets('look: neutral → error on blur → valid (dark: $dark)',

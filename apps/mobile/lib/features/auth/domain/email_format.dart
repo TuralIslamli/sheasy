@@ -35,7 +35,8 @@ enum EmailIssueKind {
   if (parts.length == 1) return issue(EmailIssueKind.noAt);
   if (parts.length > 2) return issue(EmailIssueKind.manyAt);
   final [name, domain] = parts;
-  if (name.isEmpty || name.length > 64) return issue(EmailIssueKind.noName);
+  if (name.isEmpty) return issue(EmailIssueKind.noName);
+  if (name.length > 64) return issue(EmailIssueKind.tooLong);
   final dot = domain.lastIndexOf('.');
   if (dot < 0 || _letter.allMatches(domain.substring(dot + 1)).length < 2) {
     return issue(EmailIssueKind.noDomain);
