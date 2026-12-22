@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/navigation/main_tab.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
@@ -105,10 +106,10 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
               child: list.when(
                 skipLoadingOnReload: true,
                 loading: () => const _Skeleton(rows: 5),
-                error: (_, __) => StateMessage(
+                error: (e, _) => StateMessage(
                   icon: LucideIcons.wifiOff,
                   error: true,
-                  title: l.error_generic,
+                  title: e is ApiError ? apiErrorText(l, e.messageKey) : l.error_generic,
                   action: SecondaryButton(
                       label: l.retry,
                       icon: LucideIcons.refreshCw,

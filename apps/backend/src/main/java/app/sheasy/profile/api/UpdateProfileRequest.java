@@ -3,6 +3,7 @@ package app.sheasy.profile.api;
 import app.sheasy.common.text.PersonName;
 import app.sheasy.profile.ProfileChanges;
 import app.sheasy.profile.Sector;
+import app.sheasy.profile.SlugService;
 import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
@@ -32,7 +33,7 @@ public class UpdateProfileRequest {
     private Integer bufferMinutes;
     private Boolean onboardingCompleted;
 
-    @Schema(nullable = true, maxLength = 60, description = "2–60 chars after trim; letters, spaces, - ' . ; null or empty clears.")
+    @Schema(nullable = true, maxLength = 60, description = "2–60 chars after trim; letters, spaces, - ' . ; null or empty clears. A brand token (same rule as the slug, TECH-17) → 400 VALIDATION_ERROR {field: displayName, code: reserved}; checked only when the name is set.")
     public String getDisplayName() {
         return displayName;
     }
@@ -141,7 +142,10 @@ public class UpdateProfileRequest {
                 present.contains("onboardingCompleted"));
     }
 
-    /** Rule 1: trim, collapse inner whitespace; empty or {@code null} → {@code null}; else 2–60 letters, spaces, . ' -. */
+    /**
+     * Rule 1: trim, collapse inner whitespace; empty or {@code null} → {@code null}; else 2–60 letters, spaces, . ' -;
+     * no brand token (TECH-17, code {@code reserved}).
+     */
     private String normalizedName(RequestErrors.Fields errors) {
         if (displayName == null) {
             return null;
@@ -153,6 +157,9 @@ public class UpdateProfileRequest {
         String violation = PersonName.violation(name);
         if (violation != null) {
             errors.add("displayName", violation);
+        } else if (SlugService.containsBrandToken(name)) {
+            // TECH-17: same brand tokens as the slug; checked only when the name is set, existing names stay.
+            errors.add("displayName", "reserved");
         }
         return name;
     }

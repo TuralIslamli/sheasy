@@ -67,13 +67,13 @@
 | `APPLE_BUNDLE_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` (**секрет**, ключ `.p8`), `APPLE_TOKEN_ENC_KEY` (**секрет**, AES-256-GCM, `openssl rand -base64 32`, ровно 32 байта по спеке AUTH-02 п. 7a) | пусто | Sign in with Apple, из Apple Developer (D-64). Пока не обязательны: AUTH-02 ещё не в коде, аккаунта Apple нет (D-109). Станут обязательными вместе с AUTH-02 |
 | `SERVER_PORT` | `8080` (в Dockerfile) | платформа должна слать трафик на этот порт (на Render — `PORT=8080`) |
 
-**Не читаются кодом:** `SMS_PROVIDER`, `SMS_DAILY_CAP` из `infra/.env.example` и `deploy-plan.md` — остаток до перехода на вход по e-mail (D-56). В облако не заводим.
+**Не читаются кодом:** `SMS_PROVIDER`, `SMS_DAILY_CAP` — остаток до перехода на вход по e-mail (D-56); из `infra/.env.example` и `deploy-plan.md` убраны. В облако не заводим.
 
 ### 1.3. Web (`apps/web`, Vercel) **[по коду, `apps/web/.env.example`, `src/lib/*.ts`]**
 
 | Переменная | Секрет | Назначение |
 |---|---|---|
-| `SHEASY_INTERNAL_API_KEY` | **да** | значение `WEB_INTERNAL_KEY` backend этого же окружения. **Без префикса `NEXT_PUBLIC_`**, иначе попадёт в браузер. В `deploy-plan.md` §4 он ошибочно назван `WEB_INTERNAL_KEY` — правильное имя для Vercel это |
+| `SHEASY_INTERNAL_API_KEY` | **да** | значение `WEB_INTERNAL_KEY` backend этого же окружения. **Без префикса `NEXT_PUBLIC_`**, иначе попадёт в браузер |
 | `WEB_DOMAIN` | нет | `sheasy.az` |
 | `NEXT_PUBLIC_API_DOMAIN` | нет (публичный) | `api.sheasy.az` |
 | `NEXT_PUBLIC_API_BASE_URL` | нет (публичный) | `https://api.sheasy.az/v1` |
@@ -221,11 +221,11 @@ Hikari держит открытые соединения; новые соеди
 Выводы для настройки платформы:
 - **Health check платформы (решение «перезапустить / пустить трафик») — `/actuator/health/liveness`.** Если поставить `/actuator/health`, то при сбое Redis или БД платформа будет перезапускать здоровый backend по кругу и не пустит в работу новый деплой, хотя перезапуск не помогает. Liveness `200` означает, что приложение стартовало, а старт включает Flyway-миграции и проверку конфигурации.
 - **Uptime-мониторинг (алерт людям) — `/actuator/health`** с таймаутом ≥ 35 с или «не `200` за 10 с = тревога». Он ловит и Redis, и БД.
-- `HEALTHCHECK` в `docker/backend/Dockerfile` сейчас смотрит `/actuator/health` (таймаут 5 с). Render его не использует; на VPS с `docker compose` контейнер станет `unhealthy` при сбое Redis. Предлагаю перевести на `/liveness` отдельной правкой (не в этой ветке).
+- `HEALTHCHECK` в `docker/backend/Dockerfile` смотрит `/actuator/health/liveness` (Render его не использует, у него своя настройка Health Check Path — тоже `/liveness`).
 
 Redis хранит **refresh-токены сессий** (`rt:*`, 30 дней) **[по коду, `SessionService`]**, а не только счётчики. Потеря данных Redis = **все пользователи разлогинены** (вход заново по коду из e-mail). Данные мастеров не теряются. Отсюда требования к Redis на `prod`:
-- persistence включена (AOF или снапшоты), если тариф позволяет; иначе риск «все разлогинены при сбое» принимает Tural;
-- `maxmemory-policy noeviction`: вытеснение ключей разлогинит людей и ослабит лимиты; при нехватке памяти лучше ошибка записи и алерт **[допущение: проверить настройку у провайдера]**;
+- persistence **AOF обязательна** (решение Nigar, PO): тариф без persistence (например, Render Key Value Free) для `prod` не берём;
+- `maxmemory-policy noeviction` **обязательно**: вытеснение ключей разлогинит людей и ослабит лимиты; при нехватке памяти лучше ошибка записи и алерт **[допущение: проверить настройку у провайдера]**;
 - standalone, не Cluster.
 
 ### 3.3. WAF / лимит перед web (Leyla BOOKING-01 F-1)
@@ -262,7 +262,7 @@ Redis хранит **refresh-токены сессий** (`rt:*`, 30 дней) *
 1. [ ] Все переменные §1.2 заведены в secret store окружения, значения свои для окружения; `SPRING_PROFILES_ACTIVE=prod`. В web — §1.3.
 2. [ ] Регион БД, Redis, backend, бэкапов — ЕС (Франкфурт) или по решению Tural/юриста (Q-55). Записать фактические регионы.
 3. [ ] TLS до БД: в `DB_URL` `sslmode=require|verify-full`; проверка с машины, где есть доступ: `psql "<url>&sslmode=require" -c 'select ssl from pg_stat_ssl where pid = pg_backend_pid()'` → `t`. TLS до Redis: `REDIS_URL` начинается с `rediss://`; `redis-cli --tls -u "$REDIS_URL" ping` → `PONG`.
-4. [ ] Redis: standalone, persistence (или риск принят Tural), `maxmemory-policy noeviction` (§3.2).
+4. [ ] Redis `prod` (хранит refresh-токены `rt:*`): standalone, persistence **AOF** включена, `maxmemory-policy noeviction` — обязательно (§3.2). Проверка: в панели провайдера или `redis-cli --tls -u "$REDIS_URL" CONFIG GET appendonly` → `yes`, `CONFIG GET maxmemory-policy` → `noeviction` (если `CONFIG` закрыт провайдером — скриншот настроек).
 5. [ ] Логи PostgreSQL по §3.6.
 6. [ ] Health check платформы → `/actuator/health/liveness` (§3.2).
 

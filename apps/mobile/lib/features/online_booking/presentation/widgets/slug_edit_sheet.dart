@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
@@ -119,7 +120,8 @@ class _SlugEditSheetState extends ConsumerState<_SlugEditSheet> {
             if (slugState.saveError != null) ...[
               const SizedBox(height: AppSpace.s2),
               Text(
-                l10n.error_generic,
+                apiErrorText(
+                    l10n, apiErrorMessageKey(slugState.saveError!)),
                 style: AppTextStyles.bodySm()
                     .copyWith(color: t.statusError),
               ),
