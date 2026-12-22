@@ -1,7 +1,15 @@
+import type { Metadata } from 'next';
 import { Search } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { getTranslations } from 'next-intl/server';
 import { LocaleSwitch } from '@/components/LocaleSwitch';
 import { Footer } from '@/components/Footer';
+
+/** Neutral title: never the master's name (TECH-62). */
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('notFound');
+  return { title: `${t('not_found')} — Sheasy` };
+}
 
 export default function LocaleNotFound() {
   const t = useTranslations();

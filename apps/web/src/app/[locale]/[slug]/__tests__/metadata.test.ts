@@ -1,4 +1,5 @@
 /** @jest-environment node */
+import { generateMetadata as notFoundMetadata } from '../../not-found';
 import BookingPage, { generateMetadata } from '../page';
 
 const mockFetch = jest.fn();
@@ -43,4 +44,9 @@ it('gives a 404 page without the master in title or Open Graph (TECH-62)', async
   await expect(BookingPage({ params })).rejects.toMatchObject({
     digest: 'NEXT_NOT_FOUND',
   });
+});
+
+it('gives the 404 page a neutral title (TECH-62)', async () => {
+  // getTranslations is mocked to return the key.
+  await expect(notFoundMetadata()).resolves.toEqual({ title: 'not_found — Sheasy' });
 });

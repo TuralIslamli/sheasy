@@ -22,3 +22,11 @@ describe('middleware: a path with a raw % (TECH-45)', () => {
     expect(res.headers.get('x-middleware-next')).toBe('1');
   });
 });
+
+it.each([
+  ['/az/aynur-nails', 'az'],
+  ['/en/abc%', 'en'],
+  ['/abc%', 'ru'],
+])('%s passes the page language to next-intl: %s (404 title, TECH-62)', (path, locale) => {
+  expect(run(path).headers.get('x-middleware-request-x-next-intl-locale')).toBe(locale);
+});

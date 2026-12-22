@@ -92,9 +92,12 @@ export function middleware(req: NextRequest) {
     // Next.js reads the nonce from the request CSP header and applies it to its
     // own <script> tags.
     requestHeaders.set('Content-Security-Policy', csp);
+    // next-intl reads it where no locale param is passed (metadata of the 404 page).
+    const locale = first && isLocale(first) ? first : pickLocale(req);
+    requestHeaders.set('X-NEXT-INTL-LOCALE', locale);
     if (undecodable) {
       const url = req.nextUrl.clone();
-      url.pathname = `/${first && isLocale(first) ? first : pickLocale(req)}/_`;
+      url.pathname = `/${locale}/_`;
       const res = NextResponse.rewrite(url, { request: { headers: requestHeaders } });
       return withSecurityHeaders(res, nonce);
     }
