@@ -12,15 +12,14 @@ export function digitsOnly(value: string): string {
 
 /**
  * Take raw user input for the national part (after the fixed +994 prefix) and
- * return at most 9 digits. A pasted or autofilled country code (994…) or
+ * return at most 9 digits. A pasted or autofilled country code (994…, 00994…) or
  * trunk zero (0…) is dropped once there are more than 9 digits, so
  * "+994 50 000 00 01" and "050 000 00 01" both give "500000001".
  * With 9 digits or fewer nothing is dropped: "99 4xx-xx-xx" is a real number.
  */
 export function normalizeNationalDigits(value: string): string {
   let d = digitsOnly(value);
-  if (d.length > 9 && d.startsWith('994')) d = d.slice(3);
-  else if (d.length > 9 && d.startsWith('0')) d = d.slice(1);
+  if (d.length > 9) d = d.replace(/^(?:(?:00)?994|0)/, '');
   return d.slice(0, 9);
 }
 

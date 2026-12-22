@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/navigation/sheasy_fab.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/time/baku_time.dart';
@@ -159,6 +160,11 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
     // UI-31 rule 7: days off cached for the session; a failed load just
     // shows no markers.
     final daysOff = ref.watch(daysOffProvider).valueOrNull ?? const <DayOff>[];
+    onBackOnline(ref, () {
+      final p = appointmentsProvider(_range);
+      if (ref.read(p).hasError) ref.invalidate(p);
+      if (ref.read(daysOffProvider).hasError) ref.invalidate(daysOffProvider);
+    });
     bool isDayOff(DateTime d) =>
         daysOff.any((o) => !d.isBefore(o.start) && !d.isAfter(o.end));
 

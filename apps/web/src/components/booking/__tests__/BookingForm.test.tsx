@@ -101,6 +101,20 @@ describe('BookingForm', () => {
     expect(input.value).toBe('50 000-00-01');
   });
 
+  it.each(['00994501234567', '+994501234567', '00994 50 123 45 67'])(
+    'a pasted or typed %s gives the national part',
+    async (value) => {
+      setup();
+      const input = screen.getByLabelText('Telefon nömrəsi') as HTMLInputElement;
+      await userEvent.click(input);
+      await userEvent.paste(value);
+      expect(input.value).toBe('50 123-45-67');
+      await userEvent.clear(input);
+      await userEvent.type(input, value);
+      expect(input.value).toBe('50 123-45-67');
+    },
+  );
+
   it('masks the phone as the user types', async () => {
     setup();
     const input = screen.getByLabelText('Telefon nömrəsi') as HTMLInputElement;

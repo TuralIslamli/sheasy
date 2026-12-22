@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/api/api_models.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
@@ -21,6 +22,9 @@ class ServicesScreen extends ConsumerWidget {
     final l = AppLocalizations.of(context);
     final t = context.tokens;
     final services = ref.watch(servicesProvider);
+    onBackOnline(ref, () {
+      if (ref.read(servicesProvider).hasError) ref.invalidate(servicesProvider);
+    });
 
     return Scaffold(
       backgroundColor: t.bgScreen,

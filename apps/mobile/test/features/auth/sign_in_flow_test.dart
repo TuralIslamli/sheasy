@@ -4,12 +4,14 @@ import 'dart:io';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:pinput/pinput.dart';
 import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/navigation/main_shell.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/storage/session_store.dart';
 import 'package:sheasy/features/auth/domain/email_format.dart';
 import 'package:sheasy/features/auth/presentation/email_code_screen.dart';
@@ -29,6 +31,12 @@ const emailBtn = 'E-poçt ilə davam et';
 const sendBtn = 'Kodu göndər';
 const legalUpdated =
     'Şərtlər yeniləndi. Yeni hesab yaratmaq üçün tətbiqi yeniləyin';
+
+/// The disk refuses to delete the previous account's cache.
+class _BrokenCache extends NoDiskCache {
+  @override
+  Future<void> wipe() async => throw HiveError('disk');
+}
 
 bool emailButtonEnabled(WidgetTester t) =>
     t.widget<SocialSignInButton>(find.byType(SocialSignInButton)).onPressed != null;
@@ -146,7 +154,7 @@ void main() {
   });
 
   group('EmailEntryScreen', () {
-    testWidgets('aynur@ → «Kodu göndər» disabled with err_email_invalid',
+    testWidgets('aynur@ → «Kodu göndər» disabled with email_need_domain',
         (tester) async {
       await pumpAuth(tester, backend());
       await openEmail(tester);
@@ -156,7 +164,9 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.send);
       await settle(tester);
 
-      expect(find.text('E-poçt ünvanı düzgün deyil'), findsOneWidget);
+      expect(
+          find.text('@ işarəsindən sonra domeni yazın, məsələn: gmail.com'),
+          findsOneWidget);
       expect(sendEnabled(tester), isFalse);
       await drain(tester);
     });
@@ -242,12 +252,14 @@ void main() {
     Future<FakeBackend> toCode(WidgetTester tester,
         {required Future<(int, Object)> Function(RequestOptions o) verify,
         Future<(int, Object)> Function(RequestOptions o)? start,
-        MeResponse? me}) async {
+        MeResponse? me,
+        List<Override> overrides = const []}) async {
       final fake = backend(verify: verify, start: start);
       // The current Sector step (UI-22 reworks it) needs a tall surface.
       await pumpAuth(tester, fake,
           secure: {SessionStore.lastEmailKey: 'aynur@salon.az'},
           me: me,
+          overrides: overrides,
           size: const Size(430, 1400));
       await openEmail(tester);
       await tester.tap(find.text(sendBtn));
@@ -340,6 +352,20 @@ void main() {
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getKeys(), {'sheasy_dark'});
       expect(hive.listSync(), isEmpty);
+      await drain(tester);
+    });
+
+    testWidgets('TECH-55: the cache wipe fails → error_generic, the screen '
+        'works, nobody is signed in', (tester) async {
+      await toCode(tester,
+          verify: (_) async => (200, session()),
+          overrides: [secureCacheProvider.overrideWithValue(_BrokenCache())]);
+      await typeCode(tester, '123456');
+
+      expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(tester.widget<Pinput>(find.byType(Pinput)).enabled, isTrue);
+      expect(await SessionStore().refreshToken(), isNull);
       await drain(tester);
     });
 

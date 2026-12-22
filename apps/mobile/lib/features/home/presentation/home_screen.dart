@@ -94,6 +94,10 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   Widget build(BuildContext context) {
     final now = toBaku(widget.clock ?? DateTime.now());
     final async = ref.watch(appointmentsProvider(_range));
+    onBackOnline(ref, () {
+      final p = appointmentsProvider(_range);
+      if (ref.read(p).hasError) ref.invalidate(p);
+    });
     // D-54: the share banner hides once the first online booking arrives.
     final onlineBookings =
         ref.watch(currentMeProvider)?.profile.onlineBookingCount ?? 0;

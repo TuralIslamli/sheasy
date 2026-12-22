@@ -12,7 +12,8 @@ export type ProfileResult =
 /**
  * Server-side fetch of the public master profile (SSR for SEO).
  * - Sends X-Internal-Key from the server env (never NEXT_PUBLIC, never logged).
- * - revalidate: 60 (never relies on the Next.js default cache) — Leyla F-5.
+ * - no-store: Next keeps the old copy when the API answers 404, so a cached
+ *   page would outlive a deleted or blocked master (TECH-62).
  * - Validates slug format before calling the backend — Leyla F-1.
  * Client name/phone never pass through the server; this call returns no PII.
  */
@@ -31,7 +32,7 @@ export async function fetchPublicMaster(slug: string): Promise<ProfileResult> {
   try {
     res = await fetch(
       `${API_BASE_URL}/public/masters/${encodeURIComponent(slug)}`,
-      { headers, next: { revalidate: 60 } },
+      { headers, cache: 'no-store' },
     );
   } catch {
     return { status: 'error' };

@@ -20,10 +20,15 @@ class ContactActions extends ConsumerWidget {
   final Appointment appointment;
   final ContactActionsLayout layout;
 
+  /// Set by a bottom sheet: it shows the failure itself, because the SnackBar
+  /// is drawn under it (ACC-D1).
+  final ValueChanged<bool>? onResult;
+
   const ContactActions({
     super.key,
     required this.appointment,
     this.layout = ContactActionsLayout.icons,
+    this.onResult,
   });
 
   Future<void> _run(BuildContext context, Future<bool> Function() open) async {
@@ -33,6 +38,7 @@ class ContactActions extends ConsumerWidget {
     try {
       ok = await open();
     } catch (_) {}
+    if (onResult != null) return onResult!(ok);
     if (!ok) messenger.showSnackBar(SnackBar(content: Text(failed)));
   }
 

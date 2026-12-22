@@ -447,16 +447,20 @@ void main() {
     expect(api.getCount, sent + 2);
 
     // A logs out: Sign-in replaces the signed-in screens, the cache is wiped.
+    final aCache = Map.of(cache.data);
+    expect('${aCache.values}', contains('Aysel A'));
     signedIn.value = false;
     await tester.pumpAndSettle();
     await container.read(sessionProvider.notifier).signOutLocally();
     expect(cache.data, isEmpty);
 
-    // A's answers arrive now and land in the freshly wiped cache.
+    // A's answers arrive now: dropped, nothing is written (TECH-55).
     wire.complete();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    expect('${cache.data.values}', contains('Aysel A'));
+    expect(cache.data, isEmpty);
+    // The worst case: an answer received just before logout, written after it.
+    cache.data.addAll(aCache);
 
     // B signs in on the same phone, without network.
     api.offline = true;

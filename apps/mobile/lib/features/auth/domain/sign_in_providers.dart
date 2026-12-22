@@ -100,11 +100,12 @@ final pendingChallengeProvider = StateProvider<PendingChallenge?>((ref) => null)
 final completeSignInProvider = Provider((ref) =>
     (String email, AuthSessionResponse session) async {
       final store = ref.read(sessionStoreProvider);
-      await store.replaceTokens(session.tokens);
-      await store.saveLastEmail(email);
-      // The previous account's request still in flight at logout can write its
-      // answer to the disk cache after the logout wipe (Leyla, PR #201).
+      // The previous account's answer received just before logout can still be
+      // written to the disk cache after the logout wipe (Leyla, PR #201).
+      // Before the tokens: if the wipe fails, nobody is signed in on top of it.
       await ref.read(secureCacheProvider).wipe();
+      await store.startSession(session.tokens);
+      await store.saveLastEmail(email);
       ref.read(sessionProvider.notifier).signedIn();
       ref.read(pendingChallengeProvider.notifier).state = null;
       // Reset what a previous account on this phone left in memory. Riverpod
@@ -125,10 +126,10 @@ final completeSignInProvider = Provider((ref) =>
         ..invalidate(isProProvider);
       if (session.isNewUser) return true;
       try {
-        final me = await ref.read(meProvider.future);
+        final me = await ref.read(meProvider.future).timeout(meLimit);
         await ref.read(localeProvider.notifier).adoptAccountLocale(me.locale);
         return me.profile.onboardingCompletedAt == null;
       } catch (_) {
-        return false; // signed in; Home reloads /me and shows its own error
+        return false; // signed in; MainShell keeps asking for /me
       }
     });

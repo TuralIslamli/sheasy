@@ -130,6 +130,20 @@ void main() {
     await drain(tester);
   });
 
+  testWidgets('ACC-D1: the appointment cannot be opened → error visible in the sheet',
+      (tester) async {
+    // The conflict is listed, but its appointment is not in the day's range.
+    final api = ScheduleApi(conflicts: conflictsBody([conflict('a1')]));
+    await pumpSchedule(tester, api);
+    await saveDayOff31(tester);
+    await tester.tap(find.textContaining('Səbinə Quliyeva'));
+    await settle(tester, 10);
+    expect(find.byType(AppointmentDetailSheet), findsNothing);
+    expect(find.text('Xəta baş verdi. Yenidən cəhd edin').hitTestable(),
+        findsOneWidget);
+    await drain(tester);
+  });
+
   group('banner on «İş qrafiki»', () {
     testWidgets('AC9: total > 0 → banner with the count; tap opens the sheet',
         (tester) async {

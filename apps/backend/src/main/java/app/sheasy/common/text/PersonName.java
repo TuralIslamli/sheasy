@@ -15,12 +15,21 @@ public final class PersonName {
     private static final Pattern EMOJI_ZWJ = Pattern.compile("[\\p{So}\\p{Sk}\\uFE0F]\\u200D(?=\\p{So})");
     private static final Pattern NOT_TEXT = Pattern.compile("\\p{M}{5}|\\p{Cs}");
     private static final Pattern VISIBLE = Pattern.compile("[\\p{L}\\p{N}\\p{P}\\p{S}&&[^\\u2800]]");
+    // TECH-61: NFC is quadratic on a long run of combining marks. 60 code points take at most 240 UTF-16 units in NFD.
+    private static final int MAX_RAW_LENGTH = 512;
+    private static final String TOO_LONG = "a".repeat(61);
 
     private PersonName() {
     }
 
-    /** Person names (D-123): NFC first, else a combining mark fails the letter pattern; then {@link #collapse}. */
+    /**
+     * Person names (D-123): NFC first, else a combining mark fails the letter pattern; then {@link #collapse}. An input over
+     * {@link #MAX_RAW_LENGTH} is not normalized: the result is a stand-in that both violation checks answer with {@code too_long}.
+     */
     public static String normalize(String raw) {
+        if (raw.length() > MAX_RAW_LENGTH) {
+            return TOO_LONG;
+        }
         return collapse(Normalizer.normalize(raw, Normalizer.Form.NFC));
     }
 

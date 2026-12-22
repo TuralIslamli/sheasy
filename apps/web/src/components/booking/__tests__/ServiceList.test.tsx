@@ -41,6 +41,13 @@ describe('ServiceList', () => {
     expect(texts).toContain('70,50 ₼');
   });
 
+  // ACC-W3: jsdom has no layout, so the wrapping class is checked.
+  it('wraps a 60-character service name without spaces', () => {
+    const name = 'B'.repeat(60);
+    renderWithIntl(<ServiceList services={[{ ...services[0], name }]} onSelect={() => {}} />);
+    expect(screen.getByText(name).parentElement).toHaveClass('break-words');
+  });
+
   it('calls onSelect with the tapped service', async () => {
     const onSelect = jest.fn();
     renderWithIntl(<ServiceList services={services} onSelect={onSelect} />);

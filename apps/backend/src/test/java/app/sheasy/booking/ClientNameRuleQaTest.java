@@ -1,13 +1,18 @@
 package app.sheasy.booking;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.text.Normalizer;
+import java.time.Duration;
 import java.util.UUID;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.ThrowingSupplier;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -33,6 +38,8 @@ class ClientNameRuleQaTest extends BookingTestBase {
                 same("Şükürova-Əliyeva", OK), same("🌸🌸", OK), same("07", OK),
                 same("S\\u0327u\\u0308ku\\u0308rova G\\u0306 I\\u0307lkin", OK),
                 same("ə".repeat(60), OK), same("ə".repeat(61), "too_long"), same("🌸".repeat(60), OK), same("🌸".repeat(61), "too_long"),
+                // TECH-61: 60 code points in their longest raw form
+                same(Normalizer.normalize("\u1F82".repeat(60), Normalizer.Form.NFD), OK), same("👩🏽\u200D💻".repeat(15), OK),
                 // PO 22.12: links only on the public page
                 Arguments.of("http://x.az", OK, "format"), Arguments.of("WWW.x.az", OK, "format"), Arguments.of("a@b.az", OK, "format"),
                 Arguments.of("http：／／x.az", OK, "format"), Arguments.of("ｗｗｗ．x.az", OK, "format"), Arguments.of("a＠b.az", OK, "format"),
@@ -60,6 +67,30 @@ class ClientNameRuleQaTest extends BookingTestBase {
 
         String booking = JSON.writeValueAsString(body(m, WEDNESDAY_10, "NAME", phone())).replace("NAME", name);
         check(book(m.slug(), booking, uniqueKey(), uniqueKey(), randomIp()), 201, onPublicPage, "clientName", "/clientName", expected);
+    }
+
+    /** TECH-61: 120 000 combining marks (240 KB, under the body limit) took NFC many seconds, on the public page without a login. */
+    @Test
+    void hugeRunOfCombiningMarksIsRejectedFastOnEveryPath() throws Exception {
+        Master m = master();
+        String name = "A" + "\u0301\u0323".repeat(60_000);
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO clients (id, business_id, name) VALUES (?, ?, 'Leyla')", id, m.business());
+
+        check(fast(() -> book(m.slug(), body(m, WEDNESDAY_10, name, phone()), uniqueKey(), uniqueKey(), randomIp())),
+                0, "too_long", "clientName", null, null);
+        check(fast(() -> send(m, post("/v1/appointments"), "{\"client\":{\"name\":\"" + name + "\"},\"serviceName\":\"X\","
+                + "\"durationMinutes\":30,\"startsAt\":\"" + baku("2026-12-03T10:00") + "\"}")), 0, "too_long", "client.name", null, null);
+        check(fast(() -> send(m, patch("/v1/clients/" + id), "{\"name\":\"" + name + "\"}")), 0, "too_long", "name", null, null);
+        check(fast(() -> send(m, patch("/v1/me/profile"), "{\"displayName\":\"" + name + "\"}")), 0, "too_long", "displayName", null, null);
+        // The search checks its length (@Size) before NFC: keep it that way.
+        MvcResult search = fast(() -> mvc.perform(get("/v1/clients").param("query", name)
+                .header(HttpHeaders.AUTHORIZATION, "Bearer " + token(m))).andReturn());
+        assertThat(search.getResponse().getStatus()).isEqualTo(400);
+    }
+
+    private static MvcResult fast(ThrowingSupplier<MvcResult> request) {
+        return assertTimeout(Duration.ofSeconds(3), request);
     }
 
     private MvcResult send(Master m, MockHttpServletRequestBuilder request, String body) throws Exception {

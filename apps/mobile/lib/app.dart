@@ -61,17 +61,30 @@ class _Root extends ConsumerStatefulWidget {
 }
 
 class _RootState extends ConsumerState<_Root> {
-  late final Future<Widget> _start = _decide();
+  Widget? _start;
   bool _splashDone = false;
 
+  @override
+  void initState() {
+    super.initState();
+    _decide().then((start) {
+      if (mounted) setState(() => _start = start);
+    });
+  }
+
   /// With a session: Home, or Sector when onboarding was not finished
-  /// (UI-22 rule 4). Offline → Home, which reloads `/me` itself.
+  /// (UI-22 rule 4). No answer in time → Home; [MainShell] keeps asking for
+  /// `/me` and opens onboarding when the answer says so (TECH-60).
   Future<Widget> _decide() async {
-    if (await ref.read(sessionStoreProvider).refreshToken() == null) {
-      return const SignInScreen();
+    try {
+      if (await ref.read(sessionStoreProvider).refreshToken() == null) {
+        return const SignInScreen();
+      }
+    } catch (_) {
+      return const SignInScreen(); // unreadable tokens cannot sign anyone in
     }
     try {
-      final me = await ref.read(meProvider.future);
+      final me = await ref.read(meProvider.future).timeout(meLimit);
       await ref.read(localeProvider.notifier).adoptAccountLocale(me.locale);
       if (me.profile.onboardingCompletedAt == null) return const OnboardingFlow();
     } catch (_) {}
@@ -80,14 +93,9 @@ class _RootState extends ConsumerState<_Root> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_splashDone) {
-      return SplashScreen(
-        onComplete: () => setState(() => _splashDone = true),
-      );
-    }
-    return FutureBuilder<Widget>(
-      future: _start,
-      builder: (_, snap) => snap.data ?? const SizedBox.shrink(),
-    );
+    final start = _start;
+    if (_splashDone && start != null) return start;
+    // The splash stays until the start screen is known: never a blank screen.
+    return SplashScreen(onComplete: () => setState(() => _splashDone = true));
   }
 }

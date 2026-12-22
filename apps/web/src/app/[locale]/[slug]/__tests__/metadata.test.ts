@@ -1,20 +1,10 @@
 /** @jest-environment node */
-import { generateMetadata } from '../page';
+import BookingPage, { generateMetadata } from '../page';
+
+const mockFetch = jest.fn();
 
 jest.mock('@/lib/api-server', () => ({
-  fetchPublicMaster: () =>
-    Promise.resolve({
-      status: 'ok',
-      master: {
-        slug: 'sara',
-        displayName: 'سارا',
-        sectors: ['manicure'],
-        timezone: 'Asia/Baku',
-        bookingAvailable: true,
-        captchaRequired: false,
-        services: [],
-      },
-    }),
+  fetchPublicMaster: () => mockFetch(),
 }));
 jest.mock('next-intl/server', () => ({
   getTranslations: () => Promise.resolve((k: string) => k),
@@ -24,9 +14,33 @@ jest.mock('@/components/booking/BookingFlow', () => ({}));
 jest.mock('@/components/booking/UnavailablePage', () => ({}));
 
 it('isolates the master name in <title> and og:title with FSI/PDI (TECH-45)', async () => {
+  mockFetch.mockResolvedValue({
+    status: 'ok',
+    master: {
+      slug: 'sara',
+      displayName: 'سارا',
+      sectors: ['manicure'],
+      timezone: 'Asia/Baku',
+      bookingAvailable: true,
+      captchaRequired: false,
+      services: [],
+    },
+  });
   const meta = await generateMetadata({
     params: Promise.resolve({ locale: 'az', slug: 'sara' }),
   });
   expect(meta.title).toBe('\u2068سارا\u2069 — Sheasy');
   expect(meta.openGraph?.title).toBe('\u2068سارا\u2069 — Sheasy');
+});
+
+it('gives a 404 page without the master in title or Open Graph (TECH-62)', async () => {
+  mockFetch.mockResolvedValue({ status: 'not_found' });
+  const params = Promise.resolve({ locale: 'az', slug: 'sara' });
+  await expect(generateMetadata({ params })).resolves.toEqual({
+    title: 'Sheasy',
+    robots: { index: false },
+  });
+  await expect(BookingPage({ params })).rejects.toMatchObject({
+    digest: 'NEXT_NOT_FOUND',
+  });
 });

@@ -52,3 +52,28 @@ describe('fetchPublicMaster (TECH-18)', () => {
     });
   });
 });
+
+// TECH-62: Next keeps a cached copy when the API answers 404.
+describe('fetchPublicMaster never serves an old copy (TECH-62)', () => {
+  const ok = (displayName: string) =>
+    new Response(JSON.stringify({ slug: 'aynur-nails', displayName }));
+
+  it('asks the API without a cache', async () => {
+    fetchMock.mockResolvedValue(ok('Aynur'));
+    await fetchPublicMaster('aynur-nails');
+    const init = fetchMock.mock.calls[0][1];
+    expect(init.cache).toBe('no-store');
+    expect(init.next).toBeUndefined();
+  });
+
+  it('follows the API: changed data, then 404', async () => {
+    fetchMock
+      .mockResolvedValueOnce(ok('Old'))
+      .mockResolvedValueOnce(ok('New'))
+      .mockResolvedValueOnce(new Response('{}', { status: 404 }));
+    const open = () => fetchPublicMaster('aynur-nails');
+    await expect(open()).resolves.toMatchObject({ master: { displayName: 'Old' } });
+    await expect(open()).resolves.toMatchObject({ master: { displayName: 'New' } });
+    await expect(open()).resolves.toEqual({ status: 'not_found' });
+  });
+});

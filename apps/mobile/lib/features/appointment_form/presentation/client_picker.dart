@@ -91,6 +91,9 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
   bool _picking = false;
   bool _phoneHint = false;
 
+  /// Shown in the picker: a SnackBar is drawn under the form sheet.
+  bool _pickFailed = false;
+
   @override
   void initState() {
     super.initState();
@@ -112,7 +115,7 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
 
   void _onQuery(String q) {
     _debounce?.cancel();
-    setState(() {});
+    setState(() => _pickFailed = false);
     final query = q.trim();
     if (query.isEmpty) {
       setState(() => _results = const []);
@@ -146,15 +149,19 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
   /// [NewClient] (create only). Only the picked name and number are read; nothing is logged
   /// or stored (rule 13).
   Future<void> _pickContact() async {
-    setState(() => _picking = true);
+    setState(() {
+      _picking = true;
+      _pickFailed = false;
+    });
     final Contact? contact;
     try {
       contact = await ref.read(contactPickerProvider)();
     } on PlatformException {
       if (mounted) {
-        setState(() => _picking = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(AppLocalizations.of(context).contacts_pick_error)));
+        setState(() {
+          _picking = false;
+          _pickFailed = true;
+        });
       }
       return;
     }
@@ -311,6 +318,7 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
               ),
             ),
           ),
+        if (_pickFailed) FieldError(l.contacts_pick_error),
         if (q.isNotEmpty) ...[
           const SizedBox(height: AppSpace.s2),
           _Card(children: [
