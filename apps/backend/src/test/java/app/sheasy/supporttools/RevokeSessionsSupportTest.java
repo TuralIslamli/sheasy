@@ -152,6 +152,76 @@ class RevokeSessionsSupportTest extends SupportPortTestBase {
         assertThat(refresh(a.refreshToken()).code()).isEqualTo("INVALID_REFRESH_TOKEN");
     }
 
+    /** §3.2 rule 4 (Idrak): after a Redis failure, repeating the command finishes the cleanup. */
+    @Test
+    void repeatAfterRedisFailureFinishesTheCleanup() {
+        UUID user = createMaster();
+        sessions.issue(user);
+        StringRedisTemplate down = Mockito.mock(StringRedisTemplate.class);
+        Mockito.when(down.opsForZSet()).thenThrow(new RedisConnectionFailureException("down"));
+        swapSessionRedis(down);
+        assertThat(support(revokePath(user), "{\"confirm\":true}").json().path("redisCleanup").asText())
+                .isEqualTo("failed");
+        swapSessionRedis(redis);
+        assertThat(redis.hasKey("rt:user:" + user)).isTrue();
+
+        Http again = support(revokePath(user), "{\"confirm\":true}");
+
+        assertThat(again.status()).isEqualTo(200);
+        assertThat(again.json().path("redisCleanup").asText()).isEqualTo("ok");
+        assertThat(again.json().path("familiesRevoked").asInt()).isEqualTo(1);
+        assertThat(redis.hasKey("rt:user:" + user)).isFalse();
+        assertThat(jdbc.queryForList("SELECT outcome FROM support_actions WHERE user_id = ?", String.class, user))
+                .containsExactly("ok", "ok");
+    }
+
+    /** §2.4 rule 8 (Idrak): one account per call — sessions, devices and tokens of another user stay. */
+    @Test
+    void otherUsersSessionsAreUntouched() {
+        UUID target = createMaster();
+        UUID other = createMaster();
+        sessions.issue(target);
+        SessionService.Tokens kept = sessions.issue(other);
+        addDevice(other);
+        Timestamp otherValidAfter = validAfter(other);
+        clock.advance(Duration.ofSeconds(2));
+
+        assertThat(support(revokePath(target), "{\"confirm\":true}").status()).isEqualTo(200);
+
+        assertThat(validAfter(other)).isEqualTo(otherValidAfter);
+        assertThat(devices(other)).isEqualTo(1);
+        assertThat(redis.opsForZSet().zCard("rt:user:" + other)).isEqualTo(1);
+        assertThat(me(kept.accessToken()).status()).isEqualTo(200);
+        assertThat(auditRows(other)).isZero();
+    }
+
+    /** T2-1 boundary (Idrak): an account without sessions or devices previews zeros. */
+    @Test
+    void previewOfAccountWithoutSessionsIsZeros() {
+        UUID user = createUser();
+
+        Http response = support(revokePath(user), "{\"confirm\":false}");
+
+        assertThat(response.status()).isEqualTo(200);
+        assertThat(response.json().path("activeFamilies").asInt()).isZero();
+        assertThat(response.json().path("devices").asInt()).isZero();
+    }
+
+    /** §2.4 rule 5 / §5.3 rule 4 (Idrak): no body, or JSON null, is 400 and leaves no audit row and no change. */
+    @ParameterizedTest
+    @ValueSource(strings = {"", "null", "[]"})
+    void missingOrNonObjectBodyIsValidationErrorWithoutAudit(String body) {
+        UUID user = createUser();
+        addDevice(user);
+
+        Http response = support(revokePath(user), body);
+
+        assertThat(response.status()).isEqualTo(400);
+        assertThat(response.code()).isEqualTo("VALIDATION_ERROR");
+        assertThat(devices(user)).isEqualTo(1);
+        assertThat(auditRows(user)).isZero();
+    }
+
     /** T2-5. */
     @Test
     void mastersOwnLogoutAllLimitIsNeitherCheckedNorConsumed() {

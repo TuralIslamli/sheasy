@@ -60,8 +60,11 @@ class SupportScriptTest {
         builder.environment().put("FAKE_STATUS", "200");
         builder.environment().putAll(env);
         Process process = builder.start();
-        process.getOutputStream().write(stdin.getBytes(StandardCharsets.UTF_8));
-        process.getOutputStream().close();
+        try (var in = process.getOutputStream()) {
+            in.write(stdin.getBytes(StandardCharsets.UTF_8));
+        } catch (IOException exitedBeforeReading) {
+            // A usage error exits before reading stdin; the pipe is then closed (flaky "Broken pipe" / "Stream closed").
+        }
         assertThat(process.waitFor(30, TimeUnit.SECONDS)).isTrue();
         return new Run(process.exitValue(), new String(process.getInputStream().readAllBytes(), StandardCharsets.UTF_8),
                 new String(process.getErrorStream().readAllBytes(), StandardCharsets.UTF_8));
