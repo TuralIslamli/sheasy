@@ -188,3 +188,8 @@ Updated 2026-11-29 for PROFILE-06 (email instead of the master's phone): Leyla's
   - The production email adapter accepts only an `https` URL in `stg`/`prod` (the API key travels in the `Authorization` header).
   - The mobile app runs one refresh at a time (single-flight). Presenting a `superseded` refresh token signs the user out on every device, so two parallel refreshes from the same app must not happen.
 - **No framework default credentials.** Spring Boot's in-memory user is disabled, so no "generated security password" is logged in any profile. Test: `DeployedProfileStartupTest`.
+
+## Accepted risks (22.12.2026)
+
+- **Email-change challenge after account deletion (TECH-28).** Deleting an account does not delete a live email-change challenge (`otp:ch:{id}`). It is keyed by the email hash, not the user. Accepted: TTL 600 s, the address inside is encrypted, `/v1/me/email/*` need a Bearer of an existing user (`JwtAuthenticationFilter` checks the user exists), and `confirm` also needs a live refresh token. Leyla, Rufat; revisit if a user index for challenges appears.
+- **Unbounded `conflicts()` (TECH-49).** Overlap check and public `busy()` load all overlapping rows; only the master can inflate them (allowOverlap, past rows). Low; fix after beta (LIMIT 20 + `maxItems`, `range_agg`).
