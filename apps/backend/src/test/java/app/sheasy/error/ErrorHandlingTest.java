@@ -14,6 +14,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -138,9 +139,13 @@ class ErrorHandlingTest extends IntegrationTest {
         assertThat(body).contains("\"instant\":\"2026-12-01T06:30:00Z\"").contains("\"offset\":\"2026-12-01T06:30:00Z\"");
     }
 
+    /** Support-port-only codes are not in the public contract (specs/support-tools.md §2.4 rule 9, §6). */
+    private static final Set<String> SUPPORT_PORT_ONLY = Set.of("PHONE_MISMATCH", "NO_CONTACT_PHONE");
+
     @Test
     void errorCodesMatchSpecList() {
-        assertThat(Arrays.stream(ErrorCode.values()).map(Enum::name).collect(Collectors.toSet()))
+        assertThat(Arrays.stream(ErrorCode.values()).map(Enum::name).filter(code -> !SUPPORT_PORT_ONLY.contains(code))
+                .collect(Collectors.toSet()))
                 .isEqualTo(ErrorResponseContract.specCodes());
     }
 
