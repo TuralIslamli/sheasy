@@ -633,13 +633,13 @@ button.banner { min-height: var(--size-touchTargetMin); align-items: center; }
     { n: "Pedikür", d: 60, p: 45, on: true }, { n: "Kirpik artırma (klassik)", d: 120, p: 70.5, on: true }, { n: "Dırnaq dizaynı (1 dırnaq)", d: 15, p: 5, on: false },
   ];
   const CLIENTS = [
-    { n: "Leyla Məmmədova", ph: "+994 55 987-65-43", v: 8, last: "26 noyabr" },
-    { n: "Könül Rəhimova", ph: "+994 50 222-14-09", v: 5, last: "24 noyabr" },
-    { n: "Nərgiz Əliyeva", ph: "+994 70 310-77-21", v: 12, last: "21 noyabr" },
-    { n: "Səbinə Quliyeva", ph: "+994 51 640-02-18", v: 1, last: "14 noyabr" },
+    { n: "Leyla Məmmədova", ph: "+994 50 000-00-01", v: 8, last: "26 noyabr" },
+    { n: "Könül Rəhimova", ph: "+994 50 000-00-02", v: 5, last: "24 noyabr" },
+    { n: "Nərgiz Əliyeva", ph: "+994 50 000-00-03", v: 12, last: "21 noyabr" },
+    { n: "Səbinə Quliyeva", ph: "+994 50 000-00-04", v: 1, last: "14 noyabr" },
     { n: "Aysel Hüseynova", ph: "", v: 0, last: "" },
-    { n: "Günay Rzayeva", ph: "+994 77 455-90-12", v: 3, last: "2 noyabr" },
-    { n: "Leyli Kərimova", ph: "+994 99 118-36-50", v: 2, last: "28 oktyabr" },
+    { n: "Günay Rzayeva", ph: "+994 50 000-00-05", v: 3, last: "2 noyabr" },
+    { n: "Leyli Kərimova", ph: "+994 50 000-00-06", v: 2, last: "28 oktyabr" },
   ];
   const TODAY_APPTS = [
     { c: "Könül Rəhimova", s: "Manikür + gel-lak", t: "14:00 – 15:30", p: 60, online: false },
@@ -689,7 +689,7 @@ button.banner { min-height: var(--size-touchTargetMin); align-items: center; }
 
   function forgot(st) {
     if (st === "newpass") return password("strong", null, null, true);
-    if (st === "otp") return statusOver() + authScreen({ title: "Nömrəni təsdiq edin", icon: "message", dots: dots(3, 2), sub: "+994 50 123-45-67 nömrəsinə göndərilən 6 rəqəmli kodu daxil edin" },
+    if (st === "otp") return statusOver() + authScreen({ title: "Nömrəni təsdiq edin", icon: "message", dots: dots(3, 2), sub: "+994 50 000-00-07 nömrəsinə göndərilən 6 rəqəmli kodu daxil edin" },
       `<div class="row" style="gap:8px;justify-content:space-between">${[4, 7, 1, "", "", ""].map((d, i) => `<div class="input" style="width:48px;padding:0;justify-content:center;${i === 3 ? "border-color:var(--border-focus);box-shadow:0 0 0 1px var(--border-focus)" : ""}"><span class="t-titleLg">${d}</span></div>`).join("")}</div>
        <p class="t-bodySm muted mt4" style="text-align:center">Kodu yenidən göndər: 0:42</p>`, `<button class="btn block" disabled>Davam et</button>`);
     return statusOver() + authScreen({ title: "Şifrəni bərpa edin", icon: "lock", dots: dots(3, 1), sub: "Qeydiyyatdan keçdiyiniz nömrəni daxil edin — SMS ilə kod göndərəcəyik" },
@@ -697,7 +697,7 @@ button.banner { min-height: var(--size-touchTargetMin); align-items: center; }
   }
   function login(st) {
     const err = st === "invalid" ? "Nömrə və ya şifrə yanlışdır" : st === "locked" ? "Çox sayda cəhd. 15 dəqiqə sonra yenidən cəhd edin" : "";
-    return statusOver() + authScreen({ title: "Şifrənizi daxil edin", icon: "lock", dots: dots(2, 2), sub: "+994 50 123-45-67" },
+    return statusOver() + authScreen({ title: "Şifrənizi daxil edin", icon: "lock", dots: dots(2, 2), sub: "+994 50 000-00-07" },
       field({ label: "Şifrə", value: st === "default" ? "" : "••••••••••", placeholder: "••••••••", state: err ? "err" : "", error: err, end: `<button class="iconbtn" aria-label="Şifrəni göstər" style="margin-right:-12px">${ic("eye")}</button>`, disabled: st === "locked" })
       + `<button class="btn ghost mt3" style="padding-left:0" data-go="forgot:phone">Şifrəni unutmusunuz?</button>` + (st === "locked" ? `<p class="t-caption muted mt1">Şifrəni SMS kodu ilə bərpa etsəniz, kilid dərhal açılır.</p>` : ""),
       `<button class="btn block" ${st === "locked" ? "disabled" : ""}>Daxil ol</button>`);
@@ -804,8 +804,8 @@ button.banner { min-height: var(--size-touchTargetMin); align-items: center; }
     const noPhone = st === "nophone";
     const status = st === "completed" ? "completed" : st === "no_show" ? "no_show" : ["cancelled", "cancelled_online", "cancel_hint"].includes(st) ? "cancelled" : "scheduled";
     const started = ["started", "completed", "no_show"].includes(st);
-    const a = online ? { c: "Leyla Məmmədova", ph: "+994 55 987-65-43", s: "Manikür", d: started ? "29 noyabr, bazar" : "1 dekabr, çərşənbə axşamı", t: "12:00 – 12:45", m: 45, p: 30, note: "" }
-      : { c: "Könül Rəhimova", ph: "+994 50 222-14-09", s: "Manikür + gel-lak", d: started ? "29 noyabr, bazar" : "1 dekabr, çərşənbə axşamı", t: "14:00 – 15:30", m: 90, p: 60, note: "Açıq çəhrayı rəng istəyir" };
+    const a = online ? { c: "Leyla Məmmədova", ph: "+994 50 000-00-01", s: "Manikür", d: started ? "29 noyabr, bazar" : "1 dekabr, çərşənbə axşamı", t: "12:00 – 12:45", m: 45, p: 30, note: "" }
+      : { c: "Könül Rəhimova", ph: "+994 50 000-00-02", s: "Manikür + gel-lak", d: started ? "29 noyabr, bazar" : "1 dekabr, çərşənbə axşamı", t: "14:00 – 15:30", m: 90, p: 60, note: "Açıq çəhrayı rəng istəyir" };
     if (noPhone) { a.c = "Aysel Hüseynova"; a.ph = ""; a.s = "Pedikür"; a.t = "17:30 – 18:30"; a.m = 60; a.p = 45; a.note = ""; }
     const [pl, pc] = STATUS_PILL[status];
     const row = (k, v) => `<div class="row between" style="min-height:44px;border-bottom:1px solid var(--border-default)"><span class="t-bodyMd muted">${k}</span><span class="t-labelLg" style="text-align:right">${v}</span></div>`;
@@ -838,7 +838,7 @@ button.banner { min-height: var(--size-touchTargetMin); align-items: center; }
         <button class="li accent">${ic("plus")}<span class="t-labelLg">Yeni müştəri: «ley»</span></button></div>`
       : newClient ? `<label class="label t-labelSm">Müştəri</label><div class="card" style="padding:12px"><div class="row between"><span class="t-labelLg">Yeni müştəri</span><button class="btn ghost" style="padding:0 4px">Mövcuddan seç</button></div>
         ${field({ label: "", value: "Aysel", placeholder: "Ad", aria: "Müştərinin adı", cls: "mt2" })}${field({ label: "", prefix: "+994", value: "", placeholder: "Telefon (istəyə görə)", aria: "Telefon", cls: "mt2" })}</div>`
-      : filled ? `<label class="label t-labelSm">Müştəri</label><div class="input select" role="button" tabindex="0"><span class="row grow"><span class="avatar sm">LM</span><span class="col"><span class="t-labelLg">Leyla Məmmədova</span><span class="t-caption muted">+994 55 987-65-43</span></span></span>${ic("x")}</div>`
+      : filled ? `<label class="label t-labelSm">Müştəri</label><div class="input select" role="button" tabindex="0"><span class="row grow"><span class="avatar sm">LM</span><span class="col"><span class="t-labelLg">Leyla Məmmədova</span><span class="t-caption muted">+994 50 000-00-01</span></span></span>${ic("x")}</div>`
       : field({ label: "Müştəri", placeholder: "Ad və ya nömrə ilə axtarın", state: missing ? "err" : "", error: missing ? "Müştəri seçin" : "", end: ic("search") });
     const svc = `<label class="label t-labelSm mt5">Xidmət</label><div class="chips">${SERVICES.filter((s) => s.on).slice(0, 4).map((s, i) => `<button class="chip t-labelMd${filled && !custom && i === 0 ? " on" : ""}" aria-pressed="${filled && !custom && i === 0}">${s.n}</button>`).join("")}
       <button class="chip t-labelMd${custom ? " on" : ""}">${ic("plus")} Başqa xidmət</button></div>
@@ -893,7 +893,7 @@ button.banner { min-height: var(--size-touchTargetMin); align-items: center; }
   }
   function client(st) {
     const noPhone = st === "nophone";
-    const c = noPhone ? { n: "Aysel Hüseynova", ph: "" } : { n: "Leyla Məmmədova", ph: "+994 55 987-65-43" };
+    const c = noPhone ? { n: "Aysel Hüseynova", ph: "" } : { n: "Leyla Məmmədova", ph: "+994 50 000-00-01" };
     const hist = [["1 dekabr, 12:00", "Manikür", 30, ""], ["26 noyabr, 16:00", "Manikür + gel-lak", 60, "ok"], ["12 noyabr, 11:00", "Manikür", 30, "ok"], ["29 oktyabr, 15:30", "Pedikür", 45, "warn"]];
     const base = `${sb()}<div class="scroll">${appbar("", { right: `<button class="iconbtn" aria-label="Redaktə et" data-go="edit">${ic("edit")}</button>` })}
       <div class="col" style="align-items:center;text-align:center"><span class="avatar lg">${initials(c.n)}</span><h1 class="t-titleXl mt3">${c.n}</h1><span class="t-bodyMd muted">${c.ph || "Nömrə yoxdur"}</span>
@@ -952,7 +952,7 @@ button.banner { min-height: var(--size-touchTargetMin); align-items: center; }
     const grp = (t, rows) => `<div class="section"><h2 class="t-labelSm muted label" style="padding:0 4px">${t}</h2><div class="card flush">${rows}</div></div>`;
     const r = (icon, t, v, go, cls = "") => `<button class="li" ${go ? `data-go="${go}"` : ""}><span class="plate ${cls}" style="width:36px;height:36px">${ic(icon)}</span><span class="grow t-labelLg ${cls === "danger" ? "error-t" : ""}">${t}</span>${v ? `<span class="t-bodySm muted">${v}</span>` : ""}${cls === "danger" ? "" : chev()}</button>`;
     const base = `${sb()}<div class="scroll"><h1 class="screen-title t-titleXl">Ayarlar</h1>
-      <button class="card row" style="width:100%" data-go="profile:default"><span class="avatar lg">AM</span><span class="col grow"><span class="t-titleMd">Aynur Məmmədova</span><span class="t-bodySm muted">Manikür / Pedikür · Kirpik / Qaş</span><span class="t-caption muted">+994 50 123-45-67</span></span>${chev()}</button>
+      <button class="card row" style="width:100%" data-go="profile:default"><span class="avatar lg">AM</span><span class="col grow"><span class="t-titleMd">Aynur Məmmədova</span><span class="t-bodySm muted">Manikür / Pedikür · Kirpik / Qaş</span><span class="t-caption muted">+994 50 000-00-07</span></span>${chev()}</button>
       ${grp("Biznes", r("scissors", "Xidmətlər", "5", "services:list") + r("clock", "İş qrafiki", "Be–Şə") + r("link", "Online qeyd", "Aktiv", "online:ready"))}
       ${grp("Tətbiq", r("globe", "Dil", "Azərbaycanca", "lang") + r("palette", "Tema", "Sistem"))}
       ${grp("Hüquqi", r("file", "İstifadə şərtləri") + r("shield", "Məxfilik siyasəti"))}
