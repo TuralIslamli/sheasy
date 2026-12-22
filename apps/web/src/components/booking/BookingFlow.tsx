@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { useSearchParams } from 'next/navigation';
 import { AlertTriangle, ChevronLeft } from 'lucide-react';
@@ -143,6 +143,11 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
     setSlot(s);
     setSlotDate(date);
   };
+
+  const handleSlotGone = useCallback(() => {
+    setSlot(null);
+    setSlotDate(null);
+  }, []);
 
   const handleContinue = () => {
     if (!slot) return;
@@ -320,6 +325,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
           selectedSlot={slot}
           selectedSlotDate={slotDate}
           onSelectSlot={handleSelectSlot}
+          onSlotGone={handleSlotGone}
           onContinue={handleContinue}
           refreshToken={refreshToken}
         />

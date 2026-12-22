@@ -2,6 +2,7 @@ import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithIntl } from '@/test-utils/render';
 import { BookingFlow, resolveStep } from '../BookingFlow';
+import { todayInBaku } from '../dates';
 import { ApiError } from '@/lib/api-client';
 import type { PublicMaster } from '@/lib/types';
 
@@ -161,6 +162,26 @@ describe('BookingFlow', () => {
     expect(screen.getByText('Vaxt seçin')).toBeInTheDocument();
     await screen.findByRole('option', { name: '12:00' });
     expect(screen.getByRole('button', { name: 'Davam et' })).toBeDisabled();
+  });
+
+  it('drops a restored slot that is no longer free, keeps the service (TECH-39)', async () => {
+    fetchSlots.mockImplementation(slotsImpl);
+    sessionStorage.setItem(
+      'sheasy:booking:aynur-nails',
+      JSON.stringify({
+        serviceId: 's1',
+        slot: { startsAt: '2026-12-01T05:00:00Z', localTime: '09:00' },
+        slotDate: todayInBaku(),
+      }),
+    );
+    window.history.pushState({}, '', '/az/aynur-nails?step=2');
+    renderWithIntl(<BookingFlow master={master} />);
+
+    await screen.findByRole('option', { name: '12:00' });
+    expect(screen.getByText('Vaxt seçin')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Davam et' })).toBeDisabled();
+    expect(screen.queryByText(/09:00/)).not.toBeInTheDocument();
+    expect(screen.getByText('Yuxarıdan uyğun vaxtı seçin')).toBeInTheDocument();
   });
 
   it('keeps progress per master: another slug starts clean', async () => {

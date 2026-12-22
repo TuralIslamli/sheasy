@@ -35,6 +35,8 @@ interface Props {
   /** Currently highlighted slot (FB-08: a tap highlights, «Davam et» advances). */
   selectedSlot: PublicSlot | null;
   selectedSlotDate: string | null;
+  /** Called when the selected slot is not in the loaded list for its day. */
+  onSlotGone: () => void;
   onSelectSlot: (slot: PublicSlot, date: string) => void;
   onContinue: () => void;
   /** Bump this to force a slots refetch (e.g. after SLOT_UNAVAILABLE). */
@@ -47,6 +49,7 @@ export function TimeStep({
   onChangeService,
   selectedSlot,
   selectedSlotDate,
+  onSlotGone,
   onSelectSlot,
   onContinue,
   refreshToken = 0,
@@ -137,6 +140,15 @@ export function TimeStep({
       void loadWindow(addDays(loadedThrough, 1));
     }
   }, [slotsByDate, allDates, selectedDate, selectedSlotDate, loadedThrough, horizonEnd, loadWindow, loading, error]);
+
+  // A restored slot (TECH-39) may have passed or been taken: drop it once its
+  // day is loaded, so «Davam et» is not active for a slot that is gone.
+  useEffect(() => {
+    const day = selectedSlotDate ? slotsByDate[selectedSlotDate] : undefined;
+    if (selectedSlot && day && !day.some((s) => s.startsAt === selectedSlot.startsAt)) {
+      onSlotGone();
+    }
+  }, [selectedSlot, selectedSlotDate, slotsByDate, onSlotGone]);
 
   const horizonLoaded = loadedThrough === horizonEnd;
   const anySlots = allDates.some((d) => (slotsByDate[d]?.length ?? 0) > 0);

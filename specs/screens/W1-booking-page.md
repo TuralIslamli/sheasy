@@ -29,8 +29,8 @@ Happy path: service 1 + day 0–1 + time 1 + «Davam et» 1 + name + phone + con
 
 - AZ / RU / EN in the header switches the language on any step and keeps the client where they were: same step, same service, same day and highlighted time.
 - How: the switch keeps the query string (`/az/<slug>?step=2` → `/ru/<slug>?step=2`) and replaces the current history entry. The selection (service id, slot `startsAt` + `localTime`, date) is kept in `sessionStorage` under `sheasy:booking:<slug>` and restored before paint after the page remounts in the new language. A reload of the same tab restores it too.
-- Stored: no personal data — no name, no phone, no consent. Name and phone typed on step 3 are **not** kept across a language switch; the client types them again.
-- A stored time on a date before today (Baku) is ignored. A stored service that the master has removed is ignored (step 1). The entry is removed after a successful booking. If `sessionStorage` is unavailable (some private modes) the page works as before, only without keeping progress across a language switch.
+- Stored: no personal data — no name, no phone, no consent. Name and phone typed on step 3 are **not** kept: after a language switch or a reload on step 3 the client types them again.
+- A stored time on a date before today (Baku) is ignored. A stored time that is not in the loaded free times of its day (passed or taken) is dropped once the day loads; the service is kept and «Davam et» stays disabled until a new time is picked. A stored service that the master has removed is ignored (step 1). The entry is removed after a successful booking. If `sessionStorage` is unavailable (some private modes) the page works as before, only without keeping progress across a language switch.
 - History: each entry keeps the language it was shown in. Back after a switch shows the previous step in the language that step was last seen in.
 
 ## Layout
