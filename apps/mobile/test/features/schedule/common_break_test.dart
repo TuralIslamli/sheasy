@@ -298,14 +298,14 @@ void main() {
       final api = ScheduleApi()..weekDays = weekW();
       await pumpSchedule(tester, api);
       await openMonday(tester);
-      expect(find.text('Digər günlərə də tətbiq et'.toUpperCase()), findsOneWidget);
+      expect(find.text('DİGƏR GÜNLƏRƏ DƏ TƏTBİQ ET'), findsOneWidget);
       expect(find.text('Be'), findsNothing); // the edited day has no chip
       for (final d in ['Ça', 'Çə', 'Ca', 'Cü', 'Şə', 'Ba']) {
         expect(find.text(d), findsOneWidget);
       }
       await tapText(tester, 'Ça');
       await tapText(tester, 'İş günü'); // switch OFF
-      expect(find.text('Digər günlərə də tətbiq et'.toUpperCase()), findsNothing);
+      expect(find.text('DİGƏR GÜNLƏRƏ DƏ TƏTBİQ ET'), findsNothing);
       await tapText(tester, 'İş günü'); // ON again
       await tapText(tester, 'Saxla');
       // Ça was cleared on OFF: Tuesday keeps its own (empty) breaks.

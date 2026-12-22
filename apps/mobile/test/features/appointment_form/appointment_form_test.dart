@@ -44,17 +44,23 @@ const leyla = {'id': 'c1', 'name': 'Leyla Məmmədova', 'phoneNumber': '+9945598
 
 /// [overlapOnce] → the first save answers `409 APPOINTMENT_OVERLAP`.
 /// Like the server (FB-05), a POST with `serviceName` adds that service to the list.
-/// [clients] → `GET /v1/clients` items; [clientsFail] / [saveFail] → no network.
+/// [clients] → `GET /v1/clients` items; [clientsFail] → no network there.
+/// [saveReply] answers every save; [offline] → saves get no response.
 FakeBackend api({
   bool overlapOnce = false,
   List<Map<String, Object>> more = const [],
   List<Object> clients = const [leyla],
   bool clientsFail = false,
-  bool saveFail = false,
+  (int, Object)? saveReply,
+  bool offline = false,
 }) {
   var overlap = overlapOnce;
   final list = [...services, ...more];
   return FakeBackend((o) async {
+    if (o.method == 'POST' || o.method == 'PATCH') {
+      if (offline) throw DioException.connectionError(requestOptions: o, reason: 'offline');
+      if (saveReply != null) return saveReply;
+    }
     final path = o.uri.path;
     if (o.method == 'GET' && path == '/v1/services') return (200, {'items': list});
     if (o.method == 'GET' && path == '/v1/clients') {
@@ -73,7 +79,6 @@ FakeBackend api({
     }
     if (o.method == 'GET' && path == '/v1/appointments') return (200, {'items': <Object>[]});
     if (o.method == 'POST' || o.method == 'PATCH') {
-      if (saveFail) throw const SocketException('offline');
       if (overlap) {
         overlap = false;
         return (
@@ -266,6 +271,22 @@ void main() {
     await tap(tester, find.text('Saxla'));
     await tap(tester, find.text('Geri'));
     expect(sent(fake, 'POST'), hasLength(1));
+    expect(find.byType(AppointmentFormSheet), findsOneWidget);
+    await drain(tester);
+  });
+
+  testWidgets('overlap with a malformed conflicts → the dialog still asks '
+      '(Nigar, PR #202)', (tester) async {
+    final fake = api(saveReply: (
+      409,
+      {...err('APPOINTMENT_OVERLAP'), 'details': {'conflicts': 'other'}}
+    ));
+    await pumpForm(tester, fake);
+    await pickLeyla(tester);
+    await tap(tester, find.text('Manikür'));
+    await tap(tester, find.text('Saxla'));
+    expect(find.text('Bu vaxtda artıq qeyd var. Yenə də saxlansın?'), findsOneWidget);
+    await tap(tester, find.text('Geri'));
     expect(find.byType(AppointmentFormSheet), findsOneWidget);
     await drain(tester);
   });
@@ -487,7 +508,7 @@ void main() {
 
     testWidgets('AC-C4/E2: lookup offline → prefilled silently; save offline '
         'keeps the form', (tester) async {
-      final fake = api(clientsFail: true, saveFail: true);
+      final fake = api(clientsFail: true, offline: true);
       await pumpForm(tester, fake,
           overrides: [picker(() => contact('Leyla Məmmədova', '0551112233'))]);
       await tap(tester, find.text(pickBtn));
@@ -511,14 +532,14 @@ void main() {
       await drain(tester);
     });
 
-    testWidgets('AC-V4: no name → empty name, save asks for the client', (tester) async {
+    testWidgets('AC-V4: no name → empty name, save asks for the name', (tester) async {
       final fake = api();
       await pumpForm(tester, fake, overrides: [picker(() => contact(null, '551112233'))]);
       await tap(tester, find.text(pickBtn));
       expect(nameField(tester), '');
       await tap(tester, find.text('Manikür'));
       await tap(tester, find.text('Saxla'));
-      expect(find.text('Müştəri seçin'), findsOneWidget);
+      expect(find.text('Ad 2–60 simvoldan ibarət olmalıdır'), findsOneWidget);
       expect(sent(fake, 'POST'), isEmpty);
       await drain(tester);
     });
@@ -614,5 +635,201 @@ void main() {
       expect(clientRequests(fake), isEmpty);
       await drain(tester);
     });
+
+    testWidgets('edit: a contact that is no client yet → search with the '
+        'existing-only note, no new client', (tester) async {
+      final a = Appointment.fromApi(models.Appointment.fromJson(appt(
+          id: 'a1',
+          startsAt: '2026-12-03T08:00:00Z',
+          endsAt: '2026-12-03T08:45:00Z',
+          clientName: 'Leyla Məmmədova')));
+      final fake = api(clients: const []);
+      await pumpForm(tester, fake,
+          appointment: a, overrides: [picker(() => contact('Kamran', '+994 50 123 45 67'))]);
+      await tap(tester,
+          find.descendant(of: find.byType(ClientPicker), matching: find.byType(IconButton)));
+      await tap(tester, find.text(pickBtn));
+      expect(nameField(tester), 'Kamran'); // the search field
+      expect(find.text('Redaktədə yalnız mövcud müştərini seçmək olar'), findsOneWidget);
+      expect(find.text('Yeni müştəri: «Kamran»'), findsNothing);
+      await tap(tester, find.text('Saxla'));
+      expect(find.text('Müştəri seçin'), findsOneWidget);
+      expect(sent(fake, 'PATCH'), isEmpty);
+      await drain(tester);
+    });
+  });
+
+  (int, Object) invalid(String field, String code) => (
+        400,
+        {
+          ...err('VALIDATION_ERROR'),
+          'details': {
+            'fields': [
+              {'field': field, 'code': code}
+            ]
+          }
+        }
+      );
+
+  Future<void> newClient(WidgetTester tester, String name, {String phone = ''}) async {
+    await tester.enterText(find.byType(TextField).first, name);
+    await settle(tester, 6);
+    await tap(tester, find.text('Yeni müştəri: «$name»'));
+    if (phone.isNotEmpty) {
+      await tester.enterText(find.byType(TextField).at(1), phone);
+      await settle(tester, 2);
+    }
+  }
+
+  testWidgets('audit №6: any visible characters in a new client name are sent '
+      '(Tural, 22.12)', (tester) async {
+    final fake = api();
+    await pumpForm(tester, fake);
+    await newClient(tester, 'Nərmin (salon) 2 🌸');
+    await tap(tester, find.text('Manikür'));
+    await tap(tester, find.text('Saxla'));
+    expect(sent(fake, 'POST').single['client'], {'name': 'Nərmin (salon) 2 🌸'});
+    await drain(tester);
+  });
+
+  test('client name: 2–60 code points after trim; an emoji counts as one', () {
+    expect(const NewClient('🌸🌸', '').nameOk, isTrue); // 4 UTF-16 units
+    expect(const NewClient(' A ', '').nameOk, isFalse);
+    expect(NewClient('🌸' * 60, '').nameOk, isTrue); // 120 UTF-16 units
+    expect(NewClient('a' * 61, '').nameOk, isFalse);
+    expect(const NewClient('Aysel 2', '').nameOk, isTrue);
+  });
+
+  testWidgets('audit №12: incomplete phone → «Nömrə…» under the phone, not '
+      '«Müştəri seçin»', (tester) async {
+    final fake = api();
+    await pumpForm(tester, fake);
+    await newClient(tester, 'Aynur', phone: '50123');
+    await tap(tester, find.text('Manikür'));
+    await tap(tester, find.text('Saxla'));
+    expect(find.text('Nömrə 9 rəqəmdən ibarət olmalıdır'), findsOneWidget);
+    expect(find.text('Müştəri seçin'), findsNothing);
+    expect(sent(fake, 'POST'), isEmpty);
+    await drain(tester);
+  });
+
+  testWidgets('audit №7: VALIDATION_ERROR client.name → the text under the name, '
+      'no «Xəta baş verdi»', (tester) async {
+    final fake = api(saveReply: invalid('client.name', 'pattern'));
+    await pumpForm(tester, fake);
+    await newClient(tester, 'Aysel 2');
+    await tap(tester, find.text('Manikür'));
+    await tap(tester, find.text('Saxla'));
+    expect(find.text('Ad 2–60 hərfdən ibarət olmalıdır'), findsOneWidget);
+    expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsNothing);
+    expect(find.byType(AppointmentFormSheet), findsOneWidget);
+    // Editing the client clears the server error.
+    await tester.enterText(find.byType(TextField).first, 'Aysel');
+    await settle(tester, 2);
+    expect(find.text('Ad 2–60 hərfdən ibarət olmalıdır'), findsNothing);
+    await drain(tester);
+  });
+
+  testWidgets('VALIDATION_ERROR client.name format (invisible characters) → '
+      'the text under the name', (tester) async {
+    await pumpForm(tester, api(saveReply: invalid('client.name', 'format')));
+    await newClient(tester, 'Aysel\u200d\u200d');
+    await tap(tester, find.text('Manikür'));
+    await tap(tester, find.text('Saxla'));
+    expect(find.text('Adda görünməyən simvol var. Silib yenidən yazın'), findsOneWidget);
+    expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsNothing);
+    await drain(tester);
+  });
+
+  testWidgets('a 61-unit search is cut to ≤ 60 UTF-16 units without splitting '
+      'an emoji', (tester) async {
+    final fake = api();
+    await pumpForm(tester, fake);
+    await tester.enterText(find.byType(TextField).first, '${'a' * 59}🌸');
+    await settle(tester, 6);
+    final query = fake.requests
+        .lastWhere((r) => r.path == '/v1/clients')
+        .uri
+        .queryParameters['query'];
+    expect(query, 'a' * 59);
+    await drain(tester);
+  });
+
+  testWidgets('VALIDATION_ERROR on a field the form does not show → the line '
+      'above «Saxla»', (tester) async {
+    await pumpForm(tester, api(saveReply: invalid('startsAt', 'min')));
+    await pickLeyla(tester);
+    await tap(tester, find.text('Manikür'));
+    await tap(tester, find.text('Saxla'));
+    expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsOneWidget);
+    await drain(tester);
+  });
+
+  testWidgets('offline save → «İnternet bağlantısı yoxdur»', (tester) async {
+    await pumpForm(tester, api(offline: true));
+    await pickLeyla(tester);
+    await tap(tester, find.text('Manikür'));
+    await tap(tester, find.text('Saxla'));
+    expect(find.text('İnternet bağlantısı yoxdur'), findsOneWidget);
+    expect(find.byType(AppointmentFormSheet), findsOneWidget);
+    await drain(tester);
+  });
+
+  testWidgets('audit №13: ✕ with changes asks «Dəyişikliklər saxlanılmasın?»; '
+      '«Geri» keeps, «Saxlama» closes', (tester) async {
+    final fake = api();
+    await pumpForm(tester, fake);
+    await tap(tester, find.text('Manikür'));
+    await tap(tester, find.byTooltip('Bağla'));
+    expect(find.text('Dəyişikliklər saxlanılmasın?'), findsOneWidget);
+    await tap(tester, find.text('Geri'));
+    expect(find.byType(AppointmentFormSheet), findsOneWidget);
+    expect(find.text('Manikür'), findsOneWidget);
+
+    await tap(tester, find.byTooltip('Bağla'));
+    await tap(tester, find.text('Saxlama'));
+    expect(find.byType(AppointmentFormSheet), findsNothing);
+    expect(sent(fake, 'POST'), isEmpty);
+    await drain(tester);
+  });
+
+  testWidgets('✕ on an untouched form closes at once; the sheet has no drag '
+      'dismiss', (tester) async {
+    await pumpForm(tester, api());
+    final sheet = tester.widget<BottomSheet>(find.byType(BottomSheet));
+    expect(sheet.enableDrag, isFalse);
+    await tap(tester, find.byTooltip('Bağla'));
+    expect(find.text('Dəyişikliklər saxlanılmasın?'), findsNothing);
+    expect(find.byType(AppointmentFormSheet), findsNothing);
+    await drain(tester);
+  });
+
+  testWidgets('audit №4: edit offers no new client (PATCH takes only clientId), '
+      'so nothing is silently dropped', (tester) async {
+    final a = Appointment.fromApi(models.Appointment.fromJson(appt(
+        id: 'a1',
+        startsAt: '2026-12-03T08:00:00Z',
+        endsAt: '2026-12-03T08:45:00Z',
+        clientName: 'Leyla Məmmədova')));
+    final fake = api();
+    await pumpForm(tester, fake, appointment: a);
+    await tap(tester, find.byTooltip('Bağla').last); // ✕ on the client row
+    await tester.enterText(find.byType(TextField).first, 'Kamran');
+    await settle(tester, 6);
+    expect(find.text('Yeni müştəri: «Kamran»'), findsNothing);
+    expect(find.text('Redaktədə yalnız mövcud müştərini seçmək olar'), findsOneWidget);
+
+    // Another existing client is saved.
+    await tap(tester, find.text('Leyla Məmmədova'));
+    await tap(tester, find.text('Saxla'));
+    expect(fake.requests.singleWhere((r) => r.method == 'PATCH').data, {'clientId': 'c1'});
+    await drain(tester);
+  });
+
+  testWidgets('audit №9: AZ labels upper-case «i» as «İ»', (tester) async {
+    await pumpForm(tester, api());
+    expect(find.text('MÜŞTƏRİ'), findsOneWidget);
+    expect(find.text('XİDMƏT'), findsOneWidget);
+    await drain(tester);
   });
 }

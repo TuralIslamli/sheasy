@@ -39,10 +39,11 @@ void main() {
       await drain(tester);
     });
 
-    testWidgets('drag the sheet down', (tester) async {
+    testWidgets('drag the sheet down: no drag-to-close, the change stays',
+        (tester) async {
       await _open(tester);
       await _fling(tester);
-      expect(find.text(_confirm), findsOneWidget);
+      expect(find.text(_confirm), findsNothing);
       expect(_sheetOpen(), isTrue);
       await drain(tester);
     });
@@ -71,14 +72,6 @@ void main() {
       await _open(tester, change: false);
       await tester.tap(find.byTooltip('Bağla'));
       await settle(tester);
-      expect(find.text(_confirm), findsNothing);
-      expect(_sheetOpen(), isFalse);
-      await drain(tester);
-    });
-
-    testWidgets('drag the sheet down', (tester) async {
-      await _open(tester, change: false);
-      await _fling(tester);
       expect(find.text(_confirm), findsNothing);
       expect(_sheetOpen(), isFalse);
       await drain(tester);

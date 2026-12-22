@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/unsaved_dialog.dart';
 import 'package:sheasy/features/schedule/domain/working_hours_models.dart';
 import 'package:sheasy/features/schedule/presentation/break_editor_sheet.dart';
 import 'package:sheasy/features/schedule/presentation/sheet_helpers.dart';
@@ -21,6 +22,8 @@ Future<DayState?> showDayEditorSheet(
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: context.tokens.bgSurface,
+      // A drag closes a sheet past PopScope; ✕, the barrier and Back ask first.
+      enableDrag: false,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (_) => DayEditorSheet(
@@ -79,38 +82,6 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
       }
     }
     return false;
-  }
-
-  Future<bool> _confirmDiscard() async {
-    final l = AppLocalizations.of(context);
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l.unsaved_confirm,
-            style: AppTextStyles.titleSm()
-                .copyWith(color: ctx.tokens.textPrimary)),
-        backgroundColor: ctx.tokens.bgSurface,
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.lg + 4)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: TextButton.styleFrom(
-                foregroundColor: ctx.tokens.statusError),
-            child: Text(l.discard,
-                style: AppTextStyles.labelLg()
-                    .copyWith(color: ctx.tokens.statusError)),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(l.back,
-                style: AppTextStyles.labelLg()
-                    .copyWith(color: ctx.tokens.textAccent)),
-          ),
-        ],
-      ),
-    );
-    return result ?? false;
   }
 
   Future<void> _save() async {
@@ -177,133 +148,123 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
       canPop: !dirty,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        final discard = await _confirmDiscard();
+        final discard = await confirmUnsaved(context);
         if (discard && context.mounted) Navigator.of(context).pop();
       },
-      // BottomSheet's drag-to-close calls Navigator.pop and bypasses PopScope:
-      // while dirty, claim the vertical drag here and route it to the guard.
-      child: GestureDetector(
-        onVerticalDragEnd: dirty
-            ? (d) {
-                if ((d.primaryVelocity ?? 0) > 0) Navigator.of(context).maybePop();
-              }
-            : null,
-        child: Padding(
-          padding:
-              EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SheetGrabBar(t: t),
-              SheetHeader(title: title, t: t),
-              Flexible(
-                child: SingleChildScrollView(
-                  padding: const EdgeInsets.fromLTRB(AppSpace.screenX,
-                      AppSpace.s2, AppSpace.screenX, AppSpace.s5),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      _SwitchRow(
-                        label: l.wh_working_day,
-                        subtitle:
-                            _day.isWorking ? null : l.wh_off_sub,
-                        value: _day.isWorking,
-                        onChanged: (v) => setState(() {
-                          _day = _day.copyWith(isWorking: v);
-                          if (!v) _copyTo.clear();
-                        }),
+      child: Padding(
+        padding:
+            EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            SheetHeader(title: title, t: t),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(AppSpace.screenX,
+                    AppSpace.s2, AppSpace.screenX, AppSpace.s5),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _SwitchRow(
+                      label: l.wh_working_day,
+                      subtitle:
+                          _day.isWorking ? null : l.wh_off_sub,
+                      value: _day.isWorking,
+                      onChanged: (v) => setState(() {
+                        _day = _day.copyWith(isWorking: v);
+                        if (!v) _copyTo.clear();
+                      }),
+                      t: t,
+                    ),
+                    if (!_day.isWorking) ...[
+                      const SizedBox(height: AppSpace.s3),
+                      Text(l.wh_off_kept,
+                          style: AppTextStyles.bodySm()
+                              .copyWith(color: t.textSecondary)),
+                    ],
+                    if (_day.isWorking) ...[
+                      const SizedBox(height: AppSpace.s5),
+                      TimePairSection(
+                        label: l.wh_hours_label,
+                        startCaption: l.wh_start,
+                        endCaption: l.wh_end,
+                        start: _day.start,
+                        end: _day.end,
+                        openPicker: _open,
+                        hasError: !_day.hoursOrderValid,
+                        errorText: _day.hoursOrderValid
+                            ? null
+                            : l.err_hours_order,
+                        onToggleStart: () => setState(() => _open =
+                            _open == TimePickerField.start ? null : TimePickerField.start),
+                        onToggleEnd: () => setState(() =>
+                            _open =
+                                _open == TimePickerField.end ? null : TimePickerField.end),
                         t: t,
                       ),
-                      if (!_day.isWorking) ...[
-                        const SizedBox(height: AppSpace.s3),
-                        Text(l.wh_off_kept,
-                            style: AppTextStyles.bodySm()
-                                .copyWith(color: t.textSecondary)),
+                      if (_open != null) ...[
+                        const SizedBox(height: AppSpace.s2),
+                        TimeWheelPicker(
+                          key: ValueKey(_open),
+                          minutes: _open == TimePickerField.start
+                              ? _day.start.value
+                              : _day.end.value,
+                          onChanged: (m) => setState(() {
+                            if (_open == TimePickerField.start) {
+                              _day.start = TimeOfDayMinutes(m);
+                            } else {
+                              _day.end = TimeOfDayMinutes(m);
+                            }
+                          }),
+                        ),
                       ],
-                      if (_day.isWorking) ...[
-                        const SizedBox(height: AppSpace.s5),
-                        TimePairSection(
-                          label: l.wh_hours_label,
-                          startCaption: l.wh_start,
-                          endCaption: l.wh_end,
-                          start: _day.start,
-                          end: _day.end,
-                          openPicker: _open,
-                          hasError: !_day.hoursOrderValid,
-                          errorText: _day.hoursOrderValid
-                              ? null
-                              : l.err_hours_order,
-                          onToggleStart: () => setState(() => _open =
-                              _open == TimePickerField.start ? null : TimePickerField.start),
-                          onToggleEnd: () => setState(() =>
-                              _open =
-                                  _open == TimePickerField.end ? null : TimePickerField.end),
-                          t: t,
-                        ),
-                        if (_open != null) ...[
-                          const SizedBox(height: AppSpace.s2),
-                          TimeWheelPicker(
-                            key: ValueKey(_open),
-                            minutes: _open == TimePickerField.start
-                                ? _day.start.value
-                                : _day.end.value,
-                            onChanged: (m) => setState(() {
-                              if (_open == TimePickerField.start) {
-                                _day.start = TimeOfDayMinutes(m);
-                              } else {
-                                _day.end = TimeOfDayMinutes(m);
-                              }
-                            }),
+                      const SizedBox(height: AppSpace.s5),
+                      _BreaksSection(
+                        day: _day,
+                        onAdd: _addBreak,
+                        onEdit: _editBreak,
+                        onDelete: _deleteBreak,
+                        t: t,
+                        l: l,
+                      ),
+                      const SizedBox(height: AppSpace.s4),
+                      Divider(height: 1, thickness: 1, color: t.borderDefault),
+                      const SizedBox(height: AppSpace.s4),
+                      _CopyToSection(
+                        from: widget.weekdayIndex,
+                        selected: _copyTo,
+                        onToggle: (i) => setState(() =>
+                            _copyTo.contains(i) ? _copyTo.remove(i) : _copyTo.add(i)),
+                        t: t,
+                        l: l,
+                      ),
+                      if (_serverError != null) ...[
+                        const SizedBox(height: AppSpace.s3),
+                        Row(children: [
+                          Icon(LucideIcons.circleAlert,
+                              size: AppSize.iconSm,
+                              color: t.statusError),
+                          const SizedBox(width: AppSpace.s1_5),
+                          Expanded(
+                            child: Text(_serverError!,
+                                style: AppTextStyles.labelSm()
+                                    .copyWith(color: t.statusError)),
                           ),
-                        ],
-                        const SizedBox(height: AppSpace.s5),
-                        _BreaksSection(
-                          day: _day,
-                          onAdd: _addBreak,
-                          onEdit: _editBreak,
-                          onDelete: _deleteBreak,
-                          t: t,
-                          l: l,
-                        ),
-                        const SizedBox(height: AppSpace.s4),
-                        Divider(height: 1, thickness: 1, color: t.borderDefault),
-                        const SizedBox(height: AppSpace.s4),
-                        _CopyToSection(
-                          from: widget.weekdayIndex,
-                          selected: _copyTo,
-                          onToggle: (i) => setState(() =>
-                              _copyTo.contains(i) ? _copyTo.remove(i) : _copyTo.add(i)),
-                          t: t,
-                          l: l,
-                        ),
-                        if (_serverError != null) ...[
-                          const SizedBox(height: AppSpace.s3),
-                          Row(children: [
-                            Icon(LucideIcons.circleAlert,
-                                size: AppSize.iconSm,
-                                color: t.statusError),
-                            const SizedBox(width: AppSpace.s1_5),
-                            Expanded(
-                              child: Text(_serverError!,
-                                  style: AppTextStyles.labelSm()
-                                      .copyWith(color: t.statusError)),
-                            ),
-                          ]),
-                        ],
+                        ]),
                       ],
                     ],
-                  ),
+                  ],
                 ),
               ),
-              SheetFooter(
-                label: l.save,
-                enabled: _valid,
-                busy: _busy,
-                onTap: _save,
-                t: t,
-              ),
-            ],
-          ),
+            ),
+            SheetFooter(
+              label: l.save,
+              enabled: _valid,
+              busy: _busy,
+              onTap: _save,
+              t: t,
+            ),
+          ],
         ),
       ),
     );
@@ -402,7 +363,7 @@ class TimePairSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label.toUpperCase(),
+        Text(upperFor(context, label),
             style: AppTextStyles.labelSm()
                 .copyWith(color: t.textSecondary, letterSpacing: 0.6)),
         const SizedBox(height: AppSpace.s2),
@@ -536,7 +497,7 @@ class _CopyToSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(l.wh_copy_to_days.toUpperCase(),
+        Text(upperFor(context, l.wh_copy_to_days),
             style: AppTextStyles.labelSm()
                 .copyWith(color: t.textSecondary, letterSpacing: 0.6)),
         const SizedBox(height: AppSpace.s1),
@@ -580,7 +541,7 @@ class _BreaksSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(l.wh_breaks_count(day.breaks.length).toUpperCase(),
+        Text(upperFor(context, l.wh_breaks_count(day.breaks.length)),
             style: AppTextStyles.labelSm()
                 .copyWith(color: t.textSecondary, letterSpacing: 0.6)),
         const SizedBox(height: AppSpace.s2),

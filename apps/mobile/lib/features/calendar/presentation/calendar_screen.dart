@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -47,7 +49,8 @@ class CalendarScreen extends ConsumerStatefulWidget {
 
 class _CalendarScreenState extends ConsumerState<CalendarScreen>
     with WidgetsBindingObserver {
-  late final DateTime _today;
+  late DateTime _today;
+  Timer? _midnight;
   late DateTime _selectedDay;
   late DateTime _visibleMonth;
   bool _isMonthView = false;
@@ -57,22 +60,45 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    final now = toBaku(widget.clock ?? DateTime.now());
-    _today = DateTime(now.year, now.month, now.day);
+    _today = bakuToday(widget.clock);
     _selectedDay = _today;
     _visibleMonth = DateTime(_today.year, _today.month);
+    _scheduleMidnight();
   }
 
   @override
   void dispose() {
+    _midnight?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _scheduleMidnight() {
+    _midnight?.cancel();
+    _midnight = Timer(untilBakuMidnight(widget.clock), _syncToday);
+  }
+
+  /// Recomputes «Bu gün» after midnight or a long background; a selection
+  /// that was on the old today follows to the new one. True if it changed.
+  bool _syncToday() {
+    _scheduleMidnight();
+    final today = bakuToday(widget.clock);
+    if (today == _today || !mounted) return false;
+    final range = _range;
+    setState(() {
+      if (_selectedDay == _today) {
+        _selectedDay = today;
+        _visibleMonth = DateTime(today.year, today.month);
+      }
+      _today = today;
+    });
+    return range != _range;
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Business rule: revalidate on app resume.
-    if (state == AppLifecycleState.resumed) {
+    if (state == AppLifecycleState.resumed && !_syncToday()) {
       ref.read(appointmentsProvider(_range).notifier).refresh();
     }
   }
@@ -165,7 +191,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
             onNextMonth: () => _shiftMonth(1),
             onFilterChanged: (f) => setState(() => _filter = f),
             isDayOff: isDayOff,
-            onAdd: () => openAddAppointmentSheet(context),
+            onAdd: () => openAddAppointmentSheet(context, day: _selectedDay),
             onOpen: (a) => showAppointmentDetail(
               context,
               appointment: a,
@@ -223,10 +249,11 @@ class _CalendarBody extends StatelessWidget {
         .toList()
       ..sort((a, b) => a.startsAt.compareTo(b.startsAt));
 
-    // Day total: non-cancelled only (business rule 2).
-    final sumLabel = sumMoney(dayAppointments
-        .where((a) => a.status != AppointmentStatus.cancelled)
-        .map((a) => a.priceAmount));
+    // Day total: completed only, as on Home (audit №4/№7). The «Gözlənilir»
+    // tab lists no completed ones, so it shows no total instead of «0 ₼».
+    final sumLabel = filter == CalendarFilter.scheduled
+        ? null
+        : sumMoney(earnedAmounts(dayAppointments));
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 40, 20, 112),

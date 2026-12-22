@@ -4,6 +4,7 @@ import 'package:sheasy/core/providers/plan_provider.dart';
 import 'package:sheasy/features/schedule/domain/working_hours_providers.dart';
 import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
+import 'package:sheasy/core/providers/locale_provider.dart';
 import 'package:sheasy/core/navigation/main_tab.dart';
 import 'package:sheasy/features/auth/data/auth_repository.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
@@ -101,10 +102,17 @@ final completeSignInProvider = Provider((ref) =>
       final store = ref.read(sessionStoreProvider);
       await store.replaceTokens(session.tokens);
       await store.saveLastEmail(email);
+      // The previous account's request still in flight at logout can write its
+      // answer to the disk cache after the logout wipe (Leyla, PR #201).
+      await ref.read(secureCacheProvider).wipe();
       ref.read(sessionProvider.notifier).signedIn();
       ref.read(pendingChallengeProvider.notifier).state = null;
-      // Nothing of a previous account on this phone survives in memory
-      // (logout / deletion / expiry left it there, no screen shows it).
+      // Reset what a previous account on this phone left in memory. Riverpod
+      // keeps a provider's last value through `invalidate` until the reload
+      // succeeds, so this list alone does not hide it from the next account:
+      // appointments, clients and days off are autoDispose and leave with the
+      // signed-in screens; /v1/me and the working week follow the epoch.
+      ref.read(accountEpochProvider.notifier).state++;
       ref
         ..invalidate(meProvider)
         ..invalidate(appointmentsProvider)
@@ -118,6 +126,7 @@ final completeSignInProvider = Provider((ref) =>
       if (session.isNewUser) return true;
       try {
         final me = await ref.read(meProvider.future);
+        await ref.read(localeProvider.notifier).adoptAccountLocale(me.locale);
         return me.profile.onboardingCompletedAt == null;
       } catch (_) {
         return false; // signed in; Home reloads /me and shows its own error

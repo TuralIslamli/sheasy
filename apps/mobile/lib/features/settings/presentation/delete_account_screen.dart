@@ -86,7 +86,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
           .deleteAccount(_challengeId!, _code.text);
       await session.signOutLocally(forgetEmail: true);
       if (!mounted) return;
-      openSignIn(context, ref, message: l.account_deleted);
+      openSignIn(context, message: l.account_deleted);
     } on ApiError catch (e) {
       if (!mounted) return;
       final left = e.details?['attemptsLeft'];
@@ -105,7 +105,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final t = context.tokens;
-    final email = ref.watch(meProvider).valueOrNull?.email ?? '';
+    final email = ref.watch(currentMeProvider)?.email ?? '';
     final codeStage = _challengeId != null;
     final ready = _code.text.length == 6 && !_busy;
 

@@ -12,7 +12,10 @@ class DaySummary extends StatelessWidget {
   final DateTime selectedDay;
   final DateTime today;
   final int count;
-  final String sumLabel;
+
+  /// Money of the day; null hides it (tab «Gözlənilir»: nothing earned yet,
+  /// «N qeyd · 0 ₼» would read as free appointments).
+  final String? sumLabel;
   final VoidCallback onAddTap;
 
   /// The selected day is inside a day off (UI-31, D-98): pill «İstirahət»
@@ -24,7 +27,7 @@ class DaySummary extends StatelessWidget {
     required this.selectedDay,
     required this.today,
     required this.count,
-    required this.sumLabel,
+    this.sumLabel,
     required this.onAddTap,
     this.isDayOff = false,
   });
@@ -138,13 +141,13 @@ class _MetaLine extends StatelessWidget {
   final String date;
   final int count;
   final String countUnit;
-  final String sumLabel;
+  final String? sumLabel;
 
   const _MetaLine({
     required this.date,
     required this.count,
     required this.countUnit,
-    required this.sumLabel,
+    this.sumLabel,
   });
 
   @override
@@ -164,8 +167,10 @@ class _MetaLine extends StatelessWidget {
         children: [
           TextSpan(text: '$date · ', style: muted),
           TextSpan(text: '$count $countUnit', style: medium),
-          TextSpan(text: ' · ', style: muted),
-          TextSpan(text: sumLabel, style: emphasis),
+          if (sumLabel != null) ...[
+            TextSpan(text: ' · ', style: muted),
+            TextSpan(text: sumLabel, style: emphasis),
+          ],
         ],
       ),
     );

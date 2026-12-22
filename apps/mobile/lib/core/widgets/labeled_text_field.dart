@@ -105,7 +105,7 @@ class LabeledTextField extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label.toUpperCase(),
+        Text(upperFor(context, label),
             style: AppTextStyles.labelSm().copyWith(color: t.textSecondary)),
         const SizedBox(height: AppSpace.s2),
         // Only the code-point counter needs a rebuild on every edit.

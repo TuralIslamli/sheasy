@@ -1,10 +1,13 @@
 import 'dart:async';
 
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sheasy/features/schedule/domain/working_hours_models.dart';
+import 'package:sheasy/features/schedule/presentation/day_editor_sheet.dart';
 import 'package:sheasy/features/schedule/presentation/schedule_screen.dart';
 
 import '../../core/api/fake_backend.dart';
+import '../../core/widgets/unsaved_close.dart';
 import '../auth/auth_harness.dart';
 
 FakeBackend _weekApi() {
@@ -277,6 +280,75 @@ void main() {
       expect(parsed[0].start.toHHmm(), '10:00');
       expect(parsed[0].end.toHHmm(), '19:00');
       expect(parsed[6].isWorking, isFalse);
+    });
+  });
+
+  group('criterion 5: the day editor asks before losing changes', () {
+    const offKept =
+        'Saatlar və fasilələr yadda qalır: günü yenidən açsanız, geri qayıdacaq.';
+    Future<void> openMondayOff(WidgetTester tester) async {
+      await _pump(tester, _weekApi());
+      await tester.tap(find.text('Bazar ertəsi'));
+      await settle(tester, 8);
+      await tester.tap(find.descendant(
+          of: find.byType(DayEditorSheet), matching: find.byType(Switch)));
+      await settle(tester, 4);
+      expect(find.text(offKept), findsOneWidget);
+    }
+
+    for (final (how, close) in sheetCloseWays) {
+      testWidgets('changed + $how → the dialog; «Geri» keeps the change, '
+          '«Saxlama» closes', (tester) async {
+        await openMondayOff(tester);
+        await close(tester);
+        await settle(tester, 6);
+        expect(find.text('Dəyişikliklər saxlanılmasın?'), findsOneWidget);
+        await tester.tap(find.text('Geri'));
+        await settle(tester, 6);
+        expect(find.text(offKept), findsOneWidget);
+
+        await close(tester);
+        await settle(tester, 6);
+        await tester.tap(find.text('Saxlama'));
+        await settle(tester, 6);
+        expect(find.byType(DayEditorSheet), findsNothing);
+        await drain(tester);
+      });
+    }
+
+    testWidgets('changed + a swipe down → stays open with the change',
+        (tester) async {
+      await openMondayOff(tester);
+      await swipeDown(tester, find.text('İş günü'));
+      await settle(tester, 6);
+      expect(find.text(offKept), findsOneWidget);
+      await drain(tester);
+    });
+
+    // Nigar, PR #202: M-schedule.md:34 asks only when something changed.
+    for (final (how, close) in sheetCloseWays) {
+      testWidgets('unchanged + $how → closes at once', (tester) async {
+        await _pump(tester, _weekApi());
+        await tester.tap(find.text('Bazar ertəsi'));
+        await settle(tester, 8);
+        await close(tester);
+        await settle(tester, 6);
+        expect(find.text('Dəyişikliklər saxlanılmasın?'), findsNothing);
+        expect(find.byType(DayEditorSheet), findsNothing);
+        await drain(tester);
+      });
+    }
+
+    testWidgets('switched off and on again → ✕ closes at once', (tester) async {
+      await openMondayOff(tester);
+      await tester.tap(find.descendant(
+          of: find.byType(DayEditorSheet), matching: find.byType(Switch)));
+      await settle(tester, 4);
+      await tester.tap(find.byTooltip('Bağla').last);
+      await settle(tester, 6);
+      expect(find.text('Dəyişikliklər saxlanılmasın?'), findsNothing);
+      expect(find.byType(DayEditorSheet), findsNothing);
+      await drain(tester);
     });
   });
 }

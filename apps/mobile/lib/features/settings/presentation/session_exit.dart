@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
 
@@ -7,9 +6,10 @@ import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
 /// (`logout_all_done`, `account_deleted`). Callers wipe with a
 /// [SessionNotifier] read before their first await, so the wipe happens even
 /// if the screen is gone by then; only this navigation needs `mounted`.
-void openSignIn(BuildContext context, WidgetRef ref, {String? message}) {
+void openSignIn(BuildContext context, {String? message}) {
   final messenger = ScaffoldMessenger.of(context);
-  ref.invalidate(meProvider);
+  // No `invalidate(meProvider)`: Home, still under Sign-in, would refetch it
+  // without a token (401 → «session expired»); the next sign-in resets it.
   Navigator.of(context, rootNavigator: true).pushAndRemoveUntil(
     MaterialPageRoute<void>(builder: (_) => const SignInScreen()),
     (_) => false,

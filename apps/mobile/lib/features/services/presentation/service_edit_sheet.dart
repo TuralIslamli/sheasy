@@ -7,6 +7,7 @@ import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
+import 'package:sheasy/core/widgets/unsaved_dialog.dart';
 import 'package:sheasy/features/services/domain/service_format.dart';
 import 'package:sheasy/features/services/domain/services_providers.dart';
 import 'package:sheasy/features/services/presentation/widgets/duration_picker.dart';
@@ -23,6 +24,8 @@ Future<void> showServiceEditSheet(BuildContext context, {Service? service}) =>
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: context.tokens.bgSurface,
+      // A drag closes a sheet past PopScope; ✕, the barrier and Back ask first.
+      enableDrag: false,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (_) => ServiceEditSheet(service: service),
@@ -47,6 +50,7 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
   bool _busy = false;
   bool _nameTaken = false;
   ApiError? _failure;
+  Map<String, String> _fieldErrors = const {};
 
   @override
   void dispose() {
@@ -58,8 +62,22 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
   String get _nameText => _name.text.trim();
   String? get _priceApi => parseMoneyInput(_price.text);
   bool get _priceInvalid => _price.text.trim().isNotEmpty && _priceApi == null;
+  // «Saxla» is off without a price: say so once the name is in (audit №15).
+  bool get _priceMissing => _price.text.trim().isEmpty && _nameText.isNotEmpty;
   bool get _canSave =>
       _nameText.isNotEmpty && _priceApi != null && !_nameTaken;
+
+  /// Something typed or picked that «Saxla» has not sent.
+  bool get _dirty => switch (widget.service) {
+        null => _nameText.isNotEmpty ||
+            _price.text.trim().isNotEmpty ||
+            _duration != 60 ||
+            !_visible,
+        final s => _nameText != s.name ||
+            _priceApi != s.priceAmount ||
+            _duration != s.durationMinutes ||
+            _visible != s.publicVisible,
+      };
 
   Future<void> _run(Future<void> Function() action) async {
     setState(() {
@@ -74,10 +92,14 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
       if (!mounted) return;
       setState(() {
         _busy = false;
+        _fieldErrors = e.fieldErrors;
         if (e.code == 'SERVICE_NAME_EXISTS') {
           _nameTaken = true;
         } else {
-          _failure = e;
+          // Errors the fields show need no line under the form.
+          final atFields = _fieldErrors.isNotEmpty &&
+              _fieldErrors.keys.every({'name', 'priceAmount'}.contains);
+          _failure = atFields ? null : e;
         }
       });
     }
@@ -122,20 +144,19 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
     final l = AppLocalizations.of(context);
     final t = context.tokens;
     final editing = widget.service != null;
-    return Padding(
+    return PopScope(
+      canPop: !_dirty,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (await confirmUnsaved(context) && context.mounted) Navigator.of(context).pop();
+      },
+      child: Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 36,
-            height: 5,
-            margin: const EdgeInsets.only(top: AppSpace.s2),
-            decoration: BoxDecoration(
-                color: t.borderStrong, borderRadius: BorderRadius.circular(999)),
-          ),
           Padding(
-            padding: const EdgeInsets.only(left: AppSpace.s5, right: AppSpace.s3),
+            padding: const EdgeInsets.only(left: AppSpace.s5, right: AppSpace.s3, top: AppSpace.s2),
             child: SizedBox(
               height: 52,
               child: Row(children: [
@@ -146,7 +167,7 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
                 IconButton(
                   tooltip: l.close,
                   icon: Icon(LucideIcons.x, color: t.textPrimary),
-                  onPressed: _busy ? null : () => Navigator.of(context).pop(),
+                  onPressed: _busy ? null : () => Navigator.of(context).maybePop(),
                 ),
               ]),
             ),
@@ -166,11 +187,18 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
                     textCapitalization: TextCapitalization.sentences,
                     // UI-23 rule 1: name 1–60, as the API.
                     inputFormatters: [LengthLimitingTextInputFormatter(60)],
-                    error: _nameTaken ? l.err_service_exists : null,
-                    onChanged: (_) => setState(() => _nameTaken = false),
+                    error: _nameTaken
+                        ? l.err_service_exists
+                        : _fieldErrors.containsKey('name')
+                            ? l.err_name_chars
+                            : null,
+                    onChanged: (_) => setState(() {
+                      _nameTaken = false;
+                      _fieldErrors = const {};
+                    }),
                   ),
                   const SizedBox(height: AppSpace.s5),
-                  Text(l.service_duration.toUpperCase(),
+                  Text(upperFor(context, l.service_duration),
                       style: AppTextStyles.labelSm().copyWith(color: t.textSecondary)),
                   const SizedBox(height: AppSpace.s2),
                   Wrap(spacing: AppSpace.s2, runSpacing: AppSpace.s2, children: [
@@ -200,8 +228,9 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
                   MoneyField(
                     controller: _price,
                     readOnly: _busy,
-                    invalid: _priceInvalid,
-                    onChanged: (_) => setState(() {}),
+                    invalid: _priceInvalid || _fieldErrors.containsKey('priceAmount'),
+                    error: _priceMissing ? l.err_price_required : null,
+                    onChanged: (_) => setState(() => _fieldErrors = const {}),
                   ),
                   const SizedBox(height: AppSpace.s4),
                   SwitchListTile(
@@ -264,7 +293,7 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
           ),
         ],
       ),
-    );
+    ));
   }
 }
 
