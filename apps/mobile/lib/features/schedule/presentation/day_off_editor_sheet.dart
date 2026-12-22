@@ -160,11 +160,12 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
       Navigator.of(context).pop(datesChanged
           ? (from: _start.isBefore(_today) ? _today : _start, to: _end)
           : null);
-    } on ApiError catch (e) {
-      if (!mounted || _handleGone(e)) return;
+    } catch (e) {
+      final error = e is ApiError ? e : const ApiError(ApiError.unknown);
+      if (!mounted || _handleGone(error)) return;
       setState(() {
         _busy = false;
-        _failure = e;
+        _failure = error;
       });
     }
   }
@@ -186,11 +187,12 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
       await ref.read(daysOffRepositoryProvider).delete(widget.existing!.id);
       ref.invalidate(daysOffProvider);
       if (mounted) Navigator.of(context).pop();
-    } on ApiError catch (e) {
-      if (!mounted || _handleGone(e)) return;
+    } catch (e) {
+      final error = e is ApiError ? e : const ApiError(ApiError.unknown);
+      if (!mounted || _handleGone(error)) return;
       setState(() {
         _busy = false;
-        _failure = e;
+        _failure = error;
       });
     }
   }

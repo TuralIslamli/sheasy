@@ -183,6 +183,8 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
   }
 
   void _back() {
+    // While confirming, leaving would let the success close one screen more.
+    if (_busy && _step == _Step.newCode) return;
     if (_step == _Step.newEmail) {
       Navigator.of(context).pop();
     } else {

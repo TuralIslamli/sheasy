@@ -17,6 +17,7 @@ import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
 import 'package:sheasy/features/profile/presentation/profile_edit_screen.dart';
 import 'package:sheasy/features/settings/presentation/account_email_screen.dart';
+import 'package:sheasy/features/settings/presentation/email_change_screen.dart';
 import 'package:sheasy/features/settings/presentation/settings_screen.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
@@ -119,7 +120,7 @@ class AccountApi {
   /// The new address gets taken between step 1 and `verify-current`.
   bool takenOnVerify = false;
 
-  /// Holds logout, logout-all and DELETE /v1/me until completed.
+  /// Holds logout, logout-all and DELETE /v1/me and the e-mail `confirm` until completed.
   Completer<void>? hold;
   String newEmail = '';
 
@@ -163,6 +164,7 @@ class AccountApi {
       case 'POST /v1/me/email/resend-new':
         return (202, _challenge('c3'));
       case 'POST /v1/me/email/confirm':
+        await hold?.future;
         if (body['code'] != '123456') return code(200, <String, Object>{});
         me = {...me, 'email': newEmail};
         return (200, {'me': me, 'tokens': tokens('new-acc', 'new-ref')});
@@ -661,6 +663,33 @@ void main() {
       expect(find.text('yeni@salon.az'), findsOneWidget);
       await drain(tester);
     });
+
+    for (final (name, frames) in [('at once', 0), ('later', 8)]) {
+      testWidgets('M-20: Back twice while confirming, the answer comes $name → '
+          'on the account e-mail, as usual', (tester) async {
+        final api = AccountApi()..hold = Completer<void>();
+        await pumpAccount(tester, api);
+        Navigator.of(tester.element(find.byType(SettingsScreen))).push(
+            MaterialPageRoute<void>(builder: (_) => const AccountEmailScreen()));
+        await settle(tester);
+        await tapText(tester, 'E-poçtu dəyiş');
+        await submitNew(tester, 'yeni@salon.az');
+        await enterCode(tester, '123456');
+        await enterCode(tester, '123456');
+        for (var i = 0; i < 2; i++) {
+          await tester.binding.handlePopRoute();
+          await tester.pump();
+        }
+        await settle(tester, frames);
+        api.hold!.complete();
+        await settle(tester);
+        expect(find.byType(AccountEmailScreen), findsOneWidget);
+        expect(find.byType(EmailChangeScreen), findsNothing);
+        expect(find.text('yeni@salon.az'), findsOneWidget);
+        expect(find.text(_l.email_changed_toast), findsOneWidget);
+        await drain(tester);
+      });
+    }
 
     testWidgets('EMAIL_TAKEN in step 1 → err_email_taken', (tester) async {
       final api = AccountApi()..takenEmail = 'yeni@salon.az';

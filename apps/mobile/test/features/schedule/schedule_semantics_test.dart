@@ -188,6 +188,24 @@ void main() {
     h.dispose();
   });
 
+  testWidgets('M-18: a day switched off, not saved → the error is in the sheet',
+      (t) async {
+    final h = t.ensureSemantics();
+    await _pump(
+        t,
+        DayEditorSheet(
+            weekdayIndex: 0,
+            initial: _day(),
+            onSave: (_, __) async => throw Exception('no')));
+    await _tap(t, 'İş günü');
+    await t.tap(find.text('Saxla'));
+    await t.pumpAndSettle();
+    expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsOneWidget);
+    _expect(t, 'İş günü');
+    expect(saveEnabled(t), isTrue);
+    h.dispose();
+  });
+
   testWidgets('«Ümumi fasilə»: locked while saving, back after an error',
       (t) async {
     final h = t.ensureSemantics();
