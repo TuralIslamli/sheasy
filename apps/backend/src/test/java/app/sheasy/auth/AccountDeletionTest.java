@@ -9,7 +9,10 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import app.sheasy.auth.email.EmailMessage;
 import app.sheasy.support.SpecSchemaContract;
 import com.fasterxml.jackson.databind.JsonNode;
+import java.sql.Timestamp;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -178,6 +181,55 @@ class AccountDeletionTest extends AuthIntegrationTest {
     }
 
     // ── error handling ──
+
+    /** SUP-T8 (release-1 §6.15 rule 1b): 7 days after a change of email neither a code is sent nor anything deleted. */
+    @Test
+    void recentEmailChangeLocksBothEndpointsAndBothVariantsAndKeepsTheChallenge() throws Exception {
+        Account a = account();
+        String challengeId = requestCodeOk(a.token());
+        String code = lastCode(a.email());
+        int sent = stub().messages().size();
+        Instant changedAt = clock.instant().minus(Duration.ofDays(6));
+        logEmailChange(a.id(), changedAt.minus(Duration.ofDays(30))); // an older change does not move the date
+        logEmailChange(a.id(), changedAt);
+        String until = changedAt.plus(Duration.ofDays(7)).truncatedTo(ChronoUnit.MICROS).toString();
+
+        JsonNode byCode = assertError(delete(a.token(), codeBody(challengeId, code)), 409, "DELETE_LOCKED_RECENT_EMAIL_CHANGE");
+        JsonNode newCode = assertError(post("/v1/me/deletion-code", a.token(), "{\"locale\":\"az\"}"), 409,
+                "DELETE_LOCKED_RECENT_EMAIL_CHANGE");
+        JsonNode byApple = assertError(delete(a.token(), appleBody()), 409, "DELETE_LOCKED_RECENT_EMAIL_CHANGE");
+
+        for (JsonNode error : List.of(byCode, newCode, byApple)) {
+            assertThat(Instant.parse(error.path("details").path("lockedUntil").asText())).isEqualTo(Instant.parse(until));
+        }
+        assertThat(stub().messages()).hasSize(sent);
+        assertThat(userExists(a.id())).isTrue();
+
+        // The challenge was not consumed: once the lock is gone the same code deletes the account.
+        jdbc.update("DELETE FROM email_change_log WHERE user_id = ?", a.id());
+        assertThat(delete(a.token(), codeBody(challengeId, code)).getResponse().getStatus()).isEqualTo(204);
+    }
+
+    @Test
+    void emailChangeOlderThanSevenDaysDoesNotLock() throws Exception {
+        Account a = account();
+        logEmailChange(a.id(), clock.instant().minus(Duration.ofDays(7)).minusSeconds(60));
+
+        deleteOk(a);
+
+        assertThat(userExists(a.id())).isFalse();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM email_change_log WHERE user_id = ?", Integer.class, a.id()))
+                .as("rows go with the account").isZero();
+    }
+
+    @Test
+    void emailChangeOfAnotherUserDoesNotLock() throws Exception {
+        Account a = account();
+        Account other = account();
+        logEmailChange(other.id(), clock.instant());
+
+        deleteOk(a);
+    }
 
     @Test
     void wrongCodeIsInvalidThenLockedAndNothingIsDeleted() throws Exception {
@@ -408,6 +460,11 @@ class AccountDeletionTest extends AuthIntegrationTest {
             assertThat(jdbc.queryForObject("SELECT count(*) FROM " + table + " WHERE " + column + " = ?", Integer.class, business))
                     .as(table).isPositive();
         }
+    }
+
+    void logEmailChange(UUID user, Instant at) {
+        jdbc.update("INSERT INTO email_change_log (id, user_id, changed_at, old_email_hash, new_email_hash) "
+                + "VALUES (?, ?, ?, repeat('a', 64), repeat('b', 64))", UUID.randomUUID(), user, Timestamp.from(at));
     }
 
     UUID businessOf(UUID user) {

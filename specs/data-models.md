@@ -26,6 +26,7 @@ erDiagram
   users ||--o{ business_members : "member of"
   businesses ||--o{ business_members : "has (R1: 1 owner)"
   users ||--o{ devices : "push tokens"
+  users ||--o{ email_change_log : "email changes (90 days)"
   businesses ||--o{ business_slugs : "current + historical"
   businesses ||--o{ working_days : "weekly hours"
   working_days ||--o{ working_breaks : "0-3 breaks"
@@ -281,6 +282,23 @@ FCM registrations for push (D-32). Devices belong to the **user** (a person's ph
 Indexes: `UNIQUE (md5(fcm_token))` (D-51; tokens up to 4096 chars exceed the btree row limit); `(user_id, last_seen_at)`.
 Max 10 per user (the least recently seen is deleted on the 11th). All rows of the user are deleted by «log out on all devices»; all rows except the caller's `deviceId` are deleted on a change of email (release-1 §6.4 rule 8, §6.20). Push language is taken from `users.locale`. Push about a business event (`booking.created`) goes to the devices of every member of the business with role `owner` (R1: one user).
 
+## 11a. `email_change_log`
+
+One row per confirmed change of the account email (release-1 §6.20 rule 4; support runbook SUP-T7). Lets support check a claim «it wasn't me» without depending on how long the hosting keeps logs, and drives the deletion lock after a change of email (release-1 §6.15 rule 1b, SUP-T8). Migration `V5__email_change_log.sql`.
+
+| Column | Type | Null | Default | Notes |
+|---|---|---|---|---|
+| `id` | uuid | no | | PK |
+| `user_id` | uuid | no | | FK → `users.id` ON DELETE CASCADE (rows go with the account, D-46) |
+| `changed_at` | timestamptz | no | | time of the change, = `users.tokens_valid_after` set by the same transaction |
+| `old_email_hash` | varchar(64) | no | | HMAC-SHA256(`HMAC_SECRET`, old address as stored: lower-cased), 64 lower-case hex chars (`CHECK`). The address itself is **not** stored |
+| `new_email_hash` | varchar(64) | no | | same for the new address |
+| `created_at` | timestamptz | no | `now()` | |
+
+Indexes: `(user_id, changed_at)`; `(changed_at)` for the retention job.
+Written by the email change in the same transaction as `UPDATE users` (no row without a change, no change without a row). Support compares the HMAC of an address named by the master with the stored values; the HMAC is not reversible without `HMAC_SECRET`.
+Retention job (daily, 03:40 Asia/Baku): `DELETE FROM email_change_log WHERE changed_at < now() - interval '90 days'`.
+
 ## 12. `business_entitlements`
 
 Features and paid add-ons per business (D-59). **Empty in R1** — everything is free (D-45) and no R1 endpoint checks an entitlement.
@@ -399,3 +417,4 @@ Code already in `main` that depends on the old schema (AUTH-00) and must follow 
 | 2026-11-29 | **SMS-OTP and password removed**: `users.phone_number`, `password_hash`, `password_changed_at` and the SMS Redis keys (`otp:sms:*`, `vt:*`, `login:*`) are gone; added `users.email*`, `auth_identities`, `tokens_valid_after`; master phone moved to `businesses.contact_phone` (not verified) | D-56 |
 | 2026-11-29 | Security review F-01…F-14: email change purposes `email_change_current` / `email_change_new`; `superseded` refresh children; `cfg:email_daily_cap`, `logoutall:user:*`; atomic Lua check of codes; Apple token format `v1:` + AAD; devices deleted on logout-all / email change. No table or column change (V1 baseline and §16 unchanged) | F-01…F-08 |
 | 2026-11-29 | `master_profiles` → `businesses` + `business_members`; `master_id` → `business_id`; `master_slugs` → `business_slugs`; `subscription_tier` moved to `businesses`; new `business_entitlements`, `domain_events` | D-59 |
+| 2026-12-22 | New `email_change_log` (§11a, migration V5): HMAC of the old and new address per change of email, kept 90 days | Support runbook SUP-T7, SUP-T8 |

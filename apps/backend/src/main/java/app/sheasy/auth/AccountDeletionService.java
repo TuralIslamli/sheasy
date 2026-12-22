@@ -4,7 +4,10 @@ import app.sheasy.auth.email.EmailTemplates;
 import app.sheasy.common.crypto.PiiHasher;
 import app.sheasy.common.error.ApiException;
 import app.sheasy.common.error.ErrorCode;
+import java.sql.Timestamp;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -27,6 +30,8 @@ public class AccountDeletionService {
 
     private static final Duration DAY = Duration.ofHours(24);
     private static final Duration SOCIAL_WINDOW = Duration.ofMinutes(15);
+    /** SUP-T8: no deletion this long after a change of the account email (a thief who took the mailbox, runbook §8). */
+    static final Duration EMAIL_CHANGE_LOCK = Duration.ofDays(7);
     /** Pauses before the 2nd, 3rd and 4th Redis attempt after commit, as {@link LogoutAllService}. */
     static final long[] RETRY_DELAYS_MILLIS = {100, 500, 2000};
 
@@ -38,10 +43,11 @@ public class AccountDeletionService {
     private final StringRedisTemplate redis;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
+    private final Clock clock;
 
     public AccountDeletionService(EmailCodeService codes, AuthRateLimitService rateLimits, AuthLimits limits,
                                   SessionService sessions, PiiHasher hasher, StringRedisTemplate redis, JdbcTemplate jdbc,
-                                  TransactionTemplate tx) {
+                                  TransactionTemplate tx, Clock clock) {
         this.codes = codes;
         this.rateLimits = rateLimits;
         this.limits = limits;
@@ -50,12 +56,14 @@ public class AccountDeletionService {
         this.redis = redis;
         this.jdbc = jdbc;
         this.tx = tx;
+        this.clock = clock;
     }
 
     /** Rule 1: a code to the account email; the challenge stores the caller's id. */
     public EmailCodeService.StartedChallenge requestCode(UUID userId, AppLocale locale, String clientIp) {
         rateLimits.hit("otp:user:account_deletion:" + userId, limits.userDaily(), DAY, RateLimitReason.USER_DAILY,
                 ErrorCode.OTP_SEND_LIMIT);
+        requireNoRecentEmailChange(userId); // no code is sent while deletion is locked
         String email = jdbc.query("SELECT email FROM users WHERE id = ?", (rs, row) -> rs.getString("email"), userId)
                 .stream().findFirst().orElseThrow(AccountDeletionService::unauthorized);
         EmailCodeService.SendClaim claim = codes.claimSend(CodePurpose.account_deletion, email, clientIp);
@@ -65,6 +73,7 @@ public class AccountDeletionService {
 
     /** Rules 2, 3, 4, 5: code variant. Nothing is deleted unless the code is right. */
     public void deleteByCode(UUID userId, UUID challengeId, String code, String clientIp) {
+        requireNoRecentEmailChange(userId); // before the code: the challenge stays untouched
         codes.verify(challengeId, code, CodePurpose.account_deletion, userId, clientIp); // consumes the challenge
         revokeStoredAppleTokens(userId);
         delete(userId);
@@ -77,6 +86,7 @@ public class AccountDeletionService {
     public void deleteByApple(UUID userId, String identityToken, String authorizationCode, String rawNonce, String clientIp) {
         rateLimits.hit("social:ip:" + hasher.hash(clientIp), limits.socialIp15Min(), SOCIAL_WINDOW, RateLimitReason.SOCIAL_IP,
                 ErrorCode.RATE_LIMITED);
+        requireNoRecentEmailChange(userId);
         if (jdbc.queryForList("SELECT 1 FROM auth_identities WHERE user_id = ? AND provider = 'apple'", userId).isEmpty()) {
             log.warn("deletion_reauth_failed reason=no_identity userId={}", userId);
             throw new ApiException(HttpStatus.BAD_REQUEST, ErrorCode.REAUTH_FAILED, "Re-authentication failed");
@@ -84,6 +94,22 @@ public class AccountDeletionService {
         // shortcut: AUTH-02 verifies the token (AppleIdentityTokenVerifier), exchanges and revokes, then calls delete(userId).
         // Until AUTH-02 no Apple identity can be created, so this fail-closed branch is unreachable in production.
         throw new ApiException(HttpStatus.SERVICE_UNAVAILABLE, ErrorCode.PROVIDER_UNAVAILABLE, "Provider unavailable");
+    }
+
+    /**
+     * SUP-T8: {@code 409 DELETE_LOCKED_RECENT_EMAIL_CHANGE} with {@code details.lockedUntil} (UTC) while the last change
+     * of the account email is younger than {@link #EMAIL_CHANGE_LOCK}.
+     */
+    private void requireNoRecentEmailChange(UUID userId) {
+        Instant now = clock.instant();
+        Timestamp last = jdbc.queryForObject("SELECT max(changed_at) FROM email_change_log WHERE user_id = ? AND changed_at > ?",
+                Timestamp.class, userId, Timestamp.from(now.minus(EMAIL_CHANGE_LOCK)));
+        if (last != null) {
+            Instant until = last.toInstant().plus(EMAIL_CHANGE_LOCK);
+            log.info("deletion_locked reason=recent_email_change userId={}", userId);
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.DELETE_LOCKED_RECENT_EMAIL_CHANGE,
+                    "Account deletion is locked after a recent email change", Map.of("lockedUntil", until.toString()));
+        }
     }
 
     /** Rule 3 (best effort, never fails the deletion). */
