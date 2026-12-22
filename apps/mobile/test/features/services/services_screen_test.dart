@@ -170,6 +170,31 @@ void main() {
     await drain(tester);
   });
 
+  testWidgets('VALIDATION_ERROR whose `fields` is not a list → the general '
+      'error, «Saxla» works again (Leyla, PR #202)', (tester) async {
+    final fake = FakeBackend((o) async => o.method == 'GET'
+        ? (200, {'items': <Object>[]})
+        : (
+            400,
+            {
+              ...err('VALIDATION_ERROR'),
+              'details': {
+                'fields': {'field': 'name', 'code': 'format'}
+              }
+            }
+          ));
+    await pumpAuth(tester, fake,
+        home: const ServicesScreen(), size: const Size(390, 1000));
+    await tapText(tester, 'İlk xidməti əlavə edin');
+    await fill(tester, name: 'Masaj', price: '30');
+    await tapText(tester, 'Saxla');
+    expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsOneWidget);
+    expect(saveEnabled(tester), isTrue);
+    await tapText(tester, 'Saxla');
+    expect(fake.requests.where((r) => r.method == 'POST'), hasLength(2));
+    await drain(tester);
+  });
+
   testWidgets('AC1: «Pedikür», 60, 45 is saved and shown as 1 saat · 45 ₼',
       (tester) async {
     final api = ServicesApi([]);
