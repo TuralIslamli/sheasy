@@ -1,0 +1,71 @@
+/* AUD 22.12 variants (Tural acceptance feedback). Colours via var(--token); raw numbers are layout only.
+   Neutral FAB shadows below are NEW proposed tokens (shadow.fabNeutral.*), not yet in tokens.json — see README. */
+:root { --shadow-fabNeutral-light: 0 1px 3px #11182726, 0 6px 14px #1118271F; --shadow-fabNeutral-dark: 0 1px 3px #00000099, 0 6px 14px #00000066; }
+[data-theme="light"] { --shadow-fabNeutral: var(--shadow-fabNeutral-light); }
+[data-theme="dark"] { --shadow-fabNeutral: var(--shadow-fabNeutral-dark); }
+
+/* ---------- 1. SHEASY button variants ---------- */
+.fab.v-a { box-shadow: var(--shadow-fabNeutral); }
+.fab.v-b { background: var(--accent-fill); border: 0; box-shadow: none; top: 8px; }
+.fab.v-c { background: var(--bg-surface); border: 1.5px solid var(--border-strong); color: var(--text-accent); box-shadow: var(--shadow-fabNeutral); }
+.fab.pressed { transform: translateX(-50%) scale(.94); }
+.fab.v-cur.pressed, .fab.v-a.pressed { filter: brightness(.9); }
+.fab.v-b.pressed { background: var(--accent-fillPressed); }
+.fab.v-c.pressed { background: var(--bg-surfaceRaised); }
+.navbox { position: relative; height: 118px; margin: 0 calc(-1 * var(--space-screenX)); overflow: hidden; }
+.navbox .nav { padding-bottom: 20px; }
+.navbox + .t-labelLg { margin-top: var(--space-4); }
+.zoom { display: flex; justify-content: space-around; align-items: center; padding: var(--space-4) 0; }
+.zoom .z { position: relative; width: 76px; height: 76px; border-radius: var(--radius-lg); background: var(--bg-surface); overflow: visible; }
+.zoom .z .fab { top: 10px; }
+.zoom .z .fab.v-b { top: 10px; }
+.zoom figcaption { text-align: center; margin-top: var(--space-2); }
+
+/* ---------- home mock ---------- */
+.tile-v { font-variant-numeric: tabular-nums; }
+.ublock { margin-top: var(--space-4); padding: 0; overflow: hidden; }
+.ublock .uh { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-bottom: var(--size-borderWidth) solid var(--border-default); }
+.urow { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-2) var(--space-3) var(--space-4); border-bottom: var(--size-borderWidth) solid var(--border-default); }
+.urow:last-child { border-bottom: 0; }
+.urow .btn.sm { padding: 0 var(--space-3); }
+.urow.err { background: var(--status-errorSubtle); }
+.urow.err .muted { color: var(--text-primary); } /* text.secondary is 3.96:1 on errorSubtle (light) */
+.urow.gone { opacity: .0; height: 0; padding: 0; border: 0; }
+.ucard { margin-top: var(--space-4); }
+.ucard .acts { display: flex; gap: var(--space-2); margin-top: var(--space-4); }
+.ucard .acts .btn { flex: 1; }
+.dots { display: inline-flex; gap: 4px; }
+.dots i { width: 6px; height: 6px; border-radius: var(--radius-full); background: var(--border-strong); }
+.dots i.on { background: var(--text-accent); }
+.toast .undo { margin-left: auto; color: var(--text-accent); min-height: 44px; padding: 0 var(--space-2); font-weight: 600; }
+.actlist .li { padding-left: 0; padding-right: 0; }
+.actlist .li > svg { width: var(--size-icon-md); height: var(--size-icon-md); }
+.actlist .li.danger { color: var(--status-error); }
+.money-big { font-size: 28px; line-height: 34px; font-weight: 700; }
+
+/* ---------- 3. partial day ---------- */
+.dayhours { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 52px; padding: var(--space-2) var(--space-4);
+  border-radius: var(--radius-lg); background: var(--bg-surface); border: var(--size-borderWidth) solid var(--border-default); margin-top: var(--space-3); }
+.dayhours.custom { border-color: var(--status-warning); }
+.timeline { position: relative; height: 28px; border-radius: var(--radius-sm); background: var(--bg-surfaceRaised); margin-top: var(--space-3); overflow: hidden; }
+.timeline .w { position: absolute; top: 0; bottom: 0; background: var(--bg-accentSubtle); border-left: 2px solid var(--text-accent); border-right: 2px solid var(--text-accent); }
+.timeline .b { position: absolute; top: 0; bottom: 0; }
+.tl-axis { display: flex; justify-content: space-between; margin-top: 2px; color: var(--text-secondary); }
+.was { text-decoration: line-through; color: var(--text-secondary); font-weight: 400; }
+[data-theme="light"] .input .was { color: var(--text-primary); } /* text.secondary is 4.39:1 on surfaceRaised */
+.mgrid .d.sel span { background: var(--accent-fill); color: var(--text-onAccent); }
+.mgrid .d.part span::after { content: ""; position: absolute; bottom: 3px; left: 50%; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--status-warning); }
+
+/* ---------- 4. sign-in email hint ---------- */
+.hint { display: flex; gap: var(--space-1_5); align-items: flex-start; margin-top: var(--space-2); color: var(--text-secondary); min-height: 20px; }
+.hint svg { width: var(--size-icon-sm); height: var(--size-icon-sm); margin-top: 1px; flex: none; }
+.hint.ok { color: var(--status-success); }
+.hint.err { color: var(--status-error); }
+.hint b { color: var(--text-primary); font-weight: 600; }
+.hint.err b { color: inherit; }
+.btnwhy { text-align: center; color: var(--text-secondary); margin-top: var(--space-2); min-height: 18px; }
+.kbd { position: absolute; left: 0; right: 0; bottom: 0; height: 290px; background: var(--bg-surfaceRaised); border-top: var(--size-borderWidth) solid var(--border-default);
+  display: grid; place-items: center; color: var(--text-secondary); z-index: 4; }
+.flow.withkbd { bottom: 290px; padding-bottom: var(--space-3); }
+/* other pages show the SHEASY button as recommended variant A (no glow); fab.html compares all */
+.fab:not(.v-cur):not(.v-b):not(.v-c) { box-shadow: var(--shadow-fabNeutral); }
