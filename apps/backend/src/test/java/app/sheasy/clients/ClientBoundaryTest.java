@@ -172,6 +172,16 @@ class ClientBoundaryTest extends ClientsTestBase {
         assertThat(names(list("query", "a7b0c9"))).containsExactly("Aysel");
     }
 
+    /** TECH-50: iOS Smart Punctuation apostrophes in the query are folded like in names (D-81). */
+    @Test
+    void curlyApostrophesInTheQueryFindAStraightOne() throws Exception {
+        client(business, "O'Neil", null, Instant.now());
+
+        assertThat(names(list("query", "O\u2019Neil"))).containsExactly("O'Neil");
+        assertThat(names(list("query", "o\u2018neil"))).containsExactly("O'Neil");
+        assertThat(names(list("query", "O\u02BCNeil"))).containsExactly("O'Neil");
+    }
+
     // ───────────── PATCH ─────────────
 
     @Test
