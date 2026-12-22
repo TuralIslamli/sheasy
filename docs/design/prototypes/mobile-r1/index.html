@@ -307,6 +307,7 @@ body { font-family: var(--font-ui); background: #E5E7EB; color: #111827; min-hei
   padding: 0 var(--space-4); border-radius: var(--radius-full); background: var(--bg-surfaceRaised); color: var(--text-primary);
   border: var(--size-borderWidth) solid var(--border-strong); white-space: nowrap; }
 .chip.on { background: var(--accent-fill); color: var(--text-onAccent); border-color: var(--accent-fill); }
+.chip.err { background: var(--status-errorSubtle); color: var(--status-error); border-color: var(--status-error); }
 .chip:disabled, .chip.off { color: var(--text-tertiary); border-color: var(--border-default); background: transparent; text-decoration: line-through; cursor: default; }
 .chip svg { width: var(--size-icon-sm); height: var(--size-icon-sm); }
 .seg { display: flex; background: var(--bg-surfaceRaised); border-radius: var(--radius-md); min-height: var(--size-segmentedHeight); }
@@ -453,6 +454,12 @@ button.banner { min-height: var(--size-touchTargetMin); align-items: center; }
 .qa { display: flex; gap: var(--space-2); flex: none; margin: calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) calc(-1 * var(--space-1)) 0; }
 .qa-btn { background: var(--bg-surfaceRaised); color: var(--text-accent); }
 .qa-btn svg { width: var(--size-icon-md); height: var(--size-icon-md); }
+
+/* demo frame only: small Android 360 x 640 (FB-12) */
+.phone.small { width: 360px; height: 640px; border-radius: 24px; }
+.small .statusbar { height: 24px; padding: 0 16px 2px; font-size: 12px; line-height: 16px; }
+.small .scroll { top: 24px; }
+.small .bottombar { padding-bottom: 24px; }
 
 </style>
 </head>
@@ -733,22 +740,38 @@ button.banner { min-height: var(--size-touchTargetMin); align-items: center; }
       `<button class="btn block${st === "saving" ? " loading" : ""}" ${ok ? "" : "disabled"} data-go="onbhours:default">Davam et</button>${skipBtn("onbhours:default")}`);
   }
 
+  // UI-22 + FB-12: «Ümumi fasilə» card under the hours (same plate, title and pair as the FB-04 row / sheet in ../schedule/)
+  const small = (on) => Proto.P.phone.classList.toggle("small", on); // 360 x 640 Android frame, reset by the router on every render
   function onbHours(st) {
-    const days = st === "none" ? [] : [0, 1, 2, 3, 4, 5];
-    const err = st === "order";
-    const s = err ? "19:00" : "10:00", e = err ? "10:00" : "19:00";
+    small(st.startsWith("small"));
+    const days = st === "none" ? [] : st === "oneday" ? [4] : [0, 1, 2, 3, 4, 5];
+    const err = st === "order", outside = st === "break_outside" || st === "small_error", brOrder = st === "break_order", brOn = st !== "break_off";
+    const [s, e] = err ? ["19:00", "10:00"] : outside ? ["14:00", "20:00"] : ["10:00", "19:00"];
+    const [bs, be] = brOrder ? ["14:00", "13:00"] : ["13:00", "14:00"];
     const fieldT = (l, v, active, bad) => `<button class="input select" style="flex:1;${active ? "border-color:var(--border-focus);box-shadow:0 0 0 1px var(--border-focus)" : bad ? "border-color:var(--status-error);box-shadow:0 0 0 1px var(--status-error)" : ""}" aria-label="${l} ${v}"><span class="col raisedctx"><span class="t-caption muted">${l}</span><span class="t-titleSm">${v}</span></span></button>`;
+    const errmsg = (t) => `<div class="errmsg t-labelSm" role="alert">${ic("alert")}<span>${t}</span></div>`;
+    const brErr = outside ? "Fasilə iş saatlarının içində olmalıdır" : brOrder ? "Fasilənin başlama vaxtı bitmə vaxtından əvvəl olmalıdır" : "";
+    const breakCard = `<div class="card mt5" id="onb-break" style="padding-top:var(--space-2);padding-bottom:var(--space-${brOn ? 3 : 2})">
+      <button class="switchrow" role="switch" aria-checked="${brOn}" ${st === "saving" ? "disabled" : ""} data-go="${brOn ? "break_off" : "default"}"><span class="plate">${ic("coffee")}</span><span class="t-labelLg grow">Ümumi fasilə</span><span class="switch${brOn ? " on" : ""}"></span></button>
+      ${brOn ? `<div class="row mt2" style="gap:8px">${fieldT("Başlama", bs, st === "break_picker", outside)}<span class="muted">–</span>${fieldT("Bitmə", be, false, brOrder)}</div>
+      ${brErr ? errmsg(brErr) : `<p class="help t-caption">Bütün iş günlərinə tətbiq olunur. Bu vaxt online qeyd bağlıdır</p>`}
+      ${st === "break_picker" ? wheel("13", "00") : ""}` : ""}</div>`;
     const body = `<label class="label t-labelSm">İş günləri</label>
-      <div class="row" style="gap:6px;justify-content:space-between">${Proto.WD.map((w, i) => `<button class="chip t-labelLg${days.includes(i) ? " on" : ""}" style="padding:0;width:44px" aria-pressed="${days.includes(i)}" aria-label="${Proto.WDF[i]}">${w}</button>`).join("")}</div>
-      ${st === "none" ? `<div class="errmsg t-labelSm">${ic("alert")}<span>Ən azı 1 iş günü seçin</span></div>` : ""}
+      <div class="row" style="gap:${st.startsWith("small") ? 2 : 6}px;justify-content:space-between">${Proto.WD.map((w, i) => `<button class="chip t-labelLg${days.includes(i) ? " on" : ""}" style="padding:0;width:44px" aria-pressed="${days.includes(i)}" aria-label="${Proto.WDF[i]}">${w}</button>`).join("")}</div>
+      ${st === "none" ? errmsg("Ən azı 1 iş günü seçin") : ""}
       <label class="label t-labelSm mt5">Saatlar</label>
       <div class="row" style="gap:8px">${fieldT("Başlama", s, false, false)}<span class="muted">–</span>${fieldT("Bitmə", e, st === "picker", err)}</div>
-      ${err ? `<div class="errmsg t-labelSm">${ic("alert")}<span>Başlama vaxtı bitmə vaxtından əvvəl olmalıdır</span></div>` : ""}
+      ${err ? errmsg("Başlama vaxtı bitmə vaxtından əvvəl olmalıdır") : ""}
       ${st === "picker" ? wheel("19", "00") : ""}
-      <div class="banner info mt5">${ic("info")}<span class="t-bodySm">Fasilələri və istirahət günlərini sonra <b>Ayarlar → İş qrafiki</b> bölməsində əlavə edə bilərsiniz.</span></div>`;
+      ${breakCard}
+      <div class="banner info mt5">${ic("info")}<span class="t-bodySm">İstirahət günlərini və ayrı günlər üçün fasiləni sonra <b>Ayarlar → İş qrafiki</b> bölməsində dəyişə bilərsiniz.</span></div>`;
     return onbShell({ step: 3, back: "onbname:filled", title: "İş saatları", sub: "Müştərilər yalnız bu saatlarda online qeyd edə biləcək" }, body,
-      `<button class="btn block${st === "saving" ? " loading" : ""}" ${err || st === "none" ? "disabled" : ""} data-go="welcome:named">Saxla</button>${skipBtn("welcome:named")}`);
+      `<button class="btn block${st === "saving" ? " loading" : ""}" ${err || brErr || st === "none" ? "disabled" : ""} data-go="welcome:named">Saxla</button>${skipBtn("welcome:named")}`);
   }
+  // FB-12: a new break error or an opened break wheel is scrolled fully above the bottom bar (Scrollable.ensureVisible in Flutter)
+  const bindHours = (el, st) => { if (!["break_picker", "small_error"].includes(st)) return;
+    const c = el.querySelector("#onb-break"), sc = el.querySelector(".scroll"), bar = el.querySelector(".bottombar");
+    sc.scrollTop += Math.max(0, c.getBoundingClientRect().bottom + 12 - bar.getBoundingClientRect().top); };
 
   const twoAnchors = (size) => `<svg class="logo" width="${size}" height="${size}" viewBox="0 0 1024 1024" role="img" aria-label="Sheasy" style="stroke:none">
     <defs><linearGradient id="gaw" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#1A56DB"/><stop offset="1" stop-color="#3B82F6"/></linearGradient></defs><rect width="1024" height="1024" rx="225" fill="url(#gaw)"/>
@@ -962,14 +985,34 @@ button.banner { min-height: var(--size-touchTargetMin); align-items: center; }
     if (st === "lang") return base + sheet("Dil", ["Azərbaycanca", "Русский", "English"].map((l, i) => `<button class="li" style="padding-left:0;padding-right:0" aria-pressed="${i === 0}"><span class="grow t-labelLg">${l}</span>${i === 0 ? `<span class="accent">${ic("check")}</span>` : ""}</button>`).join(""), "");
     return base;
   }
+  // FB-11: address + «who sees it» card. Fields as in the build (name, phone, address, 13 sectors).
+  const ADDR = "Nümunə küç. 12, «Çinar» kafesinin yanı";
+  const ADDR200 = "Nümunə rayonu, Çinar yaşayış massivi, Nümunə küçəsi 12A, 3-cü blok, 4-cü mərtəbə, mənzil 58. Giriş həyət tərəfdən, «Lalə» gül dükanının yanındakı ağ qapı, domofon 58, avtobus dayanacağından 200 m sağa";
   function profile(st) {
-    const sel = [0, 3];
+    const sel = ["Manikür / Pedikür", "Kirpik / Qaş"];
+    const all = [...SECTORS.slice(0, -1), "Fitnes", "Yoqa", "Pilates", "Digər"];
+    const v = { default: "", error: "", addr_short: "Ev 7", addr_toolong: ADDR200 + " Zəng edin.", addr_link: "www.numune-link.az, Nümunə küç. 12", addr_200: ADDR200 }[st] ?? ADDR;
+    const n = [...v].length, pub = st === "addr_public", empty = !v;
+    const aErr = { addr_short: "Ünvan ən azı 5 simvol olmalıdır", addr_toolong: "Ünvan ən çox 200 simvol ola bilər", addr_link: "Ünvanda link ola bilməz", addr_server: "Ünvanda görünməyən simvol var" }[st];
+    const address = `<label class="label t-labelSm mt5" for="addr">Ünvan (istəyə görə)</label>
+      <div class="input${aErr ? " err" : ""}" style="padding-top:16px;padding-bottom:16px"><textarea id="addr" class="t-bodyMd" rows="1" style="min-height:0;height:auto;padding:0">${esc(v)}</textarea></div>
+      <div class="row" style="align-items:flex-start;justify-content:space-between">${aErr ? `<div class="errmsg t-labelSm grow" role="alert">${ic("alert")}<span>${aErr}</span></div>` : `<div class="help t-caption grow">Küçə, ev, nişangah. Məsələn: Təbriz küç. 12, «Gənclik» m/st yanı</div>`}
+        ${n >= 180 ? `<span class="help t-caption${n > 200 ? " error-t" : ""}" aria-label="${n} / 200 simvol"${n > 200 ? ' style="color:var(--status-error)"' : ""}>${n}/200</span>` : ""}</div>`;
+    const who = `<button class="card row mt3" style="width:100%;${pub ? "background:var(--status-warningSubtle);border-color:var(--status-warning)" : ""}" role="switch" aria-checked="${pub}" aria-label="Ünvanı hamı görsün" ${empty ? "disabled" : ""} data-go="${pub ? "addr_after" : "addr_public"}">
+      <span class="plate${pub ? " warn" : ""}">${ic(pub ? "globe" : "lock")}</span>
+      <span class="grow"><span class="t-labelLg" style="display:block${empty ? ";color:var(--text-tertiary)" : ""}">Hamı görsün</span><span class="t-bodySm${pub ? "" : " muted"}">${pub ? "Ünvan qeyd səhifənizdə hamıya görünür" : "Ünvanı yalnız qeyd olunan müştəri görür"}</span></span>
+      <span class="switch${pub ? " on" : ""}"${empty ? ' style="opacity:.5"' : ""}></span></button>`;
     return `${sb()}<div class="scroll no-nav">${appbar("Profil")}
-      ${field({ label: "Ad və soyad", value: st === "error" ? "A" : "Aynur Məmmədova", state: st === "error" ? "err" : "", error: st === "error" ? "Ad 2–60 hərfdən ibarət olmalıdır" : "", help: "Online qeyd səhifənizdə göstərilir" })}
-      <label class="label t-labelSm mt5">İxtisas</label><div class="chips">${SECTORS.map((s, i) => `<button class="chip t-labelMd${sel.includes(i) ? " on" : ""}" aria-pressed="${sel.includes(i)}">${sel.includes(i) ? ic("check") : ""}${s}</button>`).join("")}</div>
-      <p class="t-caption muted mt3">Telefon nömrəsini dəyişmək hələ mümkün deyil.</p></div>
-      <div class="bottombar"><button class="btn block" ${st === "error" ? "disabled" : ""}>Saxla</button></div>`;
+      ${field({ label: "Ad və soyad", value: st === "error" ? "A" : "Aynur Məmmədova", state: st === "error" ? "err" : "", error: st === "error" ? "Ad 2–60 hərfdən ibarət olmalıdır" : "" })}
+      ${field({ cls: "mt5", label: "Telefon nömrəniz", prefix: "+994", value: "50 000-00-07", attrs: 'type="tel"', state: "ok", end: `<span class="success">${ic("check")}</span>`, help: "Müştərilər qeydiyyatdan sonra bu nömrəyə zəng edəcək" })}
+      ${address}${who}
+      <label class="label t-labelSm mt6">İxtisas</label><div class="tiles">${all.map((x) => { const on = sel.includes(x);
+        return `<button class="tile${on ? " on" : ""}" aria-pressed="${on}"><span class="t-labelLg grow">${x}</span><span class="tick" aria-hidden="true">${on ? ic("check") : ""}</span></button>`; }).join("")}</div></div>
+      <div class="bottombar"><button class="btn block" ${st === "error" || aErr ? "disabled" : ""}>Saxla</button></div>${st === "addr_network" ? toast("İnternet bağlantısı yoxdur", "wifiOff") : ""}`;
   }
+  // grows 1 → 3 lines, then scrolls inside
+  const bindProfile = (el) => { const t = el.querySelector("#addr"), lh = parseFloat(getComputedStyle(t).lineHeight);
+    const fit = () => { t.style.height = "auto"; t.style.height = Math.min(t.scrollHeight, 3 * lh) + "px"; }; fit(); t.addEventListener("input", fit); };
   function del(st) {
     if (st === "deleted") return statusOver() + authScreen({ title: "Xoş gəldiniz!", icon: "phone", back: false, dots: dots(2, 1), sub: "Daxil olmaq üçün telefon nömrənizi daxil edin" },
       field({ label: "Telefon nömrəsi", prefix: "+994", placeholder: "50 123-45-67" }), `<button class="btn block" disabled>Davam et</button>`) + toast("Hesabınız silindi", "checkCircle", "top");
@@ -1008,7 +1051,9 @@ button.banner { min-height: var(--size-touchTargetMin); align-items: center; }
       ["Davam et · Keç", "Продолжить · Пропустить", "Continue · Skip"]],
     onbHours: [["İş saatları", "Рабочие часы", "Working hours"], ["Müştərilər yalnız bu saatlarda online qeyd edə biləcək", "Клиенты смогут записаться онлайн только в эти часы", "Clients can book online only during these hours"], ["İş günləri · Saatlar · Başlama · Bitmə", "Рабочие дни · Часы · Начало · Конец", "Working days · Hours · Start · End"],
       ["Ən azı 1 iş günü seçin", "Выберите хотя бы 1 рабочий день", "Choose at least 1 working day"], ["Başlama vaxtı bitmə vaxtından əvvəl olmalıdır", "Начало должно быть раньше окончания", "Start must be before end"],
-      ["Fasilələri və istirahət günlərini sonra Ayarlar → İş qrafiki bölməsində əlavə edə bilərsiniz.", "Перерывы и выходные можно добавить позже: Настройки → График работы.", "You can add breaks and days off later in Settings → Work schedule."], ["Saxla · Keç", "Сохранить · Пропустить", "Save · Skip"]],
+      ["Ümumi fasilə", "Общий перерыв", "Common break"], ["Bütün iş günlərinə tətbiq olunur. Bu vaxt online qeyd bağlıdır", "Применяется ко всем рабочим дням. В это время онлайн-запись закрыта", "Applies to all working days. Online booking is closed at this time"],
+      ["Fasilənin başlama vaxtı bitmə vaxtından əvvəl olmalıdır", "Начало перерыва должно быть раньше окончания", "Break start must be before its end"], ["Fasilə iş saatlarının içində olmalıdır", "Перерыв должен быть внутри рабочих часов", "The break must be within working hours"],
+      ["İstirahət günlərini və ayrı günlər üçün fasiləni sonra Ayarlar → İş qrafiki bölməsində dəyişə bilərsiniz.", "Выходные и перерыв для отдельных дней можно изменить позже: Настройки → График работы.", "You can change days off and breaks for single days later in Settings → Work schedule."], ["Saxla · Keç", "Сохранить · Пропустить", "Save · Skip"]],
     welcome: [["Xoş gəlmisiniz, {firstName}! · Xoş gəlmisiniz!", "Добро пожаловать, {firstName}! · Добро пожаловать!", "Welcome, {firstName}! · Welcome!"], ["Hesabınız hazırdır. Xidmətlərinizi əlavə edin və online qeyd linkinizi müştərilərlə paylaşın.", "Аккаунт готов. Добавьте услуги и поделитесь ссылкой онлайн-записи с клиентами.", "Your account is ready. Add your services and share your booking link with clients."], ["Başlayaq", "Начнём", "Let's start"]],
     home: [["Zəng et · Mesaj (appt_call · appt_message)", "Позвонить · Написать", "Call · Message"], ["Salam, {clientName}! Qeydinizi xatırladıram: {date}, saat {time}, {serviceName}. Görüşənədək! {masterName} (wa_reminder, только scheduled)", "Здравствуйте, {clientName}! Напоминаю о записи: {date}, в {time}, {serviceName}. До встречи! {masterName}", "Hi {clientName}! A reminder of your appointment: {date} at {time}, {serviceName}. See you! {masterName}"], ["Günortanız xeyir,", "Добрый день,", "Good afternoon,"], ["Online qeyd linkinizi paylaşın", "Поделитесь ссылкой онлайн-записи", "Share your booking link"], ["Müştərilər linklə özləri qeyd olunsun — siz bildiriş alacaqsınız.", "Пусть клиенты записываются сами по ссылке — вы получите уведомление.", "Let clients book themselves via the link — you'll get a notification."],
       ["Paylaş · Sonra", "Поделиться · Позже", "Share · Later"], ["Bu gün · Qeydlər · Məbləğ", "Сегодня · Записи · Сумма", "Today · Appointments · Amount"], ["Gözləyən qeydlər", "Предстоящие записи", "Upcoming appointments"], ["Bu gün qeyd yoxdur · SHEASY düyməsi ilə qeyd əlavə edin.", "Сегодня записей нет · Добавьте запись кнопкой SHEASY.", "No appointments today · Add one with the SHEASY button."],
@@ -1038,7 +1083,12 @@ button.banner { min-height: var(--size-touchTargetMin); align-items: center; }
       ["Mənə online yazılın: {publicUrl} (текст «Paylaş»)", "Запишитесь ко мне онлайн: {publicUrl}", "Book with me online: {publicUrl}"]],
     settings: [["Ayarlar", "Настройки", "Settings"], ["Biznes · Xidmətlər · İş qrafiki · Online qeyd · Aktiv", "Бизнес · Услуги · График работы · Онлайн-запись · Вкл.", "Business · Services · Work schedule · Online booking · On"], ["Tətbiq · Dil · Tema · Sistem", "Приложение · Язык · Тема · Системная", "App · Language · Theme · System"],
       ["Hüquqi · İstifadə şərtləri · Məxfilik siyasəti", "Правовое · Условия использования · Политика конфиденциальности", "Legal · Terms of Use · Privacy Policy"], ["Hesab · Çıxış · Hesabı sil", "Аккаунт · Выйти · Удалить аккаунт", "Account · Log out · Delete account"],
-      ["Hesabdan çıxılsın? · Bu telefondakı qeydlər və müştərilər silinəcək, serverdə qalacaq.", "Выйти из аккаунта? · Записи и клиенты удалятся с этого телефона, на сервере останутся.", "Log out? · Appointments and clients are removed from this phone and stay on the server."], ["Profil · Ad və soyad · İxtisas", "Профиль · Имя и фамилия · Специализация", "Profile · Full name · Specialisation"], ["Telefon nömrəsini dəyişmək hələ mümkün deyil.", "Сменить номер телефона пока нельзя.", "Changing the phone number is not available yet."]],
+      ["Hesabdan çıxılsın? · Bu telefondakı qeydlər və müştərilər silinəcək, serverdə qalacaq.", "Выйти из аккаунта? · Записи и клиенты удалятся с этого телефона, на сервере останутся.", "Log out? · Appointments and clients are removed from this phone and stay on the server."]],
+    profile: [["Profil · Ad və soyad · Telefon nömrəniz · İxtisas", "Профиль · Имя и фамилия · Ваш номер телефона · Специализация", "Profile · Full name · Your phone number · Specialisation"], ["Ünvan (istəyə görə)", "Адрес (необязательно)", "Address (optional)"],
+      ["Küçə, ev, nişangah. Məsələn: Təbriz küç. 12, «Gənclik» m/st yanı", "Улица, дом, ориентир. Например: ул. Тебриз 12, у м. «Гянджлик»", "Street, building, landmark. E.g.: 12 Tabriz St, near Ganjlik metro"], ["Hamı görsün", "Видно всем", "Visible to everyone"],
+      ["Ünvanı yalnız qeyd olunan müştəri görür", "Адрес видит только записавшийся клиент", "Only clients who booked see the address"], ["Ünvan qeyd səhifənizdə hamıya görünür", "Адрес виден всем на странице записи", "The address is visible to everyone on your booking page"],
+      ["Ünvan ən azı 5 simvol olmalıdır", "Адрес — минимум 5 символов", "Address must be at least 5 characters"], ["Ünvan ən çox 200 simvol ola bilər", "Адрес — максимум 200 символов", "Address can be at most 200 characters"],
+      ["Ünvanda link ola bilməz", "В адресе не может быть ссылки", "The address can't contain a link"], ["Ünvanda görünməyən simvol var", "В адресе есть невидимый символ", "The address contains an invisible character"]],
     del: [["Hesabı sil · Hesab həmişəlik silinəcək", "Удалить аккаунт · Аккаунт будет удалён навсегда", "Delete account · Your account will be deleted permanently"], ["Bütün məlumatlarınız — xidmətlər, qeydlər, müştərilər — həmişəlik silinəcək. Online qeyd linkiniz işləməyəcək", "Все ваши данные — услуги, записи, клиенты — будут удалены навсегда. Ссылка онлайн-записи перестанет работать", "All your data — services, appointments, clients — will be deleted permanently. Your booking link will stop working"],
       ["Profil və iş qrafiki · Xidmətlər və qiymətlər · Bütün qeydlər və müştərilər · Online qeyd linki · Bərpa etmək mümkün olmayacaq.", "Профиль и график · Услуги и цены · Все записи и клиенты · Ссылка онлайн-записи · Восстановить будет нельзя.", "Profile and schedule · Services and prices · All appointments and clients · Booking link · This cannot be undone."],
       ["Təsdiq üçün şifrə", "Пароль для подтверждения", "Password to confirm"], ["Hesabı həmişəlik sil", "Удалить навсегда", "Delete permanently"], ["Hesabınız silindi", "Аккаунт удалён", "Your account has been deleted"]],
@@ -1055,8 +1105,8 @@ button.banner { min-height: var(--size-touchTargetMin); align-items: center; }
       note: "D-91: спокойная оболочка A2-sign-in, прогресс 3 точки (сфера → имя → часы) при любом способе входа. Назад нет — аккаунт уже создан. 0 выбранных → «Saxla və davam et» неактивна, можно «Keç»." },
     { id: "onbname", name: "Онбординг: имя + телефон", task: "UI-22", render: onbName, copy: C.onbName, states: [["empty", "Пусто"], ["prefilled", "Имя пришло заполненным"], ["name_error", "Ошибка имени"], ["phone_typing", "Телефон: ввод (8 цифр)"], ["phone_incomplete", "Телефон: неполный после ухода из поля"], ["filled", "Имя + телефон верны"], ["phone_server", "Телефон: ошибка сервера"], ["saving", "Сохранение"]],
       note: "Префикс +994 фиксирован, маска XX XXX-XX-XX, клавиатура цифровая. При 8 цифрах «Davam et» неактивна; ошибка «9 rəqəm» — только после ухода из поля или нажатия кнопки. Оба поля необязательны; отправляются только заполненные." },
-    { id: "onbhours", name: "Онбординг: рабочие часы", task: "UI-22", render: onbHours, copy: C.onbHours, states: [["default", "Пн–Сб 10–19"], ["picker", "Колесо времени"], ["order", "Ошибка: начало ≥ конца"], ["none", "Ни одного дня"], ["saving", "Сохранение"]],
-      note: "Компонент WorkHoursPicker (переиспользуется в «İş qrafiki»). Перерывы и выходные — позже в Ayarlar → İş qrafiki (баннер)." },
+    { id: "onbhours", name: "Онбординг: рабочие часы", task: "UI-22, FB-12", render: onbHours, bind: bindHours, copy: C.onbHours, states: [["default", "Пн–Сб 10–19, перерыв 13–14 (по умолчанию)"], ["break_off", "Перерыв выключен"], ["break_picker", "Перерыв: колесо времени"], ["break_outside", "Ошибка: перерыв вне часов"], ["break_order", "Ошибка: начало перерыва ≥ конца"], ["oneday", "Выбран один день"], ["small", "360×640: начало экрана"], ["small_error", "360×640: ошибка прокручена в видимую область"], ["picker", "Часы: колесо времени"], ["order", "Ошибка: начало часов ≥ конца"], ["none", "Ни одного дня"], ["saving", "Сохранение"]],
+      note: "Компонент WorkHoursPicker (переиспользуется в «İş qrafiki»). FB-12: карточка «Ümumi fasilə» включена по умолчанию (13:00–14:00), действует на все выбранные дни; выходные и перерыв для одного дня — позже в Ayarlar → İş qrafiki (баннер). На 360×640 «Saxla» всегда видна (нижняя панель закреплена), содержимое под ней прокручивается; ошибка перерыва сама прокручивается в видимую область." },
     { id: "welcome", name: "Welcome", task: "UI-22", render: welcome, copy: C.welcome, states: [["named", "С именем"], ["noname", "Без имени"], ["saving", "Отправка onboardingCompleted"]],
       note: "Без прогресса. Иконка Two Anchors вместо градиентной плитки (D-26/D-91: градиент только у бренда). Конфетти из кода можно оставить; при «уменьшить движение» — не играет." },
     { id: "home", name: "Home R1", task: "UI-25", render: home, copy: C.home, states: [["data", "Данные"], ["new", "Новый мастер + «поделитесь ссылкой»"], ["empty", "Сегодня пусто"], ["loading", "Загрузка"], ["push", "Push в foreground"]],
@@ -1076,7 +1126,7 @@ button.banner { min-height: var(--size-touchTargetMin); align-items: center; }
         ["slug-invalid", "Slug: формат"], ["slug-reserved", "Slug: зарезервирован"], ["slug-limit", "Slug: лимит смен"], ["slug-saving", "Slug: сохранение"], ["preprompt", "Push pre-prompt (UI-29)"]],
       note: "Ссылка показывается как вернул API (publicUrl). Чек-лист показывает все 4 пункта: выполненные — с галочкой и неактивны, это даёт ощущение прогресса. Pre-prompt — при первом открытии экрана, системный диалог только после «İcazə ver»." },
     { id: "settings", name: "Настройки", task: "UI-30", render: settings, copy: C.settings, states: [["default", "Список"], ["logout", "Выход"], ["lang", "Язык"]] },
-    { id: "profile", name: "Профиль", task: "UI-30", render: profile, copy: C.settings, states: [["default", "По умолчанию"], ["error", "Ошибка имени"]] },
+    { id: "profile", name: "Профиль", task: "UI-30, FB-11", render: profile, bind: bindProfile, copy: C.profile, states: [["default", "Адрес пустой, переключатель неактивен"], ["addr_after", "Адрес есть, видит только записавшийся"], ["addr_public", "Адрес есть, видят все"], ["addr_short", "Ошибка: коротко"], ["addr_toolong", "Ошибка: длинно"], ["addr_link", "Ошибка: ссылка"], ["addr_200", "Адрес на 200 знаков"], ["addr_server", "Ошибка сервера 400 под полем"], ["addr_network", "Нет сети"], ["error", "Ошибка имени"]] },
     { id: "delete", name: "Удаление аккаунта", task: "UI-30", render: del, copy: C.del, states: [["default", "Пусто"], ["filled", "Пароль введён"], ["wrong", "Неверный пароль"], ["locked", "Блокировка"], ["deleting", "Удаление"], ["deleted", "Готово → Login"]],
       note: "Одно подтверждение (D-46): предупреждение + пароль + красная кнопка, без второго диалога." },
   ];

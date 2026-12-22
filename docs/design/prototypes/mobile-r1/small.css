@@ -1,0 +1,5 @@
+/* demo frame only: small Android 360 x 640 (FB-12) */
+.phone.small { width: 360px; height: 640px; border-radius: 24px; }
+.small .statusbar { height: 24px; padding: 0 16px 2px; font-size: 12px; line-height: 16px; }
+.small .scroll { top: 24px; }
+.small .bottombar { padding-bottom: 24px; }
