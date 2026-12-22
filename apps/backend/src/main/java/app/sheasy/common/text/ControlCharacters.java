@@ -19,4 +19,13 @@ public final class ControlCharacters {
         }
         return false;
     }
+
+    /**
+     * TECH-06: zero-width characters (U+200B–U+200D, U+2060, U+FEFF) are invisible in a name, so the master's
+     * {@code displayName} rejects them with the same {@code format} code. Not applied to every string: U+200D joins emoji
+     * in notes.
+     */
+    public static boolean zeroWidthPresent(String text) {
+        return text.chars().anyMatch(c -> (c >= '\u200B' && c <= '\u200D') || c == '\u2060' || c == '\uFEFF');
+    }
 }

@@ -126,12 +126,33 @@ class ProfileBoundaryTest extends IntegrationTest {
         assertThat(storedName()).isNull();
     }
 
-    /** Zero-width characters are not letters: rejected (not silently stored, not a 500). */
+    /** Zero-width characters: rejected with the TECH-10 code {@code format} (not silently stored, not a 500), TECH-06. */
     @ParameterizedTest
     @ValueSource(strings = {"Ay​nur", "​Aynur", "Aynur​", "Ay‍nur", "Ay‌nur", "﻿Aynur", "Ay⁠nur"})
     void zeroWidthCharactersAreRejected(String name) throws Exception {
-        assertInvalid(patchProfile(json(name)), "displayName");
+        MvcResult result = patchProfile(json(name));
+        assertInvalid(result, "displayName");
+        assertThat(result.getResponse().getContentAsString()).contains("\"code\":\"format\"");
         assertThat(storedName()).isNull();
+    }
+
+    /** TECH-06: NFD input ({@code s} + U+0327, {@code e} + U+0301) is stored in NFC, not rejected. */
+    @Test
+    void decomposedLettersAreStoredInNfc() throws Exception {
+        assertThat(ok(patchProfile(json("Ays\u0327\u0259 Ce\u0301mile"))).path("profile").path("displayName").asText())
+                .isEqualTo("Ayşə Cémile");
+        assertThat(storedName()).isEqualTo("Ayşə Cémile");
+    }
+
+    // ───────────── Cache-Control (Leyla PROFILE-01 p.6, TECH-06) ─────────────
+
+    @Test
+    void profileResponsesAreNotStored() throws Exception {
+        MvcResult me = mvc.perform(get("/v1/me").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)).andReturn();
+        for (MvcResult result : List.of(me, patchMe("{\"locale\":\"ru\"}"), patchProfile(json("Aynur")))) {
+            ok(result);
+            assertThat(result.getResponse().getHeader(HttpHeaders.CACHE_CONTROL)).contains("no-store").doesNotContain("public");
+        }
     }
 
     @Test

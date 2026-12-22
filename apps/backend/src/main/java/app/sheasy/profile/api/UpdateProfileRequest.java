@@ -1,5 +1,6 @@
 package app.sheasy.profile.api;
 
+import app.sheasy.common.text.ControlCharacters;
 import app.sheasy.common.text.PersonName;
 import app.sheasy.profile.ProfileChanges;
 import app.sheasy.profile.Sector;
@@ -8,6 +9,7 @@ import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.text.Normalizer;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -33,7 +35,7 @@ public class UpdateProfileRequest {
     private Integer bufferMinutes;
     private Boolean onboardingCompleted;
 
-    @Schema(nullable = true, maxLength = 60, description = "2–60 chars after trim; letters, spaces, - ' . ; null or empty clears. A brand token (same rule as the slug, TECH-17) → 400 VALIDATION_ERROR {field: displayName, code: reserved}; checked only when the name is set.")
+    @Schema(nullable = true, maxLength = 60, description = "2–60 chars after trim; letters, spaces, - ' . ; null or empty clears. A brand token (same rule as the slug, TECH-17) → 400 VALIDATION_ERROR {field: displayName, code: reserved}; checked only when the name is set. Normalized to NFC first; a zero-width character (U+200B–U+200D, U+2060, U+FEFF) → 400 VALIDATION_ERROR {field: displayName, code: format} (TECH-06).")
     public String getDisplayName() {
         return displayName;
     }
@@ -144,13 +146,18 @@ public class UpdateProfileRequest {
 
     /**
      * Rule 1: trim, collapse inner whitespace; empty or {@code null} → {@code null}; else 2–60 letters, spaces, . ' -;
-     * no brand token (TECH-17, code {@code reserved}).
+     * no brand token (TECH-17, code {@code reserved}). TECH-06: NFC first (so {@code s} + U+0327 is {@code ş}); a
+     * zero-width character is {@code format}, like a control character (TECH-10).
      */
     private String normalizedName(RequestErrors.Fields errors) {
         if (displayName == null) {
             return null;
         }
-        String name = PersonName.normalize(displayName);
+        if (ControlCharacters.zeroWidthPresent(displayName)) {
+            errors.add("displayName", "format");
+            return null;
+        }
+        String name = PersonName.normalize(Normalizer.normalize(displayName, Normalizer.Form.NFC));
         if (name.isEmpty()) {
             return null;
         }
