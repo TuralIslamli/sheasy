@@ -242,6 +242,33 @@ void main() {
       await drain(tester);
     });
 
+    testWidgets('TECH-55: the server never answers → a spinner that cannot be '
+        'dismissed, then Sign-in within 5 s', (tester) async {
+      final api = AccountApi()..hold = Completer<void>();
+      final cache = await pumpAccount(tester, api);
+      await tapText(tester, 'Çıxış');
+      await tapInDialog(tester, 'Çıxış');
+      expect(
+          find.descendant(
+              of: find.byType(Dialog),
+              matching: find.byType(CircularProgressIndicator)),
+          findsOneWidget);
+      await tester.tapAt(const Offset(5, 5)); // outside the dialog
+      await settle(tester, 5);
+      expect(find.byType(Dialog), findsOneWidget);
+      expect(cache.wipes, 0);
+
+      await settle(tester, 37); // 5 s in total
+      expect(find.byType(SignInScreen), findsOneWidget);
+      expect(cache.wipes, 1);
+      expect(await _stored('sheasy_refresh_token'), isNull);
+
+      api.hold!.complete(); // the late answer changes nothing
+      await settle(tester, 5);
+      expect(find.byType(SignInScreen), findsOneWidget);
+      await drain(tester);
+    });
+
     testWidgets('«Geri» keeps the session', (tester) async {
       final api = AccountApi();
       final cache = await pumpAccount(tester, api);
