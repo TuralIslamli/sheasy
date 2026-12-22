@@ -1,7 +1,9 @@
 package app.sheasy.supporttools;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import app.sheasy.auth.AccountDeletionService;
 import app.sheasy.auth.SessionService;
 import app.sheasy.common.logging.PiiMasker;
 import app.sheasy.common.ratelimit.SlidingWindowCounter;
@@ -35,6 +37,9 @@ class DeleteAccountSupportTest extends SupportPortTestBase {
 
     @Autowired
     SlidingWindowCounter counter;
+
+    @Autowired
+    AccountDeletionService deletions;
 
     static String path(UUID user) {
         return "/internal/support/v1/accounts/" + user + "/delete";
@@ -157,6 +162,105 @@ class DeleteAccountSupportTest extends SupportPortTestBase {
         assertThat(response.status()).isEqualTo(200);
         assertThat(response.json().hasNonNull("businessId")).isFalse();
         assertThat(response.json().path("counts").path("clients").asInt()).isZero();
+    }
+
+    /** T4-14 (QA): the keys are absent, not {@code null}; every count is 0. */
+    @Test
+    void previewOfAccountWithoutBusinessOmitsBusinessIdAndSlug() {
+        UUID user = createUser();
+
+        Http response = preview(user);
+
+        assertThat(response.status()).isEqualTo(200);
+        assertThat(response.json().has("businessId")).as(response.body()).isFalse();
+        assertThat(response.json().has("slug")).as(response.body()).isFalse();
+        assertThat(response.body()).doesNotContain("\"businessId\"").doesNotContain("\"slug\"");
+        assertThat(response.json().path("counts").path("clients").asInt()).isZero();
+        assertThat(response.json().path("counts").path("appointments").asInt()).isZero();
+        assertThat(response.json().path("counts").path("services").asInt()).isZero();
+    }
+
+    /**
+     * T4-9 (QA): with 5 deletions in the window the limit is checked first — an unknown user and a locked user also get
+     * {@code 429} on confirm, with no audit row; previews still answer as usual.
+     */
+    @Test
+    void fullDeleteWindowRefusesConfirmBeforeNotFoundAndLockButNotPreviews(CapturedOutput output) {
+        for (int i = 0; i < 5; i++) {
+            counter.add(SupportDeletionService.DELETE_LIMIT_KEY, SupportDeletionService.DELETE_WINDOW);
+        }
+        UUID unknown = UUID.randomUUID();
+        UUID locked = createMaster();
+        logEmailChange(locked, clock.instant().minus(Duration.ofDays(1)));
+        UUID free = createMaster();
+
+        for (UUID user : List.of(unknown, locked, free)) {
+            Http limited = confirm(user);
+            assertThat(limited.status()).as(limited.body()).isEqualTo(429);
+            assertThat(limited.code()).isEqualTo("RATE_LIMITED");
+            assertThat(Long.parseLong(limited.headers().get("retry-after"))).isPositive();
+            assertThat(auditRows(user)).isZero();
+        }
+        assertThat(userExists(locked)).isTrue();
+        assertThat(userExists(free)).isTrue();
+        assertThat(output.getOut().lines().filter(line -> line.contains("support_rejected reason=rate_limited"))).hasSize(3);
+
+        assertThat(preview(free).status()).isEqualTo(200);
+        assertThat(preview(locked).code()).isEqualTo("DELETE_LOCKED_RECENT_EMAIL_CHANGE");
+        assertThat(preview(unknown).code()).isEqualTo("NOT_FOUND");
+        assertThat(redis.opsForZSet().zCard(SupportDeletionService.DELETE_LIMIT_KEY)).isEqualTo(5);
+    }
+
+    /** T4-10 (QA): previews, 409, 404 and a failed confirm do not count — 5 deletions still pass, the 6th is 429. */
+    @Test
+    void refusedAndFailedConfirmsDoNotCountTowardsTheDeleteLimit() {
+        UUID locked = createMaster();
+        logEmailChange(locked, clock.instant().minus(Duration.ofDays(1)));
+        assertThat(confirm(locked).status()).isEqualTo(409);
+        assertThat(preview(locked).status()).isEqualTo(409);
+        assertThat(confirm(UUID.randomUUID()).status()).isEqualTo(404);
+        UUID failing = createMaster();
+        jdbc.execute("CREATE FUNCTION sup_t4_qa_fail() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN "
+                + "RAISE EXCEPTION 'sup_t4_qa_fail'; END $$");
+        jdbc.execute("CREATE TRIGGER sup_t4_qa_fail BEFORE DELETE ON users FOR EACH ROW WHEN (OLD.id = '" + failing
+                + "') EXECUTE FUNCTION sup_t4_qa_fail()");
+        try {
+            assertThat(confirm(failing).status()).isEqualTo(500);
+        } finally {
+            jdbc.execute("DROP TRIGGER sup_t4_qa_fail ON users");
+            jdbc.execute("DROP FUNCTION sup_t4_qa_fail()");
+        }
+
+        for (int i = 0; i < 5; i++) {
+            UUID user = createMaster();
+            assertThat(preview(user).status()).isEqualTo(200);
+            assertThat(confirm(user).status()).as("deletion " + (i + 1)).isEqualTo(200);
+        }
+        UUID sixth = createMaster();
+        assertThat(confirm(sixth).status()).isEqualTo(429);
+        assertThat(userExists(sixth)).isTrue();
+        assertThat(userExists(failing)).isTrue();
+    }
+
+    /** T4-13 (QA): the callback runs inside the delete transaction — it throws after writing → nothing deleted, no row. */
+    @Test
+    void callbackFailureRollsBackTheDeletionAndTheRowItWrote() {
+        UUID user = createMaster();
+        UUID business = businessOf(user);
+        fill(user);
+
+        assertThatThrownBy(() -> deletions.deleteBySupport(user, () -> {
+            jdbc.update("INSERT INTO support_actions (id, at, actor, ticket_no, action, user_id, outcome) "
+                    + "VALUES (gen_random_uuid(), now(), 'tural', ?, 'delete_account', ?, 'ok')", TICKET, user);
+            assertThat(userExists(user)).as("callback sees the deletion of its own transaction").isFalse();
+            throw new IllegalStateException("audit failed");
+        })).isInstanceOf(IllegalStateException.class);
+
+        assertThat(userExists(user)).isTrue();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM businesses WHERE id = ?", Integer.class, business)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM clients WHERE business_id = ?", Integer.class, business))
+                .isEqualTo(2);
+        assertThat(auditRows(user)).isZero();
     }
 
     /** T4-4, T4-5, T4-7. */

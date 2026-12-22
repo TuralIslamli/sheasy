@@ -49,6 +49,9 @@ class ChangeEmailSupportTest extends SupportPortTestBase {
     @Autowired
     PiiHasher hasher;
 
+    @org.springframework.beans.factory.annotation.Value("${sheasy.hmac-secret}")
+    String hmacSecret;
+
     StubEmailSender stub() {
         return (StubEmailSender) emailSender;
     }
@@ -131,6 +134,45 @@ class ChangeEmailSupportTest extends SupportPortTestBase {
 
         assertThat(response.status()).isEqualTo(400);
         assertThat(response.fields()).containsExactly(Map.entry("newEmail", "invalid"));
+    }
+
+    /** T3-V1 (QA): an empty or blank string is present, so it is {@code invalid}, not {@code required} (§3.3 rule 1). */
+    @org.junit.jupiter.api.Disabled("QA defect SUP-T3 D-1: blank newEmail answers code=required; enable with the fix")
+    @ParameterizedTest
+    @ValueSource(strings = {"", "   "})
+    void blankNewEmailIsInvalidNotRequired(String newEmail) {
+        UUID user = createUser();
+
+        Http response = support(path(user), body(newEmail, false));
+
+        assertThat(response.status()).isEqualTo(400);
+        assertThat(response.fields()).containsExactly(Map.entry("newEmail", "invalid"));
+        assertThat(auditRows(user)).isZero();
+    }
+
+    /** T3-V1 (QA): {@code "newEmail": null} is {@code required}, like a missing key. */
+    @Test
+    void nullNewEmailIsRequired() {
+        UUID user = createUser();
+
+        Http response = support(path(user), "{\"newEmail\":null,\"confirm\":false}");
+
+        assertThat(response.status()).isEqualTo(400);
+        assertThat(response.fields()).containsExactly(Map.entry("newEmail", "required"));
+    }
+
+    /** T3-S1 (QA): neither the HMAC secret nor an address reaches the log of a preview and a confirm. */
+    @Test
+    void hmacSecretIsNeverLogged(CapturedOutput output) {
+        UUID user = createUser();
+        String newEmail = freshEmail();
+
+        assertThat(support(path(user), body(newEmail, false)).status()).isEqualTo(200);
+        assertThat(support(path(user), body(newEmail, true)).status()).isEqualTo(200);
+
+        assertThat(hmacSecret).isNotBlank();
+        assertThat(output.getOut() + output.getErr()).doesNotContain(hmacSecret).doesNotContain(newEmail)
+                .doesNotContain(email(user));
     }
 
     @Test
