@@ -1,6 +1,6 @@
 # A — Onboarding: Sector, «Adınız» (name + phone), «İş saatları», Welcome
 
-Status: for approval (Nigar) · Author: Aleksandra · 04.12.2026, §3 rewritten 18.12.2026 (FB-03, variant C), §10 items 1–3 closed by Sergei 22.12.2026 (DOC-03) · Task: UI-22 (MOB-05) · Decisions: D-20 (onboarding steps), D-56 (sign-in without password, contact phone not verified), D-88 (calm style of A2-sign-in), D-91 (onboarding in the A2-sign-in style, 3-dot progress, phone on the name step, Sector added), D-26 (gradient only for the brand), D-21 (light + dark)
+Status: for approval (Nigar) · Author: Aleksandra · 04.12.2026, §3 rewritten 18.12.2026 (FB-03, variant C), §10 items 1–3 closed by Sergei 22.12.2026 (DOC-03), §5 rewritten 22.12.2026 (FB-12, common break) · Tasks: UI-22 (MOB-05), FB-12 · Decisions: D-20 (onboarding steps), D-56 (sign-in without password, contact phone not verified), D-88 (calm style of A2-sign-in), D-91 (onboarding in the A2-sign-in style, 3-dot progress, phone on the name step, Sector added), D-26 (gradient only for the brand), D-21 (light + dark)
 **Source: prototype `docs/design/prototypes/onboarding-sector/variant-c.html` (Sector, §3, FB-03); prototype `docs/design/prototypes/mobile-r1/index.html?screen=onbname|onbhours|welcome`** (Name, Hours, Welcome) (all states, light / dark). Not in Figma. The old Figma registration frames (gradient header, 6 dots) are obsolete for these screens.
 One variant: these screens already exist and are being changed (D-19, D-91).
 
@@ -192,24 +192,85 @@ No network / 5xx uses the existing `showRetrySnack`: text `err_network` «İnter
 
 Errors are text + icon + colour; the error text is announced (live region) once when it appears. Editing a field clears its error.
 
-## 5. «İş saatları» — `WorkHoursPicker` (step 3/3, reused in M-schedule UI-24)
+## 5. «İş saatları» — `WorkHoursPicker` (step 3/3), with the common break (FB-12)
 
-**Layout:** title `onb_hours_title`, subtitle `onb_hours_hint`.
-- «İş günləri» (`onb_days_label`): 7 toggle chips 44 × 44 «Be Ça Çə Ca Cü Şə Ba», spread over the width, `radius.full`; selected = `accent.fill` + `text.onAccent`, not selected = `bg.surface` + 1 pt `border.strong`; default Be–Şə selected; semantics toggle with the full weekday name as label (`Bazar ertəsi` …).
-- «Saatlar» (`onb_hours_label`): two select fields «Başlama» / «Bitmə», 56 high, flex 1, dash between; caption label `caption` + value `titleSm`; default 10:00 – 19:00. Tap → time wheel (15-minute step, 00–23 h) under the fields; the active field has `border.focus`.
-- Info banner `onb_hours_later` (`status.infoSubtle`, info icon) — breaks and days off are set later in Ayarlar → İş qrafiki.
+**Source: prototype `docs/design/prototypes/mobile-r1/index.html?screen=onbhours`** (all states, light / dark); screenshots `docs/design/prototypes/mobile-r1/screenshots/onbhours_<state>[_light].png`. Not in Figma. Behaviour: `specs/tasks/FB-12-onboarding-common-break.md` (Tural, D-147: the common break is in the onboarding, on by default 13:00–14:00).
 
-**Buttons:** «Saxla» → `PUT /v1/me/working-hours` (selected weekdays only, UI-22 rule 3) → Welcome. «Keç» → Welcome, nothing sent.
+The break block uses the parts of «Ümumi fasilə» in «İş qrafiki» (`specs/screens/M-schedule.md`, FB-04): same name, same coffee plate, same card under the hours, same «Başlama – Bitmə» pair and wheel. The one difference: a switch instead of the chevron, because the block is edited in place and not in a sheet.
+
+### 5.1 Layout (top → bottom, inside the §2 shell)
+
+1. Bar + progress (step 3, Back → Name) — §2.
+2. Title `onb_hours_title`, subtitle `onb_hours_hint` — §2.
+3. **«İş günləri»** `onb_days_label` (`labelSm`, upper-case, `text.secondary`), `space.2`: 7 toggle chips 44 × 44 «Be Ça Çə Ca Cü Şə Ba», spread over the width, `radius.full`; selected = `accent.fill` + `text.onAccent`, not selected = `bg.surface` + 1 pt `border.strong`. Default Be–Şə. If the row is narrower than 7 × 44 = 308 pt (320 pt screens), the chips wrap to a second line, gap 6; they never shrink below 44.
+4. `space.5` (20): **«Saatlar»** `onb_hours_label`, `space.2`: two select fields «Başlama» / «Bitmə» (`onb_hours_start` / `onb_hours_end`), min height 56, flex 1, dash between; caption + value `titleSm`. Default 10:00 – 19:00. Tap → time wheel (15-minute step, 00–23 h) under the pair; the active field has `border.focus`.
+5. `space.5`: **«Ümumi fasilə» card** — §5.2.
+6. `space.5`: info banner `onb_hours_later` (`status.infoSubtle`, info icon, `bodySm`).
+7. Bottom bar (shell, pinned): «Saxla» `onb_hours_save` + «Keç» `skip`.
+
+### 5.2 Card «Ümumi fasilə»
+
+| Part | Spec |
+|---|---|
+| Card | full width, `radius.lg`, `bg.surface`, 1 pt `border.default`, `shadow.card`; horizontal padding `space.4`; top `space.2`; bottom `space.3` when on, `space.2` when off |
+| Switch row | min height 44, the whole row toggles: coffee plate 40 × 40 (`radius.md`, `bg.accentSubtle`, `text.accent`), gap `space.3`, title `onb_break_label` (`labelLg`), switch at the right |
+| Pair (on only) | `space.2` under the row; «Başlama» / «Bitmə», the same fields as in §5.1 item 4. Default 13:00 / 14:00 |
+| Hint (on, no error) | `space.1_5` under the pair: `onb_break_hint` (`caption`, `text.secondary`) |
+| Error (on) | **replaces the hint**: alert icon + text (`labelSm`, `status.error`), live region |
+| Wheel | under the hint, inside the card. Only one wheel is open on the screen: opening a break field closes the hours wheel and the other way round |
+
+Switch off: the pair, the hint and the wheel are removed, the card is one row. The times are kept until the step ends and come back when the switch is turned on. Turning off with an error removes the error.
+The size change of the card: 200 ms; instant with reduced motion.
+
+### 5.3 Checks
+
+Recalculated at once on every change of hours, days or break; the break is never moved or turned off automatically.
+
+| Check | Text | Where | Red border |
+|---|---|---|---|
+| No day selected | `err_no_days` | under the chips | — |
+| Hours: start ≥ end | `err_hours_order` | under the hours pair | hours «Bitmə» |
+| Break: start ≥ end | `err_break_order` | in the break card | break «Bitmə» |
+| Break not strictly inside the hours (`start < breakStart`, `breakEnd < end`) | `err_break_outside` | in the break card | the field that is outside: «Başlama», «Bitmə» or both |
+
+One cause, one message: with no day selected or with wrong hours, the break is not checked (its card shows the hint); `err_break_order` goes before `err_break_outside`.
+Any error → «Saxla» disabled; «Keç» always works (except while saving).
+Server `400 WORKING_HOURS_INVALID` with `reason` `break_outside_hours` / `break_start_not_before_end` → `err_break_outside` / `err_break_order` in the same place. Other errors: snackbar with «Yenidən cəhd et» (`retry`).
+
+### 5.4 Buttons
+
+«Saxla» → `PUT /v1/me/working-hours` with the selected weekdays only; each day has the same hours and `breaks: [{start, end}]`, or `breaks: []` when the switch is off → Welcome. «Keç» → Welcome, nothing sent. Back → Name; days, hours, the switch and the break times are kept.
+
+### 5.5 Small screens
+
+- «Saxla» and «Keç» are pinned in the bottom bar and are **always visible, no scroll needed** (checked at 360 × 640).
+- At 360 × 640 the content is longer than the free area: the switch and both break times are visible at once, the lower ≈ 60 px of the card (hint) and the info banner need a scroll. The cut card shows that there is more below. All defaults are valid, so the master can tap «Saxla» without scrolling.
+- An error must not be hidden under the bar: when a break error **appears**, or a wheel opens, the block is scrolled until its lower edge is 12 pt above the bottom bar (`Scrollable.ensureVisible`, 200 ms; a jump with reduced motion). Do not scroll again while the same error stays.
+
+### 5.6 States
 
 | State | What changes | `state=` |
 |---|---|---|
-| Default (Be–Şə, 10:00–19:00) | «Saxla» enabled | `default` |
-| Wheel open | Wheel under the hour fields; active field focused | `picker` |
-| Start ≥ end | «Bitmə» error border; `err_hours_order` under the fields; «Saxla» disabled | `order` |
-| No day selected | `err_no_days` under the chips; «Saxla» disabled | `none` |
-| Saving | «Saxla» spinner; chips and fields disabled | `saving` |
+| Default (Be–Şə, 10:00–19:00, break on 13:00–14:00) | «Saxla» enabled | `default` |
+| Break off | card is one row; «Saxla» enabled | `break_off` |
+| Break wheel open | wheel in the card, «Başlama» focused, screen scrolled | `break_picker` |
+| Break outside the hours (14:00–20:00 and 13:00–14:00) | `err_break_outside`; «Saxla» disabled | `break_outside` |
+| Break start ≥ end (14:00–13:00) | `err_break_order`; «Saxla» disabled | `break_order` |
+| One day selected (Cü) | same card, same hint; the break goes to this day only | `oneday` |
+| 360 × 640, top of the screen | §5.5 | `small` |
+| 360 × 640, break error | scrolled to the error | `small_error` |
+| Hours wheel open | wheel under the hours pair; the break card moves down | `picker` |
+| Hours: start ≥ end | `err_hours_order`; break not checked; «Saxla» disabled | `order` |
+| No day selected | `err_no_days`; break not checked; «Saxla» disabled | `none` |
+| Saving | «Saxla» spinner; chips, fields and the switch disabled | `saving` |
 
-Assumption (kept from the previous version): with no day selected «Saxla» is disabled; «Keç» stays available.
+### 5.7 Accessibility
+
+- Break switch: one node, role switch, label «Ümumi fasilə», on / off. The plate is decorative.
+- Break fields are read with the block name: «Ümumi fasilə, başlama 13:00» — otherwise the screen has two «Başlama». Hours fields: «Saatlar, başlama 10:00».
+- Day chips: toggle with the full weekday name (`Bazar ertəsi` …).
+- Errors: icon + text + border, not colour only; announced once when they appear.
+- Focus order: days → hours → break switch → break fields → banner → «Saxla» → «Keç».
 
 ## 6. Welcome
 
@@ -267,7 +328,11 @@ All keys of these screens (new ones marked):
 | `onb_hours_start` / `onb_hours_end` (new) | Başlama / Bitmə | Начало / Конец | Start / End |
 | `err_no_days` (new) | Ən azı 1 iş günü seçin | Выберите хотя бы 1 рабочий день | Choose at least 1 working day |
 | `err_hours_order` | Başlama vaxtı bitmə vaxtından əvvəl olmalıdır | Начало должно быть раньше окончания | Start must be before end |
-| `onb_hours_later` (new) | Fasilələri və istirahət günlərini sonra Ayarlar → İş qrafiki bölməsində əlavə edə bilərsiniz. | Перерывы и выходные можно добавить позже: Настройки → График работы. | You can add breaks and days off later in Settings → Work schedule. |
+| `onb_break_label` (new, FB-12) | Ümumi fasilə | Общий перерыв | Common break |
+| `onb_break_hint` (new, FB-12) | Bütün iş günlərinə tətbiq olunur. Bu vaxt online qeyd bağlıdır | Применяется ко всем рабочим дням. В это время онлайн-запись закрыта | Applies to all working days. Online booking is closed at this time |
+| `err_break_order` (new, FB-12) | Fasilənin başlama vaxtı bitmə vaxtından əvvəl olmalıdır | Начало перерыва должно быть раньше окончания | Break start must be before its end |
+| `err_break_outside` (new, FB-12) | Fasilə iş saatlarının içində olmalıdır | Перерыв должен быть внутри рабочих часов | The break must be within working hours |
+| `onb_hours_later` (**value changed** 22.12.2026, FB-12) | İstirahət günlərini və ayrı günlər üçün fasiləni sonra Ayarlar → İş qrafiki bölməsində dəyişə bilərsiniz. | Выходные и перерыв для отдельных дней можно изменить позже: Настройки → График работы. | You can change days off and breaks for single days later in Settings → Work schedule. |
 | `onb_hours_save` (new) | Saxla | Сохранить | Save |
 | `welcome_named` (new) | Xoş gəlmisiniz, {firstName}! | Добро пожаловать, {firstName}! | Welcome, {firstName}! |
 | `welcome_no_name` | Xoş gəlmisiniz! | Добро пожаловать! | Welcome! |
@@ -285,7 +350,7 @@ All colours from tokens in both themes (prototype `theme=dark|light`). iOS and A
 
 ## 9. Accessibility
 
-- WCAG AA in both themes; targets ≥ 44 (day chips 44 × 44, sector chips ≥ 44 high, «Keç» 44). Sector step: §3.8, check `python3 -I docs/design/prototypes/_lib/check.py docs/design/prototypes/onboarding-sector/variant-*.html` — 18.12.2026: 36 views, 0 console errors, 0 touch-target failures, 0 contrast failures. Other steps. Check: `python3 -I docs/design/prototypes/_lib/check.py docs/design/prototypes/mobile-r1/index.html` — 04.12.2026: 200 views (whole mobile-r1 prototype, all states × 2 themes), 0 console errors, 0 touch-target failures, 0 contrast failures.
+- WCAG AA in both themes; targets ≥ 44 (day chips 44 × 44, sector chips ≥ 44 high, «Keç» 44). Sector step: §3.8, check `python3 -I docs/design/prototypes/_lib/check.py docs/design/prototypes/onboarding-sector/variant-*.html` — 18.12.2026: 36 views, 0 console errors, 0 touch-target failures, 0 contrast failures. Other steps. Check: `python3 -I docs/design/prototypes/_lib/check.py docs/design/prototypes/mobile-r1/index.html` — 04.12.2026: 200 views (whole mobile-r1 prototype, all states × 2 themes), 0 console errors, 0 touch-target failures, 0 contrast failures; 22.12.2026 (FB-12, FB-11): 232 views, 0 / 0 / 0.
 - Progress is one semantics node «Addım 2 / 3». The `+994` prefix is read together with the field label («Telefon nömrəniz, +994»). Selected chips expose `selected`.
 - Reduced motion: no pill animation, no confetti.
 
