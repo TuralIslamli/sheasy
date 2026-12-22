@@ -103,6 +103,8 @@
   "err_email_sign_in_required": "An account with this email already exists. Continue with email",
   "err_email_taken": "This email is used by another account",
   "err_reauth_failed": "Confirmation failed. Try again or get a code by email",
+  "err_delete_locked_email": "You recently changed your email. For your security, the account cannot be deleted yet",
+  "err_delete_locked_email_until": "You recently changed your email. For your security, the account can be deleted after {date}",
   "err_legal_version": "The terms have been updated. Please review them again",
   "err_phone_not_allowed": "Only Azerbaijani mobile numbers are accepted",
   "err_service_exists": "A service with this name already exists",
