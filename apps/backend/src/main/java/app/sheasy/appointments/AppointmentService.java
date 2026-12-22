@@ -109,9 +109,6 @@ public class AppointmentService {
     public AppointmentView create(UUID businessId, UUID actorUserId, NewAppointment input) {
         repository.lockBusiness(businessId);
         Instant now = clock.instant();
-        if (input.startsAt().isAfter(now)) {
-            checkFutureLimit(businessId, now);
-        }
         String serviceName = input.serviceName();
         Integer duration = input.durationMinutes();
         BigDecimal price = input.priceAmount();
@@ -124,10 +121,15 @@ public class AppointmentService {
         }
         price = price == null ? new BigDecimal("0.00") : price;
         UUID clientId = input.clientId();
+        if (clientId != null && !repository.clientExists(businessId, clientId)) {
+            throw clientNotFound();
+        }
+        // TECH-51: the request's own 404s come before the cap.
+        if (input.startsAt().isAfter(now)) {
+            checkFutureLimit(businessId, now);
+        }
         if (clientId == null) {
             clientId = clients.findOrCreate(businessId, input.clientName(), input.clientPhone());
-        } else if (!repository.clientExists(businessId, clientId)) {
-            throw clientNotFound();
         }
         Instant endsAt = input.startsAt().plus(duration, ChronoUnit.MINUTES);
         checkOverlap(businessId, input.startsAt(), endsAt, null, input.allowOverlap());

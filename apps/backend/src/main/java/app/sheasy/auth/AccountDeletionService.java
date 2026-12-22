@@ -119,7 +119,7 @@ public class AccountDeletionService {
             try {
                 sessions.revokeAllInRedis(userId);
                 redis.delete(List.of("otp:user:account_deletion:" + userId, "otp:user:email_change:" + userId,
-                        "logoutall:user:" + userId));
+                        "logoutall:user:" + userId, "slugchk:" + userId)); // slugchk: as runbook §6.4 (TECH-28)
                 return;
             } catch (RuntimeException e) {
                 if (attempt == RETRY_DELAYS_MILLIS.length) {

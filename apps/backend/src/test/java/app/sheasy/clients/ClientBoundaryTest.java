@@ -172,6 +172,27 @@ class ClientBoundaryTest extends ClientsTestBase {
         assertThat(names(list("query", "a7b0c9"))).containsExactly("Aysel");
     }
 
+    /** TECH-50: iOS Smart Punctuation apostrophes in the query are folded like in names (D-81). */
+    @Test
+    void curlyApostrophesInTheQueryFindAStraightOne() throws Exception {
+        client(business, "O'Neil", null, Instant.now());
+
+        assertThat(names(list("query", "O\u2019Neil"))).containsExactly("O'Neil");
+        assertThat(names(list("query", "o\u2018neil"))).containsExactly("O'Neil");
+        assertThat(names(list("query", "O\u02BCNeil"))).containsExactly("O'Neil");
+    }
+
+    /** TECH-50 + rule 5 OR: folding the apostrophe keeps the digits path; either the name or the phone digits match. */
+    @Test
+    void aCurlyApostropheInAMixedQueryStillMatchesByNameOrByThePhoneDigits() throws Exception {
+        client(business, "D'Artagnan 2", "+994701112233", Instant.now());
+        client(business, "Aysel", "+994555667788", Instant.now());
+
+        assertThat(names(list("query", "d\u2019artagnan 2"))).containsExactly("D'Artagnan 2"); // 1 digit: name only
+        assertThat(names(list("query", "D\u2019Art 556"))).containsExactly("Aysel"); // phone digits win, name does not match
+        assertThat(names(list("query", "D\u2019Artagnan 111"))).containsExactly("D'Artagnan 2"); // name does not match, phone digits do
+    }
+
     // ───────────── PATCH ─────────────
 
     @Test

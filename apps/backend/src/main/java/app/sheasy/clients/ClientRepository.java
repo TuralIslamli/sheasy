@@ -51,6 +51,7 @@ class ClientRepository {
         StringBuilder where = new StringBuilder("c.business_id = ?");
         List<Object> filter = new ArrayList<>(List.of(businessId));
         if (query != null) {
+            query = query.replaceAll("[\u2018\u2019\u02BC]", "'"); // as in stored names (D-81, TECH-50)
             // Rule 5: name substring, case-insensitive; phone substring only when at least 3 digits remain after dropping one leading 0.
             where.append(" AND (c.name ILIKE ? ESCAPE '\\'");
             filter.add("%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
