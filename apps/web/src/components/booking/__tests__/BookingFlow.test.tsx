@@ -422,6 +422,11 @@ describe('BookingFlow', () => {
       expect(keyOf(1)).toBe(keyOf(0));
     });
 
+    it('keeps the key after 409 IDEMPOTENCY_CONFLICT (first request still running)', async () => {
+      await submitTwice(new ApiError(409, 'IDEMPOTENCY_CONFLICT'));
+      expect(keyOf(1)).toBe(keyOf(0));
+    });
+
     it.each([
       ['400', new ApiError(400, 'VALIDATION_ERROR')],
       ['409', new ApiError(409, 'BOOKING_UNAVAILABLE')],

@@ -178,7 +178,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
     if (!service || !slot) return;
     const phone = toE164(values.national);
     if (!phone) return;
-    const body = JSON.stringify([service.id, slot.startsAt, values.name.trim(), phone]);
+    const body = JSON.stringify([service.id, slot.startsAt, values.name.trim(), phone, locale]);
     if (!idempotencyKey.current || keyedBody.current !== body) {
       idempotencyKey.current = newIdempotencyKey();
     }
@@ -245,6 +245,13 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
           setBanner('captcha_failed');
           setCaptchaResetToken((n) => n + 1);
           idempotencyKey.current = newIdempotencyKey();
+          return;
+        case 'IDEMPOTENCY_CONFLICT':
+          // The body is unchanged (a changed body already got a new key), so
+          // the first request with this key is still running: keep the key,
+          // the retry gets its replay (BookingIdempotency.claim).
+          setBanner('network');
+          unansweredAttempt.current = true;
           return;
         case 'BOOKING_UNAVAILABLE':
         case 'BOOKING_REJECTED':
