@@ -218,7 +218,8 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
   /// `appt_overlap_confirm` with the conflicting appointment as the body.
   Future<bool> _confirmOverlap(ApiError e) async {
     final l = AppLocalizations.of(context);
-    final conflicts = (e.details?['conflicts'] as List?) ?? const [];
+    final raw = e.details?['conflicts'];
+    final conflicts = raw is List ? raw : const []; // malformed → no body
     String body = '';
     if (conflicts.isNotEmpty && conflicts.first is Map) {
       final c = conflicts.first as Map;
