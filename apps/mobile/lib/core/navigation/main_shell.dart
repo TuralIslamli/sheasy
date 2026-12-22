@@ -1,20 +1,26 @@
 export 'package:sheasy/core/navigation/main_tab.dart';
 
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/navigation/main_tab.dart';
 import 'package:sheasy/core/navigation/sheasy_fab.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
+import 'package:sheasy/core/providers/locale_provider.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/features/calendar/presentation/calendar_screen.dart';
 import 'package:sheasy/features/clients/presentation/clients_screen.dart';
 import 'package:sheasy/features/home/presentation/home_screen.dart';
+import 'package:sheasy/features/onboarding/presentation/onboarding_flow.dart';
 import 'package:sheasy/features/settings/presentation/settings_screen.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 
-class MainShell extends ConsumerWidget {
+class MainShell extends ConsumerStatefulWidget {
   const MainShell({super.key});
 
   static const tabs = <Widget>[
@@ -25,7 +31,53 @@ class MainShell extends ConsumerWidget {
   ];
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MainShell> createState() => _MainShellState();
+}
+
+/// Opened without `/v1/me` (no answer at the start or after sign-in), it asks
+/// again until the profile is in (TECH-60).
+class _MainShellState extends ConsumerState<MainShell> {
+  static const _retryEvery = Duration(seconds: 10);
+  late final Timer _retry;
+
+  @override
+  void initState() {
+    super.initState();
+    _retry = Timer.periodic(_retryEvery, (_) {
+      final app = WidgetsBinding.instance.lifecycleState;
+      if (app == null || app == AppLifecycleState.resumed) _loadMissingMe();
+    });
+  }
+
+  @override
+  void dispose() {
+    _retry.cancel();
+    super.dispose();
+  }
+
+  void _loadMissingMe() {
+    if (ref.read(currentMeProvider) != null) return _retry.cancel();
+    if (!ref.read(meProvider).isLoading) ref.invalidate(meProvider);
+  }
+
+  /// What the start would have done with this answer, had it come in time.
+  void _onMe(MeResponse? me) {
+    if (me == null) return;
+    ref.read(localeProvider.notifier).adoptAccountLocale(me.locale);
+    if (me.profile.onboardingCompletedAt != null) return;
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => const OnboardingFlow()),
+      (_) => false,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(currentMeProvider, (_, me) => _onMe(me));
+    // Another request got through: the server answers again.
+    ref.listen(offlineProvider, (was, offline) {
+      if (was == true && !offline) _loadMissingMe();
+    });
     final index = ref.watch(mainTabIndexProvider);
 
     return Scaffold(
@@ -34,7 +86,7 @@ class MainShell extends ConsumerWidget {
         bottom: false,
         child: IndexedStack(
           index: index,
-          children: tabs,
+          children: MainShell.tabs,
         ),
       ),
       extendBody: true,
