@@ -54,6 +54,7 @@
     "error_generic": "Xəta baş verdi. Yenidən cəhd edin",
     "unavailable": "Usta hazırda online qeyd qəbul etmir",
     "service_unavailable": "Bu xidmət artıq mövcud deyil. Başqa xidmət seçin",
+    "rejected": "Qeyd alınmadı. Səhifəni yeniləyin və yenidən cəhd edin",
     "check_fields": "Məlumatları yoxlayın və yenidən göndərin"
   },
   "confirmation": {

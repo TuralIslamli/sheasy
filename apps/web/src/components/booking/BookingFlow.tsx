@@ -37,6 +37,11 @@ const useClientLayoutEffect =
 
 type Step = 1 | 2 | 3;
 
+/** Name, phone and consent per master slug (D-177), while the document lives.
+ *  PII: memory only (D-118). Written in the browser only: on the server this
+ *  map would be shared by all visitors. Exported for tests only. */
+export const drafts = new Map<string, BookingFormValues>();
+
 /** The step shown: the one requested in `?step=`, capped by what is selected
  *  (a direct `?step=3` or a refresh without selection falls back to step 1). */
 export function resolveStep(
@@ -157,9 +162,12 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
   // Services shown on step 1; reloaded after SERVICE_NOT_FOUND.
   const [current, setCurrent] = useState(master);
   const [serviceGone, setServiceGone] = useState(false);
-  // Name, phone and consent of a rejected booking, for the next form. PII:
-  // memory only, never stored.
-  const draft = useRef<BookingFormValues | null>(null);
+  const saveDraft = useCallback(
+    (values: BookingFormValues) => {
+      drafts.set(master.slug, values);
+    },
+    [master.slug],
+  );
 
   // Auto-dismiss the slot-taken toast after a few seconds.
   useEffect(() => {
@@ -329,6 +337,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
         idempotencyKey.current,
       );
       setConfirmation(data);
+      drafts.delete(master.slug);
       // New top-level screen; a fresh key for any future attempt.
       idempotencyKey.current = null;
       unansweredAttempt.current = false;
@@ -355,7 +364,6 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
     if (err instanceof ApiError) {
       switch (err.code) {
         case 'SLOT_UNAVAILABLE':
-          draft.current = values;
           if (unansweredAttempt.current) {
             // Likely the client's own booking (replay key expired, BOOKING-02
             // QA): stay here and suggest calling the master, not re-booking.
@@ -371,7 +379,6 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
           returnTo(2, 1);
           return;
         case 'SERVICE_NOT_FOUND':
-          draft.current = values;
           idempotencyKey.current = null;
           if (service) dropService(service.id);
           returnTo(1, 2);
@@ -401,7 +408,8 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
           unansweredAttempt.current = true;
           return;
         case 'BOOKING_UNAVAILABLE':
-          // Master turned online booking off: no retry. A definite 4xx:
+        case 'MASTER_NOT_FOUND':
+          // Master turned online booking off or is gone: no retry. A definite 4xx:
           // the next attempt gets a new key (TECH-22).
           setBanner('unavailable');
           idempotencyKey.current = newIdempotencyKey();
@@ -429,6 +437,10 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
           return;
         }
         case 'BOOKING_REJECTED':
+          // The same form is refused every time: no retry (D-176).
+          setBanner('rejected');
+          idempotencyKey.current = newIdempotencyKey();
+          return;
         default:
           setBanner('network');
           // 5xx: the server may have saved the booking, retry with the same
@@ -564,7 +576,8 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
           banner={banner}
           captchaResetToken={captchaResetToken}
           serverFieldErrors={serverFieldErrors}
-          draft={draft}
+          draft={drafts.get(master.slug)}
+          onDraftChange={saveDraft}
           onChangeTime={handleChangeTime}
           onSubmit={handleSubmit}
         />

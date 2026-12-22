@@ -23,6 +23,7 @@ import {
   todayInBaku,
 } from './dates';
 import { ActionBar, ctaClass } from './ActionBar';
+import { Banner } from './BookingForm';
 
 const HORIZON_DAYS = 30;
 const WINDOW = 7;
@@ -69,7 +70,7 @@ export function TimeStep({
   const [loadedThrough, setLoadedThrough] = useState<string | null>(null);
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState(false);
+  const [error, setError] = useState<'generic' | 'unavailable' | null>(null);
   const loadingRef = useRef(false);
   // A late 404 must not navigate once the client has left this step.
   const mounted = useRef(true);
@@ -91,7 +92,7 @@ export function TimeStep({
       if (loadingRef.current) return;
       loadingRef.current = true;
       setLoading(true);
-      setError(false);
+      setError(null);
       const to = addDays(from, WINDOW - 1);
       const cappedTo = daysBetween(to, horizonEnd) < 0 ? horizonEnd : to;
       try {
@@ -105,10 +106,13 @@ export function TimeStep({
         });
         setLoadedThrough(cappedTo);
       } catch (err) {
-        if (err instanceof ApiError && err.code === 'SERVICE_NOT_FOUND') {
+        const code = err instanceof ApiError ? err.code : undefined;
+        if (code === 'SERVICE_NOT_FOUND') {
           if (mounted.current) onServiceGone(service.id);
+        } else if (code === 'MASTER_NOT_FOUND' || code === 'BOOKING_UNAVAILABLE') {
+          setError('unavailable');
         } else {
-          setError(true);
+          setError('generic');
         }
       } finally {
         loadingRef.current = false;
@@ -148,6 +152,8 @@ export function TimeStep({
     }
     // No slots yet in the loaded range: load the next window if any remain.
     if (
+      !loading &&
+      !error &&
       loadedThrough &&
       daysBetween(loadedThrough, horizonEnd) > 0 &&
       !loadingRef.current
@@ -177,6 +183,7 @@ export function TimeStep({
     }
   };
 
+  const canContinue = !!selectedSlot && error !== 'unavailable';
   const daySlots = selectedDate ? slotsByDate[selectedDate] : undefined;
 
   return (
@@ -202,24 +209,28 @@ export function TimeStep({
         </button>
       </div>
 
-      <div className="mt-3 flex min-h-touch items-center justify-between gap-2">
-        <h2 className="text-lg font-bold">{t('steps.choose_time')}</h2>
-        <span className="flex items-center gap-2">
+      <div className="mt-3 flex min-h-touch flex-wrap items-center justify-between gap-x-2">
+        <h2 className="whitespace-nowrap text-lg font-bold">{t('steps.choose_time')}</h2>
+        <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           {showTz && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-surface-raised px-2 py-0.5 text-xs">
+            <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-surface-raised px-2 py-0.5 text-xs">
               <Globe aria-hidden="true" className="h-3 w-3" />
               {t('common.baku_time')}
             </span>
           )}
           {!emptyHorizon && (
-            <span className="text-sm font-medium text-secondary">
+            <span className="whitespace-nowrap text-sm font-medium text-secondary">
               {formatMonthRange(today, horizonEnd, locale)}
             </span>
           )}
         </span>
       </div>
 
-      {error && (
+      {error === 'unavailable' && (
+        <Banner icon="alert" text={t('errors.unavailable')} />
+      )}
+
+      {error === 'generic' && (
         <div
           role="alert"
           className="mt-3 flex items-center gap-3 rounded-lg border border-error bg-error-subtle p-4"
@@ -235,7 +246,7 @@ export function TimeStep({
         </div>
       )}
 
-      {!emptyHorizon && (
+      {!emptyHorizon && error !== 'unavailable' && (
         <>
           <div
             role="listbox"
@@ -336,16 +347,16 @@ export function TimeStep({
               : undefined
           }
           price={formatMoney(service.priceAmount)}
-          hint={selectedSlot ? undefined : t('steps.hint_pick_time')}
+          hint={selectedSlot || error === 'unavailable' ? undefined : t('steps.hint_pick_time')}
         >
           <button
             type="button"
-            disabled={!selectedSlot}
+            disabled={!canContinue}
             onClick={onContinue}
-            className={ctaClass(!selectedSlot)}
+            className={ctaClass(!canContinue)}
           >
             {t('steps.continue')}
-            {selectedSlot && <ChevronRight className="h-5 w-5" aria-hidden="true" />}
+            {canContinue && <ChevronRight className="h-5 w-5" aria-hidden="true" />}
           </button>
         </ActionBar>
       )}
