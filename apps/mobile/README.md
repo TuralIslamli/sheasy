@@ -20,6 +20,8 @@ flutter pub get
 dart run build_runner build --delete-conflicting-outputs   # freezed / json models
 # local backend (scripts/run-backend-local.sh), iOS simulator:
 flutter run --dart-define=API_BASE_URL=http://localhost:8080
+# same, Android emulator (debug allows http only to 10.0.2.2 / localhost):
+flutter run --dart-define=API_BASE_URL=http://10.0.2.2:8080
 # UI work on mocks (debug only, ignored in release):
 flutter run --dart-define=USE_MOCKS=true
 ```
