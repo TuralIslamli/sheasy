@@ -395,6 +395,7 @@
   "email_change_cta": "E-poçtu dəyiş",
   "email_new_title": "Yeni e-poçt",
   "email_changed_toast": "E-poçt dəyişdirildi. Digər cihazlarda hesabdan çıxış edildi",
+  "email_change_maybe_done": "E-poçt artıq dəyişdirilmiş ola bilər. Tətbiq yenidən giriş istəsə, yeni ünvanla daxil olun",
   "email_change_code_current": "Təsdiq kodu hazırkı e-poçtunuza göndərildi: {email}",
   "@email_change_code_current": {"placeholders": {"email": {"type": "String"}}},
   "email_change_code_new": "İndi yeni e-poçta göndərilən kodu daxil edin: {email}",

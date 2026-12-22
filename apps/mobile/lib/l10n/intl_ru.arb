@@ -383,6 +383,7 @@
   "email_change_cta": "Изменить e-mail",
   "email_new_title": "Новый e-mail",
   "email_changed_toast": "E-mail изменён. На других устройствах выполнен выход",
+  "email_change_maybe_done": "Возможно, e-mail уже изменён. Если приложение попросит войти, используйте новый адрес",
   "email_change_code_current": "Код подтверждения отправлен на ваш текущий e-mail: {email}",
   "@email_change_code_current": {"placeholders": {"email": {"type": "String"}}},
   "email_change_code_new": "Теперь введите код, отправленный на новый e-mail: {email}",

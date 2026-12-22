@@ -38,6 +38,10 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
   bool _pinError = false;
   String? _message;
 
+  /// A `confirm` ended without a clear answer: the change may be done. Kept
+  /// until the screen closes, whatever happens next (D-187).
+  bool _maybeDone = false;
+
   @override
   void dispose() {
     _email.dispose();
@@ -176,9 +180,15 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
       messenger.showSnackBar(SnackBar(content: Text(l.email_changed_toast)));
       nav.pop();
     } on ApiError catch (e) {
-      if (mounted) _fail(e);
+      if (!mounted) return;
+      if (e.isOffline || e.code == ApiError.unknown || (e.status ?? 0) >= 500) {
+        _maybeDone = true;
+      }
+      _fail(e);
     } catch (_) {
-      if (mounted) _crash();
+      if (!mounted) return;
+      _maybeDone = true;
+      _crash();
     }
   }
 
@@ -223,6 +233,22 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
     );
   }
 
+  Widget _maybeDoneHint(AppLocalizations l, AppTokens t) => Padding(
+        padding: const EdgeInsets.only(top: AppSpace.s4),
+        child: Semantics(
+          liveRegion: true,
+          child: Row(children: [
+            Icon(LucideIcons.info, size: AppSize.iconSm, color: t.textSecondary),
+            const SizedBox(width: AppSpace.s1),
+            Expanded(
+              child: Text(l.email_change_maybe_done,
+                  style:
+                      AppTextStyles.labelSm().copyWith(color: t.textSecondary)),
+            ),
+          ]),
+        ),
+      );
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
@@ -258,6 +284,7 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
                   error: _message,
                   onChanged: (_) => setState(() => _message = null),
                 ),
+                if (_maybeDone) _maybeDoneHint(l, t),
                 const SizedBox(height: AppSpace.s6),
                 PrimaryButton(
                   label: l.email_send_code,
@@ -302,6 +329,7 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
                       ]),
                     ),
                   ),
+                if (_maybeDone) _maybeDoneHint(l, t),
                 const SizedBox(height: AppSpace.s4),
                 _resend(l, t),
                 if (_step == _Step.currentCode) ...[

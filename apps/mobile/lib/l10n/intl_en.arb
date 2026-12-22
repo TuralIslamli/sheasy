@@ -383,6 +383,7 @@
   "email_change_cta": "Change email",
   "email_new_title": "New email",
   "email_changed_toast": "Email changed. You were logged out on other devices",
+  "email_change_maybe_done": "Your email may already be changed. If the app asks you to sign in, use the new address",
   "email_change_code_current": "A confirmation code was sent to your current email: {email}",
   "@email_change_code_current": {"placeholders": {"email": {"type": "String"}}},
   "email_change_code_new": "Now enter the code sent to your new email: {email}",
