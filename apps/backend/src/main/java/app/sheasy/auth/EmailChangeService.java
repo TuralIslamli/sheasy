@@ -132,7 +132,7 @@ public class EmailChangeService {
         String newEmail = verified.fields().get("newEmail");
         Account old;
         try {
-            old = tx.execute(status -> apply(userId, newEmail, deviceId));
+            old = tx.execute(status -> apply(userId, newEmail, deviceId, refreshToken));
         } catch (DuplicateKeyException e) {
             throw emailTaken(); // rolled back; the challenge is already consumed
         }
@@ -146,7 +146,13 @@ public class EmailChangeService {
     }
 
     /** Rule 12, one transaction; SUP-T7: the change is logged (HMAC of both addresses) in the same transaction. */
-    private Account apply(UUID userId, String newEmail, UUID deviceId) {
+    private Account apply(UUID userId, String newEmail, UUID deviceId, String refreshToken) {
+        // A support change-email committed after the first check moved tokens_valid_after past the caller's family:
+        // checked again under the row lock, so the caller can neither overwrite it nor get a new family.
+        if (jdbc.queryForList("SELECT 1 FROM users WHERE id = ? FOR UPDATE", userId).isEmpty()) {
+            throw unauthorized();
+        }
+        sessions.requireActive(userId, refreshToken);
         Account old = change(userId, newEmail, OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC));
         if (old == null) {
             throw unauthorized();
