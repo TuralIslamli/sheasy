@@ -19,4 +19,14 @@ public final class ControlCharacters {
         }
         return false;
     }
+
+    /**
+     * TECH-06 (Leyla): characters that print as nothing in a name: every format character (Unicode {@code Cf}: zero-width
+     * U+200B–U+200D, U+2060, U+FEFF, bidi marks, soft hyphen…) and the Hangul fillers U+115F, U+1160, U+3164, U+FFA0
+     * (letters by category). Names only: U+200D joins emoji in notes, so it is not rejected in every string.
+     */
+    public static boolean invisiblePresent(String text) {
+        return text.codePoints().anyMatch(c -> Character.getType(c) == Character.FORMAT
+                || c == 0x115F || c == 0x1160 || c == 0x3164 || c == 0xFFA0);
+    }
 }

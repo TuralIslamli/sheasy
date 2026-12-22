@@ -440,4 +440,16 @@ class PublicBookingQaApiTest extends BookingTestBase {
         assertThat(json.has("details")).isFalse();
         assertThat(result.getResponse().getHeader(HttpHeaders.RETRY_AFTER)).isEqualTo("3600");
     }
+
+    /** Idrak (QA) TECH-06: invisible characters in the public booking client name → 400 format, nothing booked. */
+    @Test
+    void invisibleCharactersInClientNameAreFormat() throws Exception {
+        Master m = master();
+        for (String name : List.of("Ay\u3164sel", "Ay\u200Bsel", "\u115FAysel", "Aysel\uFFA0", "Ay\u00ADsel", "Ay\u202Esel", "\u3164\u3164")) {
+            JsonNode json = error(book(m, body(m, "2026-12-02T10:00", name, phone())), 400, "VALIDATION_ERROR");
+            assertThat(json.path("details").path("fields").findValuesAsText("field")).as(name).containsExactly("clientName");
+            assertThat(json.path("details").path("fields").findValuesAsText("code")).as(name).containsExactly("format");
+        }
+        assertThat(count("SELECT count(*) FROM appointments WHERE business_id = ?", m.business())).isZero();
+    }
 }
