@@ -8,6 +8,7 @@ import app.sheasy.support.ErrorResponseContract;
 import app.sheasy.support.IntegrationTest;
 import app.sheasy.support.SpecSchemaContract;
 import com.fasterxml.jackson.databind.JsonNode;
+import java.net.URI;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -105,6 +106,18 @@ class PublicMastersQaApiTest extends IntegrationTest {
         MvcResult percent = send(get("/v1/public/masters/{slug}", "aynur%nails"));
         assertThat(percent.getResponse().getStatus()).isIn(400, 404);
         assertThat(percent.getResponse().getContentAsString()).doesNotContain("Exception", "at app.sheasy", "at org.");
+    }
+
+    /** TECH-10 (Leyla): NUL in the slug must not reach PostgreSQL (it rejects U+0000 with a 500). */
+    @Test
+    void nulInTheSlugIsRejectedNeverAServerError() throws Exception {
+        clock.startAt(baku("2026-11-30T12:00"));
+        for (String path : List.of("/v1/public/masters/a%00b",
+                "/v1/public/masters/a%00b/slots?serviceId=" + UUID.randomUUID() + "&from=" + WEDNESDAY + "&to=" + WEDNESDAY)) {
+            MvcResult result = send(get(URI.create(path)));
+            assertThat(result.getResponse().getStatus()).as(path).isIn(400, 404);
+            assertThat(result.getResponse().getContentAsString()).doesNotContain("Exception", "at app.sheasy", "at org.");
+        }
     }
 
     @Test
