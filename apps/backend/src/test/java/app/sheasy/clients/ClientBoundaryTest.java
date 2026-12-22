@@ -236,6 +236,20 @@ class ClientBoundaryTest extends ClientsTestBase {
         assertThat(ok(patchClient(id, "{\"notes\":\"\"}"), "Client").path("notes").asText()).isEmpty();
     }
 
+    /** TECH-10: U+0000 was a 500 (PostgreSQL rejects it); every control character except tab, CR, LF is a 400. */
+    @Test
+    void controlCharactersInNotesNameAndQueryAre400ButLineBreaksAreKept() throws Exception {
+        UUID id = client(business, "Leyla", null, Instant.now());
+
+        assertInvalid(patchClient(id, "{\"notes\":\"a\\u0000b\"}"), "notes");
+        assertInvalid(patchClient(id, "{\"notes\":\"a\\u001bb\"}"), "notes");
+        assertInvalid(patchClient(id, "{\"name\":\"Ley\\u0000la\"}"), "name");
+        assertInvalid(list("query", "Ley\u0000"), "query");
+        assertInvalid(list("query", "Ley\u0007"), "query");
+        assertThat(ok(patchClient(id, "{\"notes\":\"line 1\\r\\nline 2\\tend\"}"), "Client").path("notes").asText())
+                .isEqualTo("line 1\r\nline 2\tend");
+    }
+
     // ───────────── list ─────────────
 
     /** Rule 4 tie-break «name asc»: an Azerbaijani master expects alphabetical order regardless of case. */

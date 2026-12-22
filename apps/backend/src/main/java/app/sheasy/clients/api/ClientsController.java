@@ -1,9 +1,11 @@
 package app.sheasy.clients.api;
 
+import app.sheasy.appointments.FieldErrors;
 import app.sheasy.appointments.api.AppointmentPageResponse;
 import app.sheasy.business.BusinessContext;
 import app.sheasy.clients.ClientService;
 import app.sheasy.common.error.ErrorResponse;
+import app.sheasy.common.text.ControlCharacters;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -53,6 +55,9 @@ public class ClientsController {
             @Parameter(schema = @Schema(type = "integer", minimum = "0")) @RequestParam(name = "page", required = false) @Min(0) Integer page,
             @Parameter(schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20"))
             @RequestParam(name = "size", required = false, defaultValue = "20") @Min(1) @Max(100) int size) {
+        if (query != null && ControlCharacters.present(query)) {
+            throw FieldErrors.invalid("query", "pattern"); // TECH-10: U+0000 in the search was a 500
+        }
         return ClientPageResponse.of(service.list(business.currentBusinessId(), query, page == null ? 0 : page, size));
     }
 

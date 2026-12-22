@@ -8,6 +8,8 @@ info:
     Conventions:
     - All paths are prefixed with `/v1`. Base URL: `https://{API_DOMAIN}/v1` (see server variables). Domains (D-47): `{API_DOMAIN}` default `api.sheasy.az`, `{WEB_DOMAIN}` default `sheasy.az`; both are configuration (`API_DOMAIN`, `WEB_DOMAIN`), never hard-coded. `sheasy.com` redirects (308) to `sheasy.az`; there is no API on `sheasy.com`.
     - JSON, UTF-8, camelCase fields.
+    - Strings must not contain control characters (U+0000–U+001F, U+007F–U+009F) other than tab, LF and CR: `400 VALIDATION_ERROR`
+      with `{field, code: format}` for body properties and `{field: query, code: pattern}` for the `query` parameter of `GET /v1/clients` (TECH-10).
     - Timestamps: RFC 3339. Requests accept any offset; responses use UTC (`Z`).
     - Local dates (`YYYY-MM-DD`) and local times (`HH:mm`) are in the master timezone `Asia/Baku`.
     - Money: decimal string with 2 decimals (e.g. `"30.00"`), currency always `AZN`.
@@ -2544,6 +2546,7 @@ components:
           type: string
           minLength: 20
           maxLength: 4096
+          description: "Visible ASCII only (0x21–0x7E); any other character is `400 VALIDATION_ERROR` `{field: fcmToken, code: pattern}` (TECH-10)."
         platform:
           type: string
           enum: [ios, android]

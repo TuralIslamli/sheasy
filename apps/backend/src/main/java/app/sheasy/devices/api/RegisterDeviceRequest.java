@@ -18,6 +18,8 @@ public record RegisterDeviceRequest(
 
     private static final Pattern WHITESPACE = Pattern.compile("\\s+", Pattern.UNICODE_CHARACTER_CLASS);
     private static final Set<String> PLATFORMS = Set.of("ios", "android");
+    /** TECH-10 (Leyla NOTIFY-01 F-4): FCM tokens are base64url with {@code :}; only visible ASCII 0x21–0x7E. */
+    private static final Pattern TOKEN = Pattern.compile("[\\x21-\\x7E]+");
 
     /** @throws app.sheasy.common.error.ApiException {@code 400 VALIDATION_ERROR} with one entry per invalid property */
     NewDevice toNewDevice() {
@@ -31,6 +33,8 @@ public record RegisterDeviceRequest(
             int length = text.codePointCount(0, text.length());
             if (length < 20 || length > 4096) {
                 errors.add("fcmToken", length < 20 ? "too_short" : "too_long");
+            } else if (!TOKEN.matcher(text).matches()) {
+                errors.add("fcmToken", "pattern");
             } else {
                 token = text;
             }
