@@ -63,6 +63,23 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
 
   bool get _valid => _day.valid;
 
+  bool get _dirty {
+    final a = _day, b = widget.initial;
+    if (a.isWorking != b.isWorking ||
+        a.start != b.start ||
+        a.end != b.end ||
+        a.breaks.length != b.breaks.length) {
+      return true;
+    }
+    for (var i = 0; i < a.breaks.length; i++) {
+      if (a.breaks[i].start != b.breaks[i].start ||
+          a.breaks[i].end != b.breaks[i].end) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   Future<void> _save() async {
     if (!_valid) return;
     setState(() {
@@ -122,8 +139,9 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
     final fullNames = l.weekday_full_names.split(',');
     final title = fullNames[widget.weekdayIndex];
 
+    final dirty = _dirty;
     return PopScope(
-      canPop: false,
+      canPop: !dirty,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
         final discard = await confirmUnsaved(context);

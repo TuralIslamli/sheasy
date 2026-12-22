@@ -324,5 +324,31 @@ void main() {
       expect(find.text(offKept), findsOneWidget);
       await drain(tester);
     });
+
+    // Nigar, PR #202: M-schedule.md:34 asks only when something changed.
+    for (final (how, close) in sheetCloseWays) {
+      testWidgets('unchanged + $how → closes at once', (tester) async {
+        await _pump(tester, _weekApi());
+        await tester.tap(find.text('Bazar ertəsi'));
+        await settle(tester, 8);
+        await close(tester);
+        await settle(tester, 6);
+        expect(find.text('Dəyişikliklər saxlanılmasın?'), findsNothing);
+        expect(find.byType(DayEditorSheet), findsNothing);
+        await drain(tester);
+      });
+    }
+
+    testWidgets('switched off and on again → ✕ closes at once', (tester) async {
+      await openMondayOff(tester);
+      await tester.tap(find.descendant(
+          of: find.byType(DayEditorSheet), matching: find.byType(Switch)));
+      await settle(tester, 4);
+      await tester.tap(find.byTooltip('Bağla').last);
+      await settle(tester, 6);
+      expect(find.text('Dəyişikliklər saxlanılmasın?'), findsNothing);
+      expect(find.byType(DayEditorSheet), findsNothing);
+      await drain(tester);
+    });
   });
 }
