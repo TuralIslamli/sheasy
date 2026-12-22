@@ -163,6 +163,29 @@ void main() {
     await drain(tester);
   });
 
+  testWidgets('M-7: the last one cancelled in its sheet → closes without a snackbar',
+      (tester) async {
+    final a = appt(
+        id: 'a1', startsAt: '2026-12-15T06:00:00Z', endsAt: '2026-12-15T06:45:00Z');
+    final api = ScheduleApi(appointments: [a])
+      ..conflictsFn = () =>
+          conflictsBody([if (a['status'] == 'scheduled') conflict('a1')]);
+    await pumpSchedule(tester, api);
+    await saveDayOff31(tester);
+    await tester.tap(find.textContaining('Səbinə Quliyeva'));
+    await settle(tester, 10);
+    await tester.tap(find.text('Ləğv et'));
+    await settle(tester, 6);
+    await tester.tap(find.descendant(
+        of: find.byType(AlertDialog), matching: find.text('Ləğv et')));
+    await settle(tester, 8);
+    await tester.tapAt(const Offset(195, 8));
+    await settle(tester, 10);
+    expect(find.text('Qrafikdən kənar qeydlər'), findsNothing);
+    expect(find.text('Siyahı yeniləndi: qrafikdən kənar qeyd qalmayıb'), findsNothing);
+    await drain(tester);
+  });
+
   // M-6: a phone that cannot call says so inside the sheet.
   for (final (name, launch) in <(String, Future<bool> Function())>[
     ('false', () async => false),

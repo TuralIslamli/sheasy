@@ -1,16 +1,19 @@
 // TECH-64 M-17: what the screen reader gets for the schedule elements.
 import 'dart:async';
+import 'dart:ui' show Tristate;
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/theme/app_theme.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/features/schedule/domain/days_off_models.dart';
 import 'package:sheasy/features/schedule/domain/working_hours_models.dart';
 import 'package:sheasy/features/schedule/presentation/break_editor_sheet.dart';
 import 'package:sheasy/features/schedule/presentation/conflict_list_item.dart';
+import 'package:sheasy/features/schedule/presentation/conflicts_banner.dart';
 import 'package:sheasy/features/schedule/presentation/date_range_picker.dart';
 import 'package:sheasy/features/schedule/presentation/day_editor_sheet.dart';
 import 'package:sheasy/features/schedule/presentation/working_day_row.dart';
@@ -46,6 +49,38 @@ void _expect(WidgetTester t, Pattern label, {bool enabled = true}) {
 Future<void> _tap(WidgetTester t, Pattern label) async {
   t.semantics.tap(find.semantics.byLabel(label).first);
   await t.pumpAndSettle();
+}
+
+/// Every node of the tree now on the screen.
+List<SemanticsData> _nodes(WidgetTester t) {
+  final all = <SemanticsData>[];
+  void walk(SemanticsNode n) {
+    all.add(n.getSemanticsData());
+    n.visitChildren((c) {
+      walk(c);
+      return true;
+    });
+  }
+
+  walk(t.binding.renderViews.first.owner!.semanticsOwner!.rootSemanticsNode!);
+  return all;
+}
+
+/// No button or switch that says «available» without a tap action.
+void _expectNoDeadControls(WidgetTester t, String where) {
+  final controls = [
+    for (final d in _nodes(t))
+      if (d.flagsCollection.isButton ||
+          d.flagsCollection.isToggled != Tristate.none)
+        d
+  ];
+  expect(controls, isNotEmpty, reason: where);
+  expect([
+    for (final d in controls)
+      if (d.flagsCollection.isEnabled != Tristate.isFalse &&
+          !d.hasAction(SemanticsAction.tap))
+        d.label
+  ], isEmpty, reason: where);
 }
 
 DayState _day() => DayState(
@@ -103,6 +138,129 @@ void main() {
     saving.complete();
     await t.pumpAndSettle();
     h.dispose();
+  });
+
+  testWidgets('day sheet: everything is locked while saving, back after an error',
+      (t) async {
+    final h = t.ensureSemantics();
+    final saving = Completer<void>();
+    await _pump(
+        t,
+        DayEditorSheet(
+            weekdayIndex: 0,
+            initial: _day().copyWith(breaks: [
+              WorkBreak(start: TimeOfDayMinutes(780), end: TimeOfDayMinutes(840))
+            ]),
+            onSave: (_, __) => saving.future));
+    bool canTap(Pattern label) => t
+        .getSemantics(find.bySemanticsLabel(label).first)
+        .getSemanticsData()
+        .hasAction(SemanticsAction.tap);
+    final controls = <Pattern>[
+      'İş günü',
+      'Başlama 10:00',
+      'Bitmə 19:00',
+      '13:00 – 14:00',
+      'Fasilə əlavə et',
+      'Çərşənbə axşamı',
+    ];
+    IconButton trash() => t.widget(find.ancestor(
+        of: find.byIcon(LucideIcons.trash2), matching: find.byType(IconButton)));
+
+    await _tap(t, 'Başlama 10:00');
+    expect(find.byType(CupertinoPicker), findsNWidgets(2));
+    await t.tap(find.text('Saxla'));
+    await t.pump();
+    // An open wheel would still change the hours.
+    expect(find.byType(CupertinoPicker), findsNothing);
+    for (final c in controls) {
+      expect(canTap(c), isFalse, reason: '$c');
+    }
+    expect(trash().onPressed, isNull);
+
+    saving.completeError(Exception('no'));
+    await t.pumpAndSettle();
+    expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsOneWidget);
+    for (final c in controls) {
+      expect(canTap(c), isTrue, reason: '$c');
+    }
+    expect(trash().onPressed, isNotNull);
+    h.dispose();
+  });
+
+  testWidgets('«Ümumi fasilə»: locked while saving, back after an error',
+      (t) async {
+    final h = t.ensureSemantics();
+    final api = ScheduleApi()
+      ..putGate = Completer<void>()
+      ..putStatus = 500;
+    await pumpSchedule(t, api);
+    await tapText(t, 'Ümumi fasilə');
+    await t.tap(find.bySemanticsLabel(RegExp('^Başlama ')).last);
+    await settle(t);
+    await t.drag(find.byType(CupertinoPicker).first, const Offset(0, 40));
+    await settle(t);
+    final start = RegExp('^Başlama ');
+    await t.tap(find.text('Saxla'));
+    await t.pump();
+    expect(find.byType(CupertinoPicker), findsNothing);
+    _expect(t, start, enabled: false);
+    _expect(t, 'Bazar ertəsi', enabled: false);
+    api.putGate!.complete();
+    await settle(t);
+    expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsOneWidget);
+    _expect(t, start);
+    _expect(t, 'Bazar ertəsi');
+    h.dispose();
+    await drain(t);
+  });
+
+  testWidgets('no working days: «Ümumi fasilə» is unavailable', (t) async {
+    final h = t.ensureSemantics();
+    await pumpSchedule(
+        t,
+        ScheduleApi()
+          ..weekDays = [for (var wd = 1; wd <= 7; wd++) whDay(wd, on: false)]);
+    _expect(t, RegExp('^Ümumi fasilə'), enabled: false);
+    h.dispose();
+    await drain(t);
+  });
+
+  testWidgets('the screen and its sheets: no available control without a tap',
+      (t) async {
+    final h = t.ensureSemantics();
+    await pumpSchedule(
+        t,
+        ScheduleApi(
+            daysOff: [dayOff('d1', '2026-12-20', '2026-12-22')],
+            conflicts: conflictsBody([conflict('a1')])));
+    _expectNoDeadControls(t, 'screen');
+
+    await tapText(t, 'Bazar ertəsi');
+    _expectNoDeadControls(t, 'day');
+    await tapText(t, 'Fasilə əlavə et');
+    _expectNoDeadControls(t, 'break');
+    await t.tap(find.byTooltip('Bağla').last);
+    await settle(t);
+    await t.tap(find.byTooltip('Bağla').last);
+    await settle(t);
+
+    await tapText(t, 'Ümumi fasilə');
+    _expectNoDeadControls(t, 'common break');
+    await t.tap(find.byTooltip('Bağla').last);
+    await settle(t);
+
+    await tapText(t, 'İstirahət günü əlavə et');
+    _expectNoDeadControls(t, 'day off and date picker');
+    await t.tap(find.byTooltip('Bağla').last);
+    await settle(t);
+
+    await t.tap(find.byType(ConflictsBanner));
+    await settle(t);
+    expect(find.byType(ConflictListItem), findsOneWidget);
+    _expectNoDeadControls(t, 'conflicts');
+    h.dispose();
+    await drain(t);
   });
 
   testWidgets('break sheet: time cells', (t) async {

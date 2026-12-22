@@ -76,6 +76,29 @@ void main() {
     h.dispose();
   });
 
+  // TECH-64 M-17: the time cells say whether they are available.
+  for (final enabled in [true, false]) {
+    testWidgets('onboarding time cells, enabled: $enabled', (tester) async {
+      final h = tester.ensureSemantics();
+      await pump(
+          tester,
+          'az',
+          WorkHoursPicker(
+              value: WorkHours.initial, enabled: enabled, onChanged: (_) {}));
+      final cells = find.bySemanticsLabel(RegExp(r', .*\d\d:\d\d$'));
+      expect(cells, findsAtLeastNWidgets(2));
+      for (var i = 0; i < cells.evaluate().length; i++) {
+        final node = tester.getSemantics(cells.at(i));
+        expect(
+            node,
+            containsSemantics(
+                isButton: true, hasEnabledState: true, isEnabled: enabled));
+        expect(node.getSemanticsData().hasAction(SemanticsAction.tap), enabled);
+      }
+      h.dispose();
+    });
+  }
+
   testWidgets('«İş qrafiki» day chip: the same', (tester) async {
     final h = tester.ensureSemantics();
     var on = false;

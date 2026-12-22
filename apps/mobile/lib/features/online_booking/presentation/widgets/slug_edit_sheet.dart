@@ -94,7 +94,9 @@ class _SlugEditSheetState extends ConsumerState<_SlugEditSheet> {
               IconButton(
                 tooltip: l10n.close,
                 icon: Icon(LucideIcons.x, color: t.textPrimary),
-                onPressed: () => Navigator.of(context).maybePop(),
+                onPressed: slugState.saving
+                    ? null
+                    : () => Navigator.of(context).maybePop(),
               ),
             ]),
             const SizedBox(height: AppSpace.s4),

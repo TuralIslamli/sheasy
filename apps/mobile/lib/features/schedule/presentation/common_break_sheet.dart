@@ -90,6 +90,7 @@ class _CommonBreakSheetState extends State<CommonBreakSheet> {
     }
     setState(() {
       _busy = true;
+      _open = null; // the wheel would still change what is being saved
       _serverError = null;
     });
     try {

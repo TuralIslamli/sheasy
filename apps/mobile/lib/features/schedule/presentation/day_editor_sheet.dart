@@ -88,6 +88,7 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
     if (!_valid) return;
     setState(() {
       _busy = true;
+      _open = null; // the wheel would still change what is being saved
       _serverError = null;
     });
     try {
@@ -223,9 +224,9 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
                       const SizedBox(height: AppSpace.s5),
                       _BreaksSection(
                         day: _day,
-                        onAdd: _addBreak,
-                        onEdit: _editBreak,
-                        onDelete: _deleteBreak,
+                        onAdd: _busy ? null : _addBreak,
+                        onEdit: _busy ? null : _editBreak,
+                        onDelete: _busy ? null : _deleteBreak,
                         t: t,
                         l: l,
                       ),
@@ -235,8 +236,11 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
                       _CopyToSection(
                         from: widget.weekdayIndex,
                         selected: _copyTo,
-                        onToggle: (i) => setState(() =>
-                            _copyTo.contains(i) ? _copyTo.remove(i) : _copyTo.add(i)),
+                        onToggle: _busy
+                            ? null
+                            : (i) => setState(() => _copyTo.contains(i)
+                                ? _copyTo.remove(i)
+                                : _copyTo.add(i)),
                         t: t,
                         l: l,
                       ),
@@ -495,7 +499,8 @@ class _CopyToSection extends StatelessWidget {
 
   final int from;
   final Set<int> selected;
-  final void Function(int) onToggle;
+  /// Null while saving.
+  final void Function(int)? onToggle;
   final AppTokens t;
   final AppLocalizations l;
 
@@ -520,7 +525,7 @@ class _CopyToSection extends StatelessWidget {
                 label: short[i],
                 semanticLabel: full[i],
                 selected: selected.contains(i),
-                onTap: () => onToggle(i),
+                onTap: onToggle == null ? null : () => onToggle!(i),
               ),
         ]),
       ],
@@ -539,9 +544,10 @@ class _BreaksSection extends StatelessWidget {
   });
 
   final DayState day;
-  final VoidCallback onAdd;
-  final void Function(int) onEdit;
-  final void Function(int) onDelete;
+  /// Null while saving.
+  final VoidCallback? onAdd;
+  final void Function(int)? onEdit;
+  final void Function(int)? onDelete;
   final AppTokens t;
   final AppLocalizations l;
 
@@ -559,8 +565,8 @@ class _BreaksSection extends StatelessWidget {
             breakItem: day.breaks[i],
             index: i,
             day: day,
-            onEdit: () => onEdit(i),
-            onDelete: () => onDelete(i),
+            onEdit: onEdit == null ? null : () => onEdit!(i),
+            onDelete: onDelete == null ? null : () => onDelete!(i),
             t: t,
             l: l,
           ),
@@ -604,8 +610,8 @@ class _BreakRow extends StatelessWidget {
   final WorkBreak breakItem;
   final int index;
   final DayState day;
-  final VoidCallback onEdit;
-  final VoidCallback onDelete;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
   final AppTokens t;
   final AppLocalizations l;
 
