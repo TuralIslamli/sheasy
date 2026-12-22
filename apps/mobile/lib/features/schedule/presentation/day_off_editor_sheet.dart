@@ -6,6 +6,7 @@ import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
+import 'package:sheasy/core/widgets/unsaved_dialog.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.dart';
 import 'package:sheasy/features/schedule/domain/days_off_models.dart';
 import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
@@ -28,6 +29,8 @@ Future<DayOffConflictRange?> showDayOffEditorSheet(
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: context.tokens.bgSurface,
+      // A drag closes a sheet past PopScope; ✕, the barrier and Back ask first.
+      enableDrag: false,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (_) => DayOffEditorSheet(existing: existing),
@@ -68,6 +71,14 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
 
   DayOffError? get _localError =>
       validateDayOff(_today, _start, _end, startLocked: _startLocked);
+
+  /// Differs from what the sheet opened with (D-156).
+  bool get _dirty {
+    final old = widget.existing;
+    return daysBetween(old?.start ?? _today, _start) != 0 ||
+        daysBetween(old?.end ?? _today, _end) != 0 ||
+        (_labelValue ?? '') != (old?.label ?? '').trim();
+  }
 
   @override
   void dispose() {
@@ -215,16 +226,18 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
     final labels = CalendarLabels(l);
     final maxDate = addDays(_today, 365);
 
-    return Padding(
+    return PopScope(
+      canPop: !_dirty,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (await confirmUnsaved(context) && context.mounted) {
+          Navigator.of(context).pop();
+        }
+      },
+      child: Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Container(
-          width: 36,
-          height: 5,
-          margin: const EdgeInsets.only(top: AppSpace.s2),
-          decoration: BoxDecoration(
-              color: t.borderStrong, borderRadius: BorderRadius.circular(999)),
-        ),
+        const SizedBox(height: AppSpace.s2),
         Padding(
           padding: const EdgeInsets.only(left: AppSpace.s5, right: AppSpace.s3),
           child: SizedBox(
@@ -237,7 +250,7 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
               IconButton(
                 tooltip: l.close,
                 icon: Icon(LucideIcons.x, color: t.textPrimary),
-                onPressed: _busy ? null : () => Navigator.of(context).pop(),
+                onPressed: _busy ? null : () => Navigator.of(context).maybePop(),
               ),
             ]),
           ),
@@ -321,6 +334,7 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
           ),
         ),
       ]),
+      ),
     );
   }
 }

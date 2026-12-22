@@ -25,8 +25,16 @@ String initialsOf(String name) => name
     .trim()
     .split(RegExp(r'\s+'))
     .take(2)
-    .map((w) => w.isEmpty ? '' : String.fromCharCode(w.runes.first).toUpperCase())
+    .map(initialOf)
     .join();
+
+/// First letter of [word] in Azerbaijani upper case, whatever the app language:
+/// «i» → «İ» (`toUpperCase` gives «I»; «ı» → «I» is already right).
+String initialOf(String word) {
+  if (word.isEmpty) return '';
+  final first = String.fromCharCode(word.runes.first);
+  return first == 'i' ? 'İ' : first.toUpperCase();
+}
 
 /// `+994559876543` → «+994 55 987-65-43».
 String formatClientPhone(String e164) =>

@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/unsaved_dialog.dart';
 import 'package:sheasy/features/schedule/domain/working_hours_models.dart';
 import 'package:sheasy/features/schedule/presentation/day_editor_sheet.dart';
 import 'package:sheasy/features/schedule/presentation/sheet_helpers.dart';
@@ -20,6 +22,8 @@ Future<bool?> showCommonBreakSheet(
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: context.tokens.bgSurface,
+      // A drag closes a sheet past PopScope; ✕, the barrier and Back ask first.
+      enableDrag: false,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (_) => CommonBreakSheet(week: week, onSave: onSave),
@@ -46,9 +50,26 @@ class _CommonBreakSheetState extends State<CommonBreakSheet> {
   late final Set<int> _days = _old != null
       ? daysWith(widget.week, _old)
       : {for (var i = 0; i < 7; i++) if (widget.week[i].isWorking) i};
+  /// What the sheet opened with (D-156).
+  late final int _openedStart;
+  late final int _openedEnd;
+  late final Set<int> _openedDays;
   TimePickerField? _open;
   bool _busy = false;
   String? _serverError;
+
+  @override
+  void initState() {
+    super.initState();
+    _openedStart = _start.value;
+    _openedEnd = _end.value;
+    _openedDays = {..._days};
+  }
+
+  bool get _dirty =>
+      _start.value != _openedStart ||
+      _end.value != _openedEnd ||
+      !setEquals(_days, _openedDays);
 
   WorkBreak get _next => WorkBreak(start: _start, end: _end);
   bool get _orderOk => _start < _end;
@@ -98,13 +119,20 @@ class _CommonBreakSheetState extends State<CommonBreakSheet> {
     final full = l.weekday_full_names.split(',');
     final bad = _bad;
 
-    return Padding(
+    return PopScope(
+      canPop: !_dirty,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (await confirmUnsaved(context) && context.mounted) {
+          Navigator.of(context).pop();
+        }
+      },
+      child: Padding(
       padding:
           EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SheetGrabBar(t: t),
           SheetHeader(title: l.wh_common_break, t: t),
           Flexible(
             child: SingleChildScrollView(
@@ -215,6 +243,7 @@ class _CommonBreakSheetState extends State<CommonBreakSheet> {
             t: t,
           ),
         ],
+      ),
       ),
     );
   }

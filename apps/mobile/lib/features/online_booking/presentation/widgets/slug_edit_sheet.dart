@@ -6,6 +6,7 @@ import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
+import 'package:sheasy/core/widgets/unsaved_dialog.dart';
 import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
@@ -17,6 +18,8 @@ Future<bool> showSlugEditSheet(
     context: context,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
+    // A drag closes a sheet past PopScope; ✕, the barrier and Back ask first.
+    enableDrag: false,
     builder: (_) => _SlugEditSheet(currentSlug: currentSlug),
   );
   return result ?? false;
@@ -60,7 +63,15 @@ class _SlugEditSheetState extends ConsumerState<_SlugEditSheet> {
     final canSave = slugState.status == SlugCheckStatus.available &&
         !slugState.saving;
 
-    return Padding(
+    return PopScope(
+      canPop: _ctrl.text.trim() == widget.currentSlug,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (await confirmUnsaved(context) && context.mounted) {
+          Navigator.of(context).pop();
+        }
+      },
+      child: Padding(
       padding:
           EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: Container(
@@ -73,21 +84,19 @@ class _SlugEditSheetState extends ConsumerState<_SlugEditSheet> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Center(
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: t.borderStrong,
-                  borderRadius: BorderRadius.circular(2),
+            Row(children: [
+              Expanded(
+                child: Text(
+                  l10n.ob_slug_edit_title,
+                  style: AppTextStyles.titleSm().copyWith(color: t.textPrimary),
                 ),
               ),
-            ),
-            const SizedBox(height: AppSpace.s4),
-            Text(
-              l10n.ob_slug_edit_title,
-              style: AppTextStyles.titleSm().copyWith(color: t.textPrimary),
-            ),
+              IconButton(
+                tooltip: l10n.close,
+                icon: Icon(LucideIcons.x, color: t.textPrimary),
+                onPressed: () => Navigator.of(context).maybePop(),
+              ),
+            ]),
             const SizedBox(height: AppSpace.s4),
             LabeledTextField(
               controller: _ctrl,
@@ -104,6 +113,7 @@ class _SlugEditSheetState extends ConsumerState<_SlugEditSheet> {
                         offset: clean.length);
                 }
                 notifier.onValueChanged(clean);
+                setState(() {}); // `canPop` follows the text
               },
               suffix: _statusIcon(t, slugState.status),
             ),
@@ -141,6 +151,7 @@ class _SlugEditSheetState extends ConsumerState<_SlugEditSheet> {
             ),
           ],
         ),
+      ),
       ),
     );
   }

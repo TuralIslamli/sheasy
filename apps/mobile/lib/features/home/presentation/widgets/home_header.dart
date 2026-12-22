@@ -5,6 +5,7 @@ import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/providers/theme_provider.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
+import 'package:sheasy/features/clients/domain/client_format.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 class HomeHeader extends ConsumerWidget {
@@ -22,10 +23,7 @@ class HomeHeader extends ConsumerWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          _Avatar(
-              initials: name.isEmpty
-                  ? ''
-                  : String.fromCharCode(name.runes.first).toUpperCase()),
+          _Avatar(initials: initialOf(name)),
           const SizedBox(width: 12),
           Expanded(
             child: Column(

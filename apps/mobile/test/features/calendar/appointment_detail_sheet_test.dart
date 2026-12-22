@@ -94,6 +94,25 @@ void main() {
     expect(find.text('Ləğv et'), findsOneWidget);
   });
 
+  testWidgets('M-1: the note row is «Şərh»',
+      (tester) async {
+    final api = AppointmentsApi([
+      {
+        ...appt(
+          id: 'a1',
+          startsAt: '2026-04-23T06:00:00Z',
+          endsAt: '2026-04-23T07:00:00Z',
+        ),
+        'notes': 'açıq çalarlar',
+      },
+    ]);
+    await pumpScreen(tester, api: api, home: host(range, 'a1'));
+    await open(tester);
+
+    expect(find.text('Şərh'), findsOneWidget);
+    expect(find.text('Qeyd'), findsNothing);
+  });
+
   testWidgets('completed shows back-to-scheduled + no-show', (tester) async {
     final api = AppointmentsApi([
       appt(

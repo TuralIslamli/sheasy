@@ -130,8 +130,18 @@ class _Body extends ConsumerWidget {
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(AppRadius.md)),
                     ),
-                    onPressed: () => ref
-                        .read(telLauncherProvider)(Uri(scheme: 'tel', path: phone)),
+                    onPressed: () async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      var opened = false;
+                      try {
+                        opened = await ref.read(telLauncherProvider)(
+                            Uri(scheme: 'tel', path: phone));
+                      } catch (_) {}
+                      if (!opened) {
+                        messenger.showSnackBar(
+                            SnackBar(content: Text(l.error_generic)));
+                      }
+                    },
                     icon: const Icon(LucideIcons.phone, size: AppSize.iconMd),
                     label: Text(l.client_call, style: AppTextStyles.buttonTitle()),
                   )

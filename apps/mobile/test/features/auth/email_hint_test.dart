@@ -190,6 +190,51 @@ void main() {
     await drain(tester);
   });
 
+  // M-12: an invisible character gets its own text and is never shown.
+  const invisible = 'Ünvanda görünməyən simvol var. Silib yenidən yazın';
+  for (final (name, input, hint) in [
+    ('U+200B', 'aynur\u200B@gmail.com', invisible),
+    ('U+202E', 'aynur\u202E@gmail.com', invisible),
+    ('combining U+0301', 'aynu\u0301r@gmail.com', invisible),
+    ('U+3164', 'aynur\u3164@gmail.com', invisible),
+    ('U+2800', 'aynur\u2800@gmail.com', invisible),
+    ('space', 'aynur məmmədova@gmail.com', badChar('boşluq')),
+    ('U+00A0', 'aynur\u00A0məmmədova@gmail.com', badChar('boşluq')),
+    ('dotless ı', 'aynur@gmaıl.com', badChar('ı')),
+  ]) {
+    testWidgets('M-12: $name', (tester) async {
+      await pumpEmail(tester, backend());
+      await type(tester, input);
+      expect(find.text(hint), findsOneWidget);
+      expect(enabled(tester), isFalse);
+      await drain(tester);
+    });
+  }
+
+  testWidgets('M-12: screen reader: a new reason changes the live text once',
+      (tester) async {
+    final handle = tester.ensureSemantics();
+    await pumpEmail(tester, backend());
+    var changes = 0;
+    var wasExample = false;
+    const full = 'aynur@gmail.com';
+    for (var i = 2; i <= full.length; i++) {
+      await type(tester, full.substring(0, i));
+      final isExample = find.text(example).evaluate().isNotEmpty;
+      if (isExample && !wasExample) changes++;
+      wasExample = isExample;
+      if (i <= 5) {
+        expect(tester.getSemantics(find.text(needAt)),
+            containsSemantics(label: needAt, isLiveRegion: true));
+      }
+    }
+    expect(tester.getSemantics(find.text(example)),
+        containsSemantics(label: example, isLiveRegion: true));
+    expect(changes, 1);
+    handle.dispose();
+    await drain(tester);
+  });
+
   testWidgets('semantics: live hint; disabled button says why', (tester) async {
     final handle = tester.ensureSemantics();
     await pumpEmail(tester, backend());

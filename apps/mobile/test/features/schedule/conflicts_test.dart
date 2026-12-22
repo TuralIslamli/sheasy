@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
 import 'package:sheasy/features/schedule/presentation/conflict_list_item.dart';
+import 'package:sheasy/features/schedule/presentation/conflicts_banner.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 import '../auth/auth_harness.dart';
@@ -143,6 +145,51 @@ void main() {
         findsOneWidget);
     await drain(tester);
   });
+
+  // M-7: the row's appointment is gone and nothing else is left.
+  testWidgets('M-7: not found, then total 0 → sheet closes with a snackbar',
+      (tester) async {
+    var gone = false;
+    final api = ScheduleApi()
+      ..conflictsFn = () => conflictsBody(gone ? [] : [conflict('a1')]);
+    await pumpSchedule(tester, api);
+    await saveDayOff31(tester);
+    gone = true;
+    await tester.tap(find.textContaining('Səbinə Quliyeva'));
+    await settle(tester, 10);
+    expect(find.text('Qrafikdən kənar qeydlər'), findsNothing);
+    expect(find.text('Siyahı yeniləndi: qrafikdən kənar qeyd qalmayıb'), findsOneWidget);
+    expect(find.byType(ConflictsBanner), findsNothing);
+    await drain(tester);
+  });
+
+  // M-6: a phone that cannot call says so inside the sheet.
+  for (final (name, launch) in <(String, Future<bool> Function())>[
+    ('false', () async => false),
+    ('throws', () async => throw PlatformException(code: 'no_dialer')),
+    ('true', () async => true),
+  ]) {
+    testWidgets('M-6: «Zəng et», launcher $name', (tester) async {
+      final launched = <Uri>[];
+      var calls = 0;
+      final api = ScheduleApi(
+          conflicts: conflictsBody([conflict('a1', phone: '+994501234567')]));
+      await pumpSchedule(tester, api, launch: (u) {
+        launched.add(u);
+        // A second try succeeds, so the old error must go.
+        return ++calls == 1 ? launch() : Future.value(true);
+      });
+      await saveDayOff31(tester);
+      await tapText(tester, 'Zəng et');
+      expect(launched.single.toString(), 'tel:+994501234567');
+      expect(find.text('Xəta baş verdi. Yenidən cəhd edin').hitTestable(),
+          name == 'true' ? findsNothing : findsOneWidget);
+      expect(find.text('Qrafikdən kənar qeydlər'), findsOneWidget);
+      await tapText(tester, 'Zəng et');
+      expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsNothing);
+      await drain(tester);
+    });
+  }
 
   group('banner on «İş qrafiki»', () {
     testWidgets('AC9: total > 0 → banner with the count; tap opens the sheet',

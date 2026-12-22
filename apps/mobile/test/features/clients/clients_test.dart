@@ -2,6 +2,8 @@ import 'package:dio/dio.dart' show DioException, RequestOptions;
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:sheasy/core/widgets/labeled_text_field.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 import 'package:hive/hive.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -119,7 +121,9 @@ Future<void> pumpClients(WidgetTester tester, ClientsApi api) =>
     pumpAuth(tester, api.fake, home: const Scaffold(body: ClientsScreen()));
 
 Future<void> pumpDetail(WidgetTester tester, ClientsApi api,
-    {List<Uri>? launched, String id = 'c1'}) async {
+    {List<Uri>? launched,
+    Future<bool> Function(Uri)? launch,
+    String id = 'c1'}) async {
   await pumpAuth(
     tester,
     api.fake,
@@ -127,10 +131,11 @@ Future<void> pumpDetail(WidgetTester tester, ClientsApi api,
     home: ClientDetailScreen(clientId: id),
     overrides: [
       secureCacheProvider.overrideWithValue(_NoCache()),
-      telLauncherProvider.overrideWithValue((u) async {
-        launched?.add(u);
-        return true;
-      }),
+      telLauncherProvider.overrideWithValue(launch ??
+          (u) async {
+            launched?.add(u);
+            return true;
+          }),
     ],
   );
 }
@@ -446,4 +451,37 @@ void main() {
       await drain(tester);
     });
   });
+
+  testWidgets('M-1: no note → «Şərh» / «Şərh yoxdur»; the form field is «Şərh»',
+      (tester) async {
+    await pumpDetail(tester, ClientsApi([client('c1', 'Aysel')]));
+    expect(find.text('Şərh'), findsOneWidget);
+    expect(find.text('Şərh yoxdur'), findsOneWidget);
+    await tester.tap(find.byTooltip('Redaktə et'));
+    await settle(tester, 6);
+    expect(find.byWidgetPredicate(
+        (w) => w is LabeledTextField && w.label == 'Şərh'), findsOneWidget);
+    await drain(tester);
+  });
+
+  // M-6: a phone that cannot call says so (false or an exception).
+  for (final (name, launch) in <(String, Future<bool> Function())>[
+    ('false', () async => false),
+    ('throws', () async => throw PlatformException(code: 'no_dialer')),
+    ('true', () async => true),
+  ]) {
+    testWidgets('M-6: «Zəng et», launcher $name', (tester) async {
+      final launched = <Uri>[];
+      await pumpDetail(tester, ClientsApi([client('c1', 'Aysel', phone: '+994501234567')]),
+          launch: (u) {
+        launched.add(u);
+        return launch();
+      });
+      await tapText(tester, 'Zəng et');
+      expect(launched.single.toString(), 'tel:+994501234567');
+      expect(find.text('Xəta baş verdi. Yenidən cəhd edin'),
+          name == 'true' ? findsNothing : findsOneWidget);
+      await drain(tester);
+    });
+  }
 }
