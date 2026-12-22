@@ -1,6 +1,6 @@
 # Support tools: SUP-T1, SUP-T2, SUP-T3, SUP-T4, SUP-T6, SUP-T9
 
-**Version:** 1.0 · 22.12.2026 · Sergei (analyst)
+**Version:** 1.1 · 22.12.2026 · Sergei (analyst). 1.1: Leyla review (port guard filter, Host check, duplicate keys, input regex, double entry of the new email, global limits, no LIKE, SSRF, AUTH-02 unlink).
 **Status:** draft, needs review by Rufat (backend senior), Leyla (security) and Qabil (devops, §2 hosting checks).
 **Goal:** remove hand-written SQL in production from support before the first masters. Support is run by Tural with one engineer (`docs/ops/support-runbook.md` §2, assumption A1).
 **Sources:** `docs/ops/support-runbook.md` v1.1 (branch `feat/SUP-T7-T8-email-change-guard`, PR #169) §2, §3, §5, §6.1–§6.6, §8; `specs/release-1.md` §6.4, §6.6, §6.7, §6.15, §6.20, §8, §8.1, §8.2; `docs/SECURITY.md`; `docs/infra/deploy-plan.md`; code on `main` (22.12.2026) and on PR #169: `SessionService`, `LogoutAllService`, `EmailChangeService`, `AccountDeletionService`, `PublicGetLimit`, `PiiMasker`, `PiiHasher`, `docker/backend/Dockerfile`, `V5__email_change_log.sql`.
@@ -62,16 +62,23 @@ Accepted limits:
 
 ### 2.4 Runtime contract (all commands)
 
-1. **Port.** The backend opens a second connector at `127.0.0.1:${SUPPORT_PORT}` (default `8081`). Render routes only `PORT` (8080); `8081` is never published in Docker, docker-compose or Render. `SUPPORT_ENABLED` (default `true` in `prod`/`stg`/`dev`, `false` in `test` unless the test enables it).
-2. **Path guard.** Paths `/internal/support/**` are served **only** when the request arrived on the support connector (`request.getLocalPort() == SUPPORT_PORT`) **and** `request.getRemoteAddr()` is a loopback address (`127.0.0.1` or `::1`); `X-Forwarded-For` and `CF-Connecting-IP` are ignored on this port. Any other request to these paths → `404 NOT_FOUND` (same body as an unknown route). Requests to `/v1/**` and `/actuator/**` on the support port → `404`.
-3. **No JWT.** The JWT filter does not apply on the support port; the master's JWT, `X-Internal-Key` and any `Authorization` header are ignored there.
+1. **Port.** The backend opens a second Tomcat `Connector` on `${SUPPORT_PORT}` (default `8081`) with an **explicit** `address = 127.0.0.1` set on the connector itself (not inherited from `server.address`). Render routes only `PORT` (8080); `8081` is never published in Docker (`EXPOSE`), docker-compose or Render. If a separate management port is ever introduced (`management.server.port`), it also gets an explicit `management.server.address`; no port of the backend binds to `0.0.0.0` except `PORT`. `SUPPORT_ENABLED` (default `true` in `prod`/`stg`/`dev`, `false` in `test` unless the test enables it).
+2. **Port guard filter.** A separate servlet filter `SupportPortGuardFilter` with order `Ordered.HIGHEST_PRECEDENCE` — before `RequestLoggingFilter`, before the Spring Security filter chain and before any controller — decides on every request:
+   - path `/internal/support/**` is let through **only** if all hold: (a) `request.getLocalPort() == SUPPORT_PORT`; (b) `request.getRemoteAddr()` is loopback (`127.0.0.1` or `::1`); (c) the `Host` header is exactly one of `127.0.0.1:${SUPPORT_PORT}`, `localhost:${SUPPORT_PORT}`, `[::1]:${SUPPORT_PORT}` (protects against DNS rebinding from a browser on a developer machine);
+   - any request on the support port to a path other than `/internal/support/**` (`/v1/**`, `/actuator/**`, `/`) is refused;
+   - refused → `404 NOT_FOUND` with the same body as an unknown route, written by the filter itself; the request never reaches the security chain or a controller; log `WARN support_rejected reason=wrong_port|not_loopback|bad_host|wrong_path` (no body, no headers, no IP).
+   - `X-Forwarded-For` and `CF-Connecting-IP` are ignored on the support port.
+3. **Own security chain, no JWT.** A separate `SecurityFilterChain` with `securityMatcher` = requests whose local port is `SUPPORT_PORT` (ordered before the API chain): no JWT filter, no CORS, no session, CSRF off (no browser client, Host check above), all other requests of this port denied. The API chain on 8080 never matches `/internal/support/**` (the guard filter has already answered `404`). The master's JWT, `X-Internal-Key` and any `Authorization` header are ignored on the support port.
 4. **Headers (required on every request):**
    - `X-Support-Actor`: lower-case name from `SUPPORT_ACTORS` (comma list, env, required in `prod`/`stg`; startup fails if empty there). Pattern `^[a-z][a-z0-9_-]{1,31}$`. ⚠️ S1: values `tural` and the engineer's first name.
    - `X-Support-Ticket`: number of the support journal row (runbook §3), pattern `^[0-9]{4}-[0-9]{3,5}$` (e.g. `2027-007`).
    - Missing or invalid → `400 VALIDATION_ERROR`, `details.fields[] = {field: actor|ticket, code: required|invalid|not_allowed}`; nothing is executed; no audit row (§5.3 rule 4).
-5. **Body.** JSON only, `Content-Type: application/json`, ≤ 256 KB (same limit as the API). PII (email, phone) is accepted **only in the body**, never in the path or query.
+5. **Body.** JSON only, `Content-Type: application/json`, ≤ 256 KB (same limit as the API). PII (email, phone) is accepted **only in the body**, never in the path or query. Duplicate keys are rejected: Jackson `JsonParser.Feature.STRICT_DUPLICATE_DETECTION` is enabled **globally** (whole API, not only the support port; for the API it only turns an ambiguous body into `400`) → `{"confirm": false, "confirm": true}` → `400 VALIDATION_ERROR`.
 6. **Preview and confirm.** Every changing command (T2, T3, T4, T6) runs as **preview** unless the body has `"confirm": true`: preview returns what would change and writes nothing except the audit row with `outcome = preview`. With `confirm: true` it executes.
-7. **Rate limit.** `sup:rl:{actor}`: 60 requests per rolling 60 min per actor (all commands, previews included) → `429 RATE_LIMITED` with `Retry-After` (seconds). Fail closed: Redis down → `500 INTERNAL_ERROR`.
+7. **Rate limits.** They protect **only against mistakes** (a script loop, a wrong paste); they are not a security control: anyone with shell access can also reach the database directly. All fail closed (Redis down → `500 INTERNAL_ERROR`); exceeding any → `429 RATE_LIMITED` with `Retry-After` (seconds):
+   - `sup:rl:{actor}`: 60 requests per rolling 60 min per actor (all commands, previews included);
+   - `sup:rl:all`: 100 requests per rolling 60 min for all actors together;
+   - `sup:rl:delete`: 5 executed `delete-account` (`confirm: true`) per rolling 24 h for all actors together (previews do not count).
 8. **One account per call.** Commands T2, T3, T4, T6 take exactly one `userId` (UUIDv4) in the path; no bulk operations.
 9. **Errors.** `ErrorResponse {code, message, details?, traceId}`, no stack traces (release-1 §8 rule 4). Codes used by support commands:
 
@@ -86,8 +93,8 @@ Accepted limits:
 | 429 | `RATE_LIMITED` | rule 7 |
 | 500 | `INTERNAL_ERROR` | unexpected; transaction rolled back |
 
-10. **Output masking.** Responses never contain a full email or phone: emails as `PiiMasker.maskEmail` (`a***@gmail.com`), phones as `PiiMasker.maskPhone` (`+99450***4567`). Never returned: codes, tokens, HMAC values, `display_name`, client data, appointment data, IPs.
-11. **Logging.** One `INFO support_action action={} actor={} ticket={} userId={} outcome={}` per request (no PII). Field names `email`, `newEmail`, `phone`, `contactPhone` are already masked by the log configuration (`logback-spring.xml`, `MaskingMessageJsonProvider`); the access log of the support port follows the same rules as the API (`RequestLoggingFilter`). Request bodies are never logged.
+10. **Output masking.** Responses never contain a full email or phone: emails as `PiiMasker.maskEmail` (`a***@gmail.com`), phones as `PiiMasker.maskPhone` (`+99450***4567`). **One exception:** the preview of `change-email` returns `newEmail` in full (§3.3), so the operator can catch a typo before `--confirm`; it goes only to the loopback terminal and is never logged or stored. Never returned: codes, tokens, HMAC values, `display_name`, client data, appointment data, IPs.
+11. **Logging (mandatory).** Every request that passed actor and ticket validation logs exactly one `INFO support_action action={} actor={} ticket={} userId={} outcome={}` (no PII), also when `support_actions` gets a row. Every refused request logs `WARN support_rejected reason={}` with `reason` ∈ `wrong_port|not_loopback|bad_host|wrong_path|actor|ticket|body|rate_limited` — never the body, headers or input values. Field names `email`, `newEmail`, `phone`, `contactPhone` are already masked by the log configuration (`logback-spring.xml`, `MaskingMessageJsonProvider`); the access log of the support port follows the same rules as the API (`RequestLoggingFilter`). Request bodies are never logged.
 12. **Time.** All timestamps in responses are UTC ISO-8601 with `Z`. The script prints them as returned; the runbook converts to Asia/Baku.
 
 ### 2.5 `sheasy-support` script
@@ -100,6 +107,8 @@ commands: find-email | find-slug <slug> | find-phone | find-masked | revoke-sess
 ```
 
 1. Emails and phones are **never** arguments: the script asks for them with `read -rs` (no echo, not in shell history), builds the JSON and sends it with `curl -sS --data @- http://127.0.0.1:${SUPPORT_PORT:-8081}/internal/support/v1/…` (body on stdin, so not in `ps`). Values are `unset` after the call.
+   - **Before** building the JSON every entered value is checked with a strict regex; no `"`, `\`, spaces inside or control characters can pass, so string concatenation cannot break the JSON. Email: `^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$` (≤ 254 chars, surrounding spaces trimmed first); phone: `^\+994[0-9]{9}$`; `userId`: `^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`; actor and ticket: patterns of §2.4 rule 4. No match → exit `2`, nothing sent.
+   - `change-email` asks for the new email **twice** and compares both entries (after trim, case-insensitive); different → `Emails do not match`, exit `2`, nothing sent.
 2. Slug (public) and `userId` (not PII) may be arguments.
 3. Output: the JSON response as is, then one line `OK` or `ERROR <code>`.
 4. Exit codes: `0` success (HTTP 2xx), `1` error response (HTTP ≥ 400), `2` usage error (unknown command, missing argument; nothing sent), `3` backend not reachable.
@@ -122,7 +131,7 @@ Request — exactly one mode:
 | `email` | `email` | normalized: trim, lower-case; must match the `users_email_ck` format, ≤ 254 chars |
 | `slug` | `slug` | trim, lower-case; `^[a-z0-9-]{3,30}$`; current **or** historical slug (`business_slugs`) |
 | `phone` | `phone` | E.164 `^\+994[0-9]{9}$` exactly (no spaces); compared with `businesses.contact_phone` |
-| `masked` | `firstChar`, `domain`, `changedFrom`, `changedTo` | `firstChar` = 1 char `[a-z0-9]`; `domain` lower-case, contains a dot; window `changedFrom < changedTo`, length ≤ 48 h, `changedTo` ≤ now + 5 min; matches current `users.email LIKE firstChar%@domain` **joined with** `email_change_log.changed_at` in the window |
+| `masked` | `firstChar`, `domain`, `changedFrom`, `changedTo` | `firstChar` = 1 char `[a-z0-9]`; `domain` lower-cased, `^[a-z0-9-]+(\.[a-z0-9-]+)+$`; window `changedFrom < changedTo`, length ≤ 48 h, `changedTo` ≤ now + 5 min. Match **without `LIKE`** (no wildcard injection): `left(u.email, 1) = :firstChar AND split_part(u.email, '@', 2) = :domain`, **joined with** `email_change_log.changed_at` in the window |
 
 Unknown mode, a missing field or fields of two modes → `400 VALIDATION_ERROR`.
 
@@ -145,7 +154,7 @@ Response `200`:
 ```
 
 Rules:
-1. `email` mode returns (a) the account whose current `users.email` equals the input (`matchedBy = current_email`) and (b) every account with a row in `email_change_log` where `old_email_hash = PiiHasher.hash(input)` (`matchedBy = previous_email`, `emailChangedAt` = that row's `changed_at`). (b) covers scenario B/D: the thief already changed the email, the master writes from the old address. Rows older than 90 days are already deleted (SUP-T7), so (b) looks back at most 90 days.
+1. `email` mode returns (a) the account whose current `users.email` equals the input (`matchedBy = current_email`) and (b) every account with a row in `email_change_log` where `old_email_hash = PiiHasher.hash(normalized input)` — the input is normalized exactly as on the write to `email_change_log` (trim, then lower-case; one shared helper for both), otherwise ` Old@X.az ` would never match (`matchedBy = previous_email`, `emailChangedAt` = that row's `changed_at`). (b) covers scenario B/D: the thief already changed the email, the master writes from the old address. Rows older than 90 days are already deleted (SUP-T7), so (b) looks back at most 90 days.
 2. `slug` mode: a slug whose `business_slugs.business_id IS NULL` → `results = []`, `accountDeleted = true`. A historical slug of a live business → that account with `slugIsCurrent = false`.
 3. `lastEmailChangeAt` = `max(changed_at)` from `email_change_log` for the user; `deletionLockedUntil` = `lastEmailChangeAt + 7 days` if that is in the future, else `null` (same rule as SUP-T8).
 4. `linkedProviders` = distinct `auth_identities.provider` of the user (`[]` until AUTH-02).
@@ -180,7 +189,7 @@ Validation (in this order, before any write):
 3. Equal to the current `users.email` → `400 VALIDATION_ERROR {field: newEmail, code: same_as_current}`.
 4. Used by another user → `409 EMAIL_TAKEN` (runbook B4: the master may have created a new empty account with that address; support resolves it first, e.g. by deleting the empty account through SUP-T4 after its own checks).
 
-Preview response `200`: `{"userId", "preview": true, "currentEmailMasked", "newEmailMasked", "newEmailIsPrivateRelay", "devices", "activeFamilies", "linkedProviders"}`.
+Preview response `200`: `{"userId", "preview": true, "currentEmailMasked", "newEmail", "newEmailIsPrivateRelay", "devices", "activeFamilies", "linkedProviders"}` — `newEmail` is the normalized address **in full** (exception to §2.4 rule 10: shown only in the loopback terminal so a typo is caught before `--confirm`; never logged, never in `support_actions`). The confirm response returns it masked.
 
 Execute (`confirm: true`):
 5. One DB transaction: `SELECT … FROM users WHERE id = ? FOR UPDATE`; `users.email = newEmail`, `email_verified_at = now()`, `email_is_private_relay = newEmail ends with @privaterelay.appleid.com`, `tokens_valid_after = now()`, `updated_at = now()`; insert into `email_change_log` (`old_email_hash = PiiHasher.hash(old)`, `new_email_hash = PiiHasher.hash(newEmail)`, `changed_at = now()`) — **SUP-T7**; delete **all** `devices` of the user; insert the audit row (`change_email`, `ok`). A unique violation on `users.email` → rollback → `409 EMAIL_TAKEN`, nothing changed.
@@ -190,7 +199,7 @@ Execute (`confirm: true`):
    - to the **new** address: new template `email_set_by_support_*` (§8).
 8. Response `200`: `{"userId", "preview": false, "emailMasked": "<new, masked>", "changedAt": "…Z", "devicesDeleted", "familiesRevoked", "redisCleanup": "ok|failed", "noticeOld": "sent|failed", "noticeNew": "sent|failed", "deletionLockedUntil": "changedAt + 7 days"}`.
 9. Consequences (Verified on PR #169): the new `email_change_log` row locks account deletion for 7 days — in the app (`409 DELETE_LOCKED_RECENT_EMAIL_CHANGE`) and in SUP-T4. A thief's unfinished in-app email change cannot complete: step 3 requires an active refresh token (`401 INVALID_REFRESH_TOKEN`).
-10. Linked Google / Apple identities are **not** changed (they are found by `sub`). The response lists them (`linkedProviders`) so support can see a link created by a thief. Unlinking is out of scope (follow-up after AUTH-02, runbook §6.3, Leyla SUP F-3).
+10. Linked Google / Apple identities are **not** changed (they are found by `sub`). The response lists them (`linkedProviders`) so support can see a link created by a thief. Unlinking is out of scope here; AUTH-02 must add it to this command (§10, runbook §6.3, Leyla SUP F-3).
 11. No limit of the in-app flow (`OTP_USER_DAILY`, per-address send limits) is applied; the support limit §2.4 rule 7 applies.
 
 ### 3.4 SUP-T6 `clear-phone`
@@ -263,6 +272,7 @@ CREATE INDEX support_actions_user_idx ON support_actions (user_id, at);
 CREATE INDEX support_actions_at_idx ON support_actions (at);
 ```
 
+- **Operational, not forensic.** The table records what the tools did so the team can answer «who changed this account and under which ticket». It is not tamper-proof: the same people who run the tools can write to the database. It does not replace Render's own logs or the support journal.
 - `user_id` has **no foreign key**: the row must survive the account deletion it records.
 - `outcome` (added to the requested column list): `ok`, `preview`, or the error code that stopped the command (`EMAIL_TAKEN`, `PHONE_MISMATCH`, `NO_CONTACT_PHONE`, `DELETE_LOCKED_RECENT_EMAIL_CHANGE`, `NOT_FOUND`). Without it a refused attempt is invisible.
 - The table is append-only for the application: the code has no `UPDATE` or `DELETE` on it except the retention job.
@@ -286,7 +296,7 @@ Email (full, masked or hashed), phone (full or masked), slug, `display_name`, se
 
 ### 5.5 Access
 
-Read only through SQL by the engineer (no command in R1). The support journal (runbook §3) stays the primary record of **why**; `support_actions` is the system record of **what was done, by whom, when**.
+Read only through SQL by the engineer (no command in R1). The support journal (runbook §3) stays the primary record of **why**; `support_actions` is the operational (not forensic, §5.1) record of **what was done, by whom, when**. The mandatory `INFO support_action` log line (§2.4 rule 11) duplicates each row in the hosting logs; refused requests are visible only there (`WARN support_rejected`).
 
 ---
 
@@ -336,12 +346,18 @@ Order: SUP-T0 → (SUP-T9, SUP-T1, SUP-T2, SUP-T6 in parallel) → SUP-T3 → SU
 ### Context
 Foundation for all support commands: a port reachable only from inside the backend container, actor/ticket checks, rate limit, audit writer.
 ### Scope
-§2.4 rules 1–12, §2.5; `SUPPORT_*` config; `support_actions` writer interface (table from SUP-T9 — do SUP-T9 first or in the same branch); `PHONE_MISMATCH`, `NO_CONTACT_PHONE` in `ErrorCode`; Dockerfile copies the script; `infra/.env.example`, `docs/ops/runbook.md` §1.2 updated.
+§2.4 rules 1–12, §2.5; `SupportPortGuardFilter` (HIGHEST_PRECEDENCE) and the separate `SecurityFilterChain`; global `STRICT_DUPLICATE_DETECTION`; `SUPPORT_*` config; Dockerfile comment «curl is used only by HEALTHCHECK» changed to «curl: HEALTHCHECK and /app/sheasy-support»; `support_actions` writer interface (table from SUP-T9 — do SUP-T9 first or in the same branch); `PHONE_MISMATCH`, `NO_CONTACT_PHONE` in `ErrorCode`; Dockerfile copies the script; `infra/.env.example`, `docs/ops/runbook.md` §1.2 updated.
 ### Business Rules
 §2.4 rules 1–12, §2.5 rules 1–5.
 ### ✅ Acceptance Criteria
 **Security**
 - [ ] S-SEC-1 When a request to `/internal/support/v1/accounts/search` arrives on port 8080 → `404 NOT_FOUND`, nothing executed, no audit row.
+- [ ] S-SEC-1a When a request to `/internal/support/v1/accounts/{userId}/delete` arrives on port 8080 with a **valid master JWT** and valid support headers → `404 NOT_FOUND`; the controller is not called (verified with a mock/spy), `RequestLoggingFilter` and the JWT filter did not run before the guard (filter order test), no audit row.
+- [ ] S-SEC-1b When a request on the support port has `Host: evil.example:8081` or `Host: 127.0.0.1:8080` → `404 NOT_FOUND`, `WARN support_rejected reason=bad_host`; with `Host: localhost:8081` → served.
+- [ ] S-SEC-1c When a body has `"confirm"` twice (any API endpoint and any support endpoint) → `400 VALIDATION_ERROR`, nothing executed.
+- [ ] S-SEC-1d When the script gets an email containing `"`, `\`, a space inside or a control character → exit `2`, no request sent (check: no access-log line).
+- [ ] S-SEC-1e When `change-email` gets two different email entries → `Emails do not match`, exit `2`, no request sent.
+- [ ] S-SEC-1f When 101 support requests by two actors arrive within 60 min → the 101st → `429 RATE_LIMITED`; when a 6th executed `delete-account` within 24 h → `429 RATE_LIMITED`, nothing deleted.
 - [ ] S-SEC-2 When the support connector starts → it is bound to `127.0.0.1` (test: socket address of the connector); `8081` is not in `EXPOSE` or in any compose `ports`.
 - [ ] S-SEC-3 When a request on the support port carries `X-Internal-Key` = `WEB_INTERNAL_KEY` or a valid master JWT but no `X-Support-Actor` → `400 VALIDATION_ERROR {field: actor, code: required}`.
 - [ ] S-SEC-4 When `/v1/me` or `/actuator/health` is requested on the support port → `404`.
@@ -387,7 +403,8 @@ Foundation for all support commands: a port reachable only from inside the backe
 - [ ] T1-V3 When the masked window is 49 h, or `changedFrom ≥ changedTo` → `400 VALIDATION_ERROR {field: changedTo, code: invalid}`.
 **Core Logic**
 - [ ] T1-C1 When `mode=email` with ` Aynur@Gmail.com ` and the account email is `aynur@gmail.com` → 1 result, `matchedBy = current_email`, `emailMasked = "a***@gmail.com"`.
-- [ ] T1-C2 When the account changed `old@x.az` → `new@y.az` 3 days ago and `mode=email, email=old@x.az` → the account with `matchedBy = previous_email`, `emailChangedAt` set, `deletionLockedUntil` = change + 7 days.
+- [ ] T1-C2 When the account changed `old@x.az` → `new@y.az` 3 days ago and `mode=email, email=old@x.az` → the account with `matchedBy = previous_email`, `emailChangedAt` set, `deletionLockedUntil` = change + 7 days; the same result for `email = "  Old@X.AZ "`.
+- [ ] T1-C9 When `mode=masked, firstChar=_` or `domain=%` / `x.az'` / `mail` → `400 VALIDATION_ERROR`; a domain with `_`/`%` characters never acts as a wildcard (the query has no `LIKE`).
 - [ ] T1-C3 When `mode=slug` with a historical slug → the account, `slugIsCurrent = false`, `slug` = current slug.
 - [ ] T1-C4 When `mode=slug` with the slug of a deleted account → `results = []`, `accountDeleted = true`.
 - [ ] T1-C5 When `mode=phone` with the contact phone → the account, `contactPhoneMasked = "+99450***4567"`.
@@ -438,6 +455,7 @@ Foundation for all support commands: a port reachable only from inside the backe
 ### ✅ Acceptance Criteria
 **Validation**
 - [ ] T3-V1 When `newEmail` is invalid or > 254 chars → `400 VALIDATION_ERROR {field: newEmail, code: invalid}`.
+- [ ] T3-V4 Preview → response has `newEmail` in full; the backend log lines of that request and `support_actions` contain neither it nor its masked form.
 - [ ] T3-V2 When `newEmail` equals the current email after normalization → `400 VALIDATION_ERROR {field: newEmail, code: same_as_current}`, audit `outcome = VALIDATION_ERROR`.
 - [ ] T3-V3 When `newEmail` belongs to another user → `409 EMAIL_TAKEN` in preview and confirm; nothing changed; no email sent.
 **Core Logic**
@@ -487,8 +505,13 @@ After SUP-T0…T4 are merged: runbook §6.1–§6.4, §6.6 → commands; SQL mov
 | S3 | `support_actions` kept 2 years | lawyer via Q-56, Tural |
 | S4 | In B/D the thief's address also receives `email_changed_*` | Nigar |
 | S5 | Extra column `outcome` in `support_actions` | Nigar |
-| S6 | Rate limit 60 requests/hour per actor; search ≤ 10 results; masked window ≤ 48 h | Nigar, Leyla |
+| S6 | Rate limits 60/hour per actor, 100/hour for all, 5 deletions/24 h for all; search ≤ 10 results; masked window ≤ 48 h | Nigar, Leyla |
 | S7 | Preview by default, `--confirm` to execute, for all changing commands | Nigar |
+| S8 | Render access only through **personal** logins (one per person in `SUPPORT_ACTORS`) with 2FA; no shared Render account or shared password | Tural, Qabil |
+
+Rules to carry into other documents (after this spec is accepted):
+- **SSRF** (into `docs/SECURITY.md`): the backend never makes an outbound request to a URL taken from user input (master, client or support). Outbound hosts are fixed in configuration (email provider, FCM, Apple, Google, Turnstile). Reason: a request to `127.0.0.1:8081` from inside the backend would bypass the support port guard.
+- **AUTH-02** (into its spec): when the email is changed by support (SUP-T3), Google / Apple identities linked to the account **must be unlinked** in the same operation, so a thief's linked Google cannot sign in again after the email is returned (runbook §6.3, Leyla SUP F-3).
 
 ## 11. Out of Scope
 
