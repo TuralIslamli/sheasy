@@ -110,10 +110,8 @@ final completeSignInProvider = Provider((ref) =>
       // Reset what a previous account on this phone left in memory. Riverpod
       // keeps a provider's last value through `invalidate` until the reload
       // succeeds, so this list alone does not hide it from the next account:
-      // appointments and clients are autoDispose and leave with the signed-in
-      // screens; /v1/me and the working week follow the epoch.
-      // shortcut: `daysOffProvider` still shows the previous account's value
-      // if its reload fails; scope it the same way (AUD-05, in progress).
+      // appointments, clients and days off are autoDispose and leave with the
+      // signed-in screens; /v1/me and the working week follow the epoch.
       ref.read(accountEpochProvider.notifier).state++;
       ref
         ..invalidate(meProvider)

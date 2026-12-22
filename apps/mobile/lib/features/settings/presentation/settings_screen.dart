@@ -85,15 +85,15 @@ class SettingsScreen extends ConsumerWidget {
       } on ApiError catch (_) {}
     }
     await session.signOutLocally();
-    if (context.mounted) openSignIn(context, ref);
+    if (context.mounted) openSignIn(context);
   }
 
-  Future<void> _logoutAll(BuildContext context, WidgetRef ref) async {
+  Future<void> _logoutAll(BuildContext context) async {
     final done = await showDialog<bool>(
         context: context, builder: (_) => const _LogoutAllDialog());
     // The dialog has already wiped the session.
     if (done == true && context.mounted) {
-      openSignIn(context, ref,
+      openSignIn(context,
           message: AppLocalizations.of(context).logout_all_done);
     }
   }
@@ -174,7 +174,7 @@ class SettingsScreen extends ConsumerWidget {
         _Row(
             icon: LucideIcons.phone,
             label: l.logout_all,
-            onTap: () => _logoutAll(context, ref)),
+            onTap: () => _logoutAll(context)),
         _Row(
             icon: LucideIcons.trash2,
             label: l.delete_account,

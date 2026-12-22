@@ -157,7 +157,6 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SheetGrabBar(t: t),
             SheetHeader(title: title, t: t),
             Flexible(
               child: SingleChildScrollView(

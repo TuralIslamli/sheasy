@@ -275,6 +275,22 @@ void main() {
     await drain(tester);
   });
 
+  testWidgets('overlap with a malformed conflicts → the dialog still asks '
+      '(Nigar, PR #202)', (tester) async {
+    final fake = api(saveReply: (
+      409,
+      {...err('APPOINTMENT_OVERLAP'), 'details': {'conflicts': 'other'}}
+    ));
+    await pumpForm(tester, fake);
+    await pickLeyla(tester);
+    await tap(tester, find.text('Manikür'));
+    await tap(tester, find.text('Saxla'));
+    expect(find.text('Bu vaxtda artıq qeyd var. Yenə də saxlansın?'), findsOneWidget);
+    await tap(tester, find.text('Geri'));
+    expect(find.byType(AppointmentFormSheet), findsOneWidget);
+    await drain(tester);
+  });
+
   testWidgets('validation: no client → err_appt_client, nothing sent', (tester) async {
     final fake = api();
     await pumpForm(tester, fake);

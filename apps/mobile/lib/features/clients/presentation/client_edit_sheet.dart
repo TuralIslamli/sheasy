@@ -123,15 +123,8 @@ class _ClientEditSheetState extends ConsumerState<ClientEditSheet> {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 36,
-            height: 5,
-            margin: const EdgeInsets.only(top: AppSpace.s2),
-            decoration: BoxDecoration(
-                color: t.borderStrong, borderRadius: BorderRadius.circular(999)),
-          ),
           Padding(
-            padding: const EdgeInsets.only(left: AppSpace.s5, right: AppSpace.s3),
+            padding: const EdgeInsets.only(left: AppSpace.s5, right: AppSpace.s3, top: AppSpace.s2),
             child: SizedBox(
               height: 52,
               child: Row(children: [
