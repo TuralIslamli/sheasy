@@ -14,12 +14,17 @@ import type { Locale } from '@/i18n/config';
 import { ApiError, createBooking } from '@/lib/api-client';
 import { newIdempotencyKey } from '@/lib/device';
 import { toE164 } from '@/lib/phone';
+import { hasContactInName } from '@/lib/validation';
 import { initials } from '@/lib/initials';
 import { LocaleSwitch } from '@/components/LocaleSwitch';
 import { Footer } from '@/components/Footer';
 import { ServiceList } from './ServiceList';
 import { TimeStep } from './TimeStep';
-import { BookingForm, type SubmitBanner } from './BookingForm';
+import {
+  BookingForm,
+  type ServerFieldErrors,
+  type SubmitBanner,
+} from './BookingForm';
 import { Confirmation } from './Confirmation';
 import { todayInBaku } from './dates';
 
@@ -137,6 +142,8 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
   const [slotTakenToast, setSlotTakenToast] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
   const [captchaResetToken, setCaptchaResetToken] = useState(0);
+  const [serverFieldErrors, setServerFieldErrors] =
+    useState<ServerFieldErrors>({});
   const [confirmation, setConfirmation] =
     useState<PublicBookingConfirmation | null>(null);
 
@@ -154,9 +161,13 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
   const requestedStep = searchParams.get('step');
   const step = resolveStep(requestedStep, !!service, !!(slot && slotDate));
 
-  // Leaving or re-entering a step drops the form banner; the slot-taken toast
-  // is kept so it stays visible on step 2 after SLOT_UNAVAILABLE.
-  useEffect(() => setBanner(null), [step]);
+  // Leaving or re-entering a step drops the form banner and the server field
+  // errors (a reopened form starts clean); the slot-taken toast is kept so it
+  // stays visible on step 2 after SLOT_UNAVAILABLE.
+  useEffect(() => {
+    setBanner(null);
+    setServerFieldErrors({});
+  }, [step]);
 
   const goTo = (next: Step) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -234,6 +245,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
 
     setSubmitting(true);
     setBanner(null);
+    setServerFieldErrors({});
     // A reload before the answer comes leaves an unanswered attempt.
     saveAttempt(true);
     try {
@@ -262,14 +274,18 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
         // ignore
       }
     } catch (err) {
-      handleError(err, bodyUnknown);
+      handleError(err, bodyUnknown, values.name);
       saveAttempt();
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleError = (err: unknown, bodyUnknown: boolean) => {
+  const handleError = (
+    err: unknown,
+    bodyUnknown: boolean,
+    clientName: string,
+  ) => {
     const unanswered = !(err instanceof ApiError) || err.httpStatus >= 500;
     if (err instanceof ApiError) {
       switch (err.code) {
@@ -313,9 +329,34 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
           unansweredAttempt.current = true;
           return;
         case 'BOOKING_UNAVAILABLE':
-        case 'BOOKING_REJECTED':
-        case 'VALIDATION_ERROR':
+          // Master turned online booking off: no retry. A definite 4xx:
+          // the next attempt gets a new key (TECH-22).
+          setBanner('unavailable');
+          idempotencyKey.current = newIdempotencyKey();
+          return;
         case 'PHONE_NOT_ALLOWED':
+          setServerFieldErrors({ phone: 'err_phone' });
+          idempotencyKey.current = newIdempotencyKey();
+          return;
+        case 'VALIDATION_ERROR': {
+          const fields: ServerFieldErrors = {};
+          for (const f of validationFields(err.details)) {
+            // PO 22.12: `format` for a link, @ or phone number in the name has
+            // its own text; other `format` reasons (an invisible character,
+            // Zalgo) keep the general one.
+            if (f.field === 'clientName')
+              fields.name =
+                f.code === 'format' && hasContactInName(clientName)
+                  ? 'err_name_format'
+                  : 'err_name';
+            if (f.field === 'clientPhone') fields.phone = 'err_phone';
+          }
+          if (fields.name || fields.phone) setServerFieldErrors(fields);
+          else setBanner('check_fields');
+          idempotencyKey.current = newIdempotencyKey();
+          return;
+        }
+        case 'BOOKING_REJECTED':
         default:
           setBanner('network');
           // 5xx: the server may have saved the booking, retry with the same
@@ -433,6 +474,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
           submitting={submitting}
           banner={banner}
           captchaResetToken={captchaResetToken}
+          serverFieldErrors={serverFieldErrors}
           onChangeTime={handleChangeTime}
           onSubmit={handleSubmit}
         />
@@ -468,4 +510,13 @@ function Progress({ step, className = '' }: { step: Step; className?: string }) 
       ))}
     </div>
   );
+}
+
+/** `{field, code}` entries from `details.fields` of a VALIDATION_ERROR. */
+function validationFields(
+  details?: Record<string, unknown>,
+): { field: string; code?: unknown }[] {
+  const fields = details?.fields;
+  if (!Array.isArray(fields)) return [];
+  return fields.filter((f) => typeof f?.field === 'string');
 }
