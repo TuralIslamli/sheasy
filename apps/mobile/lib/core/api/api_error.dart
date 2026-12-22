@@ -15,7 +15,17 @@ class ApiError implements Exception {
   final Duration? retryAfter;
 
   bool get isOffline => code == network;
-  String get messageKey => apiErrorMessageKey(code);
+  String get messageKey => _rangeTooLarge
+      ? 'err_range_too_large'
+      : apiErrorMessageKey(code);
+
+  /// `GET /v1/appointments` over its row cap: only `details.fields` says so.
+  bool get _rangeTooLarge {
+    final fields = details?['fields'];
+    return code == 'VALIDATION_ERROR' &&
+        fields is List &&
+        fields.any((f) => f is Map && f['code'] == 'range_too_large');
+  }
 
   factory ApiError.from(DioException e) {
     final res = e.response;
@@ -73,6 +83,7 @@ const apiErrorMessageKeys = <String, String>{
   'SERVICE_NAME_EXISTS': 'err_service_exists',
   'CLIENT_PHONE_EXISTS': 'err_client_phone_exists',
   'APPOINTMENT_OVERLAP': 'appt_overlap_confirm',
+  'APPOINTMENT_LIMIT': 'err_appointment_limit',
 };
 
 String apiErrorMessageKey(String code) =>
@@ -104,5 +115,7 @@ String apiErrorText(AppLocalizations l, String key) => switch (key) {
       'err_service_exists' => l.err_service_exists,
       'err_client_phone_exists' => l.err_client_phone_exists,
       'appt_overlap_confirm' => l.appt_overlap_confirm,
+      'err_appointment_limit' => l.err_appointment_limit,
+      'err_range_too_large' => l.err_range_too_large,
       _ => l.error_generic,
     };
