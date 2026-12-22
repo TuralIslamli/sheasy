@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
@@ -291,8 +290,8 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
                 readOnly: _busy,
                 help: l.days_off_label_hint,
                 maxLength: 60,
+                maxLengthInCodePoints: true,
                 textCapitalization: TextCapitalization.sentences,
-                inputFormatters: [LengthLimitingTextInputFormatter(60)],
                 onChanged: (_) => setState(() => _failure = null),
               ),
               if (_editing) ...[
