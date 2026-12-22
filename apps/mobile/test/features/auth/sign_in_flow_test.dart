@@ -146,7 +146,7 @@ void main() {
   });
 
   group('EmailEntryScreen', () {
-    testWidgets('aynur@ → «Kodu göndər» disabled with err_email_invalid',
+    testWidgets('aynur@ → «Kodu göndər» disabled with email_need_domain',
         (tester) async {
       await pumpAuth(tester, backend());
       await openEmail(tester);
@@ -156,7 +156,9 @@ void main() {
       await tester.testTextInput.receiveAction(TextInputAction.send);
       await settle(tester);
 
-      expect(find.text('E-poçt ünvanı düzgün deyil'), findsOneWidget);
+      expect(
+          find.text('@ işarəsindən sonra domeni yazın, məsələn: gmail.com'),
+          findsOneWidget);
       expect(sendEnabled(tester), isFalse);
       await drain(tester);
     });

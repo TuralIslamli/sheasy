@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
@@ -43,6 +44,7 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
   final _focus = FocusNode();
   bool _touched = false;
   bool _sending = false;
+  bool _serverRejected = false;
   _Banner? _banner;
 
   @override
@@ -64,12 +66,37 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
   bool get _canSend => _valid && !_sending && _banner?.until == null;
 
   void _onChanged(String _) => setState(() {
+        _serverRejected = false;
         if (_banner != null && !_banner!.perDevice) _banner = null;
       });
 
+  /// «Send» or a tap on the disabled button with a bad address (FB-14 rule 4).
+  void _showReason() {
+    _focus.requestFocus();
+    HapticFeedback.selectionClick();
+    setState(() => _touched = true);
+  }
+
   void _onSubmitted(String _) {
+    if (!_valid) return _showReason();
     setState(() => _touched = true);
     if (_canSend) _send();
+  }
+
+  String _reason(AppLocalizations l) {
+    final issue = emailIssue(_controller.text);
+    return switch (issue?.kind) {
+      null => l.email_example,
+      EmailIssueKind.empty => l.email_need_input,
+      EmailIssueKind.badChar => l.email_bad_char(
+          issue!.char!.trim().isEmpty ? l.email_char_space : issue.char!),
+      EmailIssueKind.noAt => l.email_need_at,
+      EmailIssueKind.manyAt => l.email_one_at,
+      EmailIssueKind.noName => l.email_need_name,
+      EmailIssueKind.noDomain => l.email_need_domain,
+      EmailIssueKind.tooLong => l.email_too_long,
+      EmailIssueKind.invalid => l.err_email_invalid,
+    };
   }
 
   Future<void> _send() async {
@@ -88,9 +115,12 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
           builder: (_) => EmailCodeScreen(email: email)));
     } on ApiError catch (e) {
       if (!mounted) return;
-      final banner = _bannerFor(l, e, email);
+      // The server is the source of truth (FB-14 rule 6): shown at the field.
+      final rejected = e.fieldErrors.containsKey('email');
+      final banner = rejected ? null : _bannerFor(l, e, email);
       setState(() {
         _sending = false;
+        _serverRejected = rejected;
         _banner = banner;
       });
     }
@@ -132,7 +162,9 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final t = context.tokens;
-    final showError = _touched && _controller.text.isNotEmpty && !_valid;
+    final showError = _serverRejected || (_touched && !_valid);
+    final hint = _serverRejected ? l.err_email_invalid : _reason(l);
+    final hintColor = showError ? t.statusError : t.textSecondary;
     final banner = _banner;
 
     OutlineInputBorder border(Color c, double w) => OutlineInputBorder(
@@ -149,7 +181,8 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
             AuthAppBar(onBack: () => Navigator.of(context).pop()),
             Expanded(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.symmetric(horizontal: AppSpace.screenX),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: AppSpace.screenX),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -199,7 +232,8 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
                       textCapitalization: TextCapitalization.none,
                       onChanged: _onChanged,
                       onSubmitted: _onSubmitted,
-                      style: AppTextStyles.bodyMd().copyWith(color: t.textPrimary),
+                      style:
+                          AppTextStyles.bodyMd().copyWith(color: t.textPrimary),
                       decoration: InputDecoration(
                         hintText: l.email_placeholder,
                         hintStyle: AppTextStyles.bodyMd()
@@ -218,24 +252,30 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
                             showError ? t.statusError : t.borderFocus, 2),
                       ),
                     ),
-                    if (showError) ...[
-                      const SizedBox(height: AppSpace.s2),
-                      Semantics(
-                        liveRegion: true,
-                        child: Row(
-                          children: [
-                            Icon(LucideIcons.circleAlert,
-                                size: AppSize.iconSm, color: t.statusError),
-                            const SizedBox(width: AppSpace.s1),
-                            Expanded(
-                              child: Text(l.err_email_invalid,
-                                  style: AppTextStyles.labelSm()
-                                      .copyWith(color: t.statusError)),
-                            ),
-                          ],
-                        ),
+                    const SizedBox(height: AppSpace.s2),
+                    // Announced only when the text, i.e. the reason, changes.
+                    Semantics(
+                      liveRegion: true,
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Icon(
+                              showError
+                                  ? LucideIcons.circleAlert
+                                  : LucideIcons.info,
+                              size: AppSize.iconSm,
+                              color: hintColor),
+                          const SizedBox(width: AppSpace.s1),
+                          Expanded(
+                            child: Text(hint,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: AppTextStyles.labelSm()
+                                    .copyWith(color: hintColor)),
+                          ),
+                        ],
                       ),
-                    ],
+                    ),
                   ],
                 ),
               ),
@@ -243,10 +283,22 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(
                   AppSpace.screenX, AppSpace.s4, AppSpace.screenX, AppSpace.s4),
-              child: PrimaryButton(
-                label: l.email_send_code,
-                busy: _sending,
-                onPressed: _canSend ? _send : null,
+              // A disabled button gets no taps: catch them here to say why.
+              child: MergeSemantics(
+                child: Semantics(
+                  hint: _valid ? null : hint,
+                  onTap: _valid ? null : _showReason,
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    excludeFromSemantics: true,
+                    onTap: _valid ? null : _showReason,
+                    child: PrimaryButton(
+                      label: l.email_send_code,
+                      busy: _sending,
+                      onPressed: _canSend ? _send : null,
+                    ),
+                  ),
+                ),
               ),
             ),
           ],
