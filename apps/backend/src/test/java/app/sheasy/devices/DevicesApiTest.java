@@ -362,6 +362,27 @@ class DevicesApiTest extends IntegrationTest {
         assertThat(countToken(fcm("x"))).isZero();
     }
 
+    // ───────────── Rate limit (TECH-23) ─────────────
+
+    @Test
+    void thirtyRegistrationsPerHourThenRateLimitedWithoutDetails() throws Exception {
+        for (int i = 0; i < 30; i++) {
+            ok(tokenA, fcm("limit"));
+        }
+        MvcResult limited = register(tokenA, body(fcm("limit"), "ios", null));
+        String content = limited.getResponse().getContentAsString();
+        assertThat(limited.getResponse().getStatus()).as(content).isEqualTo(429);
+        JsonNode json = ErrorResponseContract.assertConforms(content);
+        assertThat(json.path("code").asText()).isEqualTo("RATE_LIMITED");
+        assertThat(json.has("details") && !json.path("details").isNull()).isFalse();
+        assertThat(Long.parseLong(limited.getResponse().getHeader(HttpHeaders.RETRY_AFTER))).isBetween(1L, 3600L);
+
+        // Invalid requests of a limited user are 429 too; other users and DELETE are not limited.
+        assertThat(register(tokenA, body("short", "ios", null)).getResponse().getStatus()).isEqualTo(429);
+        ok(tokenB, fcm("other"));
+        assertThat(remove(tokenA, UUID.randomUUID()).getResponse().getStatus()).isEqualTo(204);
+    }
+
     // ───────────── Concurrency ─────────────
 
     @Test

@@ -1336,6 +1336,7 @@ paths:
       description: |
         If the token exists for another user, it is moved to the current user. Max 10 devices per user; the least recently seen is removed.
         Call after login, on every app start, and on FCM token refresh.
+        Rate limit 30 requests per hour per user: `429 RATE_LIMITED` without `details`, with `Retry-After` (TECH-23).
       requestBody:
         required: true
         content:
@@ -1353,6 +1354,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /v1/devices/{deviceId}:
     parameters:
       - name: deviceId
