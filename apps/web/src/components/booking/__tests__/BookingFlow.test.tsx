@@ -64,6 +64,22 @@ function slotsImpl(
   });
 }
 
+async function openForm() {
+  renderWithIntl(<BookingFlow master={master} />);
+  await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
+  await userEvent.click(await screen.findByRole('option', { name: '12:00' }));
+  await screen.findByText('Məlumatlarınız');
+}
+
+async function fillAndSubmit(phone = '501234567') {
+  await userEvent.type(screen.getByLabelText('Adınız'), 'Leyla');
+  await userEvent.type(screen.getByLabelText('Telefon nömrəsi'), phone);
+  await userEvent.click(screen.getByRole('checkbox'));
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Qeydiyyatı təsdiqlə' }),
+  );
+}
+
 describe('BookingFlow', () => {
   beforeEach(() => {
     fetchSlots.mockReset();
@@ -108,14 +124,7 @@ describe('BookingFlow', () => {
     await userEvent.click(await screen.findByRole('option', { name: '12:00' }));
     await screen.findByText('Məlumatlarınız');
 
-    await userEvent.type(
-      screen.getByLabelText('Telefon nömrəsi'),
-      '501234567',
-    );
-    await userEvent.click(screen.getByRole('checkbox'));
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Qeydiyyatı təsdiqlə' }),
-    );
+    await fillAndSubmit();
 
     await waitFor(() =>
       expect(
@@ -146,14 +155,7 @@ describe('BookingFlow', () => {
     await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
     await userEvent.click(await screen.findByRole('option', { name: '12:00' }));
     await screen.findByText('Məlumatlarınız');
-    await userEvent.type(
-      screen.getByLabelText('Telefon nömrəsi'),
-      '501234567',
-    );
-    await userEvent.click(screen.getByRole('checkbox'));
-    await userEvent.click(
-      screen.getByRole('button', { name: 'Qeydiyyatı təsdiqlə' }),
-    );
+    await fillAndSubmit();
 
     await waitFor(() =>
       expect(
@@ -163,5 +165,83 @@ describe('BookingFlow', () => {
     // Master phone shown as a tel: link; no cancel/reschedule control.
     const call = screen.getByRole('link', { name: /Zəng et/ });
     expect(call).toHaveAttribute('href', 'tel:+994501234567');
+  });
+
+  it('sends +994500000001 when the client types the country code', async () => {
+    fetchSlots.mockImplementation(slotsImpl);
+    createBooking.mockReturnValue(new Promise(() => {}));
+    await openForm();
+    await fillAndSubmit('+994 50 000 00 01');
+
+    expect(createBooking).toHaveBeenCalledTimes(1);
+    expect(createBooking.mock.calls[0][1]).toMatchObject({
+      clientName: 'Leyla',
+      clientPhone: '+994500000001',
+    });
+  });
+
+  it('on BOOKING_UNAVAILABLE shows the unavailable text, no retry', async () => {
+    fetchSlots.mockImplementation(slotsImpl);
+    createBooking.mockRejectedValue(new ApiError(409, 'BOOKING_UNAVAILABLE'));
+    await openForm();
+    await fillAndSubmit();
+
+    expect(
+      await screen.findByText('Usta hazırda online qeyd qəbul etmir'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByText('Xəta baş verdi. Yenidən cəhd edin'),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Yenidən cəhd et' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Qeydiyyatı təsdiqlə' }),
+    ).toBeDisabled();
+  });
+
+  it('on VALIDATION_ERROR for clientName shows the error at the name field', async () => {
+    fetchSlots.mockImplementation(slotsImpl);
+    createBooking.mockRejectedValue(
+      new ApiError(400, 'VALIDATION_ERROR', 'Request is invalid', {
+        fields: [{ field: 'clientName', code: 'pattern' }],
+      }),
+    );
+    await openForm();
+    await fillAndSubmit();
+
+    expect(
+      await screen.findByText('Adınızı düzgün daxil edin'),
+    ).toBeInTheDocument();
+    expect(screen.getByLabelText('Adınız')).toHaveAttribute(
+      'aria-invalid',
+      'true',
+    );
+    expect(
+      screen.queryByText('Xəta baş verdi. Yenidən cəhd edin'),
+    ).not.toBeInTheDocument();
+
+    // Editing the name clears the server error and re-enables the CTA.
+    await userEvent.type(screen.getByLabelText('Adınız'), 'a');
+    expect(
+      screen.queryByText('Adınızı düzgün daxil edin'),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: 'Qeydiyyatı təsdiqlə' }),
+    ).toBeEnabled();
+  });
+
+  it('on VALIDATION_ERROR without known fields shows a check-details text', async () => {
+    fetchSlots.mockImplementation(slotsImpl);
+    createBooking.mockRejectedValue(new ApiError(400, 'VALIDATION_ERROR'));
+    await openForm();
+    await fillAndSubmit();
+
+    expect(
+      await screen.findByText('Məlumatları yoxlayın və yenidən göndərin'),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'Yenidən cəhd et' }),
+    ).not.toBeInTheDocument();
   });
 });

@@ -31,6 +31,7 @@
     "cta": "Qeydiyyatı təsdiqlə",
     "retry": "Yenidən cəhd et",
     "err_name": "Adınızı düzgün daxil edin",
+    "err_name_required": "Adınızı yazın",
     "err_phone": "Mobil nömrəni düzgün daxil edin",
     "err_consent": "Davam etmək üçün razılığı təsdiqləyin"
   },
@@ -38,7 +39,8 @@
     "limit_generic": "Qeyd limiti keçilib. Əlavə qeyd üçün ustaya zəng edin",
     "captcha_failed": "Yoxlama alınmadı. Yenidən cəhd edin",
     "error_generic": "Xəta baş verdi. Yenidən cəhd edin",
-    "unavailable": "Usta hazırda online qeyd qəbul etmir"
+    "unavailable": "Usta hazırda online qeyd qəbul etmir",
+    "check_fields": "Məlumatları yoxlayın və yenidən göndərin"
   },
   "confirmation": {
     "confirmed": "Qeydiyyatınız təsdiqləndi",

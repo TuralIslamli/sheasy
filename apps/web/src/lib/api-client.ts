@@ -12,19 +12,31 @@ import type {
 export class ApiError extends Error {
   readonly httpStatus: number;
   readonly code: string;
+  readonly details?: Record<string, unknown>;
 
-  constructor(httpStatus: number, code: string, message?: string) {
+  constructor(
+    httpStatus: number,
+    code: string,
+    message?: string,
+    details?: Record<string, unknown>,
+  ) {
     super(message ?? code);
     this.name = 'ApiError';
     this.httpStatus = httpStatus;
     this.code = code;
+    this.details = details;
   }
 }
 
 async function parseError(res: Response): Promise<ApiError> {
   try {
     const body = (await res.json()) as ErrorResponse;
-    return new ApiError(res.status, body.code ?? 'INTERNAL_ERROR', body.message);
+    return new ApiError(
+      res.status,
+      body.code ?? 'INTERNAL_ERROR',
+      body.message,
+      body.details,
+    );
   } catch {
     return new ApiError(res.status, 'INTERNAL_ERROR');
   }
