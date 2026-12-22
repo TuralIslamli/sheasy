@@ -19,7 +19,11 @@ import { LocaleSwitch } from '@/components/LocaleSwitch';
 import { Footer } from '@/components/Footer';
 import { ServiceList } from './ServiceList';
 import { TimeStep } from './TimeStep';
-import { BookingForm, type SubmitBanner } from './BookingForm';
+import {
+  BookingForm,
+  type ServerFieldErrors,
+  type SubmitBanner,
+} from './BookingForm';
 import { Confirmation } from './Confirmation';
 import { todayInBaku } from './dates';
 
@@ -137,6 +141,8 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
   const [slotTakenToast, setSlotTakenToast] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
   const [captchaResetToken, setCaptchaResetToken] = useState(0);
+  const [serverFieldErrors, setServerFieldErrors] =
+    useState<ServerFieldErrors>({});
   const [confirmation, setConfirmation] =
     useState<PublicBookingConfirmation | null>(null);
 
@@ -234,6 +240,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
 
     setSubmitting(true);
     setBanner(null);
+    setServerFieldErrors({});
     // A reload before the answer comes leaves an unanswered attempt.
     saveAttempt(true);
     try {
@@ -313,9 +320,25 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
           unansweredAttempt.current = true;
           return;
         case 'BOOKING_UNAVAILABLE':
-        case 'BOOKING_REJECTED':
-        case 'VALIDATION_ERROR':
+          // Master turned online booking off: no retry. A definite 4xx:
+          // the next attempt gets a new key (TECH-22).
+          setBanner('unavailable');
+          idempotencyKey.current = newIdempotencyKey();
+          return;
         case 'PHONE_NOT_ALLOWED':
+          setServerFieldErrors({ phone: true });
+          idempotencyKey.current = newIdempotencyKey();
+          return;
+        case 'VALIDATION_ERROR': {
+          const fields = validationFields(err.details);
+          const name = fields.includes('clientName');
+          const phone = fields.includes('clientPhone');
+          if (name || phone) setServerFieldErrors({ name, phone });
+          else setBanner('check_fields');
+          idempotencyKey.current = newIdempotencyKey();
+          return;
+        }
+        case 'BOOKING_REJECTED':
         default:
           setBanner('network');
           // 5xx: the server may have saved the booking, retry with the same
@@ -433,6 +456,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
           submitting={submitting}
           banner={banner}
           captchaResetToken={captchaResetToken}
+          serverFieldErrors={serverFieldErrors}
           onChangeTime={handleChangeTime}
           onSubmit={handleSubmit}
         />
@@ -468,4 +492,13 @@ function Progress({ step, className = '' }: { step: Step; className?: string }) 
       ))}
     </div>
   );
+}
+
+/** Field names from `details.fields` of a VALIDATION_ERROR. */
+function validationFields(details?: Record<string, unknown>): string[] {
+  const fields = details?.fields;
+  if (!Array.isArray(fields)) return [];
+  return fields
+    .map((f) => (f as { field?: unknown })?.field)
+    .filter((f): f is string => typeof f === 'string');
 }

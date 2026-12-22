@@ -15,8 +15,21 @@ describe('isValidName', () => {
     expect(isValidName('A')).toBe(false);
   });
 
-  it('rejects digits', () => {
-    expect(isValidName('Ivan123')).toBe(false);
+  it('accepts any visible characters (Tural 22.12)', () => {
+    expect(isValidName('Kamran 2')).toBe(true);
+    expect(isValidName('Leyla (salon)')).toBe(true);
+    expect(isValidName('Nərmin 🌸')).toBe(true);
+  });
+
+  it('counts length in code points (emoji = 1)', () => {
+    expect(isValidName('a'.repeat(59) + '🌸')).toBe(true); // 60 code points
+    expect(isValidName('a'.repeat(60) + '🌸')).toBe(false); // 61
+    expect(isValidName('🌸🌸')).toBe(true);
+  });
+
+  it('checks length after trim', () => {
+    expect(isValidName('  A  ')).toBe(false);
+    expect(isValidName('  Al  ')).toBe(true);
   });
 
   it('rejects too long', () => {
@@ -25,13 +38,13 @@ describe('isValidName', () => {
 });
 
 describe('validateBookingForm', () => {
-  it('passes when name is empty (optional) but phone + consent valid', () => {
-    const errors = validateBookingForm({
-      name: '',
-      national: '501234567',
-      consent: true,
-    });
-    expect(errors).toEqual({});
+  it('requires the name', () => {
+    expect(
+      validateBookingForm({ name: '  ', national: '501234567', consent: true }),
+    ).toEqual({ name: 'err_name_required' });
+    expect(
+      validateBookingForm({ name: 'Ali', national: '501234567', consent: true }),
+    ).toEqual({});
   });
 
   it('flags invalid name, phone and missing consent together', () => {
@@ -45,12 +58,15 @@ describe('validateBookingForm', () => {
     expect(errors.consent).toBe('err_consent');
   });
 
-  it('isBookingFormValid is false until phone + consent are valid', () => {
+  it('isBookingFormValid is false until name, phone + consent are valid', () => {
     expect(
-      isBookingFormValid({ name: '', national: '501234567', consent: false }),
+      isBookingFormValid({ name: 'Ali', national: '501234567', consent: false }),
     ).toBe(false);
     expect(
       isBookingFormValid({ name: '', national: '501234567', consent: true }),
+    ).toBe(false);
+    expect(
+      isBookingFormValid({ name: 'Ali', national: '501234567', consent: true }),
     ).toBe(true);
   });
 });

@@ -2,14 +2,12 @@
 
 import { isValidNational } from './phone';
 
-// Name: 2–60 chars, letters (incl. Azerbaijani), spaces, hyphen, apostrophe, dot.
-// The server is authoritative; this catches obvious mistakes early.
-const NAME_RE = /^[\p{L}][\p{L} \-'.]{0,58}[\p{L}.]$|^[\p{L}]{2}$/u;
-
+// Name (Tural, 22.12): required, any visible characters (digits, brackets,
+// emoji), 2–60 after trim. The server is authoritative.
 export function isValidName(name: string): boolean {
-  const trimmed = name.trim();
-  if (trimmed.length < 2 || trimmed.length > 60) return false;
-  return NAME_RE.test(trimmed);
+  // Code points, like the server: an emoji counts as one character.
+  const length = Array.from(name.trim()).length;
+  return length >= 2 && length <= 60;
 }
 
 export interface BookingFormValues {
@@ -19,18 +17,17 @@ export interface BookingFormValues {
 }
 
 export interface BookingFormErrors {
-  name?: 'err_name';
+  name?: 'err_name' | 'err_name_required';
   phone?: 'err_phone';
   consent?: 'err_consent';
 }
 
-/**
- * Validate the booking form. Name is optional per product (D-34 keeps the flow
- * short), but if provided it must be valid. Phone and consent are required.
- */
+/** Validate the booking form. Name, phone and consent are required. */
 export function validateBookingForm(values: BookingFormValues): BookingFormErrors {
   const errors: BookingFormErrors = {};
-  if (values.name.trim().length > 0 && !isValidName(values.name)) {
+  if (values.name.trim().length === 0) {
+    errors.name = 'err_name_required';
+  } else if (!isValidName(values.name)) {
     errors.name = 'err_name';
   }
   if (!isValidNational(values.national)) {

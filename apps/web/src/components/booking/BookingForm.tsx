@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { AlertTriangle, Check, WifiOff } from 'lucide-react';
 import type { PublicService, PublicSlot } from '@/lib/types';
@@ -20,7 +20,15 @@ export type SubmitBanner =
   | 'captcha_failed'
   | 'network'
   | 'maybe_booked'
+  | 'unavailable'
+  | 'check_fields'
   | null;
+
+/** Fields the server rejected (VALIDATION_ERROR / PHONE_NOT_ALLOWED). */
+export interface ServerFieldErrors {
+  name?: boolean;
+  phone?: boolean;
+}
 
 interface Props {
   service: PublicService;
@@ -31,6 +39,7 @@ interface Props {
   banner: SubmitBanner;
   /** Bump to reset the Turnstile widget (after CAPTCHA_INVALID). */
   captchaResetToken: number;
+  serverFieldErrors?: ServerFieldErrors;
   onChangeTime: () => void;
   onSubmit: (values: {
     name: string;
@@ -49,6 +58,7 @@ export function BookingForm({
   submitting,
   banner,
   captchaResetToken,
+  serverFieldErrors,
   onChangeTime,
   onSubmit,
 }: Props) {
@@ -61,13 +71,26 @@ export function BookingForm({
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [website, setWebsite] = useState(''); // honeypot
   const [touched, setTouched] = useState(false);
+  // The CTA stays disabled while invalid, so field errors show on blur.
+  const [blurred, setBlurred] = useState({ name: false, phone: false });
+  // Server-rejected fields; cleared when the client edits that field.
+  const [serverErr, setServerErr] = useState<ServerFieldErrors>({});
+  useEffect(() => setServerErr(serverFieldErrors ?? {}), [serverFieldErrors]);
 
   const values: BookingFormValues = { name, national, consent };
   const errors = validateBookingForm(values);
   const formValid = isBookingFormValid(values);
-  const blocked = banner === 'limit' || banner === 'maybe_booked';
-  const ctaDisabled = submitting || !formValid || blocked;
+  const blocked =
+    banner === 'limit' || banner === 'maybe_booked' || banner === 'unavailable';
   const showErrors = touched;
+  const nameError =
+    (showErrors || blurred.name ? errors.name : undefined) ??
+    (serverErr.name ? 'err_name' : undefined);
+  const phoneError =
+    (showErrors || blurred.phone ? errors.phone : undefined) ??
+    (serverErr.phone ? 'err_phone' : undefined);
+  const ctaDisabled =
+    submitting || !formValid || blocked || !!serverErr.name || !!serverErr.phone;
 
   const handleSubmit = () => {
     setTouched(true);
@@ -87,7 +110,7 @@ export function BookingForm({
           ? t('form.hint_phone')
           : errors.consent
             ? t('form.hint_consent')
-            : t('form.err_name');
+            : t(`form.${errors.name ?? 'err_name'}`);
 
   return (
     <div>
@@ -122,7 +145,7 @@ export function BookingForm({
         }}
         noValidate
       >
-        {/* name (optional) */}
+        {/* name (required) */}
         <label className="block">
           <span className="mb-2 block text-xs uppercase tracking-wide text-secondary">
             {t('form.name')}
@@ -133,19 +156,26 @@ export function BookingForm({
             dir="auto"
             value={name}
             disabled={submitting}
-            onChange={(e) => setName(e.target.value)}
-            aria-invalid={showErrors && !!errors.name}
+            required
+            aria-required="true"
+            onChange={(e) => {
+              setName(e.target.value);
+              setServerErr((s) => ({ ...s, name: false }));
+            }}
+            onBlur={() => setBlurred((b) => ({ ...b, name: true }))}
+            aria-label={t('form.name')}
+            aria-invalid={!!nameError}
             className={`h-14 w-full rounded-lg border bg-surface-raised px-4 text-primary outline-none ${
-              showErrors && errors.name ? 'border-error' : 'border-border-strong'
+              nameError ? 'border-error' : 'border-border-strong'
             }`}
           />
-          {showErrors && errors.name && (
+          {nameError && (
             <span
               role="alert"
               className="mt-1.5 flex items-start gap-1.5 text-xs text-error"
             >
               <AlertTriangle className="mt-px h-4 w-4 shrink-0" aria-hidden />
-              {t('form.err_name')}
+              {t(`form.${nameError}`)}
             </span>
           )}
         </label>
@@ -157,7 +187,7 @@ export function BookingForm({
           </span>
           <div
             className={`flex h-14 w-full items-center gap-2 rounded-lg border bg-surface-raised px-4 ${
-              showErrors && errors.phone
+              phoneError
                 ? 'border-error'
                 : 'border-border-strong'
             }`}
@@ -172,15 +202,19 @@ export function BookingForm({
               placeholder={t('form.phone_placeholder')}
               value={maskNational(national)}
               disabled={submitting}
-              onChange={(e) =>
-                setNational(normalizeNationalDigits(e.target.value))
-              }
+              required
+              aria-required="true"
+              onChange={(e) => {
+                setNational(normalizeNationalDigits(e.target.value));
+                setServerErr((s) => ({ ...s, phone: false }));
+              }}
+              onBlur={() => setBlurred((b) => ({ ...b, phone: true }))}
               aria-label={t('form.phone')}
-              aria-invalid={showErrors && !!errors.phone}
+              aria-invalid={!!phoneError}
               className="h-full min-w-0 flex-1 bg-transparent text-primary outline-none"
             />
           </div>
-          {showErrors && errors.phone && (
+          {phoneError && (
             <span
               role="alert"
               className="mt-1.5 flex items-start gap-1.5 text-xs text-error"
@@ -275,6 +309,12 @@ export function BookingForm({
         )}
         {banner === 'maybe_booked' && (
           <Banner icon="alert" text={t('errors.maybe_booked')} />
+        )}
+        {banner === 'unavailable' && (
+          <Banner icon="alert" text={t('errors.unavailable')} />
+        )}
+        {banner === 'check_fields' && (
+          <Banner icon="alert" text={t('errors.check_fields')} />
         )}
         {banner === 'network' && (
           <Banner icon="wifi" text={t('errors.error_generic')} />
