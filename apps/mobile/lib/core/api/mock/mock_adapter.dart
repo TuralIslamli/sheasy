@@ -103,6 +103,8 @@ class MockAdapter implements HttpClientAdapter {
       for (final k in [
         'displayName',
         'contactPhone',
+        'address',
+        'addressVisibility',
         'sectors',
         'bookingEnabled',
         'bufferMinutes',

@@ -557,7 +557,7 @@ void main() {
       final api = AccountApi();
       await pumpAccount(tester, api);
       await tapText(tester, 'Əli M.');
-      await tester.enterText(find.byType(TextField).last, '501234567');
+      await tester.enterText(find.byType(TextField).at(1), '501234567');
       await tester.pump();
       await tapText(tester, 'Saxla');
       expect(api.last('PATCH', '/v1/me/profile').data,
