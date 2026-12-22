@@ -81,6 +81,7 @@ void main() {
       for (final name in [
         'win.az',
         't.me/x',
+        'win/az',
         'a@b',
         'A.Məmmədova',
         'Aysel 055 123 45 67',
