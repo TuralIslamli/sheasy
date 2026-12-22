@@ -100,6 +100,12 @@ class _BrokenStore extends SessionStore {
       throw PlatformException(code: 'keystore');
 }
 
+class _NoLastEmailStore extends SessionStore {
+  @override
+  Future<void> saveLastEmail(String email) async =>
+      throw PlatformException(code: 'keystore');
+}
+
 /// In-memory account endpoints. Code `123456` is right, anything else is
 /// `OTP_INVALID` with 2 attempts left.
 class AccountApi {
@@ -637,6 +643,24 @@ void main() {
         await drain(tester);
       });
     }
+
+    testWidgets('M-8: only the last e-mail is not saved → the change is a success',
+        (tester) async {
+      await pumpAccount(tester, AccountApi(),
+          home: const AccountEmailScreen(),
+          overrides: [
+            sessionStoreProvider.overrideWithValue(_NoLastEmailStore()),
+          ]);
+      await tapText(tester, 'E-poçtu dəyiş');
+      await submitNew(tester, 'yeni@salon.az');
+      await enterCode(tester, '123456');
+      await enterCode(tester, '123456');
+      expect(find.text(_l.email_changed_toast), findsOneWidget);
+      expect(find.text(_l.error_generic), findsNothing);
+      expect(find.byType(Pinput), findsNothing);
+      expect(find.text('yeni@salon.az'), findsOneWidget);
+      await drain(tester);
+    });
 
     testWidgets('EMAIL_TAKEN in step 1 → err_email_taken', (tester) async {
       final api = AccountApi()..takenEmail = 'yeni@salon.az';

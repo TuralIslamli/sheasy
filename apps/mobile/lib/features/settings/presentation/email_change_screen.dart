@@ -169,7 +169,9 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
           );
       // The old tokens are dead: store the new pair before any other request.
       await store.replaceTokens(r.tokens);
-      await store.saveLastEmail(r.me.email);
+      try {
+        await store.saveLastEmail(r.me.email);
+      } catch (_) {} // only a pre-fill for the next sign-in; the change is done
       ref.invalidate(meProvider);
       messenger.showSnackBar(SnackBar(content: Text(l.email_changed_toast)));
       nav.pop();
