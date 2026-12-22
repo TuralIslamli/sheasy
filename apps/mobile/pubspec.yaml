@@ -43,6 +43,9 @@ dependencies:
   # Utilities
   url_launcher: ^6.3.0
   permission_handler: ^11.3.1
+  # FB-06: system contact picker, no contacts permission (D-105). Exact pin:
+  # unverified uploader; 0.0.12+ needs Flutter >= 3.41 (CI is 3.38.x).
+  flutter_native_contact_picker: 0.0.11
   share_plus: ^10.1.4
   google_fonts: ^6.2.1
 

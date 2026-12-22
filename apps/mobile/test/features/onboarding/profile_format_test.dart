@@ -20,6 +20,43 @@ void main() {
     expect(formatPhoneDigits('50123'), '50 123');
   });
 
+  test('FB-06 contact phone: +994 forms → 9 digits (AC-V1, V2b)', () {
+    for (final ok in [
+      '+994 55 111 22 33',
+      '+994(55)111-22-33',
+      '00994551112233',
+      '994551112233',
+      '055 111 22 33',
+      '551112233',
+      '\u202A+994 55 111 22 33\u202C', // iOS wraps numbers in direction marks
+      '+994\u00A055.111.22.33',
+    ]) {
+      expect(azPhoneFromContact(ok), '551112233', reason: ok);
+    }
+    expect(azPhoneFromContact('012 345 67 89'), '123456789');
+  });
+
+  test('FB-06 contact phone: foreign, wrong length, extras → null, never cut '
+      '(AC-V2, V3)', () {
+    for (final bad in [
+      '+7 916 123 45 67',
+      '+90 532 123 45 67',
+      '55111223',
+      '05511122334',
+      '+9945511122334',
+      '+994 055 111 22 33',
+      '55 111 22 33 ext. 5',
+      '*100#',
+      '551112233;1',
+      '',
+      '+',
+      '+551112233',
+      '012345678',
+    ]) {
+      expect(azPhoneFromContact(bad), isNull, reason: bad);
+    }
+  });
+
   test('first name = first word', () {
     expect(firstNameOf('Aynur Məmmədova'), 'Aynur');
     expect(firstNameOf('  '), isNull);
