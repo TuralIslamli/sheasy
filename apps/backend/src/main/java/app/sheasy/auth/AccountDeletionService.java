@@ -31,7 +31,7 @@ public class AccountDeletionService {
     private static final Duration DAY = Duration.ofHours(24);
     private static final Duration SOCIAL_WINDOW = Duration.ofMinutes(15);
     /** SUP-T8: no deletion this long after a change of the account email (a thief who took the mailbox, runbook §8). */
-    static final Duration EMAIL_CHANGE_LOCK = Duration.ofDays(7);
+    public static final Duration EMAIL_CHANGE_LOCK = Duration.ofDays(7);
     /** Pauses before the 2nd, 3rd and 4th Redis attempt after commit, as {@link LogoutAllService}. */
     static final long[] RETRY_DELAYS_MILLIS = {100, 500, 2000};
 
