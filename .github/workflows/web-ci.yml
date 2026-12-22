@@ -28,7 +28,7 @@ jobs:
     env:
       NEXT_TELEMETRY_DISABLED: "1"
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Until apps/web is scaffolded there is no package.json:
       # the job stays green and every following step is skipped.

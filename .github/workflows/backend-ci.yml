@@ -33,7 +33,7 @@ jobs:
       run:
         working-directory: apps/backend
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Until apps/backend is scaffolded (AUTH-00) there is no pom.xml:
       # the job stays green and every following step is skipped.
