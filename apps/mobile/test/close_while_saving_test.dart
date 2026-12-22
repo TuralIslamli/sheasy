@@ -16,6 +16,8 @@ import 'package:sheasy/features/online_booking/data/online_booking_repository.da
 import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
 import 'package:sheasy/features/online_booking/presentation/online_booking_screen.dart';
 import 'package:sheasy/features/profile/presentation/profile_edit_screen.dart';
+import 'package:sheasy/features/schedule/data/days_off_repository.dart';
+import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
 import 'package:sheasy/features/schedule/presentation/common_break_sheet.dart';
 import 'package:sheasy/features/schedule/presentation/date_range_picker.dart';
 import 'package:sheasy/features/schedule/presentation/day_editor_sheet.dart';
@@ -37,6 +39,12 @@ class _BrokenSlugRepo extends OnlineBookingRepository {
   _BrokenSlugRepo(super.dio);
   @override
   Future<void> updateSlug(String slug) async => throw StateError('x');
+}
+
+class _BrokenDeleteRepo extends DaysOffRepository {
+  _BrokenDeleteRepo(super.dio);
+  @override
+  Future<void> delete(String id) async => throw StateError('x');
 }
 
 typedef _Open = Future<FakeBackend> Function(WidgetTester);
@@ -296,6 +304,30 @@ void main() {
       await settle(t);
       expect(find.textContaining('Xəta baş verdi'), findsOneWidget);
       expect(lists(), before + gets);
+      await drain(t);
+    });
+  }
+
+  for (final (what, reply, gets) in [
+    ('not an ApiError', null, 1),
+    ('500', (500, err('INTERNAL')), 0),
+  ]) {
+    testWidgets('day off, delete: $what → the list is asked for $gets more times',
+        (t) async {
+      final api = ScheduleApi(daysOff: [dayOff('d2', '2026-12-31', '2026-12-31')])
+        ..deleteError = reply;
+      await pumpSchedule(t, api, overrides: [
+        if (reply == null)
+          daysOffRepositoryProvider
+              .overrideWith((ref) => _BrokenDeleteRepo(ref.watch(apiClientProvider))),
+      ]);
+      final before = api.requests('GET', '/v1/me/days-off').length;
+      await tapText(t, '31 dekabr');
+      await tapText(t, 'Sil');
+      await t.tap(find.descendant(of: find.byType(Dialog), matching: find.text('Sil')));
+      await settle(t);
+      expect(find.textContaining('Xəta baş verdi'), findsOneWidget);
+      expect(api.requests('GET', '/v1/me/days-off'), hasLength(before + gets));
       await drain(t);
     });
   }
