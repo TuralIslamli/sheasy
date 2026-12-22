@@ -5,6 +5,7 @@ import { isLocale } from '@/i18n/config';
 import { fetchPublicMaster } from '@/lib/api-server';
 import { isReserved } from '@/lib/slug';
 import { WEB_DOMAIN } from '@/lib/env';
+import { generateMetadata as notFoundMetadata } from '../not-found';
 import { BookingFlow } from '@/components/booking/BookingFlow';
 import { UnavailablePage } from '@/components/booking/UnavailablePage';
 
@@ -16,9 +17,11 @@ export async function generateMetadata({
   params,
 }: PageParams): Promise<Metadata> {
   const { locale, slug } = await params;
-  if (!isLocale(locale) || isReserved(slug)) return {};
+  // The browser applies this metadata after hydration, also on the 404 page.
+  if (!isLocale(locale) || isReserved(slug)) return notFoundMetadata();
 
   const result = await fetchPublicMaster(slug);
+  if (result.status === 'not_found') return notFoundMetadata();
   if (result.status !== 'ok' || !result.master.displayName) {
     return { title: 'Sheasy', robots: { index: false } };
   }
