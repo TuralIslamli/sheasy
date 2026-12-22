@@ -45,6 +45,9 @@ describe('step 1 address (FB-11)', () => {
   ])('%s', (_state, address) => {
     renderWithIntl(<MasterAddress address={address} />);
     expectAddress(address);
+    // Google honours it on div, span and section only.
+    const box = screen.getByText(address).closest('div[data-nosnippet]');
+    expect(box).toContainElement(screen.getByRole('link'));
   });
 
   it.each([['null', null], ['a missing field', undefined]])(

@@ -11,8 +11,9 @@ interface Props {
 export function MasterAddress({ address }: Props) {
   const id = useId();
   if (!address) return null;
+  // data-nosnippet: a search result must not quote an address the master may close later.
   return (
-    <div className="mt-3 flex items-start gap-2">
+    <div data-nosnippet="" className="mt-3 flex items-start gap-2">
       <MapPin className="h-5 w-5 shrink-0 text-secondary" aria-hidden="true" />
       <div className="min-w-0 flex-1">
         <p id={id} className="text-sm [overflow-wrap:anywhere]">
