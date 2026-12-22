@@ -160,6 +160,14 @@ class ClientBoundaryTest extends ClientsTestBase {
         assertThat(names(list("query", "121"))).containsExactly("Leyla");
     }
 
+    @Test
+    void aDecomposedQueryFindsTheNfcName() throws Exception {
+        client(business, "C\u00E9mile", "+994551112233", Instant.now());
+
+        assertThat(names(list("query", "Ce\u0301m"))).containsExactly("C\u00E9mile");
+        assertThat(names(list("query", "Ce\u0301mile 551"))).containsExactly("C\u00E9mile");
+    }
+
     /** Rule 5, D-128: a query of letters and digits needs both the name and the phone digits. */
     @Test
     void aQueryOfLettersAndDigitsMatchesByNameAndByThePhoneDigits() throws Exception {
