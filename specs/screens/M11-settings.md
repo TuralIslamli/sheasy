@@ -14,7 +14,7 @@ Logout dialog body tells what happens on this phone (new text).
 
 ## Profile («Ayarlar → Profil»)
 
-**Source: prototype `docs/design/prototypes/mobile-r1/index.html?screen=profile`** (all states, light / dark); screenshots `docs/design/prototypes/mobile-r1/screenshots/profile_<state>[_light].png`. Not in Figma. Address behaviour: `specs/tasks/FB-11-master-address.md`. Decisions: D-137 (address before release 1, optional), D-138 (by default the address is shown only after an online booking). Code: `apps/mobile/lib/features/profile/presentation/profile_edit_screen.dart`.
+**Source: prototype `docs/design/prototypes/mobile-r1/index.html?screen=profile`** (all states, light / dark); screenshots `docs/design/prototypes/mobile-r1/screenshots/profile_<state>[_light].png`. Not in Figma. Address behaviour: `specs/tasks/FB-11-master-address.md`. Decisions: D-137 (address before release 1, optional), D-138 (by default the address is shown only after an online booking), D-162 (clearing the address turns the switch off; error timing), D-166 (input rules), D-167 and D-170 (texts), D-184 (the app check is simpler than the server check). Code: `apps/mobile/lib/features/profile/presentation/profile_edit_screen.dart`.
 
 **The main risk of this screen:** a master who works at home must not open the address to everyone by accident. So who sees the address is said by four things at once: text, icon, card colour and switch; it stands right under the address; nothing is sent before «Saxla».
 **The second risk:** «after booking» is not a protection. Anyone can book online under any name, so the off state must not promise safety: the caption says «everyone who books» and «we don't verify», the icon is a calendar and not a lock, and the hint advises a master who works at home to enter only a landmark.
@@ -43,11 +43,11 @@ The address goes after the phone (both are contacts) and before the 13 sectors, 
 |---|---|---|
 | 1–4 characters | `err_address_short` | after leaving the field; while typing «Saxla» is just disabled |
 | more than 200 | `err_address_long` | at once |
-| `://` or `www.` in any case, `@`, or a phone number: 9 or more digits with only spaces or dashes between them | `err_address_link` | at once |
-| invisible character | `err_address_format` | at once |
+| `://` or `www.` in any case, `@`, or a phone number: 9 or more digits with only spaces, hyphens, dashes or round brackets between them, e.g. «(050) 123-45-67» (D-166) | `err_address_link` | at once |
+| invisible character; emoji are allowed, including U+200D between two emoji and the flags of England, Scotland and Wales (FB-11 rule 3) | `err_address_format` | at once |
 | not a single letter or digit, e.g. «— ... —» | `err_address_format` | after leaving the field |
 
-Priority when several apply: `err_address_format` → `err_address_link` → `err_address_long` → `err_address_short`. The app checks the same rules as the server; the server decides. Ordinary numbers pass: «Nümunə küç. 12, mənzil 58, 4-cü mərtəbə». Any error: field border `status.error`, «Saxla» disabled. Only spaces = empty = no error (the address is removed).
+Priority when several apply: `err_address_format` → `err_address_link` → `err_address_long` → `err_address_short`. The app checks a simpler copy of the server rules; the server decides, and its `400` is shown by `code` (see «Save»). Differences accepted for release 1 (D-184, TECH-66): the app does not catch full-width characters, five combining marks in a row, U+034F, U+E0100–U+E01EF or an address of only U+13441 / U+13442. ⚠️ Assumption (needs confirmation): in the candidate-4 code the app is stricter than the server for «🙂‍↔️» and the three tag flags (`err_address_format` at once); see FB-11 rule 14. Ordinary numbers pass: «Nümunə küç. 12, mənzil 58, 4-cü mərtəbə». Any error: field border `status.error`, «Saxla» disabled. Only spaces = empty = no error (the address is removed).
 
 ### Visibility card «Hamı görsün»
 
@@ -136,7 +136,7 @@ All texts of the screen. The first group already exists in the app.
 | `address_hint` (new) | Evdə işləyirsinizsə, yalnız nişangah yazın, dəqiq ünvanı müştəriyə özünüz göndərin | Если работаете дома, укажите только ориентир, а точный адрес отправьте клиенту сами | If you work from home, enter only a landmark and send the exact address to the client yourself |
 | `address_public` (new) | Hamı görsün | Видно всем | Visible to everyone |
 | `address_vis_after` (new) | Ünvanı online qeyd edən hər kəs görəcək. Adı və nömrəni yoxlamırıq | Адрес увидит каждый, кто запишется онлайн. Имя и номер мы не проверяем | Anyone who books online will see the address. We don't verify names or numbers |
-| `address_vis_public` (new) | Ünvan qeyd səhifənizdə hamıya görünür | Адрес виден всем на странице записи | The address is visible to everyone on your booking page |
+| `address_vis_public` (new, D-170) | Ünvan qeyd səhifənizdə hamıya görünür. Axtarış sistemləri onu sonradan gizlətsəniz də bir müddət saxlaya bilər | Адрес виден всем на странице записи. Поисковики могут хранить его какое-то время и после того, как вы его скроете | The address is visible to everyone on your booking page. Search engines may keep it for a while even after you hide it |
 | `err_address_short` (new) | Ünvan ən azı 5 simvol olmalıdır | Адрес — минимум 5 символов | Address must be at least 5 characters |
 | `err_address_long` (new) | Ünvan ən çox 200 simvol ola bilər | Адрес — максимум 200 символов | Address can be at most 200 characters |
 | `err_address_link` (new) | Ünvanda link, @ işarəsi və ya telefon nömrəsi ola bilməz | В адресе не может быть ссылки, знака @ или номера телефона | The address can't contain a link, @ or a phone number |

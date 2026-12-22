@@ -6,6 +6,7 @@ Replaces `specs/screens/A2-password-and-reset.md` (superseded by D-56). From tha
 Rejected variants B «Бренд-сцена» and C «Линия дня»: `docs/design/prototypes/archive/mobile-r1-signin-variants/` (history only).
 
 Behaviour, API calls and error codes: `specs/tasks/R1/UI-21-mobile-auth-integration.md`. This spec defines layout, components, states and texts.
+Updated 23.12.2026 by Sergei (DOC-04): the email field has a hint line with the format example and the reason why «Kodu göndər» is disabled (FB-14, D-165, D-183): §4, §8, §10.
 
 ## 1. Flow
 
@@ -69,7 +70,7 @@ Only one banner at a time; a new error replaces the previous one. The banner app
 1. Status bar; app bar 56 with Back (44 × 44, «Geri») → SignInScreen. No title in the bar.
 2. `space.4`, title `email_title` `titleXl` `text.primary`.
 3. `space.2`, hint `email_hint` `bodyMd` `text.secondary`.
-4. `space.6` (24), banner slot (states), then the field: label `email_label` (`labelSm`, uppercase, `text.secondary`), input 56 high, `radius.lg`, `bg.surface`, 1 pt `border.strong`; focus — `border.focus` + 1 pt ring; keyboard `TextInputType.emailAddress`, `autofillHints: [AutofillHints.email]`, `textInputAction: send` (keyboard «Send» = «Kodu göndər»), autocorrect off, capitalisation none; placeholder `email_placeholder` when empty.
+4. `space.6` (24), banner slot (states), then the field: label `email_label` (`labelSm`, uppercase, `text.secondary`), input 56 high, `radius.lg`, `bg.surface`, 1 pt `border.strong`; focus — `border.focus` + 1 pt ring; keyboard `TextInputType.emailAddress`, `autofillHints: [AutofillHints.email]`, `textInputAction: send` (keyboard «Send» = «Kodu göndər»), autocorrect off, capitalisation none; placeholder `email_placeholder` (`aynur@gmail.com`) when empty. Under the field, always: the hint line (`labelSm`) — the format example `email_example` when the address passes, otherwise the first failed reason of FB-14 rule 2 (`email_need_input`, `email_bad_char`, `email_bad_char_invisible`, `email_need_at`, `email_one_at`, `email_need_name`, `email_need_domain`, `email_too_long`, `err_email_invalid`). Neutral (`text.secondary`, info icon) until the master leaves the field or tries to send; then the same reason as an error (`status.error`, alert icon, field border `status.error`). The line is never cut and wraps to as many lines as needed (D-165).
 5. Primary button «Kodu göndər» full width 56, pinned to the bottom above the keyboard (`space.screenX` sides, 16 above keyboard / safe area).
 Field gets focus on open; keyboard opens.
 
@@ -79,7 +80,7 @@ Field gets focus on open; keyboard opens.
 |---|---|---|
 | Pre-filled (last email `sheasy_last_email`, or provider email after 409) | Value shown, cursor at end; button enabled if the local check passes | `filled` |
 | Empty | Placeholder; button disabled | `empty` |
-| Invalid format (local check UI-21 rule 2, on every change after the first blur or on «Send») | Field border `status.error` + 1 pt ring; under it `err_email_invalid` (`labelSm`, alert icon `size.icon.sm`, `status.error`); button disabled | `invalid` |
+| Invalid format (FB-14 rule 2, on every change; error style after the first blur or on «Send») | Field border `status.error` + 1 pt ring; the hint line shows the reason as an error (`labelSm`, alert icon `size.icon.sm`, `status.error`); button disabled; a tap on the disabled button or keyboard «Send» moves the focus to the field, switches the hint to the error style and gives a light haptic (`selectionClick`); no request | `invalid` |
 | Sending (`POST /v1/auth/email/start`) | Field disabled; button spinner (title hidden), not tappable; Back stays enabled (cancels the request) | `sending` |
 | From social sign-in: `err_email_sign_in_required` | Info banner (`status.infoSubtle`, info icon `text.accent`) above the field; field pre-filled | `sign_in_required` |
 | `err_otp_send_limit` | Error banner (clock) + `retry_in` countdown from `Retry-After` (may be up to 24 h, §7); button disabled until 0 | `send_limit` |
@@ -145,7 +146,17 @@ New keys (to add to release-1 §9 and the `.arb` files — Sergei / Yuri):
 |---|---|---|---|
 | `auth_slogan` | Siz — peşəkar. Qalanı bizdə. | Вы — профессионал. Остальное — на нас. | You're the pro. We handle the rest. |
 | `email_label` | E-poçt | E-mail | Email |
-| `email_placeholder` | ad@nümunə.az | имя@пример.az | name@example.az |
+| `email_placeholder` (changed 22.12.2026, FB-14: the old `ad@nümunə.az` does not pass release-1 §6.2 rule 1, ASCII only) | aynur@gmail.com | aynur@gmail.com | aynur@gmail.com |
+| `email_example` (FB-14) | Nümunə: aynur@gmail.com | Пример: aynur@gmail.com | Example: aynur@gmail.com |
+| `email_need_input` (FB-14) | E-poçt ünvanınızı yazın. Nümunə: aynur@gmail.com | Введите e-mail. Пример: aynur@gmail.com | Enter your email. Example: aynur@gmail.com |
+| `email_bad_char` (FB-14) | «{char}» simvolu ünvanda ola bilməz. Yalnız latın hərfləri, rəqəmlər və . _ - + | Символ «{char}» нельзя использовать. Только латинские буквы, цифры и . _ - + | «{char}» can't be used. Only Latin letters, digits and . _ - + |
+| `email_char_space` (FB-14) | boşluq | пробел | space |
+| `email_bad_char_invisible` (D-183; new, added by TECH-64 M-12, `f6ebbcc`) | Ünvanda görünməyən simvol var. Silib yenidən yazın | В адресе есть невидимый символ. Сотрите и введите заново | The address has an invisible character. Delete it and type again |
+| `email_need_at` (FB-14) | Ünvanda @ işarəsi olmalıdır | В адресе должен быть знак @ | The address needs an @ |
+| `email_one_at` (FB-14) | Ünvanda yalnız bir @ ola bilər | В адресе может быть только один @ | The address can have only one @ |
+| `email_need_name` (FB-14) | @ işarəsindən əvvəl adı yazın | Введите имя перед @ | Enter the name before @ |
+| `email_need_domain` (FB-14) | @ işarəsindən sonra domeni yazın, məsələn: gmail.com | После @ введите домен, например: gmail.com | After @ enter the domain, e.g. gmail.com |
+| `email_too_long` (FB-14; also for more than 64 characters before `@`, D-165) | Ünvan çox uzundur | Адрес слишком длинный | The address is too long |
 | `retry_in` | {time} sonra yenidən cəhd edin | Повторите через {time} | Try again in {time} |
 | `err_otp_attempts_left` | Kod yanlışdır. {count} cəhd qaldı | Неверный код. Осталось попыток: {count} | Incorrect code. {count, plural, one{1 attempt} other{# attempts}} left |
 | `a11y_loading` | Yüklənir | Загрузка | Loading |
@@ -167,6 +178,7 @@ Length check: the longest AZ strings (`err_social_email_unverified`, `err_otp_se
 - Semantics: buttons have their titles as labels (logos are decorative); the app icon has label «Sheasy»; code cells are one field «6 rəqəmli kod», current value read as digits; errors are live regions.
 - Errors are text + icon + colour, never colour only. Shake respects «Reduce motion».
 - Dynamic type up to 1.3 without clipping (§8).
+- Email hint line (FB-14): one live region; it is announced only when the reason changes, not on every letter. The disabled «Kodu göndər» reads «Kodu göndər, deaktiv» + the reason. The line is never truncated: it wraps to as many lines as the text needs at 320 pt and text scale 1.3 (D-165).
 
 ## 11. Open questions
 

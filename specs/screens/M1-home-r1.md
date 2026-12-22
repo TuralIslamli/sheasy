@@ -2,13 +2,13 @@
 
 > **Решение D-54 (29.11.2026):** баннер «Online qeyd linkinizi paylaşın» на Home — обязателен, показывается до первой онлайн-записи.
 
-Status: draft for approval (Nigar) · Author: Aleksandra · 29.11.2026, quick actions 08.12.2026 · Tasks: UI-25 (Home part), UI-32 (quick actions) · Decisions: D-20, D-41, D-26, D-57, D-60, D-102
+Status: draft for approval (Nigar) · Author: Aleksandra · 29.11.2026, quick actions 08.12.2026 · Tasks: UI-25 (Home part), UI-32 (quick actions) · Decisions: D-20, D-41, D-26, D-57, D-60, D-102, D-142, D-143, D-144 (block «Bağlanmamış qeydlər»: FB-13)
 **Source: Figma `docs/design/figma-export/home/home.png` (node `<TO_FILL_FROM_FIGMA_MCP>`) + changes in prototype `docs/design/prototypes/mobile-r1/index.html?screen=home`.** This file adds the R1 specifics to `M1-home.md` (the old stub stays as is).
 
 ## Changes vs Figma
 
 1. Weekly income card and bell are removed (D-41). The theme button stays.
-2. «Bu gün»: two tiles «Qeydlər» (count) and «Məbləğ» (sum ₼ of today's non-cancelled appointments). The Figma tiles «Maliyyə / Müştərilər» are replaced. Wallet plate = `status.successSubtle` as in Figma.
+2. «Bu gün»: two tiles «Qeydlər» (count of today's non-cancelled appointments) and «Məbləğ» (sum ₼ of `priceAmount` of today's appointments with status «Tamamlandı» only, Asia/Baku date; money appears after the appointment is completed, not when it is created — D-142, Tural 22.12.2026). The Calendar day total uses the same rule (D-143). The Figma tiles «Maliyyə / Müştərilər» are replaced. Wallet plate = `status.successSubtle` as in Figma.
 3. Appointment cards: initials avatar (no photos in R1), name, service, time (`text.accent`), pill «Online» (globe icon) when `source=online`. The ⋮ menu is removed: the whole card opens the detail. This fixes R-21 (17 pt target).
 4. Bottom nav R1: Əsas · Təqvim · SHEASY · **Müştərilər** (users icon) · Ayarlar (D-41). The label shows only on the active tab (as in code; 💡 P-6 suggests showing all labels).
 5. Banner «Online qeyd linkinizi paylaşın» (`bg.accentSubtle` card, CTA «Paylaş» → Online qeyd, «Sonra» hides it for the session). It shows until the first online booking arrives. UI-28 marks it ⚠️; I recommend keeping it, because it drives the R1 success signal.
