@@ -262,6 +262,19 @@ class ClientBoundaryTest extends ClientsTestBase {
         assertThat(jdbc.queryForObject("SELECT name FROM clients WHERE id = ?", String.class, id)).isEqualTo("Leyla");
     }
 
+    /** Idrak (QA) TECH-06: PATCH client name with any invisible character → 400 with code format, name unchanged. */
+    @Test
+    void invisibleCharactersInClientNameAreFormat() throws Exception {
+        UUID id = client(business, "Leyla", null, Instant.now());
+        for (String name : List.of("Ay\u3164sel", "Ay\u200Bsel", "\u115FAysel", "Aysel\uFFA0", "Ay\u00ADsel", "Ay\u202Esel", "\u3164\u3164")) {
+            MvcResult result = patchClient(id, "{\"name\":" + json(name) + "}");
+            assertInvalid(result, "name");
+            assertThat(JSON.readTree(result.getResponse().getContentAsString()).path("details").path("fields")
+                    .findValuesAsText("code")).as(name).containsExactly("format");
+        }
+        assertThat(jdbc.queryForObject("SELECT name FROM clients WHERE id = ?", String.class, id)).isEqualTo("Leyla");
+    }
+
     // ───────────── list ─────────────
 
     /** Rule 4 tie-break «name asc»: an Azerbaijani master expects alphabetical order regardless of case. */

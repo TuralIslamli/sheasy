@@ -8,6 +8,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -158,5 +159,17 @@ class AppointmentsQaBoundaryTest extends AppointmentsTestBase {
         // Expected (Rufat, GREATEST): undoing the visit does not roll the activity back.
         appointment(status(id, "scheduled"), 200);
         assertThat(lastActivity(owner)).isEqualTo(at);
+    }
+
+    /** Idrak (QA) TECH-06: an appointment with a new client whose name has an invisible character → 400 format, no rows. */
+    @Test
+    void newClientNameWithInvisibleCharacterIsFormat() throws Exception {
+        for (String name : List.of("Ay\u3164sel", "Ay\u200Bsel", "\u115FAysel", "Aysel\uFFA0", "Ay\u00ADsel", "Ay\u202Esel", "\u3164\u3164")) {
+            JsonNode json = error(create(body(slot(Duration.ofDays(4))).replace("Aysel Məmmədova", name)), 400, "VALIDATION_ERROR");
+            assertThat(json.path("details").path("fields").findValuesAsText("field")).as(name).containsExactly("client.name");
+            assertThat(json.path("details").path("fields").findValuesAsText("code")).as(name).containsExactly("format");
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM appointments WHERE business_id = ?", Integer.class, business)).isZero();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM clients WHERE business_id = ?", Integer.class, business)).isZero();
     }
 }
