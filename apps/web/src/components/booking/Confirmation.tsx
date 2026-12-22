@@ -38,7 +38,7 @@ export function Confirmation({ data }: { data: PublicBookingConfirmation }) {
         </div>
         <h1 className="mt-4 text-2xl font-bold">{t('confirmed')}</h1>
         {data.clientName && (
-          <p className="mt-1 text-sm text-secondary">
+          <p className="mt-1 break-words text-sm text-secondary">
             {t.rich('confirmed_sub', {
               name: data.clientName,
               bdi: (chunks) => <bdi>{chunks}</bdi>,
@@ -54,7 +54,7 @@ export function Confirmation({ data }: { data: PublicBookingConfirmation }) {
             className="flex min-h-9 items-center justify-between gap-3"
           >
             <dt className="text-sm text-secondary">{k}</dt>
-            <dd className="text-right text-sm font-semibold">{v}</dd>
+            <dd className="min-w-0 break-words text-right text-sm font-semibold">{v}</dd>
           </div>
         ))}
       </dl>
