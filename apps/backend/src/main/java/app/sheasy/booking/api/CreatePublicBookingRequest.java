@@ -27,8 +27,10 @@ public record CreatePublicBookingRequest(
 
     private static final Pattern PHONE = Pattern.compile("^\\+994[0-9]{9}$");
     // PO 22.12: the name reaches the master's push and the WhatsApp reminder: no links, addresses or phone numbers (D-140; NFKC: ＠, ｗｗｗ．, ７).
-    // shortcut: digits split by a space or another character are not counted as one number, join them first if this is abused
-    private static final Pattern LINK_OR_PHONE = Pattern.compile("://|www\\.|@|\\p{Nd}{7}", Pattern.CASE_INSENSITIVE);
+    // A phone is 7 or more digits with only spaces or dashes between them.
+    // shortcut: a number split by dots, brackets or letters is not caught, widen the separators if this is abused
+    private static final Pattern LINK_OR_PHONE = Pattern.compile("://|www\\.|@|\\p{Nd}(?:[\\s\\p{Pd}]*\\p{Nd}){6,}",
+            Pattern.CASE_INSENSITIVE);
 
     /**
      * @throws ApiException {@code 400 VALIDATION_ERROR} (all invalid fields), then {@code 400 PHONE_NOT_ALLOWED}, then

@@ -36,9 +36,12 @@ class ClientNameRuleQaTest extends BookingTestBase {
                 // PO 22.12: links only on the public page
                 Arguments.of("http://x.az", OK, "format"), Arguments.of("WWW.x.az", OK, "format"), Arguments.of("a@b.az", OK, "format"),
                 Arguments.of("http：／／x.az", OK, "format"), Arguments.of("ｗｗｗ．x.az", OK, "format"), Arguments.of("a＠b.az", OK, "format"),
-                // D-140: 7 or more digits in a row only in the master's app
-                same("Aysel 123456", OK), same("Aysel 123 4567", OK), Arguments.of("Aysel 1234567", OK, "format"),
-                Arguments.of("Aysel 0501234567", OK, "format"), Arguments.of("Aysel １２３４５６７", OK, "format"));
+                // D-140: a phone number (7 or more digits, only spaces or dashes between them) only in the master's app
+                same("Aysel 123456", OK), same("Aysel 12 34 56", OK), same("Leyla 15.30-16.00", OK), same("Leyla (3-cü mərtəbə) 2", OK),
+                Arguments.of("Aysel 1234567", OK, "format"),
+                Arguments.of("Aysel 0501234567", OK, "format"), Arguments.of("Aysel １２３４５６７", OK, "format"),
+                Arguments.of("Aysel 123 4567", OK, "format"), Arguments.of("Leyla 050 123 45 67", OK, "format"),
+                Arguments.of("Leyla 050-123-45-67", OK, "format"), Arguments.of("(050) 123-45-67", OK, "format"));
     }
 
     @ParameterizedTest
