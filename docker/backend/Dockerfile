@@ -7,7 +7,10 @@ FROM eclipse-temurin:21-jdk AS build
 WORKDIR /src
 COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./
-RUN chmod +x mvnw && ./mvnw -B -q dependency:go-offline
+# mvnw downloads Maven here (the CI cache does not reach the build): retry once so a network blip does not fail it.
+RUN chmod +x mvnw \
+ && { ./mvnw -B -q --version || { sleep 20; ./mvnw -B -q --version; }; } \
+ && ./mvnw -B -q dependency:go-offline
 COPY src/ src/
 RUN ./mvnw -B -q -DskipTests package \
  && cp target/*.jar /src/app.jar
