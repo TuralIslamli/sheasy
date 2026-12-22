@@ -21,8 +21,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Appointments that fall outside the current schedule (PROFILE-05 rules 12–14, D-49): shown only, never changed. Computed
- * on request from one snapshot (REPEATABLE READ) of the week, the days off and the scheduled appointments, which are
- * streamed: memory stays at 100 items whatever the number of appointments.
+ * on request from one snapshot (REPEATABLE READ) of the week, the special days, the days off and the scheduled
+ * appointments, which are streamed: memory stays at 100 items whatever the number of appointments.
  */
 @Service
 public class ScheduleConflictService {
@@ -32,13 +32,15 @@ public class ScheduleConflictService {
 
     private final WorkingHoursRepository workingHours;
     private final DayOffRepository daysOff;
+    private final SpecialDayRepository specialDays;
     private final AppointmentService appointments;
     private final Clock clock;
 
-    ScheduleConflictService(WorkingHoursRepository workingHours, DayOffRepository daysOff, AppointmentService appointments,
-                            Clock clock) {
+    ScheduleConflictService(WorkingHoursRepository workingHours, DayOffRepository daysOff, SpecialDayRepository specialDays,
+                            AppointmentService appointments, Clock clock) {
         this.workingHours = workingHours;
         this.daysOff = daysOff;
+        this.specialDays = specialDays;
         this.appointments = appointments;
         this.clock = clock;
     }
@@ -69,6 +71,7 @@ public class ScheduleConflictService {
         }
         Map<Integer, List<TimeRange>> week = workingHours.findWeek(businessId).stream()
                 .collect(Collectors.toMap(DaySchedule::weekday, ScheduleService::intervalsOf));
+        Map<LocalDate, List<TimeRange>> special = ScheduleService.specialIntervals(specialDays, businessId, from, to);
         // Every range that can cover a date ≥ from ≥ today has endDate ≥ today.
         List<DayOffView> ranges = daysOff.listCurrent(businessId, today);
         Instant start = from.atStartOfDay(TimeConfig.BUSINESS_ZONE).toInstant();
@@ -77,7 +80,7 @@ public class ScheduleConflictService {
         List<ScheduleConflicts.Conflict> items = new ArrayList<>();
         int[] total = {0};
         appointments.forEachScheduled(businessId, start.isAfter(now) ? start : now, end, appointment -> {
-            String reason = reason(appointment, ranges, week);
+            String reason = reason(appointment, ranges, special, week);
             if (reason != null && total[0]++ < MAX_ITEMS) {
                 items.add(new ScheduleConflicts.Conflict(appointment, reason));
             }
@@ -85,8 +88,9 @@ public class ScheduleConflictService {
         return new ScheduleConflicts(from, to, total[0], List.copyOf(items));
     }
 
-    /** Rule 12: a day off wins over the weekly schedule; {@code null} = no conflict. */
-    private static String reason(ScheduledAppointment appointment, List<DayOffView> ranges, Map<Integer, List<TimeRange>> week) {
+    /** Rule 12: a day off wins over the hours, a special day (FB-10) over its weekday; {@code null} = no conflict. */
+    private static String reason(ScheduledAppointment appointment, List<DayOffView> ranges,
+                                 Map<LocalDate, List<TimeRange>> special, Map<Integer, List<TimeRange>> week) {
         ZonedDateTime starts = appointment.startsAt().atZone(TimeConfig.BUSINESS_ZONE);
         ZonedDateTime ends = appointment.endsAt().atZone(TimeConfig.BUSINESS_ZONE);
         LocalDate date = starts.toLocalDate();
@@ -94,8 +98,9 @@ public class ScheduleConflictService {
             return "day_off";
         }
         // A working period ends by 23:45, so an appointment that ends on another date is never inside it.
-        boolean inside = ends.toLocalDate().equals(date) && week.getOrDefault(starts.getDayOfWeek().getValue(), List.of())
-                .stream().anyMatch(interval -> !starts.toLocalTime().isBefore(interval.start())
+        List<TimeRange> weekly = week.getOrDefault(starts.getDayOfWeek().getValue(), List.of());
+        boolean inside = ends.toLocalDate().equals(date) && special.getOrDefault(date, weekly).stream()
+                .anyMatch(interval -> !starts.toLocalTime().isBefore(interval.start())
                         && !ends.toLocalTime().isAfter(interval.end()));
         return inside ? null : "outside_working_hours";
     }

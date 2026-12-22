@@ -17,7 +17,7 @@ import java.util.stream.Collectors;
 public record WorkingHours(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @NotNull @Size(max = 7) List<@NotNull @Valid WorkingDay> days) {
 
-    private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
+    static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
 
     /** The normalized week: weekdays 1–7, absent ones non-working ({@code isWorking=false}, null times, no breaks). */
     public static WorkingHours of(List<DaySchedule> working) {
@@ -33,7 +33,7 @@ public record WorkingHours(
         return new WorkingHours(days);
     }
 
-    private static WorkingBreak toDto(TimeRange pause) {
+    static WorkingBreak toDto(TimeRange pause) {
         return new WorkingBreak(HH_MM.format(pause.start()), HH_MM.format(pause.end()));
     }
 }

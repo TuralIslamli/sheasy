@@ -16,8 +16,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Days off of the master (PROFILE-05 rules 1–10). Every write takes the per-business lock first (rule 9), so the overlap
- * and limit checks see every committed range and an online booking sees either the old or the new set. Appointments are
- * never touched (D-43).
+ * and limit checks see every committed range and an online booking sees either the old or the new set. Special days of the
+ * saved range are deleted (FB-10 rule 11). Appointments are never touched (D-43).
  */
 @Service
 public class DayOffService {
@@ -26,11 +26,13 @@ public class DayOffService {
     private static final int MAX_DAYS = 365;
 
     private final DayOffRepository repository;
+    private final SpecialDayRepository specialDays;
     private final DomainEventPublisher events;
     private final Clock clock;
 
-    DayOffService(DayOffRepository repository, DomainEventPublisher events, Clock clock) {
+    DayOffService(DayOffRepository repository, SpecialDayRepository specialDays, DomainEventPublisher events, Clock clock) {
         this.repository = repository;
+        this.specialDays = specialDays;
         this.events = events;
         this.clock = clock;
     }
@@ -53,6 +55,7 @@ public class DayOffService {
         }
         UUID id = UUID.randomUUID();
         repository.insert(businessId, id, input.startDate(), input.endDate(), input.label(), clock.instant());
+        specialDays.delete(businessId, input.startDate(), input.endDate());
         // No label in the properties (D-59).
         int days = (int) ChronoUnit.DAYS.between(input.startDate(), input.endDate()) + 1;
         events.publish(businessId, actorUserId, "day_off.created", id, Map.of("days", days));
@@ -74,6 +77,7 @@ public class DayOffService {
         checkRange(start, end, today, !start.equals(current.startDate()));
         checkOverlap(businessId, start, end, id);
         repository.update(businessId, id, start, end, changes.setLabel() ? changes.label() : current.label(), clock.instant());
+        specialDays.delete(businessId, start, end);
         return repository.find(businessId, id).orElseThrow();
     }
 
@@ -111,9 +115,13 @@ public class DayOffService {
     /** Rule 4: adjacent ranges are allowed, a shared date is not. */
     private void checkOverlap(UUID businessId, LocalDate start, LocalDate end, UUID exceptId) {
         repository.overlapping(businessId, start, end, exceptId).ifPresent(other -> {
-            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.DAY_OFF_OVERLAP, "The dates overlap another day off",
-                    Map.of("conflictingDayOffId", other.toString()));
+            throw overlap(other);
         });
+    }
+
+    static ApiException overlap(UUID conflictingDayOffId) {
+        return new ApiException(HttpStatus.CONFLICT, ErrorCode.DAY_OFF_OVERLAP, "The dates overlap another day off",
+                Map.of("conflictingDayOffId", conflictingDayOffId.toString()));
     }
 
     private LocalDate today() {

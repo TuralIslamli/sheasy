@@ -49,7 +49,7 @@ class AccountDeletionTest extends AuthIntegrationTest {
 
     /** Every table that holds data of the user or the business (data-models §16, minus business_slugs). */
     static final List<String> BUSINESS_TABLES = List.of("businesses", "business_members", "working_days", "working_breaks",
-            "days_off", "services", "clients", "appointments", "online_bookings", "business_entitlements", "domain_events");
+            "days_off", "special_days", "special_day_breaks", "services", "clients", "appointments", "online_bookings", "business_entitlements", "domain_events");
 
     @Autowired
     SessionService sessions;
@@ -496,6 +496,9 @@ class AccountDeletionTest extends AuthIntegrationTest {
         jdbc.update("INSERT INTO working_breaks (id, business_id, weekday, start_time, end_time) VALUES (?, ?, 1, '13:00', '14:00')",
                 UUID.randomUUID(), business);
         jdbc.update("INSERT INTO days_off (id, business_id, start_date, end_date) VALUES (?, ?, '2027-01-01', '2027-01-05')",
+                UUID.randomUUID(), business);
+        jdbc.update("INSERT INTO special_days (business_id, local_date, start_time, end_time) VALUES (?, '2027-01-06', '09:00', '18:00')", business);
+        jdbc.update("INSERT INTO special_day_breaks (id, business_id, local_date, start_time, end_time) VALUES (?, ?, '2027-01-06', '13:00', '14:00')",
                 UUID.randomUUID(), business);
         jdbc.update("INSERT INTO services (id, business_id, name, duration_minutes, price_amount) VALUES (?, ?, 'Manicure', 30, 20)",
                 service, business);

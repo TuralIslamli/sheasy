@@ -1,5 +1,7 @@
 package app.sheasy.event;
 
+import static java.util.Map.entry;
+
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.util.Map;
@@ -28,20 +30,21 @@ public class DomainEventPublisher {
      * Catalog R1 ({@code schema_version = 1}): event type → property key → allowed value (Leyla PROFILE-06 F-4). Mirrors
      * data-models §13; values are enums, integers, booleans or money strings, never free text.
      */
-    static final Map<String, Map<String, PropertyRule>> CATALOG = Map.of(
-            "account.created", Map.of("method", PropertyRule.oneOf("email", "google", "apple")),
-            "user.signed_in", Map.of("method", PropertyRule.oneOf("email", "google", "apple"),
-                    "isNewUser", PropertyRule.BOOLEAN),
-            "onboarding.completed", Map.of(),
-            "slug.changed", Map.of(),
-            "working_hours.updated", Map.of("workingDays", PropertyRule.INTEGER, "breaks", PropertyRule.INTEGER),
-            "day_off.created", Map.of("days", PropertyRule.INTEGER),
-            "service.created", Map.of("durationMinutes", PropertyRule.INTEGER, "priceAmount", PropertyRule.MONEY),
-            "appointment.created", Map.of("source", PropertyRule.oneOf("manual"), "durationMinutes", PropertyRule.INTEGER),
-            "appointment.status_changed", Map.of("from", PropertyRule.STATUS, "to", PropertyRule.STATUS,
-                    "source", PropertyRule.oneOf("manual", "online")),
-            "booking.created", Map.of("source", PropertyRule.oneOf("online"), "durationMinutes", PropertyRule.INTEGER,
-                    "leadTimeMinutes", PropertyRule.INTEGER));
+    static final Map<String, Map<String, PropertyRule>> CATALOG = Map.ofEntries(
+            entry("account.created", Map.of("method", PropertyRule.oneOf("email", "google", "apple"))),
+            entry("user.signed_in", Map.of("method", PropertyRule.oneOf("email", "google", "apple"),
+                    "isNewUser", PropertyRule.BOOLEAN)),
+            entry("onboarding.completed", Map.of()),
+            entry("slug.changed", Map.of()),
+            entry("working_hours.updated", Map.of("workingDays", PropertyRule.INTEGER, "breaks", PropertyRule.INTEGER)),
+            entry("day_off.created", Map.of("days", PropertyRule.INTEGER)),
+            entry("special_day.saved", Map.of("breaks", PropertyRule.INTEGER)),
+            entry("service.created", Map.of("durationMinutes", PropertyRule.INTEGER, "priceAmount", PropertyRule.MONEY)),
+            entry("appointment.created", Map.of("source", PropertyRule.oneOf("manual"), "durationMinutes", PropertyRule.INTEGER)),
+            entry("appointment.status_changed", Map.of("from", PropertyRule.STATUS, "to", PropertyRule.STATUS,
+                    "source", PropertyRule.oneOf("manual", "online"))),
+            entry("booking.created", Map.of("source", PropertyRule.oneOf("online"), "durationMinutes", PropertyRule.INTEGER,
+                    "leadTimeMinutes", PropertyRule.INTEGER)));
 
     private final JdbcTemplate jdbc;
     private final ObjectMapper objectMapper;
