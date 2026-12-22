@@ -510,7 +510,8 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
         </>
       ) : (
         <header className="sticky top-0 z-30 -mx-5 bg-screen px-3 pb-2">
-          <div className="flex min-h-[56px] items-center gap-2">
+          {/* gap-1 below 360 px: «Addım 2 / 3» needs the room (TECH-69) */}
+          <div className="flex min-h-[56px] items-center gap-1 min-[360px]:gap-2">
             <button
               type="button"
               aria-label={t('common.back')}
@@ -526,7 +527,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
               <span className="truncate text-sm font-semibold">
                 <bdi>{name}</bdi>
               </span>
-              <span className="text-xs text-secondary">
+              <span className="truncate text-xs text-secondary">
                 {t('steps.counter', { step })}
               </span>
             </span>
