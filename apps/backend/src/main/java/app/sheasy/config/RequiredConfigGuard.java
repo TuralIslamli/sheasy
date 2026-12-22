@@ -16,7 +16,8 @@ import org.springframework.core.env.ConfigurableEnvironment;
  * <ul>
  *   <li>exactly one of the known profiles {@code dev, test, stg, prod} must be active;</li>
  *   <li>in {@code stg}/{@code prod} every variable in {@link #REQUIRED_IN_DEPLOYED} must be set and non-blank
- *       (there are no defaults for them in any application*.yml that these profiles load);</li>
+ *       (there are no defaults for them in any application*.yml that these profiles load); {@code GOOGLE_CLIENT_IDS} and
+ *       {@code APPLE_*} are optional until Google/Apple sign-in exists (AUTH-02);</li>
  *   <li>in {@code stg}/{@code prod} {@code EMAIL_PROVIDER_API_KEY} is required unless {@code EMAIL_PROVIDER=stub}
  *       (PROFILE-06 rule 5);</li>
  *   <li>{@code EMAIL_PROVIDER}, when set, is a lower-case provider name ({@code [a-z][a-z0-9-]*}, no spaces), so the provider
@@ -40,9 +41,10 @@ public class RequiredConfigGuard implements EnvironmentPostProcessor, Ordered {
             "JWT_PRIVATE_KEY", "JWT_PUBLIC_KEY", "JWT_KID",
             "HMAC_SECRET", "OTP_PEPPER", "WEB_INTERNAL_KEY", "FCM_CREDENTIALS",
             "TRUSTED_PROXY_HOPS",
-            "EMAIL_PROVIDER", "SUPPORT_EMAIL", "GOOGLE_CLIENT_IDS",
-            "APPLE_BUNDLE_ID", "APPLE_TEAM_ID", "APPLE_KEY_ID", "APPLE_PRIVATE_KEY", "APPLE_TOKEN_ENC_KEY",
+            "EMAIL_PROVIDER", "SUPPORT_EMAIL", "SUPPORT_ACTORS",
             "TERMS_VERSION", "PRIVACY_POLICY_VERSION");
+    // shortcut: GOOGLE_CLIENT_IDS and APPLE_* are not required while no code reads them (Google/Apple sign-in is AUTH-02,
+    // no Apple account, D-109); AUTH-02 makes them required again for the provider it switches on.
 
     static final String EMAIL_PROVIDER_API_KEY = "EMAIL_PROVIDER_API_KEY";
     static final String STUB_EMAIL_PROVIDER = "stub";

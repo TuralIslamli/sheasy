@@ -1,0 +1,165 @@
+#!/usr/bin/env bash
+# sheasy-support — client of the backend support port (specs/support-tools.md §2.5).
+# Runs inside the backend container (Render Shell / SSH, or `docker exec` locally) and talks only to
+# http://127.0.0.1:${SUPPORT_PORT:-8081}, never through a proxy. Emails and phones are never arguments: they are read
+# without echo and sent to curl on stdin (not in `ps`, not in shell history). Every value is checked with a strict
+# regex before it is put into JSON, so no quote, backslash, space or control character can reach the body.
+#
+#   sheasy-support <command> --actor <name> --ticket <YYYY-NNN> [--user <uuid>] [--confirm]
+#   commands: find-email | find-slug <slug> | find-phone | find-masked | revoke-sessions | change-email
+#             | clear-phone | delete-account
+#
+# curl runs with -q first: ~/.curlrc, CURL_HOME and XDG config are never read.
+#
+# Exit codes: 0 HTTP 2xx, 1 error response (HTTP >= 400), 2 usage error (nothing sent), 3 backend not reachable.
+
+set -u
+shopt -s lastpipe
+export LC_ALL=C
+
+readonly PORT=${SUPPORT_PORT:-8081}
+if ! [[ $PORT =~ ^[0-9]{1,5}$ ]]; then
+  echo "SUPPORT_PORT must be a port number" >&2
+  exit 2
+fi
+readonly BASE="http://127.0.0.1:${PORT}/internal/support/v1"
+readonly ACTOR_RE='^[a-z][a-z0-9_-]{1,31}$'
+readonly TICKET_RE='^[0-9]{4}-[0-9]{3,5}$'
+readonly USER_RE='^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
+readonly EMAIL_RE='^[A-Za-z0-9._%+-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$'
+readonly PHONE_RE='^\+994[0-9]{9}$'
+readonly SLUG_RE='^[a-z0-9-]{3,30}$'
+readonly CHAR_RE='^[a-z0-9]$'
+readonly DOMAIN_RE='^[a-z0-9-]+(\.[a-z0-9-]+)+$'
+readonly TIME_RE='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}(:[0-9]{2})?Z$'
+
+usage() {
+  echo "usage: sheasy-support <find-email|find-slug <slug>|find-phone|find-masked|revoke-sessions|change-email|clear-phone|delete-account> --actor <name> --ticket <YYYY-NNN> [--user <uuid>] [--confirm]" >&2
+  exit 2
+}
+
+fail() {
+  echo "$1" >&2
+  exit 2
+}
+
+trim() { # trims surrounding whitespace of the variable named $1, in place (no subshell, no external command)
+  local -n ref=$1
+  ref="${ref#"${ref%%[![:space:]]*}"}"
+  ref="${ref%"${ref##*[![:space:]]}"}"
+}
+
+ask() { # ask <variable> <prompt>: one line, no echo
+  local -n target=$1
+  IFS= read -rs -p "$2: " target || fail "No input"
+  [ -t 0 ] && echo >&2
+  trim "$1"
+}
+
+ask_email() {
+  ask "$1" "$2"
+  local -n value=$1
+  [ "${#value}" -le 254 ] && [[ $value =~ $EMAIL_RE ]] || fail "Invalid email"
+}
+
+ask_phone() {
+  ask "$1" "$2"
+  local -n value=$1
+  [[ $value =~ $PHONE_RE ]] || fail "Invalid phone, expected +994XXXXXXXXX"
+}
+
+# send <path>: JSON body on stdin. Prints the response, then OK or ERROR <code>.
+send() {
+  local out status body code
+  out=$(curl -q -sS --noproxy '*' --max-time 30 -X POST -o - -w '\n%{http_code}' \
+    -H 'Content-Type: application/json' -H "X-Support-Actor: ${actor}" -H "X-Support-Ticket: ${ticket}" \
+    --data-binary @- "${BASE}$1")
+  if [ $? -ne 0 ]; then
+    echo "ERROR backend not reachable" >&2
+    exit 3
+  fi
+  status=${out##*$'\n'}
+  body=${out%$'\n'*}
+  printf '%s\n' "$body"
+  if [[ $status == 2?? ]]; then
+    [ "$changing" = true ] && [ "$confirm" = false ] && echo "PREVIEW — nothing changed. Repeat with --confirm."
+    echo "OK"
+    exit 0
+  fi
+  code=UNKNOWN
+  [[ $body =~ \"code\":\"([A-Z_]+)\" ]] && code=${BASH_REMATCH[1]}
+  echo "ERROR ${code}"
+  exit 1
+}
+
+command=${1:-}
+[ $# -gt 0 ] && shift
+actor="" ticket="" user="" slug="" confirm=false changing=false
+while [ $# -gt 0 ]; do
+  case $1 in
+    --actor) [ $# -ge 2 ] || usage; actor=$2; shift 2 ;;
+    --ticket) [ $# -ge 2 ] || usage; ticket=$2; shift 2 ;;
+    --user) [ $# -ge 2 ] || usage; user=$2; shift 2 ;;
+    --confirm) confirm=true; shift ;;
+    *) { [ "$command" = find-slug ] && [ -z "$slug" ]; } || usage; slug=$1; shift ;;
+  esac
+done
+
+case $command in
+  find-email|find-slug|find-phone|find-masked) ;;
+  revoke-sessions|change-email|clear-phone|delete-account)
+    changing=true
+    [[ $user =~ $USER_RE ]] || fail "--user is missing or not a lower-case UUIDv4" ;;
+  *) usage ;;
+esac
+[[ $actor =~ $ACTOR_RE ]] || fail "--actor is missing or invalid"
+[[ $ticket =~ $TICKET_RE ]] || fail "--ticket is missing or invalid (YYYY-NNN)"
+
+case $command in
+  find-email)
+    ask_email email "Email"
+    printf '{"mode":"email","email":"%s"}' "$email" | send /accounts/search
+    ;;
+  find-slug)
+    trim slug
+    slug=${slug,,}
+    [[ $slug =~ $SLUG_RE ]] || fail "Invalid slug"
+    printf '{"mode":"slug","slug":"%s"}' "$slug" | send /accounts/search
+    ;;
+  find-phone)
+    ask_phone phone "Phone (+994XXXXXXXXX)"
+    printf '{"mode":"phone","phone":"%s"}' "$phone" | send /accounts/search
+    ;;
+  find-masked)
+    ask first "First character of the email"
+    first=${first,,}
+    [[ $first =~ $CHAR_RE ]] || fail "Invalid first character"
+    ask domain "Domain"
+    domain=${domain,,}
+    [[ $domain =~ $DOMAIN_RE ]] || fail "Invalid domain"
+    read -r -p "Changed from (UTC, YYYY-MM-DDTHH:MMZ): " from || fail "No input"
+    read -r -p "Changed to (UTC, YYYY-MM-DDTHH:MMZ): " to || fail "No input"
+    trim from
+    trim to
+    [[ $from =~ $TIME_RE && $to =~ $TIME_RE ]] || fail "Invalid time"
+    printf '{"mode":"masked","firstChar":"%s","domain":"%s","changedFrom":"%s","changedTo":"%s"}' \
+      "$first" "$domain" "$from" "$to" | send /accounts/search
+    ;;
+  revoke-sessions)
+    printf '{"confirm":%s}' "$confirm" | send "/accounts/${user}/revoke-sessions"
+    ;;
+  change-email)
+    ask_email email "New email"
+    ask_email again "New email again"
+    [ "${email,,}" = "${again,,}" ] || fail "Emails do not match"
+    unset again
+    printf '{"newEmail":"%s","confirm":%s}' "$email" "$confirm" | send "/accounts/${user}/change-email"
+    ;;
+  clear-phone)
+    ask_phone phone "Current contact phone (+994XXXXXXXXX)"
+    printf '{"phone":"%s","confirm":%s}' "$phone" "$confirm" | send "/accounts/${user}/clear-contact-phone"
+    ;;
+  delete-account)
+    printf '{"confirm":%s}' "$confirm" | send "/accounts/${user}/delete"
+    ;;
+esac

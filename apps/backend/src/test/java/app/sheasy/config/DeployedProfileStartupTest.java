@@ -155,8 +155,17 @@ class DeployedProfileStartupTest {
     void smsIsNoLongerRequired() {
         // D-56: SMS sign-in removed. fullConfig() has no SMS_* key and prod starts (prodStartsWithFullConfigurationAndSendsHsts).
         assertThat(RequiredConfigGuard.REQUIRED_IN_DEPLOYED).noneMatch(name -> name.startsWith("SMS_"))
-                .contains("EMAIL_PROVIDER", "GOOGLE_CLIENT_IDS", "APPLE_PRIVATE_KEY", "APPLE_TOKEN_ENC_KEY");
+                .contains("EMAIL_PROVIDER");
         assertThat(fullConfig()).doesNotContainKey("SMS_PROVIDER");
+    }
+
+    /** Qabil: Google/Apple sign-in (AUTH-02) is not in the code and there is no Apple account (D-109). */
+    @Test
+    void prodStartsWithoutGoogleAndAppleVariablesUntilAuth02() {
+        Map<String, Object> config = fullConfig();
+        config.keySet().removeIf(name -> name.equals("GOOGLE_CLIENT_IDS") || name.startsWith("APPLE_"));
+        assumeTrue(System.getenv("GOOGLE_CLIENT_IDS") == null);
+        start("prod", config).close();
     }
 
     /** Leyla BOOKING-01 F-3: release-1 §6.13 rule 11 needs ≥ 32 random bytes; the value is never printed. */
@@ -306,6 +315,8 @@ class DeployedProfileStartupTest {
         config.put("EMAIL_HTTP_PROVIDER_NAME", "postmark");
         config.put("EMAIL_HTTP_URL", "https://email-provider.invalid/send");
         config.put("SUPPORT_EMAIL", "support@sheasy.az");
+        config.put("SUPPORT_ACTORS", "tural");
+        config.put("SUPPORT_PORT", "0");
         config.put("GOOGLE_CLIENT_IDS", "ios-client.apps.googleusercontent.com,server-client.apps.googleusercontent.com");
         config.put("APPLE_BUNDLE_ID", "az.sheasy.app");
         config.put("APPLE_TEAM_ID", "TEAM123456");
