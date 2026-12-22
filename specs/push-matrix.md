@@ -1,6 +1,6 @@
 # Push Matrix
 
-Status: R1 (Release 1) · Updated 2026-11-29 by Sergei
+Status: R1 (Release 1) · Updated 2026-12-22 by Sergei (TECH-25: two latency metrics, dedupe before send, truncation in code points)
 Decisions: D-25 (Free only now), D-32 (master gets a push about a new online booking; no SMS to the client in R1), D-40 (closes Q-10), D-43 (no push about schedule conflicts), D-44 (client never cancels), D-48 (Android private notifications; client name + service accepted).
 Channel: Firebase Cloud Messaging (FCM) for iOS and Android. Device registration: `POST /v1/devices` (`specs/api.openapi.yaml`).
 
@@ -47,8 +47,9 @@ FCM message (HTTP v1 API):
 
 Formatting:
 
-- `clientName` = name entered by the client, truncated to 30 chars + `…`.
-- `serviceName` truncated to 30 chars + `…`.
+- `clientName` = name entered by the client (`bookedName` if present, else the client name), truncated to 30 code points + `…`.
+- `serviceName` truncated to 30 code points + `…`.
+- Truncation counts Unicode code points (a surrogate pair is never split): text of ≤ 30 code points is sent as is; longer text = first 30 code points + `…`. An emoji built from several code points (family, flag, skin tone, joined by U+200D) may be cut between its parts; the text stays valid and only looks incomplete. Accepted (TECH-25).
 - `date` in master locale, Asia/Baku: AZ `2 dekabr`, RU `2 декабря`, EN `2 December`; if the date is today — AZ «bu gün» · RU «сегодня» · EN «today»; tomorrow — «sabah» · «завтра» · «tomorrow».
 - `time` = `HH:mm` (24 h).
 - Example AZ: «Aysel · Manikür + Örtük · sabah, 14:30».
@@ -63,12 +64,13 @@ Lock screen (D-48): Android — `visibility = PRIVATE`; the exact rendering on a
 2. Sending is asynchronous and after commit; booking response never waits for FCM. A failed push never rolls back a booking.
 3. Retry on FCM 5xx / timeout / `UNAVAILABLE` / `INTERNAL`: 3 retries with delays 2 s, 10 s, 60 s; then drop and log `push_failed` (without token).
 4. FCM `UNREGISTERED` or `INVALID_ARGUMENT` (token) → delete the device row, no retry.
-5. Idempotency: one push per `appointmentId` per device (a replayed booking via `Idempotency-Key` does not push again).
+5. Idempotency: at most one push per `appointmentId` per device (a replayed booking via `Idempotency-Key` does not push again). Dedupe (rule 9) is a Redis key `push:booking:{appointmentId}:{deviceId}` set with `SET NX`, TTL 24 h, **before** the first attempt, so two deliveries of one event racing each other send once. The key is not removed after `push_failed`: a second delivery of the same event within 24 h sends nothing, so «zero successful pushes» is possible when all 4 attempts failed. Accepted (TECH-25): in R1 the event is published once after commit (in memory, no broker), so a second delivery does not happen in normal work. Redis unavailable at the claim → the push is sent anyway and `WARN push_dedupe_unavailable` is logged (a missed booking is worse than a rare duplicate).
 6. Logout (`POST /v1/auth/logout` with `deviceId`) and `DELETE /v1/devices/{id}` stop push to that device. Account deletion deletes all devices of the user (there is no password reset since D-56).
 7. No quiet hours in R1; the OS notification settings apply.
 8. Do not log FCM tokens, client names, or notification bodies. Log only `appointmentId`, device `id`, result code.
 9. Mobile on tap: opens appointment detail for `data.appointmentId` (after auth); if the appointment is not found (e.g. cancelled and the app is outdated) → opens Calendar on today.
 10. Mobile in foreground: shows an in-app banner with the same text and refreshes the calendar data.
+11. Latency targets (two metrics, both p95, measured on staging): **≤ 10 s from DB commit to FCM accept** (backend side: the FCM HTTP v1 call returned success; NOTIFY-02 rule 10) and **≤ 60 s from DB commit to the device** (end to end, includes FCM/APNs delivery which Sheasy does not control; push-matrix events table).
 
 ## Permission
 
