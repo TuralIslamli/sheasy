@@ -5,9 +5,18 @@ import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/time_wheel.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
-/// Working days + one start/end pair (A-onboarding §5; reused in UI-24).
+enum BreakError { order, outside }
+
+/// Working days + one start/end pair + the common break (A-onboarding §5).
 class WorkHours {
-  const WorkHours({required this.weekdays, required this.start, required this.end});
+  const WorkHours({
+    required this.weekdays,
+    required this.start,
+    required this.end,
+    this.breakOn = true,
+    this.breakStart = 780,
+    this.breakEnd = 840,
+  });
 
   /// Default: Mon–Sat, 10:00–19:00.
   static const initial =
@@ -20,13 +29,37 @@ class WorkHours {
   final int start;
   final int end;
 
-  bool get orderValid => start < end;
-  bool get isValid => weekdays.isNotEmpty && orderValid;
+  /// FB-12: the times are kept while the break is off.
+  final bool breakOn;
+  final int breakStart;
+  final int breakEnd;
 
-  WorkHours copyWith({Set<int>? weekdays, int? start, int? end}) => WorkHours(
-      weekdays: weekdays ?? this.weekdays,
-      start: start ?? this.start,
-      end: end ?? this.end);
+  bool get orderValid => start < end;
+
+  /// One cause, one message: not checked while days or hours are wrong.
+  BreakError? get breakError {
+    if (!breakOn || weekdays.isEmpty || !orderValid) return null;
+    if (breakStart >= breakEnd) return BreakError.order;
+    return start < breakStart && breakEnd < end ? null : BreakError.outside;
+  }
+
+  bool get isValid => weekdays.isNotEmpty && orderValid && breakError == null;
+
+  WorkHours copyWith({
+    Set<int>? weekdays,
+    int? start,
+    int? end,
+    bool? breakOn,
+    int? breakStart,
+    int? breakEnd,
+  }) =>
+      WorkHours(
+          weekdays: weekdays ?? this.weekdays,
+          start: start ?? this.start,
+          end: end ?? this.end,
+          breakOn: breakOn ?? this.breakOn,
+          breakStart: breakStart ?? this.breakStart,
+          breakEnd: breakEnd ?? this.breakEnd);
 
   static String hhmm(int minutes) =>
       '${(minutes ~/ 60).toString().padLeft(2, '0')}:${(minutes % 60).toString().padLeft(2, '0')}';
@@ -39,12 +72,14 @@ class WorkHours {
             'isWorking': true,
             'start': hhmm(start),
             'end': hhmm(end),
-            'breaks': <Object>[],
+            'breaks': [
+              if (breakOn) {'start': hhmm(breakStart), 'end': hhmm(breakEnd)}
+            ],
           }
       ];
 }
 
-enum _Field { start, end }
+enum _Field { start, end, breakStart, breakEnd }
 
 class WorkHoursPicker extends StatefulWidget {
   const WorkHoursPicker({
@@ -52,11 +87,15 @@ class WorkHoursPicker extends StatefulWidget {
     required this.value,
     required this.onChanged,
     this.enabled = true,
+    this.serverBreakError,
   });
 
   final WorkHours value;
   final ValueChanged<WorkHours> onChanged;
   final bool enabled;
+
+  /// `400 WORKING_HOURS_INVALID` about the break, until the next change.
+  final BreakError? serverBreakError;
 
   @override
   State<WorkHoursPicker> createState() => _WorkHoursPickerState();
@@ -64,6 +103,54 @@ class WorkHoursPicker extends StatefulWidget {
 
 class _WorkHoursPickerState extends State<WorkHoursPicker> {
   _Field? _open;
+  final _hoursWheelKey = GlobalKey();
+  final _cardKey = GlobalKey();
+
+  Duration get _resize => MediaQuery.of(context).disableAnimations
+      ? Duration.zero
+      : const Duration(milliseconds: 200);
+
+  BreakError? _breakError(WorkHoursPicker w) =>
+      w.value.breakOn ? w.serverBreakError ?? w.value.breakError : null;
+
+  @override
+  void didUpdateWidget(WorkHoursPicker old) {
+    super.didUpdateWidget(old);
+    // Only when it appears, so that the screen does not jump again (§5.5).
+    if (_breakError(old) == null && _breakError(widget) != null) {
+      _reveal(_cardKey);
+    }
+  }
+
+  /// Scrolls until the lower edge of [key] is above the bottom bar.
+  void _reveal(GlobalKey key) {
+    final duration = _resize;
+    Future<void>.delayed(duration, () {
+      if (!mounted) return;
+      WidgetsBinding.instance
+        ..addPostFrameCallback((_) {
+          final target = key.currentContext;
+          if (target == null || !target.mounted) return;
+          Scrollable.ensureVisible(target,
+              duration: duration,
+              alignmentPolicy:
+                  ScrollPositionAlignmentPolicy.keepVisibleAtEnd);
+        })
+        ..ensureVisualUpdate();
+    });
+  }
+
+  void _toggleField(_Field f) {
+    setState(() => _open = _open == f ? null : f);
+    if (_open != null) {
+      _reveal(f.index < _Field.breakStart.index ? _hoursWheelKey : _cardKey);
+    }
+  }
+
+  void _toggleBreak() {
+    if (_open == _Field.breakStart || _open == _Field.breakEnd) _open = null;
+    widget.onChanged(widget.value.copyWith(breakOn: !widget.value.breakOn));
+  }
 
   void _toggleDay(int d) {
     final days = {...widget.value.weekdays};
@@ -71,9 +158,19 @@ class _WorkHoursPickerState extends State<WorkHoursPicker> {
     widget.onChanged(widget.value.copyWith(weekdays: days));
   }
 
-  void _set(_Field f, int minutes) => widget.onChanged(f == _Field.start
-      ? widget.value.copyWith(start: minutes)
-      : widget.value.copyWith(end: minutes));
+  int _minutes(_Field f) => switch (f) {
+        _Field.start => widget.value.start,
+        _Field.end => widget.value.end,
+        _Field.breakStart => widget.value.breakStart,
+        _Field.breakEnd => widget.value.breakEnd,
+      };
+
+  void _set(_Field f, int minutes) => widget.onChanged(switch (f) {
+        _Field.start => widget.value.copyWith(start: minutes),
+        _Field.end => widget.value.copyWith(end: minutes),
+        _Field.breakStart => widget.value.copyWith(breakStart: minutes),
+        _Field.breakEnd => widget.value.copyWith(breakEnd: minutes),
+      });
 
   @override
   Widget build(BuildContext context) {
@@ -98,20 +195,22 @@ class _WorkHoursPickerState extends State<WorkHoursPicker> {
           ),
         );
 
-    Widget timeField(_Field f, String caption, int minutes) {
+    final breakError = _breakError(widget);
+
+    Widget timeField(_Field f, String block, String caption, bool bad) {
+      final minutes = _minutes(f);
       final active = _open == f;
-      final bad = f == _Field.end && !v.orderValid;
       final border = active ? t.borderFocus : bad ? t.statusError : t.borderStrong;
       return Expanded(
         child: Semantics(
           button: true,
-          label: '$caption ${WorkHours.hhmm(minutes)}',
+          // The block name tells the two «Başlama» apart.
+          label: '$block, ${caption.toLowerCase()} ${WorkHours.hhmm(minutes)}',
           excludeSemantics: true,
+          onTap: widget.enabled ? () => _toggleField(f) : null,
           child: InkWell(
             borderRadius: BorderRadius.circular(AppRadius.lg),
-            onTap: widget.enabled
-                ? () => setState(() => _open = active ? null : f)
-                : null,
+            onTap: widget.enabled ? () => _toggleField(f) : null,
             child: Container(
               constraints: const BoxConstraints(minHeight: AppSize.buttonHeight),
               padding: const EdgeInsets.symmetric(
@@ -138,11 +237,103 @@ class _WorkHoursPickerState extends State<WorkHoursPicker> {
       );
     }
 
+    Widget pair(_Field from, _Field to, String block, bool badFrom, bool badTo) =>
+        Row(children: [
+          timeField(from, block, l.onb_hours_start, badFrom),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.s2),
+            child: Text('–',
+                style:
+                    AppTextStyles.bodyMd().copyWith(color: t.textSecondary)),
+          ),
+          timeField(to, block, l.onb_hours_end, badTo),
+        ]);
+
     Widget wheel(_Field f) => TimeWheel(
           key: ValueKey(f),
-          minutes: f == _Field.start ? v.start : v.end,
+          minutes: _minutes(f),
           step: 15,
           onChanged: (m) => _set(f, m),
+        );
+
+    final open = widget.enabled ? _open : null;
+    final hoursWheel =
+        open == _Field.start || open == _Field.end ? open : null;
+    final breakWheel =
+        open == _Field.breakStart || open == _Field.breakEnd ? open : null;
+    final outside = breakError == BreakError.outside;
+
+    Widget breakBlock = Column(children: [
+      MergeSemantics(
+        child: InkWell(
+          onTap: widget.enabled ? _toggleBreak : null,
+          child: ConstrainedBox(
+            constraints:
+                const BoxConstraints(minHeight: AppSize.touchTargetMin),
+            child: Row(children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: t.bgAccentSubtle,
+                  borderRadius: BorderRadius.circular(AppRadius.md),
+                ),
+                child: Icon(LucideIcons.coffee,
+                    size: AppSize.iconMd, color: t.textAccent),
+              ),
+              const SizedBox(width: AppSpace.s3),
+              Expanded(
+                  child: Text(l.wh_common_break,
+                      style: AppTextStyles.labelLg()
+                          .copyWith(color: t.textPrimary))),
+              Switch(
+                value: v.breakOn,
+                onChanged: widget.enabled ? (_) => _toggleBreak() : null,
+                activeThumbColor: t.textOnAccent,
+                activeTrackColor: t.accentFill,
+                inactiveThumbColor: t.textOnAccent,
+                inactiveTrackColor: t.borderStrong,
+              ),
+            ]),
+          ),
+        ),
+      ),
+      if (v.breakOn) ...[
+        const SizedBox(height: AppSpace.s2),
+        pair(
+          _Field.breakStart,
+          _Field.breakEnd,
+          l.wh_common_break,
+          outside && v.start >= v.breakStart,
+          breakError == BreakError.order || (outside && v.breakEnd >= v.end),
+        ),
+        if (breakError == null)
+          Padding(
+            padding: const EdgeInsets.only(top: AppSpace.s1_5),
+            child: SizedBox(
+              width: double.infinity,
+              child: Text(l.onb_break_hint,
+                  style: AppTextStyles.caption()
+                      .copyWith(color: t.textSecondary)),
+            ),
+          )
+        else
+          error(outside ? l.wh_break_outside : l.err_break_order),
+        if (breakWheel != null) wheel(breakWheel),
+      ],
+    ]);
+    if (_resize != Duration.zero) {
+      breakBlock = AnimatedSize(
+          duration: _resize,
+          alignment: Alignment.topCenter,
+          child: breakBlock);
+    }
+
+    Widget dayChip(int d) => _DayChip(
+          label: short[d - 1],
+          semanticLabel: full[d - 1],
+          selected: v.weekdays.contains(d),
+          onTap: widget.enabled ? () => _toggleDay(d) : null,
         );
 
     return Column(
@@ -150,32 +341,50 @@ class _WorkHoursPickerState extends State<WorkHoursPicker> {
       children: [
         Text(upperFor(context, l.onb_days_label), style: label),
         const SizedBox(height: AppSpace.s2),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            for (var d = 1; d <= 7; d++)
-              _DayChip(
-                label: short[d - 1],
-                semanticLabel: full[d - 1],
-                selected: v.weekdays.contains(d),
-                onTap: widget.enabled ? () => _toggleDay(d) : null,
-              ),
-          ],
-        ),
+        // Narrower than seven chips (320 pt): a second line, never smaller.
+        LayoutBuilder(builder: (_, box) {
+          final chips = [for (var d = 1; d <= 7; d++) dayChip(d)];
+          return box.maxWidth < 7 * AppSize.touchTargetMin
+              ? Wrap(
+                  spacing: AppSpace.s1_5,
+                  runSpacing: AppSpace.s1_5,
+                  children: chips)
+              : Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: chips);
+        }),
         if (v.weekdays.isEmpty) error(l.err_no_days),
         const SizedBox(height: AppSpace.s5),
         Text(upperFor(context, l.onb_hours_label), style: label),
         const SizedBox(height: AppSpace.s2),
-        Row(children: [
-          timeField(_Field.start, l.onb_hours_start, v.start),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpace.s2),
-            child: Text('–', style: AppTextStyles.bodyMd().copyWith(color: t.textSecondary)),
-          ),
-          timeField(_Field.end, l.onb_hours_end, v.end),
-        ]),
+        pair(_Field.start, _Field.end, l.onb_hours_label, false,
+            !v.orderValid),
         if (!v.orderValid) error(l.err_hours_order),
-        if (_open != null && widget.enabled) wheel(_open!),
+        if (hoursWheel != null)
+          Padding(
+            key: _hoursWheelKey,
+            padding: const EdgeInsets.only(bottom: AppSpace.s3),
+            child: wheel(hoursWheel),
+          ),
+        SizedBox(height: hoursWheel == null ? AppSpace.s5 : AppSpace.s2),
+        // The bottom padding (here and at the wheel) is the 12 pt kept above
+        // the bar when scrolled to.
+        Padding(
+          key: _cardKey,
+          padding: const EdgeInsets.only(bottom: AppSpace.s3),
+          child: Material(
+            color: t.bgSurface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(AppRadius.lg),
+              side: BorderSide(color: t.borderDefault),
+            ),
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(AppSpace.s4, AppSpace.s2,
+                  AppSpace.s4, v.breakOn ? AppSpace.s3 : AppSpace.s2),
+              child: breakBlock,
+            ),
+          ),
+        ),
       ],
     );
   }

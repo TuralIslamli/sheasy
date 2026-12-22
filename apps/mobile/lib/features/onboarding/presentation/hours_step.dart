@@ -24,9 +24,15 @@ class HoursStep extends ConsumerStatefulWidget {
 class _HoursStepState extends ConsumerState<HoursStep> {
   var _hours = WorkHours.initial;
   bool _saving = false;
+  BreakError? _breakError;
 
   Future<void> _save() async {
-    setState(() => _saving = true);
+    // The snackbar's retry can come after an edit.
+    if (!_hours.isValid) return;
+    setState(() {
+      _saving = true;
+      _breakError = null;
+    });
     try {
       await ref
           .read(onboardingRepositoryProvider)
@@ -36,8 +42,18 @@ class _HoursStepState extends ConsumerState<HoursStep> {
       widget.onDone();
     } on ApiError catch (e) {
       if (!mounted) return;
-      setState(() => _saving = false);
-      showRetrySnack(context, e, _save);
+      // The server is the source of truth: its break errors go to the card.
+      final breakError = switch (
+          e.code == 'WORKING_HOURS_INVALID' ? (e.details?['reason']) : null) {
+        'break_outside_hours' => BreakError.outside,
+        'break_start_not_before_end' => BreakError.order,
+        _ => null,
+      };
+      setState(() {
+        _saving = false;
+        _breakError = breakError;
+      });
+      if (breakError == null) showRetrySnack(context, e, _save);
     }
   }
 
@@ -52,15 +68,20 @@ class _HoursStepState extends ConsumerState<HoursStep> {
       primaryLabel: l.onb_hours_save,
       busy: _saving,
       onBack: widget.onBack,
-      onPrimary: _hours.isValid ? _save : null,
+      onPrimary: _hours.isValid && _breakError == null ? _save : null,
       onSkip: widget.onDone,
       body: Column(children: [
         WorkHoursPicker(
           value: _hours,
           enabled: !_saving,
-          onChanged: (v) => setState(() => _hours = v),
+          serverBreakError: _breakError,
+          onChanged: (v) => setState(() {
+            _hours = v;
+            _breakError = null;
+          }),
         ),
-        const SizedBox(height: AppSpace.s5),
+        // 12 pt come with the picker: 20 in total (§5.1).
+        const SizedBox(height: AppSpace.s2),
         Container(
           padding: const EdgeInsets.symmetric(
               vertical: AppSpace.s3, horizontal: AppSpace.s4),

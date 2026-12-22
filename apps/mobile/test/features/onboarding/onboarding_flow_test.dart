@@ -309,10 +309,16 @@ void main() {
     }
 
     Future<void> wheelHours(WidgetTester tester, String field, int steps) async {
-      await tapText(tester, field);
+      // The first pair is the hours, the second the break.
+      Future<void> tapField() async {
+        await tester.tap(find.text(field).first);
+        await settle(tester, 6);
+      }
+
+      await tapField();
       await tester.drag(find.byType(CupertinoPicker).first, Offset(0, -36.0 * steps));
       await settle(tester, 8);
-      await tapText(tester, field); // close
+      await tapField(); // close
     }
 
     testWidgets('Mon–Fri 09:00–18:00 → PUT has 5 days', (tester) async {
@@ -322,6 +328,7 @@ void main() {
       await wheelHours(tester, 'Bitmə', -1); // 19 → 18
       expect(find.text('09:00'), findsOneWidget);
       expect(find.text('18:00'), findsOneWidget);
+      await tapText(tester, 'Ümumi fasilə'); // break off
       await tapText(tester, 'Saxla');
 
       final body = bodies(fake, 'PUT', '/v1/me/working-hours').single as Map;
@@ -385,7 +392,8 @@ void main() {
   });
 
   test('WorkHours.toWorkingDays: Mon–Fri 09:00–18:00', () {
-    const h = WorkHours(weekdays: {5, 1, 3, 2, 4}, start: 540, end: 1080);
+    const h = WorkHours(
+        weekdays: {5, 1, 3, 2, 4}, start: 540, end: 1080, breakOn: false);
     expect(h.toWorkingDays(), [
       for (var d = 1; d <= 5; d++)
         {'weekday': d, 'isWorking': true, 'start': '09:00', 'end': '18:00', 'breaks': []}
