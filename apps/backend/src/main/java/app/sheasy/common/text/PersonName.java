@@ -13,7 +13,7 @@ public final class PersonName {
     private static final Pattern LETTERS = Pattern.compile("^[\\p{L}][\\p{L} .'-]*$");
     // Client names (Leyla, Idrak, PR #200): U+200D only between emoji parts; Zalgo or a lone surrogate; visible characters.
     private static final Pattern EMOJI_ZWJ = Pattern.compile("[\\p{So}\\p{Sk}\\uFE0F]\\u200D(?=\\p{So})");
-    private static final Pattern NOT_TEXT = Pattern.compile("\\p{M}{5}|\\p{Cs}");
+    public static final Pattern NOT_TEXT = Pattern.compile("\\p{M}{5}|\\p{Cs}");
     private static final Pattern VISIBLE = Pattern.compile("[\\p{L}\\p{N}\\p{P}\\p{S}&&[^\\u2800]]");
 
     private PersonName() {

@@ -1,12 +1,14 @@
 package app.sheasy.booking;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 
 import app.sheasy.support.ErrorResponseContract;
 import app.sheasy.support.SpecSchemaContract;
 import com.fasterxml.jackson.databind.JsonNode;
+import java.time.Duration;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -75,18 +77,29 @@ class MasterAddressTest extends BookingTestBase {
         assertThat(confirmation.path("master").path("address").isNull()).isTrue();
     }
 
-    // Lengths are code points after normalization; the emoji is one code point and two chars.
+    // Lengths are code points after normalization; the emoji is one code point and two chars. The last one is a letter.
     @ParameterizedTest
     @CsvSource({"a, 4, too_short", "a, 201, too_long", "😀, 4, too_short", "😀, 201, too_long"})
     void lengthOutsideTheLimitsIsRejected(String unit, int count, String code) throws Exception {
-        assertRejected(master(), address(unit.repeat(count)), "address", code);
+        assertRejected(master(), address(unit.repeat(count - 1) + "a"), "address", code);
     }
 
     @ParameterizedTest
     @CsvSource({"a, 5", "a, 200", "😀, 5", "😀, 200"})
     void lengthAtTheLimitsIsSaved(String unit, int count) throws Exception {
-        assertThat(profile(patchProfile(master(), address(unit.repeat(count)))).path("address").asText())
-                .isEqualTo(unit.repeat(count));
+        String value = unit.repeat(count - 1) + "a";
+        assertThat(profile(patchProfile(master(), address(value))).path("address").asText()).isEqualTo(value);
+    }
+
+    /** Leyla F-1: NFC is quadratic on combining marks of alternating classes; the raw length is checked before it. */
+    @Test
+    void hugeRunOfCombiningMarksIsRejectedFast() throws Exception {
+        Master m = master();
+        String huge = "a" + "\u0301\u0327".repeat(60_000);
+        me(m); // warm-up
+        assertTimeout(Duration.ofSeconds(2), () -> assertRejected(m, address(huge), "address", "too_long"));
+        assertRejected(m, address("Bakı " + " ".repeat(996)), "address", "too_long"); // 1001 raw
+        assertThat(profile(patchProfile(m, address("Bakı 1" + " ".repeat(994)))).path("address").asText()).isEqualTo("Bakı 1");
     }
 
     @Test
@@ -101,9 +114,26 @@ class MasterAddressTest extends BookingTestBase {
 
     @ParameterizedTest
     @ValueSource(strings = {"Nizami\u200B küç", "Nizami\u200D küç", "Nizami\u00AD küç", "Nizami\u202E küç", "Nizami\uFEFF küç",
-            "Nizami\u3164 küç", "Nizami\u0000 küç", "Nizami\u0007 küç", "ww\u200Dw.fake.az"})
+            "Nizami\u3164 küç", "Nizami\u034F küç", "Nizami\uDB40\uDD00 küç", "Nizami\u0000 küç", "Nizami\u0007 küç", "ww\u200Dw.fake.az"})
     void invisibleAndControlCharactersAreFormat(String value) throws Exception {
         assertRejected(master(), address(value), "address", "format");
+    }
+
+    /** Leyla F-5: Zalgo, lone surrogates and values without a letter or digit. */
+    @ParameterizedTest
+    @ValueSource(strings = {".....", "\u2800\u2800\u2800\u2800\u2800", "😀😀😀😀😀", "№ — ( )"})
+    void valueWithoutALetterOrDigitIsFormat(String value) throws Exception {
+        assertRejected(master(), address(value), "address", "format");
+    }
+
+    @Test
+    void zalgoAndLoneSurrogateAreFormat() throws Exception {
+        assertRejected(master(), address("Nizami" + "\u0301".repeat(150)), "address", "format");
+        String escaped = "{\"address\":\"Nizami \\uD800 12\"}"; // JSON escape: UTF-8 cannot carry a lone surrogate
+        MvcResult result = mvc.perform(patch("/v1/me/profile").header(HttpHeaders.AUTHORIZATION, "Bearer " + token(master()))
+                .contentType(MediaType.APPLICATION_JSON).content(escaped)).andReturn();
+        assertThat(result.getResponse().getStatus()).isEqualTo(400);
+        assertThat(result.getResponse().getContentAsString()).contains("\"field\":\"address\"", "\"code\":\"format\"");
     }
 
     @Test
@@ -113,9 +143,23 @@ class MasterAddressTest extends BookingTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"https://fake.az", "ftp://x filial", "www.fake-bank.az filial", "filial WwW.fake.az", "ｗｗｗ．fake.az"})
+    @ValueSource(strings = {"https://fake.az", "ftp://x filial", "www.fake-bank.az filial", "filial WwW.fake.az", "ｗｗｗ．fake.az", "www\uFE0F.fake.az"})
     void linksAreRejected(String value) throws Exception {
         assertRejected(master(), address(value), "address", "pattern");
+    }
+
+    /** Leyla F-6: emails, usernames, phone and card numbers (9 or more digits). */
+    @ParameterizedTest
+    @ValueSource(strings = {"Nizami 5, usta@mail.az", "Instagram ＠usta", "Zəng: (050) 123-45-67", "+994 50 123 45 67",
+            "Kart 4169 7388 1234 5678", "050–123–45–67", "０５０ １２３ ４５ ６７", "123456789", "203-205 1010", "5\uFE0F\u20E3 0501234567"})
+    void contactsAndNumbersAreRejected(String value) throws Exception {
+        assertRejected(master(), address(value), "address", "pattern");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"203-205, 1010", "203-205 10", "Nizami 12345678", "AZ1000, Nizami küç. 203/205, mənzil 14, blok 2", "28 May m/st, ev 12 (3)"})
+    void ordinaryNumbersAreSaved(String value) throws Exception {
+        assertThat(profile(patchProfile(master(), address(value))).path("address").asText()).isEqualTo(value);
     }
 
     @Test
@@ -159,6 +203,19 @@ class MasterAddressTest extends BookingTestBase {
             assertThat(page.path("address").isNull()).isTrue();
         }
         assertThat(created(book(m, body(m, WEDNESDAY_10))).path("master").path("address").asText()).isEqualTo(MARKER);
+    }
+
+    /** Leyla F-9: a page without online booking hides the address, as it hides the services. */
+    @Test
+    void publicAddressIsHiddenWhileOnlineBookingIsOff() throws Exception {
+        Master m = master();
+        profile(patchProfile(m, Map.of("address", MARKER, "addressVisibility", "public", "bookingEnabled", false)));
+        JsonNode page = publicPage(m);
+        assertThat(page.path("bookingAvailable").asBoolean()).isFalse();
+        assertThat(page.path("address").isNull()).isTrue();
+        assertThat(me(m).path("address").asText()).isEqualTo(MARKER);
+        profile(patchProfile(m, Map.of("bookingEnabled", true)));
+        assertThat(publicPage(m).path("address").asText()).isEqualTo(MARKER);
     }
 
     @Test
