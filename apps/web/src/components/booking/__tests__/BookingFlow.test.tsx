@@ -303,6 +303,40 @@ describe('BookingFlow', () => {
     expect(screen.getByRole('button', { name: 'Davam et' })).toBeDisabled();
   });
 
+  it.each([
+    ['a network error', new TypeError('Failed to fetch')],
+    ['a 502 without JSON', new ApiError(502, 'INTERNAL_ERROR')],
+  ])(
+    'SLOT_UNAVAILABLE after %s suggests calling the master and stays on the form (TECH-22)',
+    async (_label, firstError) => {
+      fetchSlots.mockImplementation(slotsImpl);
+      createBooking
+        .mockRejectedValueOnce(firstError)
+        .mockRejectedValueOnce(new ApiError(409, 'SLOT_UNAVAILABLE'));
+      renderWithIntl(<BookingFlow master={master} />);
+      await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
+      await userEvent.click(await screen.findByRole('option', { name: '12:00' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Davam et' }));
+      await screen.findByText('Məlumatlarınız');
+      await userEvent.type(screen.getByLabelText('Telefon nömrəsi'), '501234567');
+      await userEvent.click(screen.getByRole('checkbox'));
+      await userEvent.click(
+        screen.getByRole('button', { name: 'Qeydiyyatı təsdiqlə' }),
+      );
+      await userEvent.click(await screen.findByRole('button', { name: 'Yenidən cəhd et' }));
+
+      expect(
+        await screen.findByText(/ustaya zəng edin/),
+      ).toBeInTheDocument();
+      expect(screen.getByText('Məlumatlarınız')).toBeInTheDocument();
+      expect(
+        screen.queryByText('Bu vaxt artıq tutulub. Başqa vaxt seçin'),
+      ).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Qeydiyyatı təsdiqlə' })).toBeDisabled();
+      expect(createBooking).toHaveBeenCalledTimes(2);
+    },
+  );
+
   it('browser Back from step 3 returns to step 2 with the service and slot kept', async () => {
     fetchSlots.mockImplementation(slotsImpl);
     renderWithIntl(<BookingFlow master={master} />);

@@ -95,6 +95,9 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
   // Idempotency key is stable per (service, slot, phone) attempt; reused on
   // retry after a network error, regenerated on a fresh attempt.
   const idempotencyKey = useRef<string | null>(null);
+  // TECH-22: an earlier attempt for this slot ended without an answer
+  // (network / 5xx), so the booking may already exist on the server.
+  const unansweredAttempt = useRef(false);
 
   // Auto-dismiss the slot-taken toast after a few seconds.
   useEffect(() => {
@@ -154,6 +157,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
     setBanner(null);
     setSlotTakenToast(false);
     idempotencyKey.current = newIdempotencyKey();
+    unansweredAttempt.current = false;
     goTo(3);
   };
 
@@ -200,6 +204,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
       }
       // New top-level screen; a fresh key for any future attempt.
       idempotencyKey.current = null;
+      unansweredAttempt.current = false;
     } catch (err) {
       handleError(err);
     } finally {
@@ -208,9 +213,16 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
   };
 
   const handleError = (err: unknown) => {
+    const unanswered = !(err instanceof ApiError) || err.httpStatus >= 500;
     if (err instanceof ApiError) {
       switch (err.code) {
         case 'SLOT_UNAVAILABLE':
+          if (unansweredAttempt.current) {
+            // Likely the client's own booking (replay key expired, BOOKING-02
+            // QA): stay here and suggest calling the master, not re-booking.
+            setBanner('maybe_booked');
+            return;
+          }
           // Slot just taken: back to step 2 with a toast and a fresh fetch.
           setSlotTakenToast(true);
           setSlot(null);
@@ -234,10 +246,12 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
         default:
           setBanner('network');
           idempotencyKey.current = newIdempotencyKey();
+          if (unanswered) unansweredAttempt.current = true;
           return;
       }
     }
     // Network / 5xx: keep the same Idempotency-Key for retry.
+    unansweredAttempt.current = true;
     setBanner('network');
   };
 

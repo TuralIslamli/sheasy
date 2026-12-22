@@ -47,6 +47,7 @@
   },
   "errors": {
     "limit_generic": "Qeyd limiti keçilib. Əlavə qeyd üçün ustaya zəng edin",
+    "maybe_booked": "Bu vaxt artıq tutulub. Ola bilsin, qeydiniz artıq alınıb — dəqiqləşdirmək üçün ustaya zəng edin",
     "captcha_failed": "Yoxlama alınmadı. Yenidən cəhd edin",
     "error_generic": "Xəta baş verdi. Yenidən cəhd edin",
     "unavailable": "Usta hazırda online qeyd qəbul etmir"

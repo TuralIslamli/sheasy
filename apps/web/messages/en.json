@@ -47,6 +47,7 @@
   },
   "errors": {
     "limit_generic": "Booking limit reached. Call the master to book",
+    "maybe_booked": "This time is already taken. Your booking may have gone through — call the master to check",
     "captcha_failed": "Verification failed. Try again",
     "error_generic": "Something went wrong. Try again",
     "unavailable": "The master is not accepting online bookings right now"

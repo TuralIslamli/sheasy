@@ -15,7 +15,12 @@ import {
 import { TurnstileWidget } from './TurnstileWidget';
 import { ActionBar, ctaClass } from './ActionBar';
 
-export type SubmitBanner = 'limit' | 'captcha_failed' | 'network' | null;
+export type SubmitBanner =
+  | 'limit'
+  | 'captcha_failed'
+  | 'network'
+  | 'maybe_booked'
+  | null;
 
 interface Props {
   service: PublicService;
@@ -60,7 +65,8 @@ export function BookingForm({
   const values: BookingFormValues = { name, national, consent };
   const errors = validateBookingForm(values);
   const formValid = isBookingFormValid(values);
-  const ctaDisabled = submitting || !formValid || banner === 'limit';
+  const blocked = banner === 'limit' || banner === 'maybe_booked';
+  const ctaDisabled = submitting || !formValid || blocked;
   const showErrors = touched;
 
   const handleSubmit = () => {
@@ -73,7 +79,7 @@ export function BookingForm({
 
   // Disabled CTA says what is missing (FB-08).
   const hint =
-    submitting || banner === 'limit' || formValid
+    submitting || blocked || formValid
       ? undefined
       : errors.phone && errors.consent
         ? t('form.hint_phone_consent')
@@ -265,6 +271,9 @@ export function BookingForm({
         )}
         {banner === 'limit' && (
           <Banner icon="alert" text={t('errors.limit_generic')} />
+        )}
+        {banner === 'maybe_booked' && (
+          <Banner icon="alert" text={t('errors.maybe_booked')} />
         )}
         {banner === 'network' && (
           <Banner icon="wifi" text={t('errors.error_generic')} />
