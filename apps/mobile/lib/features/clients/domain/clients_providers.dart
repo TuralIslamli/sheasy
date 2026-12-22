@@ -24,10 +24,12 @@ class ClientsList {
 
 /// Pages of 20, `lastActivityAt` desc (server order). A new query reloads
 /// from page 0 and the previous list stays on screen until it arrives.
-final clientsListProvider =
-    AsyncNotifierProvider<ClientsListNotifier, ClientsList>(ClientsListNotifier.new);
+/// autoDispose, like the appointments: the list goes with the signed-in
+/// screens, so the next account never sees it while its own list loads.
+final clientsListProvider = AsyncNotifierProvider.autoDispose<ClientsListNotifier,
+    ClientsList>(ClientsListNotifier.new);
 
-class ClientsListNotifier extends AsyncNotifier<ClientsList> {
+class ClientsListNotifier extends AutoDisposeAsyncNotifier<ClientsList> {
   int _next = 1;
 
   @override

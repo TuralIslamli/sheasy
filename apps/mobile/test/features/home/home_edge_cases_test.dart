@@ -100,6 +100,8 @@ void main() {
     ]);
     await pumpHome(tester, api);
     await tester.tap(closeOf('a'));
+    // After a close the block ignores taps for a moment (double-tap guard).
+    await tester.pump(const Duration(seconds: 1));
     await tester.tap(closeOf('b'));
     await tester.pumpAndSettle();
     expect(api.statusBodies(), hasLength(2));

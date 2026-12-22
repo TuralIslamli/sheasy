@@ -2,14 +2,18 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
+import 'package:sheasy/core/api/api_models.dart' show AuthSessionResponse;
+import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/core/widgets/state_message.dart';
+import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/calendar_screen.dart';
 import 'package:sheasy/features/home/presentation/home_screen.dart';
 import 'package:sheasy/features/home/presentation/widgets/today_summary_card.dart';
 
+import '../../core/api/fake_backend.dart' show tokens;
 import '../../test_me.dart';
 import '../calendar/appointments_harness.dart';
 
@@ -93,6 +97,38 @@ void main() {
       expect(find.byKey(const ValueKey('p-yesterday')), findsOneWidget);
       // Closed today → «Məbləğ» grows.
       expect(inSummary('40,50'), findsOneWidget);
+    });
+
+    testWidgets(
+        'a double tap closes one appointment, a tap a second later the next '
+        '(Idrak: the list moves up under the finger)', (tester) async {
+      final api = AppointmentsApi(unclosedItems());
+      await pumpScreen(tester,
+          api: api,
+          overrides: [bookedMe],
+          size: tall,
+          home: HomeScreen(clock: clock));
+      List<String> closed() => [
+            for (final r in api.fake.requests)
+              if (r.method == 'POST' && r.uri.pathSegments.last == 'status')
+                r.uri.pathSegments[2],
+          ];
+      final spot = tester.getCenter(completeOn('p-today'));
+
+      await tester.tapAt(spot);
+      await tester.pump(const Duration(milliseconds: 300));
+      // «p-today» is closed and «p-yesterday» has moved up under the finger.
+      expect(tester.getCenter(completeOn('p-yesterday')), spot);
+      await tester.tapAt(spot); // 300 ms after the first tap
+      // Long enough for a request to go out (Dio runs on zero-length timers).
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(closed(), ['p-today']);
+      expect(completeOn('p-yesterday'), findsOneWidget);
+
+      await tester.pump(const Duration(milliseconds: 600)); // 1 s after the first
+      await tester.tapAt(spot);
+      await settle(tester);
+      expect(closed(), ['p-today', 'p-yesterday']);
     });
 
     testWidgets('renders in the light theme too', (tester) async {
@@ -270,14 +306,78 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await settle(tester);
 
-      expect(find.text('İnternet bağlantısı yoxdur'), findsOneWidget);
+      // The global strip says «offline»; the notice says what that means.
+      expect(find.text('Məlumatlar köhnə ola bilər'), findsOneWidget);
       expect(inSummary('40,50'), findsOneWidget);
       expect(find.byType(StateMessage), findsNothing);
 
       api.offline = false;
       await tester.tap(find.text('Yenidən cəhd et'));
       await tester.pumpAndSettle();
-      expect(find.text('İnternet bağlantısı yoxdur'), findsNothing);
+      expect(find.text('Məlumatlar köhnə ola bilər'), findsNothing);
     });
+  });
+
+  testWidgets(
+      'account switch: B never sees A\'s appointments, '
+      'neither while loading nor after a failed load (Leyla, PR #201)',
+      (tester) async {
+    final api = AppointmentsApi([
+      // A's: today later (Home «Gözləyən» + Calendar) and yesterday unclosed.
+      appt(
+          id: 'a-next',
+          startsAt: '2026-06-05T10:00:00Z',
+          endsAt: '2026-06-05T11:00:00Z',
+          clientName: 'Aysel A'),
+      appt(
+          id: 'a-open',
+          startsAt: '2026-06-04T07:00:00Z',
+          endsAt: '2026-06-04T08:00:00Z',
+          clientName: 'Leyla A'),
+    ]);
+    final signedIn = ValueNotifier(true);
+    addTearDown(signedIn.dispose);
+    await pumpScreen(tester,
+        api: api,
+        overrides: [bookedMe],
+        size: const Size(390, 2400),
+        home: ValueListenableBuilder<bool>(
+          valueListenable: signedIn,
+          builder: (_, on, __) => on
+              ? Column(children: [
+                  Expanded(
+                      child: HomeScreen(clock: clock)),
+                  Expanded(child: CalendarScreen(clock: clock)),
+                ])
+              : const SizedBox.shrink(),
+        ));
+    expect(find.text('Aysel A'), findsNWidgets(2)); // Home and Calendar
+    expect(find.text('Leyla A'), findsOneWidget); // «Bağlanmamış qeydlər»
+    final container =
+        ProviderScope.containerOf(tester.element(find.byType(HomeScreen)));
+
+    // A logs out: Sign-in replaces the signed-in screens.
+    signedIn.value = false;
+    await tester.pumpAndSettle();
+    await container.read(sessionProvider.notifier).signOutLocally();
+
+    // B signs in on the same phone, without network.
+    api.offline = true;
+    await container.read(completeSignInProvider)(
+        'b@sheasy.az',
+        AuthSessionResponse.fromJson(
+            {...tokens('acc-b', 'ref-b'), 'isNewUser': false}));
+    signedIn.value = true;
+
+    await tester.pump(); // B's first frame: loading
+    expect(find.text('Aysel A'), findsNothing);
+    expect(find.text('Leyla A'), findsNothing);
+
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle(); // B's load failed
+    expect(find.text('Aysel A'), findsNothing);
+    expect(find.text('Leyla A'), findsNothing);
+    expect(find.text('İnternet bağlantısı yoxdur'), findsOneWidget); // Home
+    expect(find.text('Yüklənmədi'), findsOneWidget); // Calendar
   });
 }
