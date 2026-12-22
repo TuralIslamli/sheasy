@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/navigation/main_tab.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/state_message.dart';
@@ -66,6 +67,9 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
     final t = context.tokens;
     final list = ref.watch(clientsListProvider);
     final query = ref.watch(clientsQueryProvider);
+    onBackOnline(ref, () {
+      if (ref.read(clientsListProvider).hasError) ref.invalidate(clientsListProvider);
+    });
 
     // AC: the first page loads whenever the tab opens.
     ref.listen<int>(mainTabIndexProvider, (prev, next) {

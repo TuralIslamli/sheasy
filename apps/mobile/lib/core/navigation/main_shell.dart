@@ -35,7 +35,8 @@ class MainShell extends ConsumerStatefulWidget {
 }
 
 /// Opened without `/v1/me` (no answer at the start or after sign-in), it asks
-/// again until the profile is in (TECH-60).
+/// again until the profile is in; while offline it checks for the server, and
+/// the screens reload what failed ([onBackOnline]) (TECH-60).
 class _MainShellState extends ConsumerState<MainShell> {
   static const _retryEvery = Duration(seconds: 10);
   late final Timer _retry;
@@ -45,7 +46,7 @@ class _MainShellState extends ConsumerState<MainShell> {
     super.initState();
     _retry = Timer.periodic(_retryEvery, (_) {
       final app = WidgetsBinding.instance.lifecycleState;
-      if (app == null || app == AppLifecycleState.resumed) _loadMissingMe();
+      if (app == null || app == AppLifecycleState.resumed) _tick();
     });
   }
 
@@ -55,9 +56,18 @@ class _MainShellState extends ConsumerState<MainShell> {
     super.dispose();
   }
 
+  void _tick() {
+    if (ref.read(currentMeProvider) == null) return _loadMissingMe();
+    // Not through [meProvider]: a failed check must not put it in error.
+    if (ref.read(offlineProvider)) {
+      ref.read(apiClientProvider).get<Object>('/v1/me').ignore();
+    }
+  }
+
   void _loadMissingMe() {
-    if (ref.read(currentMeProvider) != null) return _retry.cancel();
-    if (!ref.read(meProvider).isLoading) ref.invalidate(meProvider);
+    if (ref.read(currentMeProvider) == null && !ref.read(meProvider).isLoading) {
+      ref.invalidate(meProvider);
+    }
   }
 
   /// What the start would have done with this answer, had it come in time.
@@ -74,10 +84,7 @@ class _MainShellState extends ConsumerState<MainShell> {
   @override
   Widget build(BuildContext context) {
     ref.listen(currentMeProvider, (_, me) => _onMe(me));
-    // Another request got through: the server answers again.
-    ref.listen(offlineProvider, (was, offline) {
-      if (was == true && !offline) _loadMissingMe();
-    });
+    onBackOnline(ref, _loadMissingMe);
     final index = ref.watch(mainTabIndexProvider);
 
     return Scaffold(

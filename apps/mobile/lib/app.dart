@@ -61,10 +61,6 @@ class _Root extends ConsumerStatefulWidget {
 }
 
 class _RootState extends ConsumerState<_Root> {
-  /// How long the start waits for `/v1/me`, counted from the launch (the
-  /// splash itself takes 2.7 s).
-  static const _limit = Duration(seconds: 4);
-
   Widget? _start;
   bool _splashDone = false;
 
@@ -88,7 +84,7 @@ class _RootState extends ConsumerState<_Root> {
       return const SignInScreen(); // unreadable tokens cannot sign anyone in
     }
     try {
-      final me = await ref.read(meProvider.future).timeout(_limit);
+      final me = await ref.read(meProvider.future).timeout(meLimit);
       await ref.read(localeProvider.notifier).adoptAccountLocale(me.locale);
       if (me.profile.onboardingCompletedAt == null) return const OnboardingFlow();
     } catch (_) {}

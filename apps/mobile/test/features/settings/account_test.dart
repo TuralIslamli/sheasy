@@ -38,6 +38,12 @@ class SpyCache extends NoDiskCache {
   Future<void> wipe() async => wipes++;
 }
 
+/// The phone cannot delete the cache.
+class _BrokenCache extends SpyCache {
+  @override
+  Future<void> wipe() async => throw StateError('disk');
+}
+
 Map<String, Object> _challenge(String id) =>
     {'challengeId': id, 'expiresInSeconds': 600, 'resendAvailableInSeconds': 60};
 
@@ -114,8 +120,8 @@ class AccountApi {
 }
 
 Future<SpyCache> pumpAccount(WidgetTester tester, AccountApi api,
-    {Widget home = const Scaffold(body: SettingsScreen())}) async {
-  final cache = SpyCache();
+    {Widget home = const Scaffold(body: SettingsScreen()), SpyCache? disk}) async {
+  final cache = disk ?? SpyCache();
   await pumpAuth(tester, api.fake,
       home: home,
       secure: _session,
@@ -329,8 +335,9 @@ void main() {
   });
 
   group('delete account', () {
-    Future<SpyCache> openDelete(WidgetTester tester, AccountApi api) async {
-      final cache = await pumpAccount(tester, api);
+    Future<SpyCache> openDelete(WidgetTester tester, AccountApi api,
+        {SpyCache? disk}) async {
+      final cache = await pumpAccount(tester, api, disk: disk);
       await tapText(tester, 'Hesabı sil');
       return cache;
     }
@@ -371,6 +378,17 @@ void main() {
       expect(cache.wipes, 1);
       expect(await _stored('sheasy_refresh_token'), isNull);
       expect(await _stored('sheasy_last_email'), isNull);
+      await drain(tester);
+    });
+
+    testWidgets('the wipe fails on the phone → error_generic, no endless '
+        'spinner', (tester) async {
+      await openDelete(tester, AccountApi(), disk: _BrokenCache());
+      await tapText(tester, 'Kodu göndər');
+      await enterCode(tester, '123456');
+      await tapText(tester, 'Hesabı həmişəlik sil');
+      expect(find.text(_l.error_generic), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
       await drain(tester);
     });
 
