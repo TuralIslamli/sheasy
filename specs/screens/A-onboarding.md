@@ -1,6 +1,6 @@
 # A — Onboarding: Sector, «Adınız» (name + phone), «İş saatları», Welcome
 
-Status: for approval (Nigar) · Author: Aleksandra · 04.12.2026 · Task: UI-22 (MOB-05) · Decisions: D-20 (onboarding steps), D-56 (sign-in without password, contact phone not verified), D-88 (calm style of A2-sign-in), D-91 (onboarding in the A2-sign-in style, 3-dot progress, phone on the name step, Sector added), D-26 (gradient only for the brand), D-21 (light + dark)
+Status: for approval (Nigar) · Author: Aleksandra · 04.12.2026 (§10 items 1–3 closed by Sergei 22.12.2026, DOC-03) · Task: UI-22 (MOB-05) · Decisions: D-20 (onboarding steps), D-56 (sign-in without password, contact phone not verified), D-88 (calm style of A2-sign-in), D-91 (onboarding in the A2-sign-in style, 3-dot progress, phone on the name step, Sector added), D-26 (gradient only for the brand), D-21 (light + dark)
 **Source: prototype `docs/design/prototypes/mobile-r1/index.html?screen=sector|onbname|onbhours|welcome`** (all states, light / dark). Not in Figma. The old Figma registration frames (gradient header, 6 dots) are obsolete for these screens.
 One variant: these screens already exist and are being changed (D-19, D-91).
 
@@ -178,6 +178,6 @@ All colours from tokens in both themes (prototype `theme=dark|light`). iOS and A
 
 ## 10. Open questions
 
-1. UI-22 «Components» says the email flow has 5 dots (email, code, sector, name, hours). D-91 sets 3 dots for every method. Sergei to update UI-22; this spec follows D-91.
-2. `err_phone_not_allowed` in release-1 §9 («Yalnız Azərbaycan mobil nömrələri qəbul edilir») conflicts with the contact-phone rule «landlines allowed» (§6.1 rule 2) if it were used here. This screen does not use it (uses `err_phone_incomplete` / `err_phone_invalid`). Nigar / Sergei: confirm `err_phone_not_allowed` is only for client phones.
-3. New keys in §7 need to be added to release-1 §9 and UI-22 (outside the design write zone) — Sergei.
+1. ~~UI-22 5 dots for the email flow~~ — **closed** 22.12.2026: UI-22 updated to 3 dots for every method (D-91).
+2. `err_phone_not_allowed` in release-1 §9 («Yalnız Azərbaycan mobil nömrələri qəbul edilir») conflicts with the contact-phone rule «landlines allowed» (§6.1 rule 2) if it were used here. This screen does not use it (uses `err_phone_incomplete` / `err_phone_invalid`). **Closed** 22.12.2026: `err_phone_not_allowed` is only for client phones (`PHONE_NOT_ALLOWED` exists only on the online booking `clientPhone`, OpenAPI 0.4.0+); release-1 §9 key notes and UI-22 rule 6 say so.
+3. ~~New keys in release-1 §9 and UI-22~~ — **closed** 22.12.2026: added (DOC-03).

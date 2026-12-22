@@ -1,6 +1,6 @@
 # Release 1 (R1) — Specification
 
-Status: draft for review · Author: Sergei (System & Business Analyst) · Created 2026-11-28 · Updated 2026-11-29 (D-56…D-60; security review of passwordless sign-in F-01…F-14, `docs/security/R1-auth-passwordless-review.md`, accepted by Nigar)
+Status: draft for review · Author: Sergei (System & Business Analyst) · Created 2026-11-28 · Updated 2026-11-29 (D-56…D-60; security review of passwordless sign-in F-01…F-14, `docs/security/R1-auth-passwordless-review.md`, accepted by Nigar) · Updated 2026-12-22 (§6.4 rule 5a D-83 and rule 8 as built; §6.5 rule 1, §6.11 rules 4 and 9, §6.13 rule 1 — person-name rule D-123; §6.9.2–§6.9.3 days-off PATCH and conflicts range; §6.15 rule 4 as built; §6.20 rule 4 and diagram — D-84; §9 keys of A2-sign-in, A-onboarding, `weekday_full_names`, key notes)
 Backlog: `docs/product/backlog.md` → R1-01 · Product vision: `docs/product/vision.md`
 Decisions applied: D-20, D-25, D-28…D-35, D-41, D-43 (schedule), D-44 (client never cancels), D-45 (no commercial limits), D-46 (immediate deletion), D-47 (domain `sheasy.az`), D-48 (security review R1-02), **D-56 (sign-in by email code, Google, Apple; no SMS, no password), D-57 + D-60 («Zəng et» / «Mesaj» → WhatsApp with a reminder text), D-58 (no closed beta, iOS + Android at once), D-59 (business workspace, entitlements, events)** — `docs/product/decisions.md`. D-22 (password rules) and D-03 (SMS OTP 5 min) no longer apply (replaced by D-56). Security requirements: `docs/SECURITY.md`, reviews `docs/security/R1-spec-review.md` and `docs/security/R1-auth-passwordless-review.md`.
 
@@ -769,6 +769,13 @@ sequenceDiagram
 | `code_title` | Kodu daxil edin | Введите код | Enter the code |
 | `code_sent_to` | {email} ünvanına göndərilən 6 rəqəmli kodu daxil edin | Введите 6-значный код, отправленный на {email} | Enter the 6-digit code sent to {email} |
 | `code_check_spam` | Məktub gəlmədi? «Spam» qovluğunu yoxlayın | Письма нет? Проверьте папку «Спам» | No email? Check your Spam folder |
+| `auth_slogan` | Siz — peşəkar. Qalanı bizdə. | Вы — профессионал. Остальное — на нас. | You're the pro. We handle the rest. |
+| `email_label` | E-poçt | E-mail | Email |
+| `email_placeholder` | ad@nümunə.az | имя@пример.az | name@example.az |
+| `retry_in` | {time} sonra yenidən cəhd edin | Повторите через {time} | Try again in {time} |
+| `err_otp_attempts_left` | Kod yanlışdır. {count} cəhd qaldı | Неверный код. Осталось попыток: {count} | Incorrect code. {count, plural, one{1 attempt} other{# attempts}} left |
+| `a11y_loading` | Yüklənir | Загрузка | Loading |
+| `a11y_verifying` | Yoxlanılır | Проверяем | Checking |
 | `code_resend` | Kodu yenidən göndər | Отправить код снова | Resend code |
 | `code_resend_in` | {seconds} san sonra yenidən göndərmək olar | Повторно можно через {seconds} с | You can resend in {seconds} s |
 | `code_change_email` | E-poçtu dəyiş | Изменить e-mail | Change email |
@@ -803,12 +810,43 @@ sequenceDiagram
 | `email_private_relay` | Apple-ın gizli ünvanı | Скрытый адрес Apple | Apple private address |
 | `onb_phone_label` | Telefon nömrəniz | Ваш номер телефона | Your phone number |
 | `onb_phone_hint` | Müştərilər qeydiyyatdan sonra bu nömrəyə zəng edəcək | Клиенты будут звонить на этот номер после записи | Clients will call this number after booking |
+| `a11y_step` | Addım {n} / {total} | Шаг {n} из {total} | Step {n} of {total} |
+| `onb_sector_title` | İxtisasınız nədir? | Ваша специализация? | Your specialization? |
+| `onb_sector_hint` | İşlədiyiniz sahələri seçin. Online qeyd səhifənizdə göstəriləcək | Выберите сферы, в которых работаете. Они будут на странице онлайн-записи | Choose the areas you work in. They will appear on your booking page |
+| `onb_sector_save` | Saxla və davam et | Сохранить и продолжить | Save and continue |
+| `skip` | Keç | Пропустить | Skip |
+| `onb_name_title` | Adınız | Ваше имя | Your name |
+| `onb_name_sub` | Online qeyd səhifənizdə və salamlamada göstərilir | Показывается на странице онлайн-записи и в приветствии | Shown on your booking page and in the greeting |
+| `onb_name_label` | Ad və soyad | Имя и фамилия | Full name |
+| `onb_name_placeholder` | Məs.: Aynur Məmmədova | Напр.: Айнур Мамедова | E.g.: Aynur Mammadova |
+| `onb_name_hint` | Müştərilər sizi bu adla görəcək | Клиенты увидят вас под этим именем | Clients will see you by this name |
+| `err_name_invalid` | Ad 2–60 hərfdən ibarət olmalıdır | Имя: от 2 до 60 букв | Name must be 2–60 letters |
+| `err_phone_incomplete` | Nömrə 9 rəqəmdən ibarət olmalıdır | Номер должен состоять из 9 цифр | The number must have 9 digits |
+| `err_phone_invalid` | Bu nömrəni yadda saxlamaq olmur. Yoxlayıb yenidən cəhd edin | Не удаётся сохранить этот номер. Проверьте и попробуйте снова | This number can't be saved. Check it and try again |
+| `onb_continue` | Davam et | Продолжить | Continue |
+| `onb_hours_title` | İş saatları | Рабочие часы | Working hours |
+| `onb_hours_hint` | Müştərilər yalnız bu saatlarda online qeyd edə biləcək | Клиенты смогут записаться онлайн только в эти часы | Clients can book online only during these hours |
+| `onb_days_label` | İş günləri | Рабочие дни | Working days |
+| `onb_hours_label` | Saatlar | Часы | Hours |
+| `onb_hours_start` / `onb_hours_end` | Başlama / Bitmə | Начало / Конец | Start / End |
+| `err_no_days` | Ən azı 1 iş günü seçin | Выберите хотя бы 1 рабочий день | Choose at least 1 working day |
+| `err_hours_order` | Başlama vaxtı bitmə vaxtından əvvəl olmalıdır | Начало должно быть раньше окончания | Start must be before end |
+| `onb_hours_later` | Fasilələri və istirahət günlərini sonra Ayarlar → İş qrafiki bölməsində əlavə edə bilərsiniz. | Перерывы и выходные можно добавить позже: Настройки → График работы. | You can add breaks and days off later in Settings → Work schedule. |
+| `onb_hours_save` | Saxla | Сохранить | Save |
+| `welcome_named` | Xoş gəlmisiniz, {firstName}! | Добро пожаловать, {firstName}! | Welcome, {firstName}! |
+| `welcome_no_name` | Xoş gəlmisiniz! | Добро пожаловать! | Welcome! |
+| `welcome_body` | Hesabınız hazırdır. Xidmətlərinizi əlavə edin və online qeyd linkinizi müştərilərlə paylaşın. | Аккаунт готов. Добавьте услуги и поделитесь ссылкой онлайн-записи с клиентами. | Your account is ready. Add your services and share your booking link with clients. |
+| `welcome_cta` | Başlayaq | Начнём | Let's start |
+| `weekday_full_names` | Bazar ertəsi,Çərşənbə axşamı,Çərşənbə,Cümə axşamı,Cümə,Şənbə,Bazar | Понедельник,Вторник,Среда,Четверг,Пятница,Суббота,Воскресенье | Monday,Tuesday,Wednesday,Thursday,Friday,Saturday,Sunday |
 | `missing_contact_phone` | Telefon nömrənizi yazın | Укажите номер телефона | Add your phone number |
 | `appt_call` | Zəng et | Позвонить | Call |
 | `appt_message` | Mesaj | Написать | Message |
 | `wa_reminder` | Salam, {clientName}! Qeydinizi xatırladıram: {date}, saat {time}, {serviceName}. Görüşənədək! {masterName} | Здравствуйте, {clientName}! Напоминаю о записи: {date}, в {time}, {serviceName}. До встречи! {masterName} | Hi {clientName}! A reminder of your appointment: {date} at {time}, {serviceName}. See you! {masterName} |
 | `wa_reminder_no_name` | Salam, {clientName}! Qeydinizi xatırladıram: {date}, saat {time}, {serviceName}. Görüşənədək! | Здравствуйте, {clientName}! Напоминаю о записи: {date}, в {time}, {serviceName}. До встречи! | Hi {clientName}! A reminder of your appointment: {date} at {time}, {serviceName}. See you! |
 | `err_phone_not_allowed` | Yalnız Azərbaycan mobil nömrələri qəbul edilir | Принимаются только мобильные номера Азербайджана | Only Azerbaijani mobile numbers are accepted |
+
+Key notes: `err_phone_not_allowed` is only for a **client** phone (`PHONE_NOT_ALLOWED` exists only on the online booking `clientPhone`, §6.13 rule 2); it is never shown for the master's contact phone, where landlines are allowed (§6.1 rule 2) — that field uses `err_phone_incomplete` / `err_phone_invalid`. `weekday_full_names` is one comma-separated string of 7 names, Monday first; the app splits it at `,`. `retry_in` `{time}`: < 60 min → `m:ss`; ≥ 60 min → `{h} saat {m} dəq` / `{h} ч {m} мин` / `{h} h {m} min` (A2-sign-in §7). `a11y_*` keys are screen-reader labels only.
+
 | `err_service_exists` | Bu adda xidmət artıq var | Услуга с таким названием уже есть | A service with this name already exists |
 | `schedule_title` | İş qrafiki | График работы | Work schedule |
 | `wh_break` | Fasilə | Перерыв | Break |
