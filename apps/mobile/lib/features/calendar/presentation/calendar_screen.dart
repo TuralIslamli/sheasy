@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/navigation/sheasy_fab.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
@@ -144,7 +145,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
         },
         child: async.when(
           loading: () => const _CalendarSkeleton(),
-          error: (_, __) => _CalendarError(
+          error: (e, __) => _CalendarError(
+            error: e,
             onRetry: () =>
                 ref.read(appointmentsProvider(range).notifier).refresh(),
           ),
@@ -293,18 +295,22 @@ class _CalendarSkeleton extends StatelessWidget {
 
 class _CalendarError extends StatelessWidget {
   final VoidCallback onRetry;
-  const _CalendarError({required this.onRetry});
+  final Object error;
+  const _CalendarError({required this.error, required this.onRetry});
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final e = error;
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 80, 20, 112),
       children: [
         Icon(LucideIcons.cloudOff, size: 40, color: context.textSecondary),
         const SizedBox(height: 16),
         Text(
-          l10n.cal_error_title,
+          e is ApiError && e.messageKey == 'err_range_too_large'
+              ? apiErrorText(l10n, e.messageKey)
+              : l10n.cal_error_title,
           textAlign: TextAlign.center,
           style: AppTextStyles.emptyTitle().copyWith(color: context.textPrimary),
         ),

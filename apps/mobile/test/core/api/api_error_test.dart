@@ -79,6 +79,27 @@ void main() {
     expect(e.messageKey, 'err_rate_limited');
   });
 
+  test('TECH-44 limits map to their texts in az/ru/en', () {
+    final limit = errorFor(422, {'code': 'APPOINTMENT_LIMIT'});
+    final range = errorFor(400, {
+      'code': 'VALIDATION_ERROR',
+      'details': {
+        'fields': [
+          {'field': 'to', 'code': 'range_too_large'},
+        ],
+      },
+    });
+    expect(limit.messageKey, 'err_appointment_limit');
+    expect(range.messageKey, 'err_range_too_large');
+    expect(errorFor(400, {'code': 'VALIDATION_ERROR'}).messageKey,
+        'error_generic');
+    for (final locale in const ['az', 'ru', 'en']) {
+      final l = lookupAppLocalizations(Locale(locale));
+      expect(apiErrorText(l, limit.messageKey), l.err_appointment_limit);
+      expect(apiErrorText(l, range.messageKey), l.err_range_too_large);
+    }
+  });
+
   test('non-JSON body → UNKNOWN → error_generic', () {
     final e = errorFor(502, '<html>bad gateway</html>');
     expect(e.code, ApiError.unknown);
