@@ -181,8 +181,7 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
             AuthAppBar(onBack: () => Navigator.of(context).pop()),
             Expanded(
               child: SingleChildScrollView(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: AppSpace.screenX),
+                padding: const EdgeInsets.symmetric(horizontal: AppSpace.screenX),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
@@ -232,8 +231,7 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
                       textCapitalization: TextCapitalization.none,
                       onChanged: _onChanged,
                       onSubmitted: _onSubmitted,
-                      style:
-                          AppTextStyles.bodyMd().copyWith(color: t.textPrimary),
+                      style: AppTextStyles.bodyMd().copyWith(color: t.textPrimary),
                       decoration: InputDecoration(
                         hintText: l.email_placeholder,
                         hintStyle: AppTextStyles.bodyMd()
