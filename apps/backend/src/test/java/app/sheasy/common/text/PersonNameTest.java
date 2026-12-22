@@ -1,8 +1,12 @@
 package app.sheasy.common.text;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertTimeout;
 
+import java.text.Normalizer;
+import java.time.Duration;
 import java.util.stream.Stream;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -75,5 +79,35 @@ class PersonNameTest {
 
         assertThat(PersonName.violation(name)).isEqualTo("format");
         assertThat(PersonName.violation(new String(Character.toChars(codePoint)) + "Aynur")).isEqualTo("format");
+    }
+
+    /** TECH-61: alternating combining classes make NFC reorder every mark; without the raw limit this takes many seconds. */
+    @Test
+    void hugeRunOfCombiningMarksIsTooLongWithoutNormalization() {
+        String name = assertTimeout(Duration.ofSeconds(2), () -> PersonName.normalize("A" + "\u0301\u0323".repeat(60_000)));
+
+        assertThat(PersonName.violation(name)).isEqualTo("too_long");
+        assertThat(PersonName.clientViolation(name)).isEqualTo("too_long");
+    }
+
+    /** TECH-61: 60 code points in the longest decomposed form (4 units per letter) and of joined emoji stay valid. */
+    @Test
+    void sixtyCodePointsStayValidInTheirLongestForm() {
+        String letters = "\u1F82".repeat(60);
+        String decomposed = Normalizer.normalize(letters, Normalizer.Form.NFD);
+        assertThat(decomposed).hasSize(240);
+        assertThat(PersonName.normalize(decomposed)).isEqualTo(letters);
+        assertThat(PersonName.violation(letters)).isNull();
+        assertThat(PersonName.clientViolation(letters)).isNull();
+
+        String emoji = "👩🏽\u200D💻".repeat(15);
+        assertThat(emoji.codePointCount(0, emoji.length())).isEqualTo(60);
+        assertThat(PersonName.clientViolation(PersonName.normalize(emoji))).isNull();
+    }
+
+    @Test
+    void rawLimitIs512Units() {
+        assertThat(PersonName.normalize("Ay" + " ".repeat(507) + "Nur")).isEqualTo("Ay Nur");
+        assertThat(PersonName.violation(PersonName.normalize("Ay" + " ".repeat(508) + "Nur"))).isEqualTo("too_long");
     }
 }
