@@ -12,10 +12,14 @@ class ReadinessChecklist extends StatelessWidget {
     super.key,
     required this.missing,
     required this.onItem,
+    this.servicesHidden = false,
   });
 
   final List<String> missing;
   final void Function(String key) onItem;
+
+  /// There are active services, all hidden from clients.
+  final bool servicesHidden;
 
   @override
   Widget build(BuildContext context) {
@@ -55,7 +59,9 @@ class ReadinessChecklist extends StatelessWidget {
     return switch (key) {
       'display_name' => l10n.ob_missing_display_name,
       'contact_phone' => l10n.ob_missing_contact_phone,
-      'services' => l10n.ob_missing_services,
+      'services' => servicesHidden
+          ? l10n.ob_missing_services_hidden
+          : l10n.ob_missing_services,
       'working_hours' => l10n.ob_missing_working_hours,
       'booking_disabled' => l10n.ob_missing_booking_disabled,
       _ => key,

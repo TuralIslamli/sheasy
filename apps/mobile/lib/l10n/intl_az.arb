@@ -309,6 +309,7 @@
   "ob_missing_display_name": "Adınızı yazın",
   "ob_missing_contact_phone": "Telefon nömrənizi yazın",
   "ob_missing_services": "Ən azı 1 xidmət əlavə edin",
+  "ob_missing_services_hidden": "Ən azı 1 xidməti online qeyddə göstərin",
   "ob_missing_working_hours": "İş saatlarını təyin edin",
   "ob_missing_booking_disabled": "Online qeydi aktiv edin",
   "ob_push_disabled": "Bildirişlər söndürülüb — yeni qeydlər haqqında xəbərdarlıq almayacaqsınız",

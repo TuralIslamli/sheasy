@@ -14,6 +14,7 @@ import 'package:sheasy/features/online_booking/presentation/widgets/share_link_c
 import 'package:sheasy/features/online_booking/presentation/widgets/slug_edit_sheet.dart';
 import 'package:sheasy/features/profile/presentation/profile_edit_screen.dart';
 import 'package:sheasy/features/schedule/presentation/schedule_screen.dart';
+import 'package:sheasy/features/services/domain/services_providers.dart';
 import 'package:sheasy/features/services/presentation/services_screen.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
@@ -137,6 +138,11 @@ class _Body extends ConsumerWidget {
           ] else ...[
             // --- NOT READY STATE ---
             ReadinessChecklist(
+              // Only asked for when «services» is missing; unknown = false.
+              servicesHidden:
+                  me.bookingReadiness.missing.contains('services') &&
+                      (ref.watch(servicesProvider).valueOrNull ?? const [])
+                          .any((s) => s.isActive),
               missing: me.bookingReadiness.missing,
               onItem: (key) => _handleChecklistItem(context, ref, key),
             ),

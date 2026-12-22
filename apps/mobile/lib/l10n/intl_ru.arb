@@ -298,6 +298,7 @@
   "ob_missing_display_name": "Укажите имя",
   "ob_missing_contact_phone": "Укажите номер телефона",
   "ob_missing_services": "Добавьте хотя бы 1 услугу",
+  "ob_missing_services_hidden": "Покажите в онлайн-записи хотя бы одну услугу",
   "ob_missing_working_hours": "Укажите рабочие часы",
   "ob_missing_booking_disabled": "Включите онлайн-запись",
   "ob_push_disabled": "Уведомления отключены — вы не получите оповещение о новых записях",
