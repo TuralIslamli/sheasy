@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive/hive.dart';
 import 'package:pinput/pinput.dart';
 import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/navigation/main_shell.dart';
@@ -15,6 +17,8 @@ import 'package:sheasy/features/auth/presentation/email_entry_screen.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
 import 'package:sheasy/features/auth/presentation/widgets/social_sign_in_button.dart';
 import 'package:sheasy/features/onboarding/presentation/sector_step.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/api/fake_backend.dart';
 import '../../test_me.dart';
@@ -262,8 +266,29 @@ void main() {
       await drain(tester);
     });
 
+    testWidgets('lockout: after 10:00 the state is Expired, resend is back',
+        (tester) async {
+      await toCode(tester,
+          verify: (_) async => (429, err('OTP_ATTEMPTS_EXCEEDED')));
+      await typeCode(tester, '000000');
+      final l = lookupAppLocalizations(const Locale('az'));
+      expect(find.text(l.err_otp_attempts), findsOneWidget);
+
+      await tester.pump(const Duration(minutes: 10));
+      await settle(tester, 3);
+      expect(find.text(l.err_otp_attempts), findsNothing);
+      expect(find.text(l.err_otp_expired), findsOneWidget);
+      expect(find.text(l.code_resend), findsOneWidget);
+      expect(tester.widget<Pinput>(find.byType(Pinput)).enabled, isTrue);
+      await drain(tester);
+    });
+
     testWidgets('isNewUser = true → onboarding at the Sector step; tokens and '
         'email stored only in secure storage', (tester) async {
+      // Any box the flow opened would leave a file here.
+      final hive = Directory.systemTemp.createTempSync('hive');
+      addTearDown(() => hive.deleteSync(recursive: true));
+      Hive.init(hive.path);
       await toCode(tester, verify: (_) async => (200, session(isNewUser: true)));
       await typeCode(tester, '111111');
       await settle(tester);
@@ -273,6 +298,10 @@ void main() {
       expect(all[SessionStore.accessTokenKey], 'acc-1');
       expect(all[SessionStore.refreshTokenKey], 'ref-1');
       expect(all[SessionStore.lastEmailKey], 'aynur@salon.az');
+      // UI-21: nothing of the session in SharedPreferences or Hive.
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getKeys(), {'sheasy_dark'});
+      expect(hive.listSync(), isEmpty);
       await drain(tester);
     });
 

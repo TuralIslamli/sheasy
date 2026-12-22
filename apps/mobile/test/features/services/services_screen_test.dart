@@ -1,11 +1,13 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sheasy/features/services/domain/service_format.dart';
 import 'package:sheasy/features/services/presentation/services_screen.dart';
 import 'package:sheasy/features/services/presentation/widgets/duration_picker.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
 
 import '../../core/api/fake_backend.dart';
 import '../auth/auth_harness.dart';
@@ -135,6 +137,35 @@ void main() {
     expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsOneWidget);
     await tapText(tester, 'Yenidən cəhd et');
     expect(find.text('Manikür'), findsOneWidget);
+    await drain(tester);
+  });
+
+  testWidgets('offline list error → err_network', (tester) async {
+    final fake = FakeBackend((o) async =>
+        throw DioException.connectionError(requestOptions: o, reason: 'offline'));
+    await pumpAuth(tester, fake,
+        home: const ServicesScreen(), size: const Size(390, 1000));
+    expect(find.text(lookupAppLocalizations(const Locale('az')).err_network),
+        findsOneWidget);
+    await drain(tester);
+  });
+
+  testWidgets('a non-409 save error is shown above «Saxla»; the sheet stays',
+      (tester) async {
+    final fake = FakeBackend((o) async => o.method == 'GET'
+        ? (200, {'items': <Object>[]})
+        : (500, err('INTERNAL')));
+    await pumpAuth(tester, fake,
+        home: const ServicesScreen(), size: const Size(390, 1000));
+    await tapText(tester, 'İlk xidməti əlavə edin');
+    await fill(tester, name: 'Masaj', price: '30');
+    await tapText(tester, 'Saxla');
+    final error = find.text('Xəta baş verdi. Yenidən cəhd edin');
+    expect(error, findsOneWidget);
+    expect(tester.getBottomLeft(error).dy,
+        lessThan(tester.getTopLeft(find.text('Saxla')).dy));
+    expect(find.text('Yeni xidmət'), findsOneWidget);
+    expect(saveEnabled(tester), isTrue);
     await drain(tester);
   });
 

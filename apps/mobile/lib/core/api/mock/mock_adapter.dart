@@ -580,24 +580,24 @@ class MockAdapter implements HttpClientAdapter {
       // (+4) for these demo rows (10:00–18:00 Baku).
       make(
         dayOffset: 0, startH: 6, startM: 0, dur: 90,
-        clientName: 'Könül Rəhimova', phone: '+994502221409',
+        clientName: 'Könül Rəhimova', phone: '+994500000001',
         service: 'Manikür + gel-lak', price: '60.00', status: 'scheduled',
         notes: 'Açıq çəhrayı rəng istəyir',
       ),
       make(
         dayOffset: 0, startH: 8, startM: 30, dur: 45,
-        clientName: 'Leyla Məmmədova', phone: '+994559876543',
+        clientName: 'Leyla Məmmədova', phone: '+994500000002',
         service: 'Manikür', price: '30.00', status: 'scheduled',
         source: 'online', bookedName: 'Leyla M.',
       ),
       make(
         dayOffset: 0, startH: 12, startM: 0, dur: 60,
-        clientName: 'Murad Əliyev', phone: '+994701112233',
+        clientName: 'Murad Əliyev', phone: '+994500000003',
         service: 'Kişi saç kəsimi', price: '20.00', status: 'scheduled',
       ),
       make(
         dayOffset: -1, startH: 10, startM: 0, dur: 60,
-        clientName: 'Aysel Hüseynova', phone: '+994555556677',
+        clientName: 'Aysel Hüseynova', phone: '+994500000004',
         service: 'Pedikür', price: '45.00', status: 'completed',
       ),
       make(
@@ -607,7 +607,7 @@ class MockAdapter implements HttpClientAdapter {
       ),
       make(
         dayOffset: -2, startH: 15, startM: 0, dur: 60,
-        clientName: 'Nigar Əliyeva', phone: '+994512223344',
+        clientName: 'Nigar Əliyeva', phone: '+994500000005',
         service: 'Kirpik uzatma', price: '70.00', status: 'no_show',
       ),
       make(
@@ -658,7 +658,7 @@ class MockAdapter implements HttpClientAdapter {
 
   static Map<String, Object?> _demoProfile() => <String, Object?>{
             'displayName': 'Əli M.',
-            'contactPhone': '+994501234567',
+            'contactPhone': '+994500000000',
             'sectors': ['barber'],
             'slug': 'ali-m',
             'slugCustomized': false,

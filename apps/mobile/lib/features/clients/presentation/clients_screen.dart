@@ -109,7 +109,11 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
                 error: (e, _) => StateMessage(
                   icon: LucideIcons.wifiOff,
                   error: true,
-                  title: e is ApiError ? apiErrorText(l, e.messageKey) : l.error_generic,
+                  title: e is! ApiError
+                      ? l.error_generic
+                      : e.isOffline
+                          ? l.err_network
+                          : apiErrorText(l, e.messageKey),
                   action: SecondaryButton(
                       label: l.retry,
                       icon: LucideIcons.refreshCw,

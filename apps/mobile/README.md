@@ -27,3 +27,15 @@ flutter run --dart-define=USE_MOCKS=true
 ```
 
 `API_BASE_URL` is the host only (OpenAPI paths include `/v1`); default `https://api.sheasy.az`.
+
+Mock codes (`USE_MOCKS=true`): `123456` signs in an existing master, `111111` a new one (onboarding); any other code is `OTP_INVALID`.
+
+## Tests
+
+```bash
+flutter analyze
+flutter test
+```
+
+Golden reference images are generated on macOS (`flutter test --update-goldens`); golden tests are expected to fail on other platforms.
+
