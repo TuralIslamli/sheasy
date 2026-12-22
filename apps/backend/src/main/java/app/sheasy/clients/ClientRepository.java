@@ -57,6 +57,7 @@ class ClientRepository {
         List<Object> filter = new ArrayList<>(List.of(businessId));
         if (query != null) {
             query = Normalizer.normalize(query, Normalizer.Form.NFC); // names are stored in NFC (TECH-48)
+            query = query.replaceAll("[\u2018\u2019\u02BC]", "'"); // as in stored names (D-81, TECH-50)
             // Rule 5: name substring, case-insensitive; phone substring only when at least 3 digits remain after dropping one leading 0.
             // D-71: a leading 0 is the national trunk prefix (055 111 22 33), the stored number has +994 instead.
             String digits = query.replaceAll("[^0-9]", "").replaceFirst("^0", "");

@@ -3,8 +3,10 @@ package app.sheasy.booking;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
+import app.sheasy.appointments.AppointmentService;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -431,6 +433,22 @@ class PublicBookingApiTest extends BookingTestBase {
         String warning = "booking_master_daily_limit masterId=" + m.business();
         assertThat(output.getAll().split(java.util.regex.Pattern.quote(warning), -1)).hasSize(2);
         assertThat(output.getAll()).contains("booking_limit limit=L5 masterId=" + m.business());
+    }
+
+    /** TECH-44: the master's 2000 scheduled future appointments close online booking with the common limit answer. */
+    @Test
+    void futureAppointmentLimitOfTheMaster(CapturedOutput output) throws Exception {
+        Master m = master();
+        UUID client = UUID.randomUUID();
+        jdbc.update("INSERT INTO clients (id, business_id, name) VALUES (?, ?, 'Seed')", client, m.business());
+        Timestamp from = Timestamp.from(baku("2026-12-10T10:00"));
+        jdbc.update("INSERT INTO appointments (id, business_id, client_id, service_name, duration_minutes, starts_at, ends_at, source) "
+                + "SELECT gen_random_uuid(), ?, ?, 'X', 5, ?::timestamptz + i * interval '10 minutes', ?::timestamptz + i * interval '10 minutes' + interval '5 minutes', "
+                + "'manual' FROM generate_series(0, ?) i", m.business(), client, from, from, AppointmentService.FUTURE_LIMIT - 2);
+
+        created(book(m, body(m, WEDNESDAY_10)));
+        limit(book(m, body(m, "2026-12-02T12:00")));
+        assertThat(output.getAll()).contains("booking_limit limit=future masterId=" + m.business());
     }
 
     @Test

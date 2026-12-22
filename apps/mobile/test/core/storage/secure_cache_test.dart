@@ -1,9 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/storage/secure_cache.dart';
 import 'package:sheasy/core/storage/session_store.dart';
 
@@ -74,5 +76,17 @@ void main() {
       recovered = null;
     }
     expect(recovered, isNot('Aysel'));
+  });
+
+  test('logout: the real cache is left empty (UI-30)', () async {
+    final box = await SecureCache().open<String>('appointments_cache');
+    await box.put('a1', 'Aysel');
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+
+    await container.read(sessionProvider.notifier).signOutLocally();
+
+    expect(dir.listSync(), isEmpty);
+    expect(await secureStorage.read(key: SecureCache.keyName), isNull);
   });
 }

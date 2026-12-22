@@ -116,6 +116,8 @@ class AccountDeletionTest extends AuthIntegrationTest {
         String historical = "del-" + UUID.randomUUID().toString().substring(0, 8);
         jdbc.update("INSERT INTO business_slugs (slug, business_id, source) VALUES (?, ?, 'manual')", historical, business);
 
+        redis.opsForValue().set("slugchk:" + a.id(), "1");
+
         MvcResult result = delete(a.token(), codeBody(requestCodeOk(a.token()), lastCode(a.email())));
 
         assertThat(result.getResponse().getStatus()).as(body(result)).isEqualTo(204);
@@ -134,6 +136,7 @@ class AccountDeletionTest extends AuthIntegrationTest {
                 .hasSize(2).allSatisfy(row -> assertThat(row.get("business_id")).isNull());
         assertThat(redis.hasKey("rt:user:" + a.id())).isFalse();
         assertThat(redis.hasKey("otp:user:account_deletion:" + a.id())).isFalse();
+        assertThat(redis.hasKey("slugchk:" + a.id())).isFalse();
 
         // Rule 7: public endpoints for any slug of the deleted business.
         for (String slug : List.of(random, historical)) {

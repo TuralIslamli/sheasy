@@ -122,6 +122,7 @@ DNS — Cloudflare (бесплатный план). Редирект `308` — R
 - **Ошибки:** Sentry (backend, web, mobile), EU-регион, `sendDefaultPii=false`.
 - **Доступность:** внешний uptime-чек `https://api.sheasy.az/actuator/health` и `https://sheasy.az/` раз в 5 минут с уведомлением на email Tural. Кандидат — бесплатный план UptimeRobot или Better Stack (условия **не проверены**; это ещё один аккаунт — решение Tural). Запасной вариант без аккаунта — workflow GitHub Actions по cron каждые 15 минут (расписание GitHub не гарантирует точное время).
 - **Алерты лимитов** (`sms_daily_cap` 50 %/100 %, `booking_master_daily_limit`) — через Sentry alert rule (§9 вопрос 2).
+- **Большая выгрузка списков** (TECH-44, `WARN list_export_large`, метрика `sheasy.list.export.large`). Сейчас — ручной просмотр логов Render, `docs/ops/support-runbook.md` сценарий G. Алерт — тем же каналом, что и лимиты (§9 вопрос 2), когда он будет.
 
 ## 9. Вопросы к Nigar
 

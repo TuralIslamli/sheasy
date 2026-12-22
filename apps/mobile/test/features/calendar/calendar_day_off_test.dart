@@ -1,10 +1,17 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/time/baku_time.dart';
+import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
+import 'package:sheasy/features/schedule/presentation/day_off_editor_sheet.dart';
 import 'package:sheasy/features/calendar/presentation/calendar_screen.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/day_cell.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/month_grid.dart';
 
+import '../auth/auth_harness.dart';
+import '../schedule/schedule_harness.dart';
 import 'appointments_harness.dart';
 
 /// UI-31 AC10 as decided in D-98: hatched cells in week and month, the
@@ -68,5 +75,26 @@ void main() {
     expect(cellIsDayOff(tester, 23), isTrue);
     expect(cellIsDayOff(tester, 24), isTrue);
     expect(cellIsDayOff(tester, 25), isFalse);
+  });
+
+  testWidgets('a day off saved in the editor marks the calendar date', (tester) async {
+    final api = ScheduleApi();
+    await pumpAuth(tester, api.fake,
+        home: Scaffold(body: CalendarScreen(clock: testToday)),
+        size: const Size(390, 1600),
+        overrides: [
+          bakuTodayProvider.overrideWithValue(testToday),
+          secureCacheProvider.overrideWithValue(NoCache()),
+        ]);
+    expect(cellIsDayOff(tester, testToday.day), isFalse);
+
+    unawaited(showDayOffEditorSheet(tester.element(find.byType(CalendarScreen))));
+    await settle(tester);
+    // Mode «Gün», today preselected.
+    await tapText(tester, 'Saxla');
+
+    expect(api.requests('POST', '/v1/me/days-off'), hasLength(1));
+    expect(cellIsDayOff(tester, testToday.day), isTrue);
+    await drain(tester);
   });
 }

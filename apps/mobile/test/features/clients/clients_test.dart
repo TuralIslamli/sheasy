@@ -1,7 +1,8 @@
-import 'package:dio/dio.dart' show RequestOptions;
+import 'package:dio/dio.dart' show DioException, RequestOptions;
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
 import 'package:hive/hive.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sheasy/core/navigation/main_shell.dart';
@@ -63,9 +64,12 @@ class ClientsApi {
       final q = (o.uri.queryParameters['query'] ?? '').toLowerCase();
       final page = int.parse(o.uri.queryParameters['page'] ?? '0');
       final size = int.parse(o.uri.queryParameters['size'] ?? '20');
+      final digits = q.replaceAll(RegExp(r'\D'), '');
       final all = [
         for (final c in clients)
-          if ((c['name']! as String).toLowerCase().contains(q)) c
+          if ((c['name']! as String).toLowerCase().contains(q) ||
+              (digits.length >= 3 && '${c['phoneNumber']}'.contains(digits)))
+            c
       ];
       final from = (page * size).clamp(0, all.length).toInt();
       return (
@@ -190,6 +194,29 @@ void main() {
     await drain(tester);
   });
 
+  testWidgets('search by phone digits: sent as typed, the match is listed',
+      (tester) async {
+    final api = ClientsApi(
+        [leyla, client('c2', 'Aysel Hüseynova', phone: '+994500000002')]);
+    await pumpClients(tester, api);
+    await tester.enterText(find.byType(TextField), '98765');
+    await tester.pump(const Duration(milliseconds: 350));
+    await settle(tester, 4);
+    expect(api.gets('/v1/clients').last.queryParameters['query'], '98765');
+    expect(find.text('Leyla Məmmədova'), findsOneWidget);
+    expect(find.text('Aysel Hüseynova'), findsNothing);
+    await drain(tester);
+  });
+
+  testWidgets('offline list error → err_network', (tester) async {
+    final fake = FakeBackend((o) async =>
+        throw DioException.connectionError(requestOptions: o, reason: 'offline'));
+    await pumpAuth(tester, fake, home: const Scaffold(body: ClientsScreen()));
+    expect(find.text(lookupAppLocalizations(const Locale('az')).err_network),
+        findsOneWidget);
+    await drain(tester);
+  });
+
   testWidgets('empty list: «Hələ müştəri yoxdur», no search field', (tester) async {
     await pumpClients(tester, ClientsApi([]));
     expect(find.text('Hələ müştəri yoxdur'), findsOneWidget);
@@ -274,9 +301,11 @@ void main() {
     await tester.enterText(find.byType(TextField).at(0), 'L');
     await settle(tester, 2);
     expect(saveEnabled(tester), isFalse);
+    expect(find.text('Ad 2–60 hərfdən ibarət olmalıdır'), findsOneWidget);
     await tester.enterText(find.byType(TextField).at(0), 'Leyla M.');
     await tester.enterText(find.byType(TextField).at(1), '');
     await settle(tester, 2);
+    expect(find.text('Ad 2–60 hərfdən ibarət olmalıdır'), findsNothing);
     await tapText(tester, 'Saxla');
     expect(api.bodies('PATCH'), [
       {'name': 'Leyla M.', 'phoneNumber': null}

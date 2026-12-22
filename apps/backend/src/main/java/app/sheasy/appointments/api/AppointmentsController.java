@@ -1,9 +1,11 @@
 package app.sheasy.appointments.api;
 
 import app.sheasy.appointments.AppointmentService;
+import app.sheasy.clients.AppointmentView;
 import app.sheasy.business.BusinessContext;
 import app.sheasy.common.error.ErrorResponse;
 import app.sheasy.security.AuthenticatedUser;
+import app.sheasy.security.ListExportSignal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -13,6 +15,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -40,11 +43,13 @@ public class AppointmentsController {
     private final AppointmentService service;
     private final BusinessContext business;
     private final Clock clock;
+    private final ListExportSignal exportSignal;
 
-    public AppointmentsController(AppointmentService service, BusinessContext business, Clock clock) {
+    public AppointmentsController(AppointmentService service, BusinessContext business, Clock clock, ListExportSignal exportSignal) {
         this.service = service;
         this.business = business;
         this.clock = clock;
+        this.exportSignal = exportSignal;
     }
 
     @Operation(operationId = "listAppointments", summary = "List appointments in a local date range (inclusive), sorted by startsAt asc")
@@ -52,13 +57,15 @@ public class AppointmentsController {
     @ApiResponse(responseCode = "400", description = "VALIDATION_ERROR", content = @Content(mediaType = JSON, schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "401", description = "UNAUTHORIZED", content = @Content(mediaType = JSON, schema = @Schema(implementation = ErrorResponse.class)))
     @GetMapping(path = "/v1/appointments", produces = JSON)
-    public AppointmentListResponse list(
+    public AppointmentListResponse list(@Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user,
             @RequestParam(name = "from") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @Parameter(description = "Inclusive; `to - from` ≤ 62 days.")
             @RequestParam(name = "to") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @Parameter(description = "Comma-separated filter, e.g. `scheduled,completed`.")
             @RequestParam(name = "status", required = false) String status) {
-        return AppointmentListResponse.of(service.list(business.currentBusinessId(), from, to, status));
+        List<AppointmentView> appointments = service.list(business.currentBusinessId(), from, to, status);
+        exportSignal.record(user.userId(), appointments.size());
+        return AppointmentListResponse.of(appointments);
     }
 
     @Operation(operationId = "createAppointment", summary = "Create an appointment manually (status scheduled, source manual)")
@@ -68,6 +75,7 @@ public class AppointmentsController {
     @ApiResponse(responseCode = "404", description = "SERVICE_NOT_FOUND | CLIENT_NOT_FOUND", content = @Content(mediaType = JSON, schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "409", description = "APPOINTMENT_OVERLAP (details.conflicts[] = {id, startsAt, endsAt}); resend with allowOverlap=true to save anyway",
             content = @Content(mediaType = JSON, schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "422", description = "APPOINTMENT_LIMIT (2000 scheduled future appointments, TECH-44)", content = @Content(mediaType = JSON, schema = @Schema(implementation = ErrorResponse.class)))
     @PostMapping(path = "/v1/appointments", consumes = JSON, produces = JSON)
     @ResponseStatus(HttpStatus.CREATED)
     public AppointmentResponse create(@Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user,
@@ -90,6 +98,7 @@ public class AppointmentsController {
     @ApiResponse(responseCode = "401", description = "UNAUTHORIZED", content = @Content(mediaType = JSON, schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "404", description = "NOT_FOUND | SERVICE_NOT_FOUND | CLIENT_NOT_FOUND", content = @Content(mediaType = JSON, schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "409", description = "APPOINTMENT_NOT_EDITABLE | APPOINTMENT_OVERLAP", content = @Content(mediaType = JSON, schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "422", description = "APPOINTMENT_LIMIT (a past appointment moved into the future at 2000 scheduled future appointments, TECH-44)", content = @Content(mediaType = JSON, schema = @Schema(implementation = ErrorResponse.class)))
     @PatchMapping(path = "/v1/appointments/{appointmentId}", consumes = JSON, produces = JSON)
     public AppointmentResponse update(@PathVariable("appointmentId") UUID appointmentId, @RequestBody UpdateAppointmentRequest request) {
         return AppointmentResponse.of(service.update(business.currentBusinessId(), appointmentId, request.toChanges(clock.instant())));
