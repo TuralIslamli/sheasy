@@ -102,6 +102,9 @@ final completeSignInProvider = Provider((ref) =>
       final store = ref.read(sessionStoreProvider);
       await store.replaceTokens(session.tokens);
       await store.saveLastEmail(email);
+      // The previous account's request still in flight at logout can write its
+      // answer to the disk cache after the logout wipe (Leyla, PR #201).
+      await ref.read(secureCacheProvider).wipe();
       ref.read(sessionProvider.notifier).signedIn();
       ref.read(pendingChallengeProvider.notifier).state = null;
       // Reset what a previous account on this phone left in memory. Riverpod

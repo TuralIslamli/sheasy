@@ -1,9 +1,13 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive/hive.dart';
 
 import 'package:sheasy/core/api/api_models.dart' show AuthSessionResponse;
 import 'package:sheasy/core/providers/api_providers.dart';
+import 'package:sheasy/core/storage/secure_cache.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/core/widgets/state_message.dart';
 import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
@@ -16,6 +20,27 @@ import 'package:sheasy/features/home/presentation/widgets/today_summary_card.dar
 import '../../core/api/fake_backend.dart' show tokens;
 import '../../test_me.dart';
 import '../calendar/appointments_harness.dart';
+
+/// The encrypted disk cache, kept in memory: what a list answer writes stays
+/// there for the next read until [wipe].
+class _MemoryCache extends SecureCache {
+  final data = <dynamic, Object?>{};
+  @override
+  Future<Box<T>> open<T>(String name) async => _MapBox<T>(data);
+  @override
+  Future<void> wipe() async => data.clear();
+}
+
+class _MapBox<T> implements Box<T> {
+  _MapBox(this._data);
+  final Map<dynamic, Object?> _data;
+  @override
+  T? get(dynamic key, {T? defaultValue}) => _data[key] as T? ?? defaultValue;
+  @override
+  Future<void> put(dynamic key, T value) async => _data[key] = value;
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 /// Audit 22.12 №2–5: data freshness, money and unclosed appointments on Home.
 void main() {
@@ -377,6 +402,81 @@ void main() {
     await tester.pumpAndSettle(); // B's load failed
     expect(find.text('Aysel A'), findsNothing);
     expect(find.text('Leyla A'), findsNothing);
+    expect(find.text('İnternet bağlantısı yoxdur'), findsOneWidget); // Home
+    expect(find.text('Yüklənmədi'), findsOneWidget); // Calendar
+  });
+  testWidgets(
+      'account switch: A\'s answer that lands after the logout wipe never '
+      'reaches B offline (Leyla, PR #201)', (tester) async {
+    final cache = _MemoryCache();
+    final api = AppointmentsApi([
+      appt(
+          id: 'a-next',
+          startsAt: '2026-06-05T10:00:00Z',
+          endsAt: '2026-06-05T11:00:00Z',
+          clientName: 'Aysel A'),
+    ]);
+    final signedIn = ValueNotifier(true);
+    addTearDown(signedIn.dispose);
+    await pumpScreen(tester,
+        api: api,
+        size: const Size(390, 2400),
+        overrides: [bookedMe, secureCacheProvider.overrideWithValue(cache)],
+        home: ValueListenableBuilder<bool>(
+          valueListenable: signedIn,
+          builder: (_, on, __) => on
+              ? Column(children: [
+                  Expanded(
+                      child: HomeScreen(clock: clock)),
+                  Expanded(child: CalendarScreen(clock: clock)),
+                ])
+              : const SizedBox.shrink(),
+        ));
+    expect(find.text('Aysel A'), findsNWidgets(2)); // Home and Calendar
+    final container =
+        ProviderScope.containerOf(tester.element(find.byType(HomeScreen)));
+
+    // A's app comes back to the foreground on a slow network: both screens
+    // revalidate, and the answers are still on the wire.
+    final wire = api.hold = Completer<void>();
+    final sent = api.getCount;
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(api.getCount, sent + 2);
+
+    // A logs out: Sign-in replaces the signed-in screens, the cache is wiped.
+    signedIn.value = false;
+    await tester.pumpAndSettle();
+    await container.read(sessionProvider.notifier).signOutLocally();
+    expect(cache.data, isEmpty);
+
+    // A's answers arrive now and land in the freshly wiped cache.
+    wire.complete();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    expect('${cache.data.values}', contains('Aysel A'));
+
+    // B signs in on the same phone, without network.
+    api.offline = true;
+    await container.read(completeSignInProvider)(
+        'b@sheasy.az',
+        AuthSessionResponse.fromJson(
+            {...tokens('acc-b', 'ref-b'), 'isNewUser': false}));
+    expect(cache.data, isEmpty);
+    signedIn.value = true;
+
+    // Every frame of B's first load: loading, the cache read, the failure.
+    await tester.pump();
+    expect(find.text('Aysel A'), findsNothing);
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 20));
+      expect(find.text('Aysel A'), findsNothing);
+    }
+    await tester.pumpAndSettle();
+    expect(find.text('Aysel A'), findsNothing);
+    expect(find.text('Məlumatlar köhnə ola bilər'), findsNothing);
     expect(find.text('İnternet bağlantısı yoxdur'), findsOneWidget); // Home
     expect(find.text('Yüklənmədi'), findsOneWidget); // Calendar
   });
