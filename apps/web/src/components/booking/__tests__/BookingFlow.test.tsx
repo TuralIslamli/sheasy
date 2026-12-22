@@ -273,6 +273,18 @@ describe('BookingFlow', () => {
     ).not.toContain('Nümunə');
   });
 
+  // jsdom has no layout: the width is checked in a browser at 320 px.
+  it('keeps the step counter on one line in the compact header (TECH-69)', async () => {
+    fetchSlots.mockImplementation(slotsImpl);
+    renderWithIntl(<BookingFlow master={master} />);
+    await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
+    expect(await screen.findByText('Addım 2 / 3')).toHaveClass('truncate');
+    expect(screen.getByRole('button', { name: 'Geri' })).toHaveClass(
+      'min-h-touch',
+      'min-w-touch',
+    );
+  });
+
   it('advances from service to time step on service tap', async () => {
     fetchSlots.mockImplementation(slotsImpl);
     renderWithIntl(<BookingFlow master={master} />);
