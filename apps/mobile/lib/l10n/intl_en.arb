@@ -274,7 +274,7 @@
   "client_notes": "Notes",
   "err_client_phone_exists": "Another client has this number",
   "err_appointment_limit": "You've reached the limit of 2,000 upcoming appointments. Complete or cancel older ones.",
-  "err_range_too_large": "Too many appointments in this period. Pick a shorter range.",
+  "err_range_too_large": "Too many appointments to show for this period. Contact us and we'll help.",
   "clients_search": "Search by name or number",
   "client_no_phone": "No number",
   "client_no_visits": "No visits yet",

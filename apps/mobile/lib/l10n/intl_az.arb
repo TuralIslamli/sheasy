@@ -284,7 +284,7 @@
   "client_notes": "Qeydlər",
   "err_client_phone_exists": "Bu nömrə ilə başqa müştəri var",
   "err_appointment_limit": "Gələcək qeydlərin limiti dolub (2000). Köhnə qeydləri tamamlayın və ya ləğv edin.",
-  "err_range_too_large": "Bu dövrdə çox qeyd var. Daha qısa dövr seçin.",
+  "err_range_too_large": "Bu dövrdə göstərmək üçün çox qeyd var. Bizə yazın, kömək edək.",
   "clients_search": "Ad və ya nömrə ilə axtarın",
   "client_no_phone": "Nömrə yoxdur",
   "client_no_visits": "Hələ vizit yoxdur",
