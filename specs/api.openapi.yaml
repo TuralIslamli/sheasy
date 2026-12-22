@@ -53,13 +53,14 @@ info:
       `UpdateProfileRequest.contactPhone`; readiness item `contact_phone` (D-56, D-44).
     - `PHONE_NOT_ALLOWED` now applies only to the client phone of an online booking.
 
-    Changes vs 0.5.3 (2026-12-22, FB-10 and FB-11 — Tural's decisions at the R1 acceptance; additive, clients generated from 0.5.3 stay valid
-    except for the new response enum value `time_off`; 0.6.0–0.8.0 are used by open branches FB-05, BOOK-03, FB-09, AUD-03 and the acceptance
-    build, the numbers are reconciled at merge. The price of a completed appointment and the client-name rule (AUD-02) are documented by PR #200):
-    - FB-10 partial working day: `DayOff.startTime` / `endTime` (nullable `HH:mm`; both null = whole day, otherwise the time range
-      `[startTime ?? 00:00, endTime ?? 24:00)` is closed on the single date `startDate = endDate`); same fields in `CreateDayOffRequest` /
-      `UpdateDayOffRequest`; `DAY_OFF_INVALID` reasons `partial_range`, `not_on_grid`, `time_order`, `whole_day`; overlap is checked per date and
-      time; slots and the booking re-check subtract closed ranges; `ScheduleConflictReason` gains `time_off`.
+    Changes vs 0.5.3 (2026-12-22, FB-10 and FB-11 — Tural's decisions at the R1 acceptance, D-136, D-137, D-138, D-152; additive, clients
+    generated from 0.5.3 stay valid; 0.6.0–0.8.0 are used by open branches FB-05, BOOK-03, FB-09, AUD-03 and the acceptance build, the numbers
+    are reconciled at merge. The price of a completed appointment and the client-name rule (AUD-02) are documented by PR #200):
+    - FB-10 special hours on a date: new `GET /v1/me/special-days`, `PUT` / `DELETE /v1/me/special-days/{date}`, schemas `SpecialDay`,
+      `SpecialDayRequest`. A special day replaces the weekly hours of its date (shorter, longer, or a non-working weekday opened); a closed date
+      stays a day off. A date never has both: `PUT` on a single-date day off replaces it, `PUT` inside a longer day off → `409 DAY_OFF_OVERLAP`,
+      `POST` / `PATCH /v1/me/days-off` deletes the special days of the resulting range. Slots, the booking re-check and schedule conflicts use the
+      effective hours of the date. No new error codes, no new `ScheduleConflictReason` values.
     - FB-11 master address: `MasterProfile.address` / `addressVisibility`, `UpdateProfileRequest.address` / `addressVisibility`,
       `PublicMaster.address` (only when `addressVisibility = public`), `PublicBookingConfirmation.master.address` (any visibility).
 
@@ -885,13 +886,9 @@ paths:
       operationId: createDayOff
       description: |
         `startDate ≥ today`, `endDate ≥ startDate`, `endDate − startDate ≤ 365`, `endDate ≤ today + 365` (local dates, Asia/Baku).
-        Whole day (both `startTime` and `endTime` null or absent) or part of one date (FB-10): `startTime` and/or `endTime` set → `startDate = endDate`
-        (else `reason = partial_range`); times on the 15-minute grid, `endTime ≤ 23:45` (else `not_on_grid`); both set → `startTime < endTime`
-        (else `time_order`); `startTime = 00:00` with `endTime = null` → `whole_day`. Closed range = `[startTime ?? 00:00, endTime ?? 24:00)`.
-        The range does not have to lie inside working hours, and the date does not have to be a working day.
-        Must not overlap another exception of the master: on every common date their time ranges (a whole day = `[00:00, 24:00)`) must not intersect
-        (touching allowed, adjacent dates allowed). At most 100 exceptions with `endDate ≥ today` (technical cap, whole days and parts together).
-        Existing appointments are not changed (D-43); online slots in the closed time disappear immediately.
+        Must not overlap another day-off range of the master (adjacent ranges allowed). At most 100 ranges with `endDate ≥ today` (technical cap).
+        Existing appointments on these dates are not changed (D-43); online slots on these dates disappear immediately.
+        Special days (FB-10) on dates of the range are deleted in the same transaction: a date is either closed or has special hours.
       requestBody:
         required: true
         content:
@@ -906,7 +903,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/DayOff"
         "400":
-          description: VALIDATION_ERROR | DAY_OFF_INVALID (details.reason = start_in_past | end_before_start | too_long | beyond_horizon | partial_range | not_on_grid | time_order | whole_day)
+          description: VALIDATION_ERROR | DAY_OFF_INVALID (details.reason = start_in_past | end_before_start | too_long | beyond_horizon)
           content:
             application/json:
               schema:
@@ -933,8 +930,8 @@ paths:
       summary: Change dates or label of a current or future day off
       operationId: updateDayOff
       description: |
-        Same rules as create for the resulting range and times, except that a `startDate` already in the past may stay unchanged (ongoing vacation).
-        `startTime` / `endTime`: absent = unchanged, `null` = open end (both null = whole day).
+        Same rules as create for the resulting range, except that a `startDate` already in the past may stay unchanged (ongoing vacation).
+        Special days (FB-10) on dates of the resulting range are deleted in the same transaction, as in create.
         `endDate` may be set before today (still ≥ `startDate`): the range ends early, disappears from `GET /v1/me/days-off`, and later
         `PATCH` / `DELETE` of it → 404. `DELETE` is the usual way to end a day off now.
         Ended ranges (`endDate < today`), unknown ids and ids of another master → 404 NOT_FOUND.
@@ -978,15 +975,107 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+  /v1/me/special-days:
+    get:
+      tags: [Schedule]
+      summary: Current and future special days (date ≥ today), sorted by date asc (FB-10)
+      operationId: listSpecialDays
+      description: |
+        At most 366 items (one per date, `today ≤ date ≤ today + 365`). Past special days are kept but not returned.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/SpecialDay"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /v1/me/special-days/{date}:
+    parameters:
+      - name: date
+        in: path
+        required: true
+        description: "Local date (Asia/Baku). Not a valid `YYYY-MM-DD` date → `400 VALIDATION_ERROR {field: date, code: format}`."
+        schema:
+          type: string
+          format: date
+    put:
+      tags: [Schedule]
+      summary: Set the special hours of one date (create or replace) (FB-10)
+      operationId: putSpecialDay
+      description: |
+        `today ≤ date ≤ today + 365` (local dates, Asia/Baku): earlier → `400 VALIDATION_ERROR {field: date, code: min}`, later → `{field: date, code: max}`.
+        Replaces the special day of the date as a whole (hours and every break) in one transaction under the per-business lock; `200` for create
+        and replace. Hour rules as for a working weekday (`WORKING_HOURS_INVALID`, `details.weekday` = ISO weekday of the date). Check order:
+        date → body shape (`VALIDATION_ERROR`, all invalid fields) → hour rules → day off.
+        A single-date day off on this date (`startDate = endDate = date`) is deleted in the same transaction; a longer day off covering the date →
+        `409 DAY_OFF_OVERLAP` and nothing changes. Existing appointments are not changed (D-43); call `GET /v1/me/schedule-conflicts` for this date
+        after saving. Writes the event `special_day.saved`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SpecialDayRequest"
+      responses:
+        "200":
+          description: Saved; breaks sorted by `start`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpecialDay"
+        "400":
+          description: |
+            VALIDATION_ERROR (date: format | min | max; start, end, breaks[i].start, breaks[i].end: required | pattern; breaks: required)
+            | WORKING_HOURS_INVALID (details.weekday; details.breakIndex for break errors; details.reason = not_on_grid | start_not_before_end
+            | too_many_breaks | break_start_not_before_end | break_outside_hours | break_overlap)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: DAY_OFF_OVERLAP (details.conflictingDayOffId — the day off of two or more dates that covers `date`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      tags: [Schedule]
+      summary: Remove the special hours of a date; the weekly hours apply again (FB-10)
+      operationId: deleteSpecialDay
+      description: |
+        No special day on this date with `date ≥ today` (also a past date, or a date of another master) → 404 NOT_FOUND. No event.
+      responses:
+        "204":
+          description: Deleted
+        "400":
+          description: VALIDATION_ERROR (date format)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/me/schedule-conflicts:
     get:
       tags: [Schedule]
       summary: Future scheduled appointments that fall outside the current schedule
       operationId: listScheduleConflicts
       description: |
-        Conflict = appointment with status `scheduled`, `startsAt ≥ now`, local start date in [from, to], checked in this order: the date is inside a
-        whole-day exception (`reason = day_off`); `[startsAt, endsAt)` intersects a closed time range of that date (`reason = time_off`, FB-10);
-        `[startsAt, endsAt)` is not fully inside one effective working interval of that date (`reason = outside_working_hours`).
+        Conflict = appointment with status `scheduled`, `startsAt ≥ now`, local start date in [from, to], and either the date is inside a day off
+        (`reason = day_off`) or `[startsAt, endsAt)` is not fully inside one effective working interval of that date (`reason = outside_working_hours`).
+        Effective working intervals of a date = its special day (FB-10) if one exists, else its weekday; minus breaks.
         Any source (manual and online). Computed on request, `Cache-Control: no-store`. Returns `total` and the first 100 items by `startsAt` asc.
       parameters:
         - name: from
@@ -1480,8 +1569,9 @@ paths:
       security: []
       description: |
         Slot step 15 min; lead time 60 min; horizon today..today+30 (local Asia/Baku). Dates beyond the horizon return empty `slots`.
-        Days off, closed time ranges of a date (FB-10), non-working weekdays and breaks produce no slots; a service never overlaps a break or a closed
-        range, and the buffer is not applied around them (D-43). The response never says why a date or time is unavailable.
+        Days off, non-working weekdays and breaks produce no slots; a service never overlaps a break (D-43). The hours and breaks of a date are its
+        special day (FB-10) if one exists — it may also open a non-working weekday — else the weekly hours. The response never says why a date or
+        time is unavailable.
         `Cache-Control: no-store`. Rate limit 120 req/min per IP.
       parameters:
         - name: serviceId
@@ -2232,7 +2322,7 @@ components:
             $ref: "#/components/schemas/WorkingDay"
     DayOff:
       type: object
-      required: [id, startDate, endDate, startTime, endTime, label, createdAt, updatedAt]
+      required: [id, startDate, endDate, label, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -2243,16 +2333,6 @@ components:
           allOf:
             - $ref: "#/components/schemas/LocalDate"
           description: Inclusive; equals startDate for a single day.
-        startTime:
-          allOf:
-            - $ref: "#/components/schemas/LocalTime"
-          nullable: true
-          description: "FB-10. null with `endTime` null = whole day(s). Otherwise the closed range of the single date starts here; null = from 00:00."
-        endTime:
-          allOf:
-            - $ref: "#/components/schemas/LocalTime"
-          nullable: true
-          description: "FB-10. Exclusive end of the closed range, ≤ 23:45; null = until the end of the day (24:00)."
         label:
           type: string
           nullable: true
@@ -2272,15 +2352,6 @@ components:
           $ref: "#/components/schemas/LocalDate"
         endDate:
           $ref: "#/components/schemas/LocalDate"
-        startTime:
-          allOf:
-            - $ref: "#/components/schemas/LocalTime"
-          nullable: true
-          description: "FB-10. Absent or null together with `endTime` = whole day(s)."
-        endTime:
-          allOf:
-            - $ref: "#/components/schemas/LocalTime"
-          nullable: true
         label:
           type: string
           nullable: true
@@ -2294,24 +2365,60 @@ components:
           $ref: "#/components/schemas/LocalDate"
         endDate:
           $ref: "#/components/schemas/LocalDate"
-        startTime:
-          allOf:
-            - $ref: "#/components/schemas/LocalTime"
-          nullable: true
-          description: "FB-10. Absent = unchanged; null = open start (both null = whole day)."
-        endTime:
-          allOf:
-            - $ref: "#/components/schemas/LocalTime"
-          nullable: true
-          description: "FB-10. Absent = unchanged; null = open end."
         label:
           type: string
           nullable: true
           maxLength: 60
+    SpecialDayRequest:
+      type: object
+      required: [start, end, breaks]
+      description: "FB-10. Hours of one date; the same rules as a working weekday: 15-minute grid, `start < end ≤ 23:45`, 0–3 breaks strictly inside
+        `start–end`, not overlapping (touching allowed)."
+      properties:
+        start:
+          $ref: "#/components/schemas/LocalTime"
+        end:
+          allOf:
+            - $ref: "#/components/schemas/LocalTime"
+          description: Exclusive end of the working period.
+        breaks:
+          type: array
+          maxItems: 3
+          description: 0–3 breaks. 4 or more → `400 WORKING_HOURS_INVALID` reason `too_many_breaks`.
+          items:
+            $ref: "#/components/schemas/WorkingBreak"
+      example:
+        start: "10:00"
+        end: "17:00"
+        breaks:
+          - start: "13:00"
+            end: "15:00"
+    SpecialDay:
+      type: object
+      required: [date, start, end, breaks, createdAt, updatedAt]
+      description: "FB-10. Special hours of one date. Replace the weekly hours of that date in slots, the booking re-check and schedule conflicts."
+      properties:
+        date:
+          $ref: "#/components/schemas/LocalDate"
+        start:
+          $ref: "#/components/schemas/LocalTime"
+        end:
+          $ref: "#/components/schemas/LocalTime"
+        breaks:
+          type: array
+          maxItems: 3
+          description: Sorted by `start`.
+          items:
+            $ref: "#/components/schemas/WorkingBreak"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
     ScheduleConflictReason:
       type: string
-      enum: [day_off, time_off, outside_working_hours]
-      description: "`day_off` — whole-day exception; `time_off` — intersects a closed time range of the date (FB-10); `outside_working_hours` — otherwise not inside one effective working interval."
+      enum: [day_off, outside_working_hours]
     ScheduleConflict:
       type: object
       required: [appointmentId, startsAt, endsAt, localDate, localTime, serviceName, source, client, reason]
