@@ -11,21 +11,23 @@ import type {
   PublicBookingConfirmation,
 } from '@/lib/types';
 import type { Locale } from '@/i18n/config';
-import { ApiError, createBooking } from '@/lib/api-client';
+import { ApiError, createBooking, fetchMaster } from '@/lib/api-client';
 import { newIdempotencyKey } from '@/lib/device';
 import { toE164 } from '@/lib/phone';
-import { hasContactInName } from '@/lib/validation';
+import { hasContactInName, type BookingFormValues } from '@/lib/validation';
 import { initials } from '@/lib/initials';
 import { LocaleSwitch } from '@/components/LocaleSwitch';
 import { Footer } from '@/components/Footer';
 import { ServiceList } from './ServiceList';
 import { TimeStep } from './TimeStep';
 import {
+  Banner,
   BookingForm,
   type ServerFieldErrors,
   type SubmitBanner,
 } from './BookingForm';
 import { Confirmation } from './Confirmation';
+import { UnavailablePage } from './UnavailablePage';
 import { todayInBaku } from './dates';
 
 // useLayoutEffect warns during SSR in React 18; it only matters in the browser.
@@ -147,6 +149,13 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
   const [confirmation, setConfirmation] =
     useState<PublicBookingConfirmation | null>(null);
 
+  // Services shown on step 1; reloaded after SERVICE_NOT_FOUND.
+  const [current, setCurrent] = useState(master);
+  const [serviceGone, setServiceGone] = useState(false);
+  // Name, phone and consent of a rejected booking, for the next form. PII:
+  // memory only, never stored.
+  const draft = useRef<BookingFormValues | null>(null);
+
   // Auto-dismiss the slot-taken toast after a few seconds.
   useEffect(() => {
     if (!slotTakenToast) return;
@@ -183,6 +192,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
   };
 
   const handleSelectService = (s: PublicService) => {
+    setServiceGone(false);
     setService(s);
     setSlot(null);
     setSlotDate(null);
@@ -203,6 +213,35 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
     setSlot(null);
     setSlotDate(null);
   }, []);
+
+  // The service was deleted or hidden meanwhile: step 1 with a fresh list.
+  const dropService = useCallback(
+    (goneId: string) => {
+      const withoutGone = (m: PublicMaster) => ({
+        ...m,
+        services: m.services.filter((s) => s.id !== goneId),
+      });
+      setServiceGone(true);
+      setService(null);
+      setSlot(null);
+      setSlotDate(null);
+      setCurrent(withoutGone);
+      // If the reload fails, the old list without this service stays.
+      fetchMaster(master.slug).then(
+        (m) => setCurrent(withoutGone(m)),
+        () => {},
+      );
+    },
+    [master.slug],
+  );
+
+  const handleServiceGone = useCallback(
+    (goneId: string) => {
+      dropService(goneId);
+      window.history.back();
+    },
+    [dropService],
+  );
 
   const handleContinue = () => {
     if (!slot) return;
@@ -274,7 +313,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
         // ignore
       }
     } catch (err) {
-      handleError(err, bodyUnknown, values.name);
+      handleError(err, bodyUnknown, values);
       saveAttempt();
     } finally {
       setSubmitting(false);
@@ -284,12 +323,13 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
   const handleError = (
     err: unknown,
     bodyUnknown: boolean,
-    clientName: string,
+    values: BookingFormValues,
   ) => {
     const unanswered = !(err instanceof ApiError) || err.httpStatus >= 500;
     if (err instanceof ApiError) {
       switch (err.code) {
         case 'SLOT_UNAVAILABLE':
+          draft.current = values;
           if (unansweredAttempt.current) {
             // Likely the client's own booking (replay key expired, BOOKING-02
             // QA): stay here and suggest calling the master, not re-booking.
@@ -303,6 +343,12 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
           setRefreshToken((n) => n + 1);
           idempotencyKey.current = null;
           window.history.back();
+          return;
+        case 'SERVICE_NOT_FOUND':
+          draft.current = values;
+          idempotencyKey.current = null;
+          if (service) dropService(service.id);
+          window.history.go(-2);
           return;
         case 'BOOKING_LIMIT_REACHED':
           setBanner('limit');
@@ -346,7 +392,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
             // Zalgo) keep the general one.
             if (f.field === 'clientName')
               fields.name =
-                f.code === 'format' && hasContactInName(clientName)
+                f.code === 'format' && hasContactInName(values.name)
                   ? 'err_name_format'
                   : 'err_name';
             if (f.field === 'clientPhone') fields.phone = 'err_phone';
@@ -377,6 +423,13 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
         <Confirmation data={confirmation} />
         <Footer />
       </main>
+    );
+  }
+
+  // The removed service was the last one, or the master closed online booking.
+  if (!current.bookingAvailable) {
+    return (
+      <UnavailablePage displayName={master.displayName} sectors={master.sectors} />
     );
   }
 
@@ -445,10 +498,18 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
       )}
 
       {step === 1 && (
-        <ServiceList
-          services={master.services}
-          onSelect={handleSelectService}
-        />
+        <>
+          {serviceGone && (
+            // Sticky: Back restores the old scroll position of a long list.
+            <div className="sticky top-0 z-30 bg-screen pb-1">
+              <Banner icon="alert" text={t('errors.service_unavailable')} />
+            </div>
+          )}
+          <ServiceList
+            services={current.services}
+            onSelect={handleSelectService}
+          />
+        </>
       )}
 
       {step === 2 && service && (
@@ -460,6 +521,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
           selectedSlotDate={slotDate}
           onSelectSlot={handleSelectSlot}
           onSlotGone={handleSlotGone}
+          onServiceGone={handleServiceGone}
           onContinue={handleContinue}
           refreshToken={refreshToken}
         />
@@ -475,6 +537,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
           banner={banner}
           captchaResetToken={captchaResetToken}
           serverFieldErrors={serverFieldErrors}
+          draft={draft}
           onChangeTime={handleChangeTime}
           onSubmit={handleSubmit}
         />

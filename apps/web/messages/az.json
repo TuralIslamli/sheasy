@@ -53,6 +53,7 @@
     "captcha_failed": "Yoxlama alınmadı. Yenidən cəhd edin",
     "error_generic": "Xəta baş verdi. Yenidən cəhd edin",
     "unavailable": "Usta hazırda online qeyd qəbul etmir",
+    "service_unavailable": "Bu xidmət artıq mövcud deyil. Başqa xidmət seçin",
     "check_fields": "Məlumatları yoxlayın və yenidən göndərin"
   },
   "confirmation": {

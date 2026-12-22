@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { ChevronRight, Globe, Moon, Sun } from 'lucide-react';
 import type { PublicService, PublicSlot, PublicSlotsDay } from '@/lib/types';
-import { fetchSlots } from '@/lib/api-client';
+import { ApiError, fetchSlots } from '@/lib/api-client';
 import {
   formatDuration,
   formatLongDate,
@@ -37,6 +37,8 @@ interface Props {
   selectedSlotDate: string | null;
   /** Called when the selected slot is not in the loaded list for its day. */
   onSlotGone: () => void;
+  /** Called when the API no longer knows the service. Must be stable (reload dependency). */
+  onServiceGone: (serviceId: string) => void;
   onSelectSlot: (slot: PublicSlot, date: string) => void;
   onContinue: () => void;
   /** Bump this to force a slots refetch (e.g. after SLOT_UNAVAILABLE). */
@@ -50,6 +52,7 @@ export function TimeStep({
   selectedSlot,
   selectedSlotDate,
   onSlotGone,
+  onServiceGone,
   onSelectSlot,
   onContinue,
   refreshToken = 0,
@@ -68,6 +71,14 @@ export function TimeStep({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const loadingRef = useRef(false);
+  // A late 404 must not navigate once the client has left this step.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
 
   const allDates = useMemo(() => {
     const out: string[] = [];
@@ -93,14 +104,18 @@ export function TimeStep({
           return next;
         });
         setLoadedThrough(cappedTo);
-      } catch {
-        setError(true);
+      } catch (err) {
+        if (err instanceof ApiError && err.code === 'SERVICE_NOT_FOUND') {
+          if (mounted.current) onServiceGone(service.id);
+        } else {
+          setError(true);
+        }
       } finally {
         loadingRef.current = false;
         setLoading(false);
       }
     },
-    [slug, service.id, horizonEnd],
+    [slug, service.id, horizonEnd, onServiceGone],
   );
 
   // Initial / service-change / refresh load.

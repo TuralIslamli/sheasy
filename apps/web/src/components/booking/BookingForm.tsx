@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type MutableRefObject } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { AlertTriangle, Check, WifiOff } from 'lucide-react';
 import type { PublicService, PublicSlot } from '@/lib/types';
@@ -40,6 +40,8 @@ interface Props {
   /** Bump to reset the Turnstile widget (after CAPTCHA_INVALID). */
   captchaResetToken: number;
   serverFieldErrors?: ServerFieldErrors;
+  /** Values kept in memory while the client picks another time; null = not kept. */
+  draft?: MutableRefObject<BookingFormValues | null>;
   onChangeTime: () => void;
   onSubmit: (values: {
     name: string;
@@ -59,15 +61,16 @@ export function BookingForm({
   banner,
   captchaResetToken,
   serverFieldErrors,
+  draft,
   onChangeTime,
   onSubmit,
 }: Props) {
   const t = useTranslations();
   const locale = useLocale() as Locale;
 
-  const [name, setName] = useState('');
-  const [national, setNational] = useState('');
-  const [consent, setConsent] = useState(false); // not pre-ticked (D-48)
+  const [name, setName] = useState(draft?.current?.name ?? '');
+  const [national, setNational] = useState(draft?.current?.national ?? '');
+  const [consent, setConsent] = useState(draft?.current?.consent ?? false); // not pre-ticked (D-48)
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [website, setWebsite] = useState(''); // honeypot
   const [touched, setTouched] = useState(false);
@@ -75,6 +78,9 @@ export function BookingForm({
   const [blurred, setBlurred] = useState({ name: false, phone: false });
   // Server-rejected fields; cleared when the client edits that field.
   const [serverErr, setServerErr] = useState<ServerFieldErrors>({});
+  useEffect(() => {
+    if (draft?.current) draft.current = { name, national, consent };
+  }, [draft, name, national, consent]);
   useEffect(() => setServerErr(serverFieldErrors ?? {}), [serverFieldErrors]);
 
   const values: BookingFormValues = { name, national, consent };
@@ -344,7 +350,7 @@ export function BookingForm({
   );
 }
 
-function Banner({ icon, text }: { icon: 'alert' | 'wifi'; text: string }) {
+export function Banner({ icon, text }: { icon: 'alert' | 'wifi'; text: string }) {
   return (
     <div
       role="alert"

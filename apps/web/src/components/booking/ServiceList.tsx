@@ -31,7 +31,7 @@ export function ServiceList({
               className="press group flex min-h-[76px] w-full items-center gap-3 rounded-xl border border-border-default bg-surface p-4 text-left shadow-card active:border-border-strong active:bg-surface-raised"
             >
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="text-[15px] font-semibold">
+                <span className="break-words text-[15px] font-semibold">
                   <bdi>{service.name}</bdi>
                 </span>
                 {/* primary while pressed: secondary on surfaceRaised fails AA in light theme */}
