@@ -16,6 +16,15 @@ abstract final class WhatsAppLink {
 /// The reminder the master edits in WhatsApp (UI-32 rule 5). Date and time
 /// are Asia/Baku whatever the device zone.
 abstract final class ReminderText {
+  /// The client types their own name in online booking: one that reads like a
+  /// link, address or number must not go out from the master's WhatsApp
+  /// (TECH-54). The digit rule is the one of the booking page and the server.
+  static final _contact = RegExp(
+      r'[/@]|\S\.\S|\p{Nd}(?:[\s\p{Pd}]*\p{Nd}){6,}',
+      unicode: true);
+
+  static bool looksLikeContact(String name) => _contact.hasMatch(name);
+
   static String build({
     required String locale,
     required String clientName,
@@ -27,8 +36,11 @@ abstract final class ReminderText {
     final baku = toBaku(startsAt);
     final date = DateFormat('d MMMM, EEEE', locale).format(baku);
     final time = formatBakuTime(startsAt);
+    final greeting = looksLikeContact(clientName)
+        ? l.wa_greeting_no_name
+        : l.wa_greeting(clientName);
     return masterName == null || masterName.isEmpty
-        ? l.wa_reminder_no_name(clientName, date, time, serviceName)
-        : l.wa_reminder(clientName, date, time, serviceName, masterName);
+        ? l.wa_reminder_no_name(greeting, date, time, serviceName)
+        : l.wa_reminder(greeting, date, time, serviceName, masterName);
   }
 }
