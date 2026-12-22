@@ -49,6 +49,9 @@ class AccountApi {
   bool offline = false;
   String? takenEmail;
 
+  /// The new address gets taken between step 1 and `verify-current`.
+  bool takenOnVerify = false;
+
   /// Holds logout, logout-all and DELETE /v1/me until completed.
   Completer<void>? hold;
   String newEmail = '';
@@ -78,6 +81,7 @@ class AccountApi {
         newEmail = body['newEmail']! as String;
         return (202, _challenge('c1'));
       case 'POST /v1/me/email/verify-current':
+        if (takenOnVerify) return (409, err('EMAIL_TAKEN'));
         return code(202, _challenge('c2'));
       case 'POST /v1/me/email/resend-new':
         return (202, _challenge('c3'));
@@ -457,6 +461,30 @@ void main() {
       await submitNew(tester, 'yeni@salon.az');
       await enterCode(tester, '000000');
       expect(find.text(_l.err_otp_attempts_left(2)), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('EMAIL_TAKEN in step 2 → err_email_taken, stays on the step',
+        (tester) async {
+      final api = AccountApi()..takenOnVerify = true;
+      await openChange(tester, api);
+      await submitNew(tester, 'yeni@salon.az');
+      await enterCode(tester, '123456');
+      expect(find.text(_l.err_email_taken), findsOneWidget);
+      expect(find.byType(Pinput), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('OTP_INVALID in step 3 → attempts left, old tokens kept',
+        (tester) async {
+      final api = AccountApi();
+      await openChange(tester, api);
+      await submitNew(tester, 'yeni@salon.az');
+      await enterCode(tester, '123456');
+      await enterCode(tester, '000000');
+      expect(api.called('POST', '/v1/me/email/confirm'), isTrue);
+      expect(find.text(_l.err_otp_attempts_left(2)), findsOneWidget);
+      expect(await _stored('sheasy_refresh_token'), 'ref-1');
       await drain(tester);
     });
 
