@@ -60,3 +60,8 @@ export function isValidNational(national: string): boolean {
 export function isValidE164(phone: string): boolean {
   return /^\+994[0-9]{9}$/.test(phone);
 }
+
+/** Display form "+994 XX XXX-XX-XX", as in the app; any other number as it came. */
+export function formatPhone(phone: string): string {
+  return isValidE164(phone) ? `+994 ${maskNational(phone.slice(4))}` : phone;
+}
