@@ -327,7 +327,7 @@ describe('BookingFlow', () => {
       await userEvent.click(await screen.findByRole('button', { name: 'Yenidən cəhd et' }));
 
       expect(
-        await screen.findByText(/ustaya zəng edin/),
+        await screen.findByText(/ustaya özünüz bildiyiniz yolla yazın/),
       ).toBeInTheDocument();
       expect(screen.getByText('Məlumatlarınız')).toBeInTheDocument();
       expect(
@@ -551,5 +551,198 @@ describe('BookingFlow', () => {
     // Master phone shown as a tel: link; no cancel/reschedule control.
     const call = screen.getByRole('link', { name: /Zəng et/ });
     expect(call).toHaveAttribute('href', 'tel:+994501234567');
+  });
+
+  describe('«maybe booked» attempt across a re-pick and a reload (TECH-45)', () => {
+    const keys = () => createBooking.mock.calls.map((c) => c[2]);
+    const confirmed = {
+      bookingId: 'b1',
+      status: 'confirmed',
+      master: { displayName: 'Aynur Məmmədova', phoneNumber: '+994501234567' },
+      serviceName: 'Manikür',
+      durationMinutes: 45,
+      priceAmount: '30.00',
+      currency: 'AZN',
+      startsAt: '2026-12-01T08:00:00Z',
+      endsAt: '2026-12-01T08:45:00Z',
+      localDate: '2026-12-01',
+      localTime: '12:00',
+      clientName: 'Aynur',
+    };
+    async function fillAndSubmit(phone = '501234567') {
+      await screen.findByText('Məlumatlarınız');
+      await userEvent.type(screen.getByLabelText('Adınız'), 'Aynur');
+      await userEvent.type(screen.getByLabelText('Telefon nömrəsi'), phone);
+      await userEvent.click(screen.getByRole('checkbox'));
+      await userEvent.click(screen.getByRole('button', { name: 'Qeydiyyatı təsdiqlə' }));
+    }
+    async function firstAttempt() {
+      fetchSlots.mockImplementation(slotsImpl);
+      const view = renderWithIntl(<BookingFlow master={master} />);
+      await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
+      await userEvent.click(await screen.findByRole('option', { name: '12:00' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Davam et' }));
+      await fillAndSubmit();
+      await screen.findByRole('button', { name: 'Yenidən cəhd et' });
+      return view;
+    }
+
+    it('the same slot picked again keeps the flag and the key', async () => {
+      createBooking
+        .mockRejectedValueOnce(new ApiError(502, 'INTERNAL_ERROR'))
+        .mockRejectedValueOnce(new ApiError(409, 'SLOT_UNAVAILABLE'))
+        .mockRejectedValueOnce(new ApiError(409, 'SLOT_UNAVAILABLE'));
+      await firstAttempt();
+      await userEvent.click(screen.getByRole('button', { name: 'Yenidən cəhd et' }));
+      await screen.findByText(/qeydiniz artıq alınıb/);
+
+      window.history.back();
+      await userEvent.click(await screen.findByRole('option', { name: '12:00' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Davam et' }));
+      await fillAndSubmit();
+
+      // Still «maybe booked», not «slot taken» and back to step 2.
+      await screen.findByText(/qeydiniz artıq alınıb/);
+      expect(screen.getByText('Məlumatlarınız')).toBeInTheDocument();
+      expect(keys()).toEqual([keys()[0], keys()[0], keys()[0]]);
+    });
+
+    it('a reload keeps the key and the flag, without personal data', async () => {
+      createBooking
+        .mockRejectedValueOnce(new ApiError(502, 'INTERNAL_ERROR'))
+        .mockRejectedValueOnce(new ApiError(409, 'SLOT_UNAVAILABLE'));
+      const first = await firstAttempt();
+      const stored = JSON.stringify({ ...sessionStorage });
+      expect(stored).toContain(keys()[0]);
+      expect(stored).not.toMatch(/501234567|Aynur/);
+
+      first.unmount();
+      renderWithIntl(<BookingFlow master={master} />);
+      await fillAndSubmit();
+
+      await screen.findByText(/qeydiniz artıq alınıb/);
+      expect(keys()[1]).toBe(keys()[0]);
+    });
+
+    it('after a reload, other data on the restored key get a new key', async () => {
+      createBooking
+        .mockRejectedValueOnce(new ApiError(502, 'INTERNAL_ERROR'))
+        .mockRejectedValueOnce(new ApiError(409, 'IDEMPOTENCY_CONFLICT'))
+        .mockRejectedValueOnce(new ApiError(409, 'SLOT_UNAVAILABLE'));
+      const first = await firstAttempt();
+      first.unmount();
+      renderWithIntl(<BookingFlow master={master} />);
+      await fillAndSubmit('551234567');
+      await userEvent.click(await screen.findByRole('button', { name: 'Yenidən cəhd et' }));
+
+      await screen.findByText(/qeydiniz artıq alınıb/);
+      expect(keys()[1]).toBe(keys()[0]);
+      expect(keys()[2]).not.toBe(keys()[1]);
+    });
+
+    it('a definite answer clears the stored attempt', async () => {
+      createBooking
+        .mockRejectedValueOnce(new ApiError(502, 'INTERNAL_ERROR'))
+        .mockResolvedValueOnce(confirmed);
+      await firstAttempt();
+      expect(sessionStorage.getItem('sheasy:booking:aynur-nails:attempt')).not.toBeNull();
+      await userEvent.click(screen.getByRole('button', { name: 'Yenidən cəhd et' }));
+      await screen.findByText('Qeydiyyatınız təsdiqləndi');
+      expect(sessionStorage.getItem('sheasy:booking:aynur-nails:attempt')).toBeNull();
+    });
+
+    // QA (Idrak): AC-2 end to end — the replay on the same key confirms.
+    it('the same slot again after «maybe booked» replays to the confirmation', async () => {
+      createBooking
+        .mockRejectedValueOnce(new ApiError(502, 'INTERNAL_ERROR'))
+        .mockRejectedValueOnce(new ApiError(409, 'SLOT_UNAVAILABLE'))
+        .mockResolvedValueOnce(confirmed);
+      await firstAttempt();
+      await userEvent.click(screen.getByRole('button', { name: 'Yenidən cəhd et' }));
+      await screen.findByText(/qeydiniz artıq alınıb/);
+
+      window.history.back();
+      await userEvent.click(await screen.findByRole('option', { name: '12:00' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Davam et' }));
+      await fillAndSubmit();
+
+      await screen.findByText('Qeydiyyatınız təsdiqləndi');
+      expect(new Set(keys()).size).toBe(1);
+      expect(sessionStorage.getItem('sheasy:booking:aynur-nails:attempt')).toBeNull();
+    });
+
+    it('another slot after «maybe booked» is a fresh attempt (new key, no flag)', async () => {
+      createBooking
+        .mockRejectedValueOnce(new ApiError(502, 'INTERNAL_ERROR'))
+        .mockRejectedValueOnce(new ApiError(409, 'SLOT_UNAVAILABLE'))
+        .mockRejectedValueOnce(new ApiError(409, 'SLOT_UNAVAILABLE'));
+      await firstAttempt();
+      await userEvent.click(screen.getByRole('button', { name: 'Yenidən cəhd et' }));
+      await screen.findByText(/qeydiniz artıq alınıb/);
+
+      window.history.back();
+      await userEvent.click(await screen.findByRole('option', { name: '12:15' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Davam et' }));
+      await fillAndSubmit();
+
+      // Plain «slot taken»: back to step 2, not the «maybe booked» banner.
+      await screen.findByText('Vaxt seçin');
+      expect(screen.queryByText(/qeydiniz artıq alınıb/)).not.toBeInTheDocument();
+      expect(keys()[2]).not.toBe(keys()[0]);
+    });
+
+    it('a reload, then a 2nd and a 3rd retry keep one key up to the confirmation', async () => {
+      createBooking
+        .mockRejectedValueOnce(new ApiError(502, 'INTERNAL_ERROR'))
+        .mockRejectedValueOnce(new ApiError(503, 'INTERNAL_ERROR'))
+        .mockResolvedValueOnce(confirmed);
+      const first = await firstAttempt();
+      first.unmount();
+      renderWithIntl(<BookingFlow master={master} />);
+      await fillAndSubmit();
+      await userEvent.click(await screen.findByRole('button', { name: 'Yenidən cəhd et' }));
+
+      await screen.findByText('Qeydiyyatınız təsdiqləndi');
+      expect(keys()).toHaveLength(3);
+      expect(new Set(keys()).size).toBe(1);
+      expect(sessionStorage.getItem('sheasy:booking:aynur-nails:attempt')).toBeNull();
+    });
+
+    it('another master’s page does not pick up the stored attempt', async () => {
+      createBooking
+        .mockRejectedValueOnce(new ApiError(502, 'INTERNAL_ERROR'))
+        .mockRejectedValueOnce(new ApiError(409, 'SLOT_UNAVAILABLE'));
+      const first = await firstAttempt();
+      first.unmount();
+      window.history.pushState({}, '', '/az/other');
+
+      renderWithIntl(<BookingFlow master={{ ...master, slug: 'other' }} />);
+      await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
+      await userEvent.click(await screen.findByRole('option', { name: '12:00' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Davam et' }));
+      await fillAndSubmit();
+
+      expect(createBooking.mock.calls[1][0]).toBe('other');
+      expect(keys()[1]).not.toBe(keys()[0]);
+      // No flag there either: a plain «slot taken».
+      await screen.findByText('Vaxt seçin');
+      expect(screen.queryByText(/qeydiniz artıq alınıb/)).not.toBeInTheDocument();
+      expect(sessionStorage.getItem('sheasy:booking:aynur-nails:attempt')).not.toBeNull();
+    });
+
+    it('a corrupt stored attempt is ignored (fresh key, no crash)', async () => {
+      sessionStorage.setItem('sheasy:booking:aynur-nails:attempt', '{not json');
+      createBooking.mockRejectedValueOnce(new ApiError(409, 'SLOT_UNAVAILABLE'));
+      fetchSlots.mockImplementation(slotsImpl);
+      renderWithIntl(<BookingFlow master={master} />);
+      await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
+      await userEvent.click(await screen.findByRole('option', { name: '12:00' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Davam et' }));
+      await fillAndSubmit();
+
+      expect(typeof keys()[0]).toBe('string');
+      await screen.findByText('Vaxt seçin');
+      expect(screen.queryByText(/qeydiniz artıq alınıb/)).not.toBeInTheDocument();
+    });
   });
 });
