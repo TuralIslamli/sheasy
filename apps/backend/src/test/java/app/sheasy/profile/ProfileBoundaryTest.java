@@ -13,7 +13,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -225,13 +224,17 @@ class ProfileBoundaryTest extends IntegrationTest {
 
     /**
      * Locale is a string enum in the contract: a number must not be mapped to the enum index (1 → ru). Reproduces QA
-     * defect D1: CI run 46830686622 got 200 and locale = ru. Enable after the global Jackson fix (FAIL_ON_NUMBERS_FOR_ENUMS).
+     * defect D1: CI run 46830686622 got 200 and locale = ru. Fixed by TECH-05 (FAIL_ON_NUMBERS_FOR_ENUMS, JsonInputConfig).
      */
-    @Disabled("QA defect D1 (PROFILE-01): numeric enum values are accepted as enum index; enable after the Jackson fix")
     @Test
     void numericLocaleIsRejectedNotMappedToAnEnumIndex() throws Exception {
         assertInvalid(patchMe("{\"locale\":1}"), "locale");
         assertInvalid(patchProfile("{\"sectors\":[0]}"), "sectors");
+        // TECH-05: no other scalar coercion either
+        assertInvalid(patchProfile("{\"bufferMinutes\":\"30\"}"), "bufferMinutes");
+        assertInvalid(patchProfile("{\"bufferMinutes\":30.0}"), "bufferMinutes");
+        assertInvalid(patchProfile("{\"bookingEnabled\":\"true\"}"), "bookingEnabled");
+        assertInvalid(patchProfile("{\"displayName\":12}"), "displayName");
     }
 
     @Test

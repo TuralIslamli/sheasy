@@ -138,7 +138,12 @@ class DevicesApiTest extends IntegrationTest {
             "{\"fcmToken\":\"fcm-token-with-more-than-20\",\"platform\":1}    | platform | format",
             "{\"fcmToken\":\"fcm-token-with-more-than-20\",\"platform\":\"IOS\"} | platform | enum",
             "{\"fcmToken\":\"fcm-token-with-more-than-20\",\"platform\":\"ios\",\"appVersion\":12} | appVersion | format",
-            "{\"fcmToken\":\"fcm-token-with-more-than-20\",\"platform\":\"ios\",\"appVersion\":{}} | appVersion | format"})
+            "{\"fcmToken\":\"fcm-token-with-more-than-20\",\"platform\":\"ios\",\"appVersion\":{}} | appVersion | format",
+            // TECH-10 (Leyla F-4): NUL was a 500; the token is visible ASCII 0x21–0x7E only
+            "{\"fcmToken\":\"fcm-token-with-more-than-20\\u0000\",\"platform\":\"ios\"} | fcmToken | format",
+            "{\"fcmToken\":\"fcm-token-with-more than-20\",\"platform\":\"ios\"}       | fcmToken | pattern",
+            "{\"fcmToken\":\"fcm-token-with-more-than-20\\u00e9\",\"platform\":\"ios\"} | fcmToken | pattern",
+            "{\"fcmToken\":\"fcm-token-with-more-than-20\",\"platform\":\"ios\",\"appVersion\":\"1.0\\u0000\"} | appVersion | format"})
     void nullAndWrongTypesAre400(String json, String field, String code) throws Exception {
         assertInvalid(register(tokenA, json), field, code);
     }
@@ -357,6 +362,27 @@ class DevicesApiTest extends IntegrationTest {
         assertThat(countToken(fcm("x"))).isZero();
     }
 
+    // ───────────── Rate limit (TECH-23) ─────────────
+
+    @Test
+    void thirtyRegistrationsPerHourThenRateLimitedWithoutDetails() throws Exception {
+        for (int i = 0; i < 30; i++) {
+            ok(tokenA, fcm("limit"));
+        }
+        MvcResult limited = register(tokenA, body(fcm("limit"), "ios", null));
+        String content = limited.getResponse().getContentAsString();
+        assertThat(limited.getResponse().getStatus()).as(content).isEqualTo(429);
+        JsonNode json = ErrorResponseContract.assertConforms(content);
+        assertThat(json.path("code").asText()).isEqualTo("RATE_LIMITED");
+        assertThat(json.has("details") && !json.path("details").isNull()).isFalse();
+        assertThat(Long.parseLong(limited.getResponse().getHeader(HttpHeaders.RETRY_AFTER))).isBetween(1L, 3600L);
+
+        // Invalid requests of a limited user are 429 too; other users and DELETE are not limited.
+        assertThat(register(tokenA, body("short", "ios", null)).getResponse().getStatus()).isEqualTo(429);
+        ok(tokenB, fcm("other"));
+        assertThat(remove(tokenA, UUID.randomUUID()).getResponse().getStatus()).isEqualTo(204);
+    }
+
     // ───────────── Concurrency ─────────────
 
     @Test
@@ -442,6 +468,7 @@ class DevicesApiTest extends IntegrationTest {
         register(tokenA, body("Qzxshort", "ios", null));
         register(tokenA, "{\"fcmToken\":\"" + secret + "\",\"platform\":[1]");
         register(tokenA, "{\"fcmToken\":\"" + other + "\",\"platform\":5}");
+        register(tokenA, "{\"fcmToken\":\"" + secret + "\\u0000\",\"platform\":\"ios\"}"); // TECH-10
         remove(tokenA, id);
 
         assertThat(output.getOut()).contains("\"path\":\"" + URL + "\"")

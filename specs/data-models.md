@@ -355,6 +355,7 @@ Catalog R1 (`schema_version = 1`):
 | `rl:public:get:{ipHash}` | counter (L6) | 60 s |
 | `rl:public:get:internal` | counter for requests with a valid `X-Internal-Key` (600 / min) | 60 s |
 | `rl:public:post:{ipHash}:h` / `:d` | counters (L4) | 3600 s / 86400 s |
+| `rl:devices:{userId}` | counter for `POST /v1/devices`, 30 / hour per user (TECH-23), fixed window | 3600 s |
 | `jwks:{google\|apple}` | cached provider JWKS | per provider `Cache-Control`, max 86400 s |
 
 `emailHash`, `ipHash` = HMAC-SHA256 with `HMAC_SECRET` (no raw PII in Redis keys or values). Redis must not have persistent dumps outside the provider (D-48).

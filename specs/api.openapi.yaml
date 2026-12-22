@@ -8,6 +8,10 @@ info:
     Conventions:
     - All paths are prefixed with `/v1`. Base URL: `https://{API_DOMAIN}/v1` (see server variables). Domains (D-47): `{API_DOMAIN}` default `api.sheasy.az`, `{WEB_DOMAIN}` default `sheasy.az`; both are configuration (`API_DOMAIN`, `WEB_DOMAIN`), never hard-coded. `sheasy.com` redirects (308) to `sheasy.az`; there is no API on `sheasy.com`.
     - JSON, UTF-8, camelCase fields.
+    - Strings must not contain control characters (U+0000–U+001F, U+007F–U+009F) other than tab, LF and CR: `400 VALIDATION_ERROR`
+      with `{field, code: format}` for body properties and `{field: query, code: pattern}` for the `query` parameter of `GET /v1/clients` (TECH-10).
+    - JSON types are strict (TECH-05): a value of another JSON type than the schema is `400 VALIDATION_ERROR` and is never converted —
+      `"15"` or `15.0` for an integer, `"true"` for a boolean, a number or boolean for a string, a number for an enum (`{"locale": 1}`).
     - Timestamps: RFC 3339. Requests accept any offset; responses use UTC (`Z`).
     - Local dates (`YYYY-MM-DD`) and local times (`HH:mm`) are in the master timezone `Asia/Baku`.
     - Money: decimal string with 2 decimals (e.g. `"30.00"`), currency always `AZN`.
@@ -1334,6 +1338,7 @@ paths:
       description: |
         If the token exists for another user, it is moved to the current user. Max 10 devices per user; the least recently seen is removed.
         Call after login, on every app start, and on FCM token refresh.
+        Rate limit 30 requests per hour per user: `429 RATE_LIMITED` without `details`, with `Retry-After` (TECH-23).
       requestBody:
         required: true
         content:
@@ -1351,6 +1356,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /v1/devices/{deviceId}:
     parameters:
       - name: deviceId
@@ -2544,6 +2551,7 @@ components:
           type: string
           minLength: 20
           maxLength: 4096
+          description: "Visible ASCII only (0x21–0x7E); any other character is `400 VALIDATION_ERROR` `{field: fcmToken, code: pattern}` (TECH-10)."
         platform:
           type: string
           enum: [ios, android]
