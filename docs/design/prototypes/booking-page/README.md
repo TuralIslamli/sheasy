@@ -13,6 +13,6 @@ Open `variant-a.html` / `variant-b.html`. 18 states in the right panel (default:
 
 Covered: master not found (404), not accepting bookings, no slots for a day, no slots in 30 days (no reason shown), slot just taken (toast + refreshed grid), one generic limit message, Turnstile slot (dashed 300×65 placeholder, only when `captchaRequired=true`), Turnstile failed, network/5xx with retry, Baku-time label, consent with EU storage, confirmation with the master's phone and no cancel/reschedule control.
 
-Mock: master «Aynur Məmmədova», slug `aynur-nails`, phone +994 50 123-45-67, today = Sun 29.11.2026 (Sundays disabled).
+Mock: master «Aynur Məmmədova», slug `aynur-nails`, phone +994 50 000-00-07, today = Sun 29.11.2026 (Sundays disabled).
 
 Build: `python3 -I docs/design/prototypes/booking-page/build.py`. Screenshots: `screenshots/` (`*_page.png` dark, `*_page_light.png` default, plus `time`, `form`, `confirmed`, `horizon`, `notfound`).

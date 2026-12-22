@@ -6,7 +6,7 @@
   const A = VARIANT === "A";
 
   // ---------- mock data (today = 29.11.2026, bazar; master works Be–Şə) ----------
-  const M = { name: "Aynur Məmmədova", sectors: ["Manikür", "Pedikür", "Kirpik"], phone: "+994 50 123-45-67", slug: "aynur-nails" };
+  const M = { name: "Aynur Məmmədova", sectors: ["Manikür", "Pedikür", "Kirpik"], phone: "+994 50 000-00-07", slug: "aynur-nails" };
   const SV = [
     { n: "Manikür", d: 45, p: 30 }, { n: "Gel-lak örtük", d: 60, p: 40 }, { n: "Manikür + gel-lak", d: 90, p: 60 },
     { n: "Pedikür", d: 60, p: 45 }, { n: "Kirpik artırma (klassik)", d: 120, p: 70.5 },
@@ -86,7 +86,7 @@
           `<div class="row between" style="min-height:36px"><span class="t-bodyMd muted">${k}</span><span class="t-labelLg" style="text-align:right">${v}</span></div>`).join("")}
       </div>
       <div class="card mt3"><span class="t-caption muted">Ustanın nömrəsi</span>
-        <div class="row between mt1"><span class="t-titleMd">${M.phone}</span><a class="btn sm" href="tel:+994501234567">${ic("phone")} Zəng et</a></div>
+        <div class="row between mt1"><span class="t-titleMd">${M.phone}</span><a class="btn sm" href="tel:+994500000007">${ic("phone")} Zəng et</a></div>
         <p class="t-bodySm muted mt3 row" style="align-items:flex-start;gap:8px">${ic("info").replace("<svg", '<svg style="width:16px;height:16px;margin-top:2px"')}Ləğv etmək və ya vaxtı dəyişmək üçün ustaya zəng edin</p></div>`;
   }
   const blocker = (icon, title, text) => `<div class="card empty mt6"><div class="big">${ic(icon)}</div><div class="t-titleMd">${title}</div>${text ? `<p class="t-bodySm muted mt2">${text}</p>` : ""}</div>`;
