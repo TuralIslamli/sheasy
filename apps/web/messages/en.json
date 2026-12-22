@@ -81,5 +81,11 @@
     "yoga": "Yoga",
     "pilates": "Pilates",
     "other": "Other"
+  },
+  "legal": {
+    "terms": "Terms of Use",
+    "privacy": "Privacy Policy",
+    "draft": "Draft",
+    "version": "Version: {date}"
   }
 }

@@ -81,5 +81,11 @@
     "yoga": "Yoqa",
     "pilates": "Pilates",
     "other": "Digər"
+  },
+  "legal": {
+    "terms": "İstifadə şərtləri",
+    "privacy": "Məxfilik siyasəti",
+    "draft": "Layihə",
+    "version": "Versiya: {date}"
   }
 }
