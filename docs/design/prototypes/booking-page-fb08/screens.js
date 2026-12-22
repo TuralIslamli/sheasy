@@ -57,17 +57,16 @@
     <button class="btn xl press${o.pressed ? " is-pressed press-mark" : ""}${o.loading ? " loading" : ""}" ${o.disabled ? "disabled" : ""} ${o.go ? `data-go="${o.go}"` : ""}>${o.label}${o.disabled || o.loading ? "" : ic("right")}</button>
     ${o.hint ? `<div class="hint t-caption">${ic("info")}<span>${o.hint}</span></div>` : ""}</div>`;
 
-  function after(st, S) {
-    if (st === "svc" || st === "svcpressed") {
-      const pressed = st === "svcpressed";
-      return `<div class="scroll" style="padding-top:20px;padding-bottom:120px"><div class="row between" style="min-height:56px"><span class="t-wordmark" style="font-size:20px;line-height:24px;color:var(--text-accent)">Sheasy</span>${lang()}</div>
-        <div class="row mt2" style="gap:16px"><span class="avatar lg">AM</span><span class="col grow"><h1 class="t-titleXl">${M.name}</h1><span class="t-bodyMd muted">${M.sectors}</span></span></div>
+  const svcPage = (pressed, address = "") => `<div class="scroll" style="padding-top:20px;padding-bottom:120px"><div class="row between" style="min-height:56px"><span class="t-wordmark" style="font-size:20px;line-height:24px;color:var(--text-accent)">Sheasy</span>${lang()}</div>
+        <div class="row mt2" style="gap:16px"><span class="avatar lg">AM</span><span class="col grow"><h1 class="t-titleXl">${M.name}</h1><span class="t-bodyMd muted">${M.sectors}</span></span></div>${address}
         <div class="a-prog mt5" style="padding:0" aria-hidden="true"><i class="done"></i><i></i><i></i></div>
         <div class="row between mt4" style="margin-bottom:12px"><h2 class="t-titleLg">Xidmət seçin</h2><span class="t-caption muted">Addım 1 / 3</span></div>
         <div class="col" style="gap:10px">${SV.map((s, i) => `<button class="a-svc press${pressed && i === 2 ? " is-pressed press-mark" : ""}" data-go="time"><span class="col grow" style="min-width:0"><span class="t-labelLg">${s.n}</span><span class="t-bodySm muted">${ic("clock").replace("<svg", '<svg style="width:12px;height:12px;vertical-align:-1px;margin-right:4px"')}${dur(s.d)}</span></span>
           <span class="price t-labelLg">${money(s.p)}</span><span class="go" aria-hidden="true">${ic("right")}</span></button>`).join("")}</div>
         <div class="col mt6" style="align-items:center;gap:4px"><span class="t-caption muted">Online qeyd: <span class="t-wordmark" style="font-size:13px">Sheasy</span></span><a class="tap t-caption accent" href="#">Məxfilik siyasəti</a></div></div>${urlbar}`;
-    }
+
+  function after(st, S) {
+    if (st === "svc" || st === "svcpressed") return svcPage(st === "svcpressed");
     if (st.startsWith("form") || st === "submitting") {
       const ready = st !== "formempty";
       return `<div class="scroll" style="padding-top:0;padding-bottom:200px">${aHead(3)}
@@ -94,6 +93,28 @@
       <div class="t-labelMd muted mt2">${longDate(d)}</div>${rows}</div>
       ${cta(S.slot ? { label: "Davam et", go: "formempty", line: `${longDate(d)} · ${S.slot}`, pressed: st === "pressed" } : { label: "Davam et", disabled: true, hint: "Yuxarıdan uyğun vaxtı seçin" })}${urlbar}`;
   }
+  // ====================== FB-11: address ======================
+  const ADDR = "Nümunə küç. 12, «Çinar» kafesinin yanı";
+  const ADDR200 = "Nümunə rayonu, Çinar yaşayış massivi, Nümunə küçəsi 12A, 3-cü blok, 4-cü mərtəbə, mənzil 58. Giriş həyət tərəfdən, «Lalə» gül dükanının yanındakı ağ qapı, domofon 58, avtobus dayanacağından 200 m sağa";
+  const pin = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg>'; // Lucide map-pin
+  const mapHref = (a) => `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(a)}`;
+  const mapLink = (a, cls) => `<a class="${cls}" href="${mapHref(a)}" target="_blank" rel="noopener noreferrer">`;
+  const pageAddress = (a) => `<div class="b11-addr mt3">${pin}<div class="grow"><p class="t-bodyMd"><bdi>${Proto.esc(a)}</bdi></p>${mapLink(a, "tap t-labelMd accent")}Xəritədə aç</a></div></div>`;
+  const small = (n) => `<svg style="width:${n}px;height:${n}px;margin-top:2px"`;
+  const confirmed = (a) => `<div class="scroll" style="padding-top:20px;padding-bottom:40px"><div style="text-align:center;padding-top:24px"><div style="width:72px;height:72px;border-radius:50%;margin:0 auto;display:grid;place-items:center;background:var(--status-successSubtle);color:var(--status-success)">${ic("check").replace("<svg", '<svg style="width:36px;height:36px;stroke-width:2.5"')}</div>
+      <h1 class="t-titleXl mt4">Qeydiyyatınız təsdiqləndi</h1><p class="t-bodyMd muted mt1">Sizi gözləyirik, Leyla!</p></div>
+      <div class="card mt6">${[["Usta", M.name], ["Xidmət", `${SEL.n} · ${dur(SEL.d)}`], ["Tarix", `${dmy(TODAY)}, ${WDF[wd(TODAY)].toLocaleLowerCase("az")}`], ["Vaxt", "14:30"], ["Qiymət", money(SEL.p)]].map(([k, v]) =>
+        `<div class="row between" style="min-height:36px"><span class="t-bodyMd muted">${k}</span><span class="t-labelLg" style="text-align:right">${v}</span></div>`).join("")}</div>
+      ${a ? `<div class="card mt3"><span class="t-caption muted">Ünvan</span><p class="t-labelLg b11-text mt1"><bdi>${Proto.esc(a)}</bdi></p>${mapLink(a, "btn sm secondary mt3 press")}${pin} Xəritədə aç</a></div>` : ""}
+      <div class="card mt3"><span class="t-caption muted">Ustanın nömrəsi</span>
+        <div class="row between mt1"><span class="t-titleMd">+994 50 000-00-07</span><a class="btn sm" href="tel:+994500000007">${ic("phone")} Zəng et</a></div>
+        <p class="t-bodySm muted mt3 row" style="align-items:flex-start;gap:8px">${ic("info").replace("<svg", small(16))}Ləğv etmək və ya vaxtı dəyişmək üçün ustaya zəng edin</p></div></div>${urlbar}`;
+  function address(st) {
+    Proto.P.phone.classList.toggle("w360", st.endsWith("360"));
+    const a = st.endsWith("none") ? "" : st.endsWith("short") ? ADDR : ADDR200;
+    return st.startsWith("page") ? svcPage(false, a && pageAddress(a)) : confirmed(a);
+  }
+
   const bindAfter = (el, st, S, ctx) => {
     el.querySelectorAll("[data-day]").forEach((b) => b.addEventListener("click", () => { S.day = +b.dataset.day; ctx.rerender(); }));
     el.querySelectorAll("[data-slot]").forEach((b) => b.addEventListener("click", () => { S.slot = b.dataset.slot; ctx.rerender(); }));
@@ -122,6 +143,11 @@
       { id: "before", name: "До (сейчас в apps/web)", task: "для сравнения", render: before,
         states: [["svc", "1. Услуги"], ["time", "2. Время"], ["form", "3. Форма"]],
         note: "Снято с кода apps/web/src/components/booking/* (ServiceList, TimeStep, BookingForm). Серая подпись внизу экрана — комментарий дизайнера, не UI." },
+      { id: "address", name: "Адрес мастера", task: "FB-11", render: address,
+        copy: [["Ünvan", "Адрес", "Address"], ["Xəritədə aç", "Открыть на карте", "Open in maps"]],
+        states: [["page_short", "Страница: адрес открыт всем"], ["page_none", "Страница: адреса нет или он закрыт"], ["page_long", "Страница: 200 знаков"], ["page_360", "Страница: 200 знаков, 360 px"],
+          ["conf_short", "Подтверждение: адрес"], ["conf_none", "Подтверждение: адреса нет"], ["conf_long", "Подтверждение: 200 знаков"], ["conf_360", "Подтверждение: 200 знаков, 360 px"]],
+        note: "На странице адрес есть, только если мастер включил «Hamı görsün». В подтверждении адрес есть всегда, когда мастер его заполнил. Нет адреса — нет ни блока, ни пустого места. Ссылка открывает Google Maps в новой вкладке." },
     ],
   });
 })();

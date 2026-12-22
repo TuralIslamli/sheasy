@@ -89,3 +89,9 @@
 @media (prefers-reduced-motion: reduce) { .press, .btn.xl { transition: none; } .press:active, .press.is-pressed, .btn.xl:active { transform: none; } }
 /* light: text.secondary on surfaceRaised is 4.39:1 → primary while pressed (tokens rule) */
 [data-theme="light"] .a-svc:active .muted, [data-theme="light"] .a-svc.is-pressed .muted { color: var(--text-primary); }
+
+/* FB-11: address under the master block and on the confirmation */
+.b11-addr { display: flex; gap: var(--space-2); align-items: flex-start; }
+.b11-addr > svg { width: var(--size-icon-md); height: var(--size-icon-md); color: var(--text-secondary); }
+.b11-addr p, .b11-text { overflow-wrap: anywhere; }
+.phone.w360 { width: 360px; } /* demo frame only */

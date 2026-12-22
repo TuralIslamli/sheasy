@@ -17,3 +17,9 @@ Benchmarks: Baymard on time-booking interfaces ([baymard.com](https://baymard.co
 Found on the way (current code, not changed here): in `BookingForm.tsx` the summary line uses `text-secondary` on `bg-surface-raised` → 4.39:1 in light theme (below AA). Fix: `text-primary` there (tokens rule for surfaceRaised).
 
 Check: `python3 -I docs/design/prototypes/_lib/check.py docs/design/prototypes/booking-page-fb08/index.html` → 24 views, 0 console errors, 0 touch-target failures; 1 contrast failure, and it is in «До» (the bug above). Build: `python3 -I docs/design/prototypes/booking-page-fb08/build.py`.
+
+## Master address (FB-11, 22.12.2026)
+
+Screen «Адрес мастера» (`?screen=address`), 8 states: step 1 and the confirmation, each with an address, without it, with 200 characters, and with 200 characters at 360 px. One variant (a change of existing screens). Spec: `specs/screens/W1-booking-page.md` → «Master address». The confirmation repeats `apps/web/src/components/booking/Confirmation.tsx`; only the card «Ünvan» is new. Addresses are fictional.
+
+Screenshots of every state: `screenshots/address_<state>[_light].png`, made with `python3 -I docs/design/prototypes/_lib/check.py --states=address docs/design/prototypes/booking-page-fb08/index.html` → 16 views, 0 problems.
