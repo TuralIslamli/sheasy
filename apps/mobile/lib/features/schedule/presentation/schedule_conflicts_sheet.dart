@@ -93,6 +93,8 @@ class _ScheduleConflictsSheetState
     final l = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final range = DateRange(c.localDate, c.localDate);
+    // The range is autoDispose: hold it from the load until the sheet closes.
+    final hold = ref.listenManual(appointmentsProvider(range), (_, __) {});
     try {
       final day = await ref.read(appointmentsProvider(range).future);
       final a = day.where((x) => x.id == c.appointmentId).firstOrNull;
@@ -107,6 +109,8 @@ class _ScheduleConflictsSheetState
       messenger.showSnackBar(SnackBar(
           content: Text(e is ApiError ? apiErrorText(l, e.messageKey) : l.error_generic)));
       return;
+    } finally {
+      hold.close();
     }
     if (mounted) await _reload();
   }

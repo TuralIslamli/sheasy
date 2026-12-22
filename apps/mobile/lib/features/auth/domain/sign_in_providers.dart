@@ -105,8 +105,13 @@ final completeSignInProvider = Provider((ref) =>
       await store.saveLastEmail(email);
       ref.read(sessionProvider.notifier).signedIn();
       ref.read(pendingChallengeProvider.notifier).state = null;
-      // Nothing of a previous account on this phone survives in memory
-      // (logout / deletion / expiry left it there, no screen shows it).
+      // Reset what a previous account on this phone left in memory. Riverpod
+      // keeps a provider's last value through `invalidate` until the reload
+      // succeeds, so this list alone does not hide it from the next account:
+      // appointments and clients are autoDispose and leave with the signed-in
+      // screens.
+      // shortcut: `meProvider` and `daysOffProvider` still show the previous
+      // account's value if their reload fails; scope them the same way (backlog).
       ref
         ..invalidate(meProvider)
         ..invalidate(appointmentsProvider)

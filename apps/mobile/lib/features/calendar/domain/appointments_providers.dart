@@ -50,13 +50,19 @@ void invalidateAppointmentData(void Function(ProviderOrFamily) invalidate) {
 /// Loads and caches the appointments for one visible range, and performs
 /// status changes (business rules 1, 3, 6). The cache (read-through) gives an
 /// instant first paint; a live request always revalidates right after.
-final appointmentsProvider =
-    AsyncNotifierProvider.family<AppointmentsNotifier, List<Appointment>, DateRange>(
+///
+/// autoDispose: a range lives only while a screen or sheet listens to it.
+/// `invalidate` keeps the last value until the reload succeeds, so a kept
+/// range would show a signed-out account's clients to the next one (Leyla,
+/// PR #201). Code that reads a range and then opens a sheet on it holds it
+/// with `listenManual` in between.
+final appointmentsProvider = AsyncNotifierProvider.autoDispose
+    .family<AppointmentsNotifier, List<Appointment>, DateRange>(
   AppointmentsNotifier.new,
 );
 
 class AppointmentsNotifier
-    extends FamilyAsyncNotifier<List<Appointment>, DateRange> {
+    extends AutoDisposeFamilyAsyncNotifier<List<Appointment>, DateRange> {
   AppointmentsRepository get _repo => ref.read(appointmentsRepositoryProvider);
 
   @override
