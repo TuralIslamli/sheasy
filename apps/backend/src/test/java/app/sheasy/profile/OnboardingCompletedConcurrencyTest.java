@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import app.sheasy.security.JwtService;
 import app.sheasy.support.IntegrationTest;
+import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -17,6 +18,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.mock.web.MockHttpServletResponse;
 
 /**
  * TECH-06 (Idrak PROFILE-01 backlog p.5): two parallel first {@code onboardingCompleted = true} take the per-business
@@ -36,18 +38,24 @@ class OnboardingCompletedConcurrencyTest extends IntegrationTest {
                 UUID business = createBusiness(user);
                 String token = jwtService.issueAccessToken(user);
                 CyclicBarrier barrier = new CyclicBarrier(2);
-                List<Future<Integer>> futures = new ArrayList<>();
+                List<Future<MockHttpServletResponse>> futures = new ArrayList<>();
                 for (int i = 0; i < 2; i++) {
                     futures.add(pool.submit(() -> {
                         barrier.await(10, TimeUnit.SECONDS);
                         return mvc.perform(patch("/v1/me/profile").header(HttpHeaders.AUTHORIZATION, "Bearer " + token)
                                         .contentType(MediaType.APPLICATION_JSON).content("{\"onboardingCompleted\":true}"))
-                                .andReturn().getResponse().getStatus();
+                                .andReturn().getResponse();
                     }));
                 }
-                for (Future<Integer> future : futures) {
-                    assertThat(future.get(60, TimeUnit.SECONDS)).as("run %d", run).isEqualTo(200);
+                List<String> completedAt = new ArrayList<>();
+                for (Future<MockHttpServletResponse> future : futures) {
+                    var response = future.get(60, TimeUnit.SECONDS);
+                    assertThat(response.getStatus()).as("run %d", run).isEqualTo(200);
+                    // Idrak (QA): both callers see the one first timestamp, not two different ones.
+                    completedAt.add(new ObjectMapper().readTree(response.getContentAsString())
+                            .path("profile").path("onboardingCompletedAt").asText());
                 }
+                assertThat(completedAt.get(0)).as("run %d", run).isNotBlank().isEqualTo(completedAt.get(1));
                 assertThat(jdbc.queryForObject("SELECT count(*) FROM domain_events WHERE business_id = ? "
                         + "AND event_type = 'onboarding.completed'", Integer.class, business)).as("run %d", run).isEqualTo(1);
                 assertThat(jdbc.queryForObject("SELECT onboarding_completed_at IS NOT NULL FROM businesses WHERE id = ?",
