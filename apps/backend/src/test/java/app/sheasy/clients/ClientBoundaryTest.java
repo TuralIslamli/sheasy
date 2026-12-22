@@ -294,6 +294,36 @@ class ClientBoundaryTest extends ClientsTestBase {
         assertThat(names(list("query", "ı_"))).isEmpty(); // _ is still a literal after folding
     }
 
+    /** TECH-07 QA: Cyrillic names are still found case-insensitively and sorted alphabetically (no transliteration). */
+    @Test
+    void cyrillicNamesAreFoundIgnoringCaseAndSortedAlphabetically() throws Exception {
+        Instant same = ago(Duration.ofDays(1));
+        for (String name : List.of("Яна", "борис", "Анна Иванова", "Ёлка")) {
+            client(business, name, null, same);
+        }
+
+        assertThat(names(list("query", "ИВАН"))).containsExactly("Анна Иванова");
+        assertThat(names(list("query", "Борис"))).containsExactly("борис");
+        assertThat(names(list("query", "ёлка"))).containsExactly("Ёлка");
+        assertThat(names(list("query", "ivan"))).isEmpty(); // D-70 folds AZ letters only, Cyrillic is not transliterated
+        assertThat(names(list())).containsExactly("Анна Иванова", "борис", "Ёлка", "Яна");
+    }
+
+    /** TECH-07 QA: random mixed case and folded wildcards; % and _ stay literal after az_fold. */
+    @Test
+    void mixedCaseAndWildcardsAfterFolding() throws Exception {
+        Instant now = Instant.now();
+        client(business, "Gülşən 50%", null, now);
+        client(business, "Gulsen 500", null, now);
+        client(business, "Ə_li", null, now);
+        client(business, "Əxli", null, now);
+
+        assertThat(names(list("query", "gÜlŞƏn"))).containsExactlyInAnyOrder("Gülşən 50%", "Gulsen 500");
+        assertThat(names(list("query", "ŞƏN 50%"))).containsExactly("Gülşən 50%");
+        assertThat(names(list("query", "e_"))).containsExactly("Ə_li");
+        assertThat(names(list("query", "%"))).containsExactly("Gülşən 50%");
+    }
+
     @Test
     void aClientWithoutAppointmentsIsListedWithZeroTotalsAndNullDates() throws Exception {
         UUID busy = client(business, "Busy", null, ago(Duration.ofDays(1)));
