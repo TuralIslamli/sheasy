@@ -19,12 +19,13 @@ String clientNameError(AppLocalizations l, String code) => switch (code) {
       _ => l.err_client_name,
     };
 
-/// «LM» — first letters of the first two words, upper case.
+/// «LM» — first letters of the first two words, upper case. A whole code
+/// point, not a UTF-16 unit: «🌸 Nərmin» must not become half an emoji.
 String initialsOf(String name) => name
     .trim()
     .split(RegExp(r'\s+'))
     .take(2)
-    .map((w) => w.isEmpty ? '' : w.substring(0, 1).toUpperCase())
+    .map((w) => w.isEmpty ? '' : String.fromCharCode(w.runes.first).toUpperCase())
     .join();
 
 /// `+994559876543` → «+994 55 987-65-43».

@@ -22,7 +22,10 @@ class HomeHeader extends ConsumerWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          _Avatar(initials: name.isEmpty ? '' : name[0].toUpperCase()),
+          _Avatar(
+              initials: name.isEmpty
+                  ? ''
+                  : String.fromCharCode(name.runes.first).toUpperCase()),
           const SizedBox(width: 12),
           Expanded(
             child: Column(

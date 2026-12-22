@@ -33,6 +33,14 @@ class NewClient extends ClientChoice {
   bool get isValid => nameOk && phoneOk;
 }
 
+/// The search `query` is at most 60 UTF-16 units (API); a cut there must
+/// not split an emoji's surrogate pair.
+String _cut60(String q) {
+  if (q.length <= 60) return q;
+  final last = q.codeUnitAt(59);
+  return q.substring(0, last >= 0xD800 && last <= 0xDBFF ? 59 : 60);
+}
+
 /// M4 §1: search (debounce 300 ms) → result rows + «Yeni müştəri: «q»»;
 /// a selected client is a row with ✕; new client = name + phone card.
 class ClientPicker extends ConsumerStatefulWidget {
@@ -104,7 +112,7 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
       try {
         final found = await ref
             .read(appointmentsRepositoryProvider)
-            .searchClients(query.length > 60 ? query.substring(0, 60) : query);
+            .searchClients(_cut60(query));
         if (mounted && seq == _requestSeq) setState(() => _results = found);
       } catch (_) {
         if (mounted && seq == _requestSeq) setState(() => _results = const []);
@@ -310,8 +318,7 @@ class _ClientRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    final words = client.name.trim().split(RegExp(r'\s+'));
-    final initials = words.take(2).map((w) => w.isEmpty ? '' : w[0].toUpperCase()).join();
+    final initials = initialsOf(client.name);
     final phone = client.phoneNumber;
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 56),

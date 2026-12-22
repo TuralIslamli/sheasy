@@ -362,6 +362,31 @@ void main() {
     await drain(tester);
   });
 
+  testWidgets('VALIDATION_ERROR client.name format (invisible characters) → '
+      'the text under the name', (tester) async {
+    await pumpForm(tester, api(saveReply: invalid('client.name', 'format')));
+    await newClient(tester, 'Aysel\u200d\u200d');
+    await tap(tester, find.text('Manikür'));
+    await tap(tester, find.text('Saxla'));
+    expect(find.text('Adda görünməyən simvol var. Silib yenidən yazın'), findsOneWidget);
+    expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsNothing);
+    await drain(tester);
+  });
+
+  testWidgets('a 61-unit search is cut to ≤ 60 UTF-16 units without splitting '
+      'an emoji', (tester) async {
+    final fake = api();
+    await pumpForm(tester, fake);
+    await tester.enterText(find.byType(TextField).first, '${'a' * 59}🌸');
+    await settle(tester, 6);
+    final query = fake.requests
+        .lastWhere((r) => r.path == '/v1/clients')
+        .uri
+        .queryParameters['query'];
+    expect(query, 'a' * 59);
+    await drain(tester);
+  });
+
   testWidgets('VALIDATION_ERROR on a field the form does not show → the line '
       'above «Saxla»', (tester) async {
     await pumpForm(tester, api(saveReply: invalid('startsAt', 'min')));
