@@ -435,7 +435,7 @@ Catalog R1 (`schema_version = 1`):
 | `rt:{tokenHash}` | `{userId, familyId, rotatedAt?, childHash?, superseded?}` refresh token; `rotatedAt` + `childHash` used for the 30 s reuse grace; `superseded = true` marks a child replaced inside the grace — it stays until its own TTL ends and presenting it is reuse (release-1 §6.4 rule 4) | 30 days |
 | `rt:user:{userId}` | sorted set of active `familyId` by creation (max 10) | 30 days |
 | `slugchk:{userId}` | availability-check counter | 60 s |
-| `idem:booking:{key}` | `{requestHash, status, responseBody}` — body contains client name and business contact phone; values never logged | 24 h |
+| `idem:booking:{key}` | `{requestHash, status, responseBody}` — body contains client name, business contact phone and address; values never logged | 24 h |
 | `rl:public:get:{ipHash}` | counter (L6) | 60 s |
 | `rl:public:get:internal` | counter for requests with a valid `X-Internal-Key` (600 / min) | 60 s |
 | `rl:public:post:{ipHash}:h` / `:d` | counters (L4) | 3600 s / 86400 s |
