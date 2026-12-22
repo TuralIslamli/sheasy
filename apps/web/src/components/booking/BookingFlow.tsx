@@ -18,6 +18,7 @@ import { hasContactInName, type BookingFormValues } from '@/lib/validation';
 import { initials } from '@/lib/initials';
 import { LocaleSwitch } from '@/components/LocaleSwitch';
 import { Footer } from '@/components/Footer';
+import { MasterAddress } from './MasterAddress';
 import { ServiceList } from './ServiceList';
 import { TimeStep } from './TimeStep';
 import {
@@ -48,6 +49,10 @@ export function resolveStep(
   if (n >= 2 && hasService) return 2;
   return 1;
 }
+
+/** Page languages of the history entries behind this one, as far as known:
+ *  goTo adds to them, a language switch (router.replace) drops them. */
+const backLocales = (): string[] => window.history.state?.backLocales ?? [];
 
 export function BookingFlow({ master }: { master: PublicMaster }) {
   const t = useTranslations();
@@ -185,11 +190,32 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
     // land on a step that cannot be shown.
     const stale = (requestedStep ?? '1') !== String(step);
     window.history[stale ? 'replaceState' : 'pushState'](
-      null,
+      { backLocales: stale ? backLocales() : [...backLocales(), locale] },
       '',
       `?${params.toString()}`,
     );
   };
+
+  // The page itself returns to an earlier step after a rejection. An entry in
+  // another language would remount the page and lose the message and the form
+  // (CAND-W1), so then the current entry becomes that step.
+  const returnTo = useCallback(
+    (target: Step, entriesBack: number) => {
+      const behind = backLocales();
+      if (behind[behind.length - entriesBack] === locale) {
+        window.history.go(-entriesBack);
+        return;
+      }
+      const params = new URLSearchParams(window.location.search);
+      params.set('step', String(target));
+      window.history.replaceState(
+        { backLocales: behind },
+        '',
+        `?${params.toString()}`,
+      );
+    },
+    [locale],
+  );
 
   const handleSelectService = (s: PublicService) => {
     setServiceGone(false);
@@ -238,9 +264,9 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
   const handleServiceGone = useCallback(
     (goneId: string) => {
       dropService(goneId);
-      window.history.back();
+      returnTo(1, 1);
     },
-    [dropService],
+    [dropService, returnTo],
   );
 
   const handleContinue = () => {
@@ -342,13 +368,13 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
           setSlotDate(null);
           setRefreshToken((n) => n + 1);
           idempotencyKey.current = null;
-          window.history.back();
+          returnTo(2, 1);
           return;
         case 'SERVICE_NOT_FOUND':
           draft.current = values;
           idempotencyKey.current = null;
           if (service) dropService(service.id);
-          window.history.go(-2);
+          returnTo(1, 2);
           return;
         case 'BOOKING_LIMIT_REACHED':
           setBanner('limit');
@@ -467,6 +493,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
               </span>
             </span>
           </div>
+          <MasterAddress address={current.address} />
           <Progress step={1} className="mt-5" />
         </>
       ) : (

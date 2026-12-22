@@ -18,9 +18,10 @@ abstract final class WhatsAppLink {
 abstract final class ReminderText {
   /// The client types their own name in online booking: one that reads like a
   /// link, address or number must not go out from the master's WhatsApp
-  /// (TECH-54). The digit rule is the one of the booking page and the server.
+  /// (TECH-54). The digit rule is the one of the booking page and the server,
+  /// plus round brackets. Full-width `．。｡＠／` work as links too (TECH-65).
   static final _contact = RegExp(
-      r'[/@]|\S\.\S|\p{Nd}(?:[\s\p{Pd}]*\p{Nd}){6,}',
+      r'[/@／＠]|\S[.．。｡]\S|\p{Nd}(?:[\s\p{Pd}()]*\p{Nd}){6,}',
       unicode: true);
 
   static bool looksLikeContact(String name) => _contact.hasMatch(name);

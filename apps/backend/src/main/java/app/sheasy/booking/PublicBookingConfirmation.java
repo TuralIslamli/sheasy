@@ -1,5 +1,6 @@
 package app.sheasy.booking;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -23,16 +24,18 @@ public record PublicBookingConfirmation(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, example = "14:30") String localTime,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String clientName) {
 
-    /** Client name and master phone are PII: never printed. */
+    /** Client name, master phone and address are PII: never printed. */
     @Override
     public String toString() {
         return "PublicBookingConfirmation[***]";
     }
 
     @Schema(name = "PublicBookingMaster")
+    @JsonInclude(JsonInclude.Include.ALWAYS)
     public record Master(
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String displayName,
-            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, pattern = "^\\+994[0-9]{9}$", example = "+994501234567") String phoneNumber) {
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, pattern = "^\\+994[0-9]{9}$", example = "+994501234567") String phoneNumber,
+            @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String address) {
 
         @Override
         public String toString() {

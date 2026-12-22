@@ -20,7 +20,6 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.security.SecurityRequirements;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.temporal.ChronoUnit;
@@ -82,7 +81,7 @@ public class PublicMastersController {
         PublicProfile profile = profiles.publicProfile(businessId);
         List<PublicService> list = profile.bookingAvailable()
                 ? services.list(businessId, true).stream().filter(ServiceView::isPublic).map(PublicService::of).toList() : List.of();
-        return ResponseEntity.ok().cacheControl(CacheControl.maxAge(Duration.ofSeconds(60)).cachePublic())
+        return ResponseEntity.ok().cacheControl(CacheControl.noStore())
                 .body(PublicMaster.of(profile, captchaEnabled, list));
     }
 

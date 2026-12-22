@@ -49,7 +49,7 @@ public class SlotEngine {
 
     /**
      * Free start times for every date of {@code [from, to]} (every date is a key, in order). Only the dates inside the
-     * horizon are read, so any range costs at most three queries: week, days off, appointments.
+     * horizon are read, so any range costs at most four queries: week, special days, days off, appointments.
      */
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public Map<LocalDate, List<Instant>> freeSlots(UUID businessId, int durationMinutes, int bufferMinutes,

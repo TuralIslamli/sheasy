@@ -13,7 +13,7 @@ public final class PersonName {
     private static final Pattern LETTERS = Pattern.compile("^[\\p{L}][\\p{L} .'-]*$");
     // Client names (Leyla, Idrak, PR #200): U+200D only between emoji parts; Zalgo or a lone surrogate; visible characters.
     private static final Pattern EMOJI_ZWJ = Pattern.compile("[\\p{So}\\p{Sk}\\uFE0F]\\u200D(?=\\p{So})");
-    private static final Pattern NOT_TEXT = Pattern.compile("\\p{M}{5}|\\p{Cs}");
+    public static final Pattern NOT_TEXT = Pattern.compile("\\p{M}{5}|\\p{Cs}");
     private static final Pattern VISIBLE = Pattern.compile("[\\p{L}\\p{N}\\p{P}\\p{S}&&[^\\u2800]]");
     // TECH-61: NFC is quadratic on a long run of combining marks. 60 code points take at most 240 UTF-16 units in NFD.
     private static final int MAX_RAW_LENGTH = 512;
@@ -39,7 +39,12 @@ public final class PersonName {
      * Also used alone for service names, which are not person names (no NFC).
      */
     public static String collapse(String raw) {
-        return WHITESPACE.matcher(raw).replaceAll(" ").strip().replaceAll("[\u2018\u2019\u02BC]", "'");
+        return singleSpaced(raw).replaceAll("[\u2018\u2019\u02BC]", "'");
+    }
+
+    /** Every run of whitespace (line breaks, NBSP too) becomes one space, then strip. */
+    public static String singleSpaced(String raw) {
+        return WHITESPACE.matcher(raw).replaceAll(" ").strip();
     }
 
     /**
@@ -60,6 +65,11 @@ public final class PersonName {
         return LETTERS.matcher(normalized).matches() ? null : "pattern";
     }
 
+    /** {@link ControlCharacters#invisiblePresent}, except U+200D between emoji parts. */
+    public static boolean invisibleOutsideEmoji(String text) {
+        return ControlCharacters.invisiblePresent(EMOJI_ZWJ.matcher(text).replaceAll(""));
+    }
+
     /**
      * Client names (Tural 22.12, AUD-02): any visible characters (letters, digits, brackets, punctuation, emoji).
      * {@code format} (TECH-06, PR #200): an invisible character (U+200D only inside an emoji sequence), five combining
@@ -71,7 +81,7 @@ public final class PersonName {
      */
     public static String clientViolation(String normalized) {
         long visible = VISIBLE.matcher(normalized).results().count();
-        if (ControlCharacters.invisiblePresent(EMOJI_ZWJ.matcher(normalized).replaceAll("")) || NOT_TEXT.matcher(normalized).find()
+        if (invisibleOutsideEmoji(normalized) || NOT_TEXT.matcher(normalized).find()
                 || visible == 0 && !normalized.isEmpty()) {
             return "format";
         }

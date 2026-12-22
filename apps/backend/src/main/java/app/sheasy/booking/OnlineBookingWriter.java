@@ -91,7 +91,8 @@ class OnlineBookingWriter {
                 "durationMinutes", service.durationMinutes(), "leadTimeMinutes", Duration.between(now, booking.startsAt()).toMinutes()));
         Instant endsAt = booking.startsAt().plus(Duration.ofMinutes(service.durationMinutes()));
         return new PublicBookingConfirmation(id, "confirmed",
-                new PublicBookingConfirmation.Master(profile.displayName(), profile.contactPhone()), service.name(),
+                new PublicBookingConfirmation.Master(profile.displayName(), profile.contactPhone(), profile.address()),
+                service.name(),
                 service.durationMinutes(), service.priceAmount().toPlainString(), "AZN", booking.startsAt(), endsAt, date,
                 HH_MM.format(booking.startsAt().atZone(TimeConfig.BUSINESS_ZONE)), booking.clientName());
     }

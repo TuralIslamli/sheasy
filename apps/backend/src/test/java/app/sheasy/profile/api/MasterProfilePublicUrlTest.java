@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 class MasterProfilePublicUrlTest {
 
     private static final MeView.Business BUSINESS =
-            new MeView.Business("Tural", "+994501234567", List.of(), "tural", false, "Asia/Baku", true, 0, "free", null);
+            new MeView.Business("Tural", "+994501234567", List.of(), "tural", false, "Asia/Baku", true, 0, "free", null, null, "after_booking");
 
     @Test
     void productionDomainIsHttps() {

@@ -40,9 +40,15 @@ class MeResponse with _$MeResponse {
 
 @freezed
 class MasterProfile with _$MasterProfile {
+  const MasterProfile._();
+
   const factory MasterProfile({
     String? displayName,
     String? contactPhone,
+
+    /// FB-11; both are absent on a server that does not know them yet.
+    String? address,
+    @Default('after_booking') String addressVisibility,
     required List<String> sectors,
     required String slug,
     required bool slugCustomized,
@@ -56,6 +62,10 @@ class MasterProfile with _$MasterProfile {
 
   factory MasterProfile.fromJson(Map<String, dynamic> json) =>
       _$MasterProfileFromJson(json);
+
+  /// Name, phone and address are personal data: never in a log.
+  @override
+  String toString() => 'MasterProfile(***)';
 }
 
 @freezed

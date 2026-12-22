@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
@@ -13,6 +14,8 @@ import 'package:sheasy/core/widgets/unsaved_dialog.dart';
 import 'package:sheasy/features/onboarding/domain/profile_format.dart';
 import 'package:sheasy/features/onboarding/presentation/sector_step.dart';
 import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
+import 'package:sheasy/features/profile/domain/address.dart';
+import 'package:sheasy/features/profile/presentation/address_section.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 /// Minimal profile editor so the master can set the name and contact phone
@@ -33,6 +36,18 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
   final _name = TextEditingController();
   final _phone = TextEditingController();
   final _phoneFocus = FocusNode();
+  final _address = TextEditingController();
+  final _addressFocus = FocusNode();
+  final _addressKey = GlobalKey();
+  String _initialAddress = '';
+
+  /// What the server has, and what the switch showed on open: they differ
+  /// for `public` with no address.
+  bool _serverPublic = false;
+  bool _initialPublic = false;
+  bool _public = false;
+  bool _addressLeft = false;
+  AddressError? _addressServerError;
   final _sectors = <String>{};
   Set<String> _initialSectors = const {};
   String _initialName = '';
@@ -51,6 +66,9 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
   @override
   void initState() {
     super.initState();
+    _addressFocus.addListener(() {
+      if (!_addressFocus.hasFocus) setState(() => _addressLeft = true);
+    });
     _fill(ref.read(currentMeProvider)?.profile);
     ref.listenManual(currentMeProvider, (_, next) {
       if (!_filled) setState(() => _fill(next?.profile));
@@ -65,6 +83,12 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     _sectors.addAll(_initialSectors);
     // Strip the fixed +994 so the editable field holds the 9 national digits.
     _phone.text = formatPhoneDigits(phoneDigits(profile.contactPhone ?? ''));
+    _address.text = profile.address ?? '';
+    _initialAddress = _addressText;
+    _lastLength = _initialAddress.runes.length;
+    _serverPublic = profile.addressVisibility == 'public';
+    _initialPublic = _serverPublic && _initialAddress.isNotEmpty;
+    _public = _initialPublic;
     _initialName = _nameText;
     _initialDigits = _digits;
     if (widget.focusPhone) {
@@ -79,6 +103,8 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     _name.dispose();
     _phone.dispose();
     _phoneFocus.dispose();
+    _address.dispose();
+    _addressFocus.dispose();
     super.dispose();
   }
 
@@ -86,7 +112,16 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
   String get _digits => phoneDigits(_phone.text);
   bool get _nameOk => _nameText.isEmpty || isNameValid(_nameText);
   bool get _phoneOk => _digits.isEmpty || _digits.length == 9;
-  bool get _canSave => _filled && _nameOk && _phoneOk && !_saving;
+  String get _addressText => normalizeAddress(_address.text);
+  bool get _canSave =>
+      _filled &&
+      _nameOk &&
+      _phoneOk &&
+      _addressServerError == null &&
+      addressError(_address.text) == null &&
+      !_saving;
+  bool get _addressChanged => _addressText != _initialAddress;
+  bool get _publicChanged => _public != _initialPublic;
   bool get _nameChanged => _nameText != _initialName;
   bool get _phoneChanged => _digits != _initialDigits;
   bool get _sectorsChanged => !(_sectors.length == _initialSectors.length &&
@@ -98,15 +133,25 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
       _phoneTouched = true;
       _nameServerError = null;
       _phoneServerError = null;
+      _addressServerError = null;
     });
-    if (!_nameOk || !_phoneOk) return;
+    if (!_nameOk || !_phoneOk || addressError(_address.text) != null) return;
 
     // Only changed fields (D-100 p.3): an unchanged `displayName` would still
     // regenerate a not-yet-customized slug, i.e. the public link.
     final nameChanged = _nameChanged;
     final phoneChanged = _phoneChanged;
     final sectorsChanged = _sectorsChanged;
-    if (!nameChanged && !phoneChanged && !sectorsChanged) {
+    final addressChanged = _addressChanged;
+    // A removed address always goes with `after_booking`; a first address
+    // over a stored `public` does too, unless the switch was turned on.
+    final sendVisibility = _publicChanged ||
+        (addressChanged && (_addressText.isEmpty || _public != _serverPublic));
+    if (!nameChanged &&
+        !phoneChanged &&
+        !sectorsChanged &&
+        !addressChanged &&
+        !_publicChanged) {
       Navigator.of(context).pop();
       return;
     }
@@ -117,6 +162,10 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
             displayName: nameChanged ? _nameText : null, // empty string clears
             contactPhone: phoneChanged
                 ? (_digits.isEmpty ? '' : '+994$_digits')
+                : null,
+            address: addressChanged ? _addressText : null,
+            addressVisibility: sendVisibility
+                ? (_public ? 'public' : 'after_booking')
                 : null,
             // In the display order of the sector list.
             sectors: sectorsChanged
@@ -139,14 +188,43 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
           if (fields.containsKey('contactPhone')) {
             _phoneServerError = l.err_phone_invalid;
           }
+          if (fields.containsKey('address')) {
+            _addressServerError = addressErrorFromCode(fields['address']!);
+          }
         }
       });
-      if (e.code != 'VALIDATION_ERROR' || fields.isEmpty) {
+      if (_addressServerError != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          final field = _addressKey.currentContext;
+          if (field != null) Scrollable.ensureVisible(field);
+        });
+      }
+      // A field this form does not show must not fail silently.
+      if (_nameServerError == null &&
+          _phoneServerError == null &&
+          _addressServerError == null) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(content: Text(apiErrorText(l, e.messageKey))),
         );
       }
     }
+  }
+
+  int _lastLength = 0;
+
+  /// The counter is read when 180 and 200 are reached, not on every key.
+  void _announceCounter() {
+    final length = _addressText.runes.length;
+    for (final mark in [180, addressMaxLength]) {
+      if (_lastLength < mark && length >= mark) {
+        // `sendAnnouncement` needs Flutter 3.35.
+        // ignore: deprecated_member_use
+        SemanticsService.announce(
+            '$length/$addressMaxLength', Directionality.of(context));
+        break;
+      }
+    }
+    _lastLength = length;
   }
 
   @override
@@ -161,7 +239,11 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     final phoneComplete = _digits.length == 9 && phoneError == null;
 
     return PopScope(
-      canPop: !(_nameChanged || _phoneChanged || _sectorsChanged),
+      canPop: !(_nameChanged ||
+          _phoneChanged ||
+          _addressChanged ||
+          _publicChanged ||
+          _sectorsChanged),
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
         if (await confirmUnsaved(context) && context.mounted) Navigator.of(context).pop();
@@ -180,9 +262,12 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
             ? _NotLoaded(me: ref.watch(meProvider))
             : Column(children: [
           Expanded(
-            child: ListView(
+            // Not a lazy list: a server error scrolls back to its field.
+            child: SingleChildScrollView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
-          children: [
+          child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
             // Name
             _FieldLabel(l.onb_name_label),
             const SizedBox(height: AppSpace.s2),
@@ -248,6 +333,25 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
                   style:
                       AppTextStyles.bodySm().copyWith(color: t.textSecondary)),
             ],
+            const SizedBox(height: AppSpace.s5),
+
+            AddressSection(
+              key: _addressKey,
+              controller: _address,
+              focusNode: _addressFocus,
+              enabled: !_saving,
+              error: _addressServerError ??
+                  addressError(_address.text, left: _addressLeft),
+              isPublic: _public,
+              onChanged: (_) {
+                _announceCounter();
+                setState(() {
+                  _addressServerError = null;
+                  if (_addressText.isEmpty) _public = false;
+                });
+              },
+              onPublicChanged: (v) => setState(() => _public = v),
+            ),
             const SizedBox(height: AppSpace.s6),
 
             // Sectors (UI-30): multi-select, all sectorCodes.
@@ -276,7 +380,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
               );
             }),
           ],
-            ),
+          )),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),

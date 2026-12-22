@@ -30,7 +30,8 @@ class SchemaMigrationTest extends IntegrationTest {
     /** data-models §16 row 9. */
     private static final List<String> R1_TABLES = List.of("users", "auth_identities", "businesses", "business_members",
             "business_slugs", "working_days", "working_breaks", "days_off", "services", "clients", "appointments",
-            "online_bookings", "devices", "business_entitlements", "domain_events", "email_change_log", "support_actions");
+            "online_bookings", "devices", "business_entitlements", "domain_events", "email_change_log", "support_actions",
+            "special_days", "special_day_breaks");
 
     private static final String APPOINTMENT = "INSERT INTO appointments (id, business_id, client_id, service_name, "
             + "duration_minutes, starts_at, ends_at, source) VALUES (gen_random_uuid(), :business, :client, 'X', 30, ";
@@ -204,6 +205,12 @@ class SchemaMigrationTest extends IntegrationTest {
                         "days_off_range_ck"),
                 Arguments.of("INSERT INTO days_off (id, business_id, start_date, end_date) VALUES (gen_random_uuid(), :business, '2027-01-01', '2028-01-05')",
                         "days_off_range_ck"),
+                Arguments.of("INSERT INTO special_days (business_id, local_date, start_time, end_time) VALUES (:business, '2027-01-02', '09:00', '18:10')",
+                        "special_days_grid"),
+                Arguments.of("INSERT INTO special_days (business_id, local_date, start_time, end_time) VALUES (:business, '2027-01-02', '18:00', '09:00')",
+                        "special_days_order"),
+                Arguments.of("INSERT INTO special_day_breaks (id, business_id, local_date, start_time, end_time) "
+                        + "VALUES (gen_random_uuid(), :business, '2027-01-02', '12:00', '13:00')", "special_day_breaks_day"),
                 // services, clients, appointments
                 Arguments.of("INSERT INTO services (id, business_id, name, duration_minutes, price_amount, currency) "
                         + "VALUES (gen_random_uuid(), :business, 'X', 30, 10, 'USD')", "services_currency_ck"),
@@ -419,7 +426,8 @@ class SchemaMigrationTest extends IntegrationTest {
             Fixture f = fullFixture();
             jdbc.update("DELETE FROM businesses WHERE id = ?", f.business);
 
-            for (String table : List.of("working_days", "working_breaks", "days_off", "services", "clients", "appointments",
+            for (String table : List.of("working_days", "working_breaks", "days_off", "special_days", "special_day_breaks",
+                    "services", "clients", "appointments",
                     "online_bookings", "business_members", "business_entitlements", "domain_events")) {
                 assertThat(jdbc.queryForObject("SELECT count(*) FROM " + table + " WHERE business_id = ?", Integer.class, f.business))
                         .as(table).isZero();
@@ -465,6 +473,8 @@ class SchemaMigrationTest extends IntegrationTest {
         jdbc.update(f.bind("INSERT INTO working_days (business_id, weekday, start_time, end_time) VALUES (:business, 1, '09:00', '18:00')"));
         jdbc.update(f.bind("INSERT INTO working_breaks (id, business_id, weekday, start_time, end_time) VALUES (gen_random_uuid(), :business, 1, '13:00', '14:00')"));
         jdbc.update(f.bind("INSERT INTO days_off (id, business_id, start_date, end_date) VALUES (gen_random_uuid(), :business, '2027-01-01', '2027-01-05')"));
+        jdbc.update(f.bind("INSERT INTO special_days (business_id, local_date, start_time, end_time) VALUES (:business, '2027-01-06', '09:00', '18:00')"));
+        jdbc.update(f.bind("INSERT INTO special_day_breaks (id, business_id, local_date, start_time, end_time) VALUES (gen_random_uuid(), :business, '2027-01-06', '13:00', '14:00')"));
         UUID service = UUID.randomUUID();
         jdbc.update(f.bind("INSERT INTO services (id, business_id, name, duration_minutes, price_amount) VALUES ('" + service
                 + "', :business, 'Manicure', 30, 20)"));

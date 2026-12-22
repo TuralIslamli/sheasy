@@ -23,9 +23,9 @@ public record MeView(Account account, List<SignInMethod> signInMethods, Business
     /** {@code businesses} columns of the response (data-models §3). */
     public record Business(String displayName, String contactPhone, List<Sector> sectors, String slug, boolean slugCustomized,
                            String timezone, boolean bookingEnabled, int bufferMinutes, String subscriptionTier,
-                           Instant onboardingCompletedAt) {
+                           Instant onboardingCompletedAt, String address, String addressVisibility) {
 
-        /** Name and phone are PII: never part of a log line through {@code toString()}. */
+        /** Name, phone and address are PII: never part of a log line through {@code toString()}. */
         @Override
         public String toString() {
             return "Business[***]";

@@ -64,6 +64,8 @@
     "conf_date": "Date",
     "conf_time": "Time",
     "conf_price": "Price",
+    "booking_address": "Address",
+    "booking_map": "Open in maps",
     "master_phone": "Master's number",
     "call": "Call",
     "call_to_change": "To cancel or reschedule, call the master"
