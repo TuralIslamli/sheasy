@@ -129,14 +129,15 @@ sheasy:
   # L6 bucket of public GET routes (release-1 §6.13): requests per IP per minute.
   public-get-per-minute: 120
   support-email: ${SUPPORT_EMAIL}
+  # Optional until Google/Apple sign-in (AUTH-02) is in the code; AUTH-02 makes them required (RequiredConfigGuard).
   google:
-    client-ids: ${GOOGLE_CLIENT_IDS}
+    client-ids: ${GOOGLE_CLIENT_IDS:}
   apple:
-    bundle-id: ${APPLE_BUNDLE_ID}
-    team-id: ${APPLE_TEAM_ID}
-    key-id: ${APPLE_KEY_ID}
-    private-key: ${APPLE_PRIVATE_KEY}
-    token-enc-key: ${APPLE_TOKEN_ENC_KEY}
+    bundle-id: ${APPLE_BUNDLE_ID:}
+    team-id: ${APPLE_TEAM_ID:}
+    key-id: ${APPLE_KEY_ID:}
+    private-key: ${APPLE_PRIVATE_KEY:}
+    token-enc-key: ${APPLE_TOKEN_ENC_KEY:}
   legal:
     terms-version: ${TERMS_VERSION}
     privacy-policy-version: ${PRIVACY_POLICY_VERSION}

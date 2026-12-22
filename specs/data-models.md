@@ -1,8 +1,8 @@
 # Data Models
 
-Status: R1 (Release 1), draft for review · Updated 2026-12-22 by Sergei (SUP-DOC: §11b `support_actions`; DOC-02: composite FKs `appointments → clients / services` and `UNIQUE (business_id, id)` as built in APPT-01); earlier 2026-11-29 (security review F-01…F-14: Redis keys §14, Apple token format §2; D-56 email / Google / Apple sign-in, D-59 business workspace, entitlements, events; earlier: D-43 schedule, D-45 no limits, D-46 deletion, D-48 security)
+Status: R1 (Release 1), draft for review · Updated 2026-11-29 by Sergei (security review F-01…F-14: Redis keys §14, Apple token format §2; D-56 email / Google / Apple sign-in, D-59 business workspace, entitlements, events; earlier: D-43 schedule, D-45 no limits, D-46 deletion, D-48 security)
 Database: PostgreSQL 16 (ADR-0002), migrations with Flyway. Ephemeral state: Redis (ADR-0004).
-Scope: `specs/release-1.md`. API contract: `specs/api.openapi.yaml` 0.5.2.
+Scope: `specs/release-1.md`. API contract: `specs/api.openapi.yaml` 0.5.0.
 Migration: `apps/backend/src/main/resources/db/migration/V1__baseline.sql` is merged but has not been applied to any shared database; it is rewritten to this document by task PROFILE-06 (§14 lists every change).
 
 ## Conventions
@@ -26,6 +26,7 @@ erDiagram
   users ||--o{ business_members : "member of"
   businesses ||--o{ business_members : "has (R1: 1 owner)"
   users ||--o{ devices : "push tokens"
+  users ||--o{ email_change_log : "email changes (90 days)"
   businesses ||--o{ business_slugs : "current + historical"
   businesses ||--o{ working_days : "weekly hours"
   working_days ||--o{ working_breaks : "0-3 breaks"
@@ -85,7 +86,7 @@ The workspace (D-59). In R1 = one master's business. Row is also the **per-busin
 | Column | Type | Null | Default | Notes |
 |---|---|---|---|---|
 | `id` | uuid | no | | PK (= `business_id` used everywhere) |
-| `display_name` | varchar(60) | yes | | public name; `CHECK (display_name IS NULL OR char_length(display_name) >= 2)`; no brand token when set via API (release-1 §6.5 rule 1, TECH-17; rows saved before are not checked) |
+| `display_name` | varchar(60) | yes | | public name; `CHECK (display_name IS NULL OR char_length(display_name) >= 2)` |
 | `contact_phone` | varchar(13) | yes | | phone shown to clients after booking (D-44, D-56); not verified; `CHECK (contact_phone IS NULL OR contact_phone ~ '^\+994[0-9]{9}$')` |
 | `sectors` | varchar(16)[] | no | `'{}'` | values ⊂ {`manicure, hair_cut, hair_color, eyelash, cosmetology, massage, makeup, barber, tattoo, other`}, max 10, unique |
 | `slug` | varchar(30) | no | | current slug; FK → `business_slugs.slug` (deferrable) |
@@ -95,7 +96,6 @@ The workspace (D-59). In R1 = one master's business. Row is also the **per-busin
 | `buffer_minutes` | smallint | no | `0` | `CHECK (buffer_minutes IN (0,5,10,15,20,30))` |
 | `subscription_tier` | varchar(8) | no | `'free'` | `CHECK (subscription_tier IN ('free','pro'))`; always `free` in R1 (D-25, D-45); informational — features are decided by entitlements (§12) |
 | `onboarding_completed_at` | timestamptz | yes | | |
-| `blocked_at` | timestamptz | yes | | support block of the public page (SUP-T5, D-76; migration V4). Set and cleared only by an engineer via SQL (support runbook); no API reads or writes it. Not `NULL` → public profile, slots and booking answer `404 MASTER_NOT_FOUND` exactly like an unknown slug; the master's app keeps working; slugs stay reserved |
 | `created_at`, `updated_at` | timestamptz | no | `now()` | |
 
 Indexes: `UNIQUE (slug)`.
@@ -192,7 +192,6 @@ Rules enforced by the application (inside the per-business lock): no overlap bet
 | `created_at`, `updated_at` | timestamptz | no | `now()` | |
 
 Indexes: `UNIQUE (business_id, lower(name)) WHERE deleted_at IS NULL`; `(business_id, created_at) WHERE deleted_at IS NULL`.
-Constraint `services_business_id_uq UNIQUE (business_id, id)`: target of the composite FK `appointments (business_id, service_id)` (§9). `id` alone is already unique; the pair lets the database guarantee that an appointment never points to another business's service.
 No limit on the number of services (D-45).
 
 ## 8. `clients`
@@ -209,8 +208,7 @@ A person in one business's book. Created only through appointments (manual or on
 | `last_activity_at` | timestamptz | no | `now()` | max(last completed `starts_at`, last appointment `created_at`); maintained by the application on appointment create / status change |
 | `created_at`, `updated_at` | timestamptz | no | `now()` | |
 
-Indexes: `UNIQUE (business_id, phone_number) WHERE phone_number IS NOT NULL`; `(business_id, last_activity_at DESC)`.
-Constraint `clients_business_id_uq UNIQUE (business_id, id)`: target of the composite FK `appointments (business_id, client_id)` (§9; Leyla F-3 of the CLIENT-01 review). No `pg_trgm` in R1 (D-51); `ILIKE` without index is acceptable for ≤ 1 000 clients per business.
+Indexes: `UNIQUE (business_id, phone_number) WHERE phone_number IS NOT NULL`; `(business_id, last_activity_at DESC)`. No `pg_trgm` in R1 (D-51); `ILIKE` without index is acceptable for ≤ 1 000 clients per business.
 
 Derived (computed by query, not stored): `visits_count`, `last_visit_at`, `next_appointment_at`, `total_spent_amount` — see release-1 §6.11.
 
@@ -220,8 +218,8 @@ Derived (computed by query, not stored): `visits_count`, `last_visit_at`, `next_
 |---|---|---|---|---|
 | `id` | uuid | no | | PK; also the public `bookingId` |
 | `business_id` | uuid | no | | FK → `businesses.id` ON DELETE CASCADE |
-| `client_id` | uuid | no | | composite FK `appointments_client_fk (business_id, client_id)` → `clients (business_id, id)` ON DELETE CASCADE |
-| `service_id` | uuid | yes | | composite FK `appointments_service_fk (business_id, service_id)` → `services (business_id, id)` ON DELETE SET NULL (`service_id`) — only `service_id` becomes `NULL`, `business_id` stays (PostgreSQL ≥ 15 column list); `NULL` for custom services. Services are soft-deleted in R1 (§7), so in practice no service row is removed while its appointments exist |
+| `client_id` | uuid | no | | FK → `clients.id` ON DELETE CASCADE |
+| `service_id` | uuid | yes | | FK → `services.id` ON DELETE SET NULL; `NULL` for custom services |
 | `service_name` | varchar(60) | no | | snapshot |
 | `duration_minutes` | smallint | no | | snapshot; `CHECK (duration_minutes BETWEEN 5 AND 720 AND duration_minutes % 5 = 0)` |
 | `price_amount` | numeric(10,2) | no | `0` | snapshot; `CHECK (price_amount BETWEEN 0 AND 10000)` |
@@ -284,29 +282,22 @@ FCM registrations for push (D-32). Devices belong to the **user** (a person's ph
 Indexes: `UNIQUE (md5(fcm_token))` (D-51; tokens up to 4096 chars exceed the btree row limit); `(user_id, last_seen_at)`.
 Max 10 per user (the least recently seen is deleted on the 11th). All rows of the user are deleted by «log out on all devices»; all rows except the caller's `deviceId` are deleted on a change of email (release-1 §6.4 rule 8, §6.20). Push language is taken from `users.locale`. Push about a business event (`booking.created`) goes to the devices of every member of the business with role `owner` (R1: one user).
 
-## 11b. `support_actions`
+## 11a. `email_change_log`
 
-Operational audit of the support tools (SUP-T9, `specs/support-tools.md` §5). One row per support command that passed actor and ticket validation. Migration `V7__support_actions.sql` (PR #177, SUP-T0/T9/T2). §11a `email_change_log` (migration V5) is added by PR #169 (SUP-T7/T8); the two tables are independent.
+One row per confirmed change of the account email (release-1 §6.20 rule 4; support runbook SUP-T7). Lets support check a claim «it wasn't me» without depending on how long the hosting keeps logs, and drives the deletion lock after a change of email (release-1 §6.15 rule 1b, SUP-T8). Migration `V5__email_change_log.sql`.
 
 | Column | Type | Null | Default | Notes |
 |---|---|---|---|---|
-| `id` | uuid | no | | PK (`support_actions_pk`) |
-| `actor` | varchar(32) | no | | who ran the command, one of `SUPPORT_ACTORS`; `CHECK (actor ~ '^[a-z][a-z0-9_-]{1,31}$')` |
-| `action` | varchar(32) | no | | `CHECK (action IN ('find_email','find_slug','find_phone','find_masked','revoke_sessions','change_email','clear_phone','delete_account'))` |
-| `user_id` | uuid | yes | | target account. **No FK**: the row must survive the account deletion it records. For `find_*`: set only when exactly one account matched, else `NULL` |
-| `ticket_no` | varchar(10) | no | | support journal ticket; `CHECK (ticket_no ~ '^[0-9]{4}-[0-9]{3,5}$')` (e.g. `2026-001`) |
-| `outcome` | varchar(40) | no | | `ok`, `preview`, or the error code that stopped the command (`EMAIL_TAKEN`, `PHONE_MISMATCH`, `NO_CONTACT_PHONE`, `DELETE_LOCKED_RECENT_EMAIL_CHANGE`, `NOT_FOUND`, `VALIDATION_ERROR` for `same_as_current`); `CHECK (outcome ~ '^[a-z]+$\|^[A-Z][A-Z_]+$')` |
-| `at` | timestamptz | no | `now()` | |
+| `id` | uuid | no | | PK |
+| `user_id` | uuid | no | | FK → `users.id` ON DELETE CASCADE (rows go with the account, D-46) |
+| `changed_at` | timestamptz | no | | time of the change, = `users.tokens_valid_after` set by the same transaction |
+| `old_email_hash` | varchar(64) | no | | HMAC-SHA256(`HMAC_SECRET`, old address as stored: lower-cased), 64 lower-case hex chars (`CHECK`). The address itself is **not** stored |
+| `new_email_hash` | varchar(64) | no | | same for the new address |
+| `created_at` | timestamptz | no | `now()` | |
 
-Indexes: `support_actions_user_idx (user_id, at)`; `support_actions_at_idx (at)` for the retention job.
-
-Rules:
-1. Written for every request that passed actor and ticket validation, including `find_*` and previews. A successful changing command writes its row **in the same transaction** as the change. A command refused by a business rule (`409`, `404` unknown `userId`, `400 same_as_current`) writes one row with `outcome` = error code in its own transaction.
-2. Not written for: invalid actor / ticket / body format, `429`, `500` (visible only in the hosting log as `WARN support_rejected`).
-3. **No PII column, ever**: no email (full, masked or hashed), phone, slug, `display_name`, search input, free text, codes, tokens, IPs, request or response bodies. Evidence stays in the private support journal, linked by `ticket_no`.
-4. Append-only for the application: no `UPDATE`; the only `DELETE` is the retention job.
-5. Retention: daily job `SupportActionsRetention` at 03:50 Asia/Baku: `DELETE FROM support_actions WHERE at < now() - interval '730 days'`. Account deletion does **not** delete rows. ⚠️ Assumption (needs confirmation, support-tools §10 S3): 2 years matches the support journal (runbook A2) and must match the Privacy Policy (lawyer, Q-56).
-6. Operational, not forensic: people who run the tools can also write to the database. Read only by the engineer through SQL (no API in R1).
+Indexes: `(user_id, changed_at)`; `(changed_at)` for the retention job.
+Written by the email change in the same transaction as `UPDATE users` (no row without a change, no change without a row). Support compares the HMAC of an address named by the master with the stored values; the HMAC is not reversible without `HMAC_SECRET`.
+Retention job (daily, 03:40 Asia/Baku): `DELETE FROM email_change_log WHERE changed_at < now() - interval '90 days'`.
 
 ## 12. `business_entitlements`
 
@@ -383,8 +374,6 @@ Catalog R1 (`schema_version = 1`):
 | `rl:public:get:internal` | counter for requests with a valid `X-Internal-Key` (600 / min) | 60 s |
 | `rl:public:post:{ipHash}:h` / `:d` | counters (L4) | 3600 s / 86400 s |
 | `rl:devices:{userId}` | counter for `POST /v1/devices`, 30 / hour per user (TECH-23), fixed window | 3600 s |
-| `rl:api:{userId}` | counter of all authenticated requests of the user, 300 / min (TECH-09, release-1 §6.4 rule 9), fixed window | 60 s |
-| `rl:export:{userId}` | sum of items returned by the client and appointment lists, signal at 10 000 (TECH-44, release-1 §6.4 rule 10), fixed window | 3600 s |
 | `jwks:{google\|apple}` | cached provider JWKS | per provider `Cache-Control`, max 86400 s |
 
 `emailHash`, `ipHash` = HMAC-SHA256 with `HMAC_SECRET` (no raw PII in Redis keys or values). Redis must not have persistent dumps outside the provider (D-48).
@@ -416,7 +405,6 @@ Kept for continuity; will be specified fully when their release is planned.
 | 7 | New `business_entitlements` (§12), `domain_events` (§13) | D-59 |
 | 8 | Unchanged: `devices` (still `user_id`), helper `array_has_unique_elements`, all other CHECKs and indexes | — |
 | 9 | Table count: 11 → **15** (`users`, `auth_identities`, `businesses`, `business_members`, `business_slugs`, `working_days`, `working_breaks`, `days_off`, `services`, `clients`, `appointments`, `online_bookings`, `devices`, `business_entitlements`, `domain_events`) | — |
-| 10 | `clients`, `services`: `UNIQUE (business_id, id)`; `appointments.client_id` / `service_id`: composite FKs `(business_id, client_id)` → `clients (business_id, id)` ON DELETE CASCADE and `(business_id, service_id)` → `services (business_id, id)` ON DELETE SET NULL (`service_id`). Added in APPT-01 (in the V1 baseline, not a new migration) | Leyla F-3 (CLIENT-01), APPT-01 review F-1: an appointment can never reference a client or service of another business, even through an application bug |
 
 Code already in `main` that depends on the old schema (AUTH-00) and must follow in PROFILE-06: `UserEntity.passwordChangedAt` / `UserRepository.findPasswordChangedAtById` / `JwtAuthenticationFilter` → `tokens_valid_after`; `RequiredConfigGuard` (`SMS_PROVIDER` → `EMAIL_PROVIDER`, plus the new required keys of release-1 §8.1); `application*.yml` `sms.*` → `email.*`; schema test (15 tables).
 
@@ -429,5 +417,4 @@ Code already in `main` that depends on the old schema (AUTH-00) and must follow 
 | 2026-11-29 | **SMS-OTP and password removed**: `users.phone_number`, `password_hash`, `password_changed_at` and the SMS Redis keys (`otp:sms:*`, `vt:*`, `login:*`) are gone; added `users.email*`, `auth_identities`, `tokens_valid_after`; master phone moved to `businesses.contact_phone` (not verified) | D-56 |
 | 2026-11-29 | Security review F-01…F-14: email change purposes `email_change_current` / `email_change_new`; `superseded` refresh children; `cfg:email_daily_cap`, `logoutall:user:*`; atomic Lua check of codes; Apple token format `v1:` + AAD; devices deleted on logout-all / email change. No table or column change (V1 baseline and §16 unchanged) | F-01…F-08 |
 | 2026-11-29 | `master_profiles` → `businesses` + `business_members`; `master_id` → `business_id`; `master_slugs` → `business_slugs`; `subscription_tier` moved to `businesses`; new `business_entitlements`, `domain_events` | D-59 |
-| 2026-12-22 | `UNIQUE (business_id, id)` on `clients` and `services`; composite FKs `appointments (business_id, client_id)` and `(business_id, service_id)` (as built in APPT-01) | Leyla F-3 (CLIENT-01), APPT-01 review; DOC-02 |
-| 2026-12-22 | New `support_actions` (§11b, migration V7, PR #177): audit of support commands, no FK on `user_id`, no PII, kept 730 days | SUP-T9, `specs/support-tools.md` §5; SUP-DOC |
+| 2026-12-22 | New `email_change_log` (§11a, migration V5): HMAC of the old and new address per change of email, kept 90 days | Support runbook SUP-T7, SUP-T8 |
