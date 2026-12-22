@@ -304,6 +304,35 @@ class DeleteAccountSupportTest extends SupportPortTestBase {
         assertThat(outcomes(user)).isEmpty();
     }
 
+    /** Leyla L-3: recording the executed deletion in {@code sup:rl:delete} fails after commit → still 200, logged. */
+    @Test
+    void deleteLimitRecordFailureAfterCommitStillAnswersOk(CapturedOutput output) {
+        UUID user = createMaster();
+        Object add = ReflectionTestUtils.getField(SlidingWindowCounter.class, "ADD");
+        StringRedisTemplate addDown = Mockito.mock(StringRedisTemplate.class, invocation -> {
+            Object[] args = invocation.getRawArguments();
+            if (args.length > 0 && args[0] == add) {
+                throw new RedisConnectionFailureException("down");
+            }
+            return invocation.getMethod().invoke(redis, args);
+        });
+        ReflectionTestUtils.setField(counter, "redis", addDown);
+        Http response;
+        try {
+            response = confirm(user);
+        } finally {
+            ReflectionTestUtils.setField(counter, "redis", redis);
+        }
+
+        assertThat(response.status()).isEqualTo(200);
+        assertThat(userExists(user)).isFalse();
+        assertThat(outcomes(user)).containsExactly("ok");
+        assertThat(redis.opsForZSet().zCard(SupportDeletionService.DELETE_LIMIT_KEY)).isZero();
+        assertThat(output.getOut().lines().filter(line -> line.contains("support_delete_limit_record_failed")))
+                .singleElement().asString().contains("ERROR").contains("userId=" + user);
+        assertThat(output.getOut()).doesNotContain(email(user));
+    }
+
     /** §3.5 rule 4: a Redis failure after commit is reported, the account stays deleted. */
     @Test
     void redisCleanupFailureIsReported() {
