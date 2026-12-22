@@ -178,7 +178,8 @@ class _Content extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (async.hasError) ...[
-          _StaleNotice(text: errorText, onRetry: onRetry),
+          // The global strip already says why; this says what it means.
+          _StaleNotice(text: l10n.home_data_stale, onRetry: onRetry),
           const SizedBox(height: AppSpace.s4),
         ],
         _Loaded(all: all, today: today, now: now, range: range),
@@ -268,22 +269,7 @@ class _Loaded extends StatelessWidget {
         const SizedBox(height: 12),
         TodaySummaryCard(count: nonCancelled.length, sumLabel: sumLabel),
         const SizedBox(height: 24),
-        if (unclosed.isNotEmpty) ...[
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Text(
-              l10n.home_unclosed_title,
-              style: AppTextStyles.sectionLabel()
-                  .copyWith(color: context.textSecondary),
-            ),
-          ),
-          const SizedBox(height: 12),
-          for (final a in unclosed) ...[
-            _UnclosedItem(key: ValueKey(a.id), appointment: a, range: range),
-            const SizedBox(height: 12),
-          ],
-          const SizedBox(height: 12),
-        ],
+        if (unclosed.isNotEmpty) _UnclosedBlock(items: unclosed, range: range),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Text(
@@ -312,42 +298,96 @@ class _Loaded extends StatelessWidget {
   }
 }
 
-/// A past appointment still «Gözlənilir»: one tap closes it as completed;
-/// the card opens the detail sheet for «Gəlmədi» / «Ləğv et».
-class _UnclosedItem extends ConsumerStatefulWidget {
-  final Appointment appointment;
+/// «Bağlanmamış qeydlər». A close moves the list up, so a quick second tap
+/// would close the next appointment (Idrak): after a tap the whole block
+/// ignores taps until the request is done and a short pause has passed.
+class _UnclosedBlock extends ConsumerStatefulWidget {
+  final List<Appointment> items;
   final DateRange range;
-  const _UnclosedItem(
-      {super.key, required this.appointment, required this.range});
+  const _UnclosedBlock({required this.items, required this.range});
 
   @override
-  ConsumerState<_UnclosedItem> createState() => _UnclosedItemState();
+  ConsumerState<_UnclosedBlock> createState() => _UnclosedBlockState();
 }
 
-class _UnclosedItemState extends ConsumerState<_UnclosedItem> {
-  bool _busy = false;
+class _UnclosedBlockState extends ConsumerState<_UnclosedBlock> {
+  bool _locked = false;
+  Timer? _unlock;
 
-  Future<void> _complete() async {
+  @override
+  void dispose() {
+    _unlock?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _complete(Appointment a) async {
+    if (_locked) return;
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context);
-    setState(() => _busy = true);
+    setState(() => _locked = true);
     final ok = await ref
         .read(appointmentsProvider(widget.range).notifier)
-        .changeStatus(widget.appointment.id, AppointmentStatus.completed);
+        .changeStatus(a.id, AppointmentStatus.completed);
     if (!ok) messenger.showSnackBar(SnackBar(content: Text(l10n.error_generic)));
-    if (mounted) setState(() => _busy = false);
+    // > 300 ms (a double tap) and < 1 s (a deliberate next tap).
+    if (mounted) {
+      _unlock = Timer(const Duration(milliseconds: 500),
+          () => setState(() => _locked = false));
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    final a = widget.appointment;
+    return IgnorePointer(
+      ignoring: _locked,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: Text(
+            AppLocalizations.of(context).home_unclosed_title,
+            style: AppTextStyles.sectionLabel()
+                .copyWith(color: context.textSecondary),
+          ),
+        ),
+        const SizedBox(height: 12),
+        for (final a in widget.items) ...[
+          _UnclosedItem(
+            key: ValueKey(a.id),
+            appointment: a,
+            range: widget.range,
+            onComplete: _locked ? null : () => _complete(a),
+          ),
+          const SizedBox(height: 12),
+        ],
+        const SizedBox(height: 12),
+      ]),
+    );
+  }
+}
+
+/// A past appointment still «Gözlənilir»: one tap closes it as completed;
+/// the card opens the detail sheet for «Gəlmədi» / «Ləğv et».
+class _UnclosedItem extends StatelessWidget {
+  final Appointment appointment;
+  final DateRange range;
+  final VoidCallback? onComplete;
+  const _UnclosedItem({
+    super.key,
+    required this.appointment,
+    required this.range,
+    required this.onComplete,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final a = appointment;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         AppointmentCard(
           appointment: a,
           onTap: () =>
-              showAppointmentDetail(context, appointment: a, range: widget.range),
+              showAppointmentDetail(context, appointment: a, range: range),
         ),
         const SizedBox(height: AppSpace.s2),
         FilledButton.icon(
@@ -358,7 +398,7 @@ class _UnclosedItemState extends ConsumerState<_UnclosedItem> {
             shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(AppRadius.md)),
           ),
-          onPressed: _busy ? null : _complete,
+          onPressed: onComplete,
           icon: const Icon(LucideIcons.check, size: AppSize.iconMd),
           label: Text(AppLocalizations.of(context).appt_complete),
         ),

@@ -95,6 +95,37 @@ void main() {
       expect(inSummary('40,50'), findsOneWidget);
     });
 
+    testWidgets(
+        'a double tap closes one appointment, a tap a second later the next '
+        '(Idrak: the list moves up under the finger)', (tester) async {
+      final api = AppointmentsApi(unclosedItems());
+      await pumpScreen(tester,
+          api: api,
+          size: tall,
+          home: HomeScreen(clock: clock, onlineBookingCount: 1));
+      List<String> closed() => [
+            for (final r in api.fake.requests)
+              if (r.method == 'POST' && r.uri.pathSegments.last == 'status')
+                r.uri.pathSegments[2],
+          ];
+      final spot = tester.getCenter(completeOn('p-today'));
+
+      await tester.tapAt(spot);
+      await tester.pump(const Duration(milliseconds: 300));
+      // «p-today» is closed and «p-yesterday» has moved up under the finger.
+      expect(tester.getCenter(completeOn('p-yesterday')), spot);
+      await tester.tapAt(spot); // 300 ms after the first tap
+      // Long enough for a request to go out (Dio runs on zero-length timers).
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(closed(), ['p-today']);
+      expect(completeOn('p-yesterday'), findsOneWidget);
+
+      await tester.pump(const Duration(milliseconds: 600)); // 1 s after the first
+      await tester.tapAt(spot);
+      await settle(tester);
+      expect(closed(), ['p-today', 'p-yesterday']);
+    });
+
     testWidgets('renders in the light theme too', (tester) async {
       final api = AppointmentsApi(unclosedItems());
       await pumpScreen(tester,
@@ -260,14 +291,15 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await settle(tester);
 
-      expect(find.text('İnternet bağlantısı yoxdur'), findsOneWidget);
+      // The global strip says «offline»; the notice says what that means.
+      expect(find.text('Məlumatlar köhnə ola bilər'), findsOneWidget);
       expect(inSummary('40,50'), findsOneWidget);
       expect(find.byType(StateMessage), findsNothing);
 
       api.offline = false;
       await tester.tap(find.text('Yenidən cəhd et'));
       await tester.pumpAndSettle();
-      expect(find.text('İnternet bağlantısı yoxdur'), findsNothing);
+      expect(find.text('Məlumatlar köhnə ola bilər'), findsNothing);
     });
   });
 
