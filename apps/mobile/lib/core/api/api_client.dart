@@ -53,9 +53,11 @@ Dio buildApiDio({
         h.next(r);
       },
       onError: (e, h) {
-        onOffline?.call(e.response == null &&
-            e.type != DioExceptionType.cancel &&
-            e.type != DioExceptionType.badCertificate);
+        if (e.response != null) {
+          onOffline?.call(false);
+        } else if (!_saysNothingAboutConnection.contains(e.type)) {
+          onOffline?.call(true);
+        }
         h.next(e);
       },
     ));
@@ -63,6 +65,15 @@ Dio buildApiDio({
   if (kDebugMode && debug) dio.interceptors.add(SafeLogInterceptor());
   return dio;
 }
+
+/// No response, but not «no connection» either (UI-20): the flag stays as it
+/// is, or one slow request would make the strip blink (TECH-64 M-10).
+const _saysNothingAboutConnection = {
+  DioExceptionType.receiveTimeout,
+  DioExceptionType.sendTimeout,
+  DioExceptionType.cancel,
+  DioExceptionType.badCertificate,
+};
 
 String _az() => 'az';
 

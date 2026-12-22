@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
 
 /// Empty / no-results / error card: round icon, title, optional hint and
 /// action (services, clients and later lists).
@@ -80,6 +82,36 @@ class SecondaryButton extends StatelessWidget {
       onPressed: onPressed,
       icon: Icon(icon, size: AppSize.iconMd),
       label: Text(label, style: AppTextStyles.buttonTitle()),
+    );
+  }
+}
+
+/// Shown above the last loaded data when a reload failed (e.g. offline):
+/// Home and Calendar.
+class StaleNotice extends StatelessWidget {
+  const StaleNotice({super.key, required this.onRetry});
+
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final t = context.tokens;
+    return Container(
+      padding: const EdgeInsets.only(left: AppSpace.s4),
+      decoration: BoxDecoration(
+        color: t.bgSurfaceRaised,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Row(children: [
+        Icon(LucideIcons.cloudOff, size: AppSize.iconSm, color: t.textSecondary),
+        const SizedBox(width: AppSpace.s2),
+        Expanded(
+          child: Text(l.home_data_stale,
+              style: AppTextStyles.bodySm().copyWith(color: t.textSecondary)),
+        ),
+        TextButton(onPressed: onRetry, child: Text(l.cal_retry)),
+      ]),
     );
   }
 }

@@ -21,7 +21,7 @@ void main() {
       await Hive.close();
       await dir.delete(recursive: true);
     });
-    final repo = AppointmentsRepository(
+    AppointmentsRepository launch() => AppointmentsRepository(
         buildApiDio(
             store: SessionStore(),
             onSessionExpired: () async {},
@@ -31,10 +31,13 @@ void main() {
     DateTime day(int offset) =>
         DateTime(today.year, today.month, today.day + offset);
 
+    var repo = launch();
     await repo.list(day(-8), day(-1)); // Home, yesterday
-    // The master looks at a past week: it stays until the next load.
-    expect(await repo.cached(day(-8), day(-1)), isNotNull);
     await repo.list(day(-3), day(3)); // the current week
+    // A past range opened today stays for going back offline (TECH-64 M-2).
+    expect(await repo.cached(day(-8), day(-1)), isNotNull);
+
+    repo = launch(); // the next start of the app
     await repo.list(day(-7), today); // Home, today
 
     expect(await repo.cached(day(-8), day(-1)), isNull);

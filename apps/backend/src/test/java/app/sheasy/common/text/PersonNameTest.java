@@ -110,4 +110,70 @@ class PersonNameTest {
         assertThat(PersonName.normalize("Ay" + " ".repeat(507) + "Nur")).isEqualTo("Ay Nur");
         assertThat(PersonName.violation(PersonName.normalize("Ay" + " ".repeat(508) + "Nur"))).isEqualTo("too_long");
     }
+
+    /** TECH-64 B-1 (D-140): U+200D joins any emoji, also before an arrow (category Sm). */
+    @ParameterizedTest
+    @ValueSource(strings = {"🙂\u200D↔\uFE0F", "🙂\u200D↕\uFE0F", "🏃\u200D➡\uFE0F", "❤\uFE0F\u200D🔥", "👩🏽\u200D💻",
+            "🧑\u200D🧑\u200D🧒", "🏳\uFE0F\u200D⚧\uFE0F", "👨\u200D🦰", "👁\uFE0F\u200D🗨\uFE0F"})
+    void clientNameTakesJoinedEmoji(String emoji) {
+        assertThat(PersonName.clientViolation(PersonName.normalize("Ana " + emoji))).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Ana\u200DBob", "Ana 🙂\u200D", "Ana \u200D🙂", "Ana 🙂\u200DB", "Ana ↔\u200D+"})
+    void joinerOutsideAnEmojiSequenceIsFormat(String name) {
+        assertThat(PersonName.clientViolation(PersonName.normalize(name))).isEqualTo("format");
+    }
+
+    /** TECH-64 B-2: England, Scotland, Wales; the name is kept as sent. */
+    @ParameterizedTest
+    @ValueSource(strings = {"gbeng", "gbsct", "gbwls"})
+    void clientNameTakesTagFlags(String region) {
+        String name = "Ana 🏴" + tags(region) + CANCEL_TAG;
+        assertThat(PersonName.normalize(name)).isEqualTo(name);
+        assertThat(PersonName.clientViolation(name)).isNull();
+    }
+
+    @ParameterizedTest
+    @MethodSource("brokenTagFlags")
+    void tagsOutsideAFlagAreFormat(String name) {
+        assertThat(PersonName.clientViolation(PersonName.normalize(name))).isEqualTo("format");
+    }
+
+    static Stream<String> brokenTagFlags() {
+        return Stream.of("Ana" + tags("gb"), "Ana 🏴" + tags("gb"), "Ana 🏴" + CANCEL_TAG, "Ana 🌸" + tags("gbeng") + CANCEL_TAG,
+                "Ana 🏴" + tags("gbengxyz") + CANCEL_TAG, "Ana 🏴" + tags("usca") + CANCEL_TAG,
+                "Ana 🏴" + tags("gbabc") + CANCEL_TAG, "Ana 🏴" + tags("gben") + CANCEL_TAG, "Ana 🏴" + tags("GBENG") + CANCEL_TAG,
+                "Ana 🏴" + tags("gbeng") + CANCEL_TAG + CANCEL_TAG);
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {52, 53})
+    void tagFlagIsSevenCodePoints(int letters) {
+        String name = "a".repeat(letters) + " 🏴" + tags("gbeng") + CANCEL_TAG;
+        assertThat(PersonName.clientViolation(PersonName.normalize(name))).isEqualTo(letters == 52 ? null : "too_long");
+    }
+
+    /** TECH-64 B-3: characters drawn as an empty space are not visible, but not forbidden either (like U+2800). */
+    @ParameterizedTest
+    @ValueSource(ints = {0x2800, 0xFFFC, 0x303F, 0x1D159, 0x13441, 0x13442})
+    void blankSymbolIsNotVisible(int codePoint) {
+        String blank = Character.toString(codePoint);
+        assertThat(PersonName.clientViolation(PersonName.normalize(blank + blank))).isEqualTo("format");
+        assertThat(PersonName.clientViolation(PersonName.normalize("A" + blank))).isEqualTo("too_short");
+        assertThat(PersonName.clientViolation(PersonName.normalize("Ana" + blank))).isNull();
+    }
+
+    @Test
+    void replacementCharacterIsVisible() {
+        assertThat(PersonName.clientViolation(PersonName.normalize("\uFFFD\uFFFD"))).isNull();
+    }
+
+    private static final String CANCEL_TAG = Character.toString(0xE007F);
+
+    private static String tags(String ascii) {
+        StringBuilder tags = new StringBuilder();
+        ascii.chars().forEach(c -> tags.appendCodePoint(0xE0000 + c));
+        return tags.toString();
+    }
 }

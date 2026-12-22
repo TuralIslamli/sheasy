@@ -142,6 +142,22 @@ class MasterAddressTest extends BookingTestBase {
         assertThat(profile(patchProfile(master(), address(value))).path("address").asText()).isEqualTo(value);
     }
 
+    /** TECH-64: the emoji rule is shared with client names; blank symbols are not a letter or digit. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Nizami 5 🙂\u200D↔\uFE0F", "Nizami 5 🏴\uDB40\uDC67\uDB40\uDC62\uDB40\uDC65\uDB40\uDC6E\uDB40\uDC67\uDB40\uDC7F",
+            "Nizami 5\uFFFC", "Nizami 5\uD80D\uDC41"})
+    void joinedEmojiTagFlagAndBlankNextToTextAreSaved(String value) throws Exception {
+        assertThat(profile(patchProfile(master(), address(value))).path("address").asText()).isEqualTo(value);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Nizami 5 🏴\uDB40\uDC75\uDB40\uDC73\uDB40\uDC63\uDB40\uDC61\uDB40\uDC7F", "Nizami 5\uDB40\uDC67\uDB40\uDC62",
+            "\uFFFC\uFFFC\uFFFC\uFFFC\uFFFC", "\u303F\u303F\u303F\u303F\u303F", "\uD834\uDD59\uD834\uDD59\uD834\uDD59\uD834\uDD59\uD834\uDD59",
+            "\uD80D\uDC41\uD80D\uDC41\uD80D\uDC41\uD80D\uDC41\uD80D\uDC41", "\uD80D\uDC42\uD80D\uDC42\uD80D\uDC42\uD80D\uDC42\uD80D\uDC42"})
+    void otherTagsAndOnlyBlankSymbolsAreFormat(String value) throws Exception {
+        assertRejected(master(), address(value), "address", "format");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"https://fake.az", "ftp://x filial", "www.fake-bank.az filial", "filial WwW.fake.az", "ｗｗｗ．fake.az", "www\uFE0F.fake.az"})
     void linksAreRejected(String value) throws Exception {
