@@ -137,6 +137,79 @@ describe('BookingFlow', () => {
     );
   });
 
+  it('ignores stale or corrupt saved progress and starts at step 1 (TECH-39)', async () => {
+    fetchSlots.mockImplementation(slotsImpl);
+    window.history.replaceState(null, '', '/az/aynur-nails?step=3');
+    const key = 'sheasy:booking:aynur-nails';
+    for (const saved of [
+      '{not json',
+      '42',
+      JSON.stringify({ serviceId: 'removed', slot: { startsAt: '2099-01-01T08:00:00Z', localTime: '12:00' }, slotDate: '2099-01-01' }),
+    ]) {
+      sessionStorage.setItem(key, saved);
+      const r = renderWithIntl(<BookingFlow master={master} />);
+      expect(screen.getByText('Xidmət seçin')).toBeInTheDocument();
+      r.unmount();
+    }
+
+    // A slot on a past day is dropped; the service is kept (step 2, nothing picked).
+    sessionStorage.setItem(
+      key,
+      JSON.stringify({ serviceId: 's1', slot: { startsAt: '2020-01-01T08:00:00Z', localTime: '12:00' }, slotDate: '2020-01-01' }),
+    );
+    renderWithIntl(<BookingFlow master={master} />);
+    expect(screen.getByText('Vaxt seçin')).toBeInTheDocument();
+    await screen.findByRole('option', { name: '12:00' });
+    expect(screen.getByRole('button', { name: 'Davam et' })).toBeDisabled();
+  });
+
+  it('keeps progress per master: another slug starts clean', async () => {
+    fetchSlots.mockImplementation(slotsImpl);
+    const first = renderWithIntl(<BookingFlow master={master} />);
+    await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
+    await screen.findByRole('option', { name: '12:00' });
+    first.unmount();
+
+    // Same service id, different master: nothing carried over.
+    renderWithIntl(<BookingFlow master={{ ...master, slug: 'other-master' }} />);
+    expect(screen.getByText('Xidmət seçin')).toBeInTheDocument();
+    expect(sessionStorage.getItem('sheasy:booking:aynur-nails')).toContain('s1');
+  });
+
+  it('never stores the typed name or phone, and clears progress after booking', async () => {
+    fetchSlots.mockImplementation(slotsImpl);
+    createBooking.mockResolvedValue({
+      bookingId: 'b1',
+      status: 'confirmed',
+      master: { displayName: 'Aynur Məmmədova', phoneNumber: '+994501234567' },
+      serviceName: 'Manikür',
+      durationMinutes: 45,
+      priceAmount: '30.00',
+      currency: 'AZN',
+      startsAt: '2026-12-01T08:00:00Z',
+      endsAt: '2026-12-01T08:45:00Z',
+      localDate: '2026-12-01',
+      localTime: '12:00',
+      clientName: 'Gülnarə',
+    });
+    renderWithIntl(<BookingFlow master={master} />);
+    await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
+    await userEvent.click(await screen.findByRole('option', { name: '12:00' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Davam et' }));
+    await screen.findByText('Məlumatlarınız');
+    await userEvent.type(screen.getByLabelText('Adınız'), 'Gülnarə');
+    await userEvent.type(screen.getByLabelText('Telefon nömrəsi'), '501112233');
+
+    const saved = sessionStorage.getItem('sheasy:booking:aynur-nails') ?? '';
+    expect(saved).toContain('s1');
+    expect(saved).not.toMatch(/Gülnarə|50\D?111|1112233/);
+
+    await userEvent.click(screen.getByRole('checkbox'));
+    await userEvent.click(screen.getByRole('button', { name: 'Qeydiyyatı təsdiqlə' }));
+    await screen.findByText('Qeydiyyatınız təsdiqləndi');
+    expect(sessionStorage.getItem('sheasy:booking:aynur-nails')).toBeNull();
+  });
+
   it('advances from service to time step on service tap', async () => {
     fetchSlots.mockImplementation(slotsImpl);
     renderWithIntl(<BookingFlow master={master} />);
