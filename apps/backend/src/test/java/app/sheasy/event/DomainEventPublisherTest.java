@@ -139,7 +139,7 @@ class DomainEventPublisherTest extends IntegrationTest {
     void catalogMatchesDataModels() throws IOException {
         Map<String, Set<String>> keys = new HashMap<>();
         DomainEventPublisher.CATALOG.forEach((type, rules) -> keys.put(type, rules.keySet()));
-        assertThat(keys).isEqualTo(specCatalog()).hasSize(10);
+        assertThat(keys).isEqualTo(specCatalog()).hasSize(11);
     }
 
     private static Map<String, Set<String>> specCatalog() throws IOException {
