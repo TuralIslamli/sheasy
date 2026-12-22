@@ -69,7 +69,18 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
         _busy = false;
         _message = _errorText(l, e);
       });
+    } catch (_) {
+      _failed(l);
     }
+  }
+
+  /// Not the server: the phone failed (e.g. it could not wipe the cache).
+  void _failed(AppLocalizations l) {
+    if (!mounted) return;
+    setState(() {
+      _busy = false;
+      _message = l.error_generic;
+    });
   }
 
   Future<void> _delete() async {
@@ -98,6 +109,8 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
             ? l.err_otp_attempts_left(left)
             : _errorText(l, e);
       });
+    } catch (_) {
+      _failed(l);
     }
   }
 
