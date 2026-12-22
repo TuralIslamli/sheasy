@@ -45,11 +45,15 @@ class ProfileState {
 }
 
 class ProfileNotifier extends StateNotifier<ProfileState> {
-  ProfileNotifier(this._repo, this._dio) : super(const ProfileState()) {
+  ProfileNotifier(this._repo, this._dio, {required this.onSettingsSaved})
+      : super(const ProfileState()) {
     _load();
   }
 
   final OnlineBookingRepository _repo;
+
+  /// The switch changes the readiness that Home shows from [meProvider].
+  final void Function() onSettingsSaved;
 
   /// Raw Dio client needed to call GET /v1/me (reuses [apiClientProvider]).
   final dynamic _dio;
@@ -82,6 +86,7 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
       final me = await _repo.updateBookingSettings(
           bookingEnabled: bookingEnabled, bufferMinutes: bufferMinutes);
       state = state.copyWith(isLoading: false, me: me);
+      onSettingsSaved();
     } on ApiError catch (e) {
       state = state.copyWith(isLoading: false, errorCode: e.code);
     }
@@ -117,8 +122,18 @@ final profileNotifierProvider =
   return ProfileNotifier(
     ref.watch(onlineBookingRepositoryProvider),
     ref.watch(apiClientProvider),
+    onSettingsSaved: () => ref.invalidate(meProvider),
   );
 });
+
+/// Call after saving what `bookingReadiness` depends on (services, working
+/// hours): Home reads it from [meProvider], «Online qeyd» from its own state.
+void reloadReadiness(WidgetRef ref) {
+  ref.invalidate(meProvider);
+  if (ref.exists(profileNotifierProvider)) {
+    ref.read(profileNotifierProvider.notifier).refresh();
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Slug availability notifier
