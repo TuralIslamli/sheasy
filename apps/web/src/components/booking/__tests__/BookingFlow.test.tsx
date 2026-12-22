@@ -40,12 +40,14 @@ for (const m of ['pushState', 'replaceState'] as const) {
 
 const fetchSlots = jest.fn();
 const createBooking = jest.fn();
+const fetchMaster = jest.fn();
 jest.mock('@/lib/api-client', () => {
   const actual = jest.requireActual('@/lib/api-client');
   return {
     ...actual,
     fetchSlots: (...args: unknown[]) => fetchSlots(...args),
     createBooking: (...args: unknown[]) => createBooking(...args),
+    fetchMaster: (...args: unknown[]) => fetchMaster(...args),
   };
 });
 
@@ -123,6 +125,7 @@ describe('BookingFlow', () => {
   beforeEach(() => {
     fetchSlots.mockReset();
     createBooking.mockReset();
+    fetchMaster.mockReset();
     sessionStorage.clear();
     window.history.pushState({}, '', '/az/aynur-nails');
   });
@@ -313,6 +316,96 @@ describe('BookingFlow', () => {
     expect(screen.getByRole('button', { name: 'Davam et' })).toBeDisabled();
   });
 
+  it('keeps name, phone and consent while another time is picked after SLOT_UNAVAILABLE, in memory only', async () => {
+    fetchSlots.mockImplementation(slotsImpl);
+    createBooking.mockRejectedValue(new ApiError(409, 'SLOT_UNAVAILABLE'));
+    await openForm();
+    await fillAndSubmit();
+    await userEvent.click(await screen.findByRole('option', { name: '12:15' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Davam et' }));
+    await screen.findByText('Məlumatlarınız');
+    expect(screen.getByLabelText('Adınız')).toHaveValue('Leyla');
+    expect(screen.getByLabelText('Telefon nömrəsi')).toHaveValue('50 123-45-67');
+    expect(screen.getByRole('checkbox')).toBeChecked();
+
+    // An edit is kept too when the client goes for yet another time.
+    await userEvent.type(screen.getByLabelText('Adınız'), ' M');
+    await userEvent.click(screen.getByRole('button', { name: 'Dəyiş' }));
+    await screen.findByText('Vaxt seçin');
+    await userEvent.click(await screen.findByRole('option', { name: '12:00' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Davam et' }));
+    await screen.findByText('Məlumatlarınız');
+    expect(screen.getByLabelText('Adınız')).toHaveValue('Leyla M');
+    await userEvent.click(screen.getByRole('button', { name: 'Qeydiyyatı təsdiqlə' }));
+    await waitFor(() => expect(createBooking).toHaveBeenCalledTimes(2));
+    expect(createBooking.mock.calls[1][1]).toMatchObject({
+      clientName: 'Leyla M',
+      clientPhone: '+994501234567',
+      consentAccepted: true,
+    });
+
+    const stored = JSON.stringify([{ ...sessionStorage }, { ...localStorage }, window.location.href]);
+    expect(stored).not.toMatch(/Leyla|1234567|123-45/);
+  });
+
+  describe('SERVICE_NOT_FOUND: the service was deleted or hidden meanwhile (ACC-W1)', () => {
+    const goneText = 'Bu xidmət artıq mövcud deyil. Başqa xidmət seçin';
+    const pedicure = { ...master.services[0], id: 's2', name: 'Pedikür' };
+    const added = { ...master.services[0], id: 's3', name: 'Gel-lak' };
+    const two = { ...master, services: [...master.services, pedicure] };
+
+    async function submitGone() {
+      fetchSlots.mockImplementation(slotsImpl);
+      createBooking.mockRejectedValue(new ApiError(404, 'SERVICE_NOT_FOUND'));
+      renderWithIntl(<BookingFlow master={two} />);
+      await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
+      await userEvent.click(await screen.findByRole('option', { name: '12:00' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Davam et' }));
+      await screen.findByText('Məlumatlarınız');
+      await fillAndSubmit();
+    }
+
+    it('returns to the services with the text and a reloaded list; the form is kept', async () => {
+      // A cached answer may still list the removed service.
+      fetchMaster.mockResolvedValue({ ...two, services: [...two.services, added] });
+      await submitGone();
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(goneText);
+      expect(screen.getByText('Xidmət seçin')).toBeInTheDocument();
+      expect(await screen.findByRole('button', { name: /Gel-lak/ })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Manikür/ })).not.toBeInTheDocument();
+      expect(fetchMaster).toHaveBeenCalledWith('aynur-nails');
+      await waitFor(() => expect(window.location.search).toBe(''));
+
+      await userEvent.click(screen.getByRole('button', { name: /Pedikür/ }));
+      await screen.findByText('Vaxt seçin');
+      expect(screen.queryByText(goneText)).not.toBeInTheDocument();
+      await userEvent.click(await screen.findByRole('option', { name: '12:00' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Davam et' }));
+      await userEvent.click(await screen.findByRole('button', { name: 'Qeydiyyatı təsdiqlə' }));
+      await waitFor(() => expect(createBooking).toHaveBeenCalledTimes(2));
+      const [first, second] = createBooking.mock.calls;
+      expect(second[1]).toMatchObject({ serviceId: 's2', clientName: 'Leyla' });
+      expect(second[2]).not.toBe(first[2]);
+    });
+
+    it('still drops the service when the reload fails', async () => {
+      fetchMaster.mockRejectedValue(new TypeError('Failed to fetch'));
+      await submitGone();
+      expect(await screen.findByText(goneText)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Pedikür/ })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Manikür/ })).not.toBeInTheDocument();
+    });
+
+    it('shows the unavailable page when it was the last service', async () => {
+      fetchMaster.mockResolvedValue({ ...two, bookingAvailable: false, services: [] });
+      await submitGone();
+      expect(
+        await screen.findByText('Usta hazırda online qeyd qəbul etmir'),
+      ).toBeInTheDocument();
+    });
+  });
+
   it.each([
     ['a network error', new TypeError('Failed to fetch')],
     ['a 502 without JSON', new ApiError(502, 'INTERNAL_ERROR')],
@@ -491,9 +584,6 @@ describe('BookingFlow', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Davam et' }));
     await screen.findByText('Məlumatlarınız');
     expect(screen.queryByText(/qeydiniz artıq alınıb/)).not.toBeInTheDocument();
-    await userEvent.type(screen.getByLabelText('Adınız'), 'Leyla');
-    await userEvent.type(screen.getByLabelText('Telefon nömrəsi'), '501234567');
-    await userEvent.click(screen.getByRole('checkbox'));
     const cta = screen.getByRole('button', { name: 'Qeydiyyatı təsdiqlə' });
     expect(cta).toBeEnabled();
     await userEvent.click(cta);
@@ -619,7 +709,8 @@ describe('BookingFlow', () => {
       window.history.back();
       await userEvent.click(await screen.findByRole('option', { name: '12:00' }));
       await userEvent.click(screen.getByRole('button', { name: 'Davam et' }));
-      await fillAndSubmit();
+      // The form is kept after «slot taken».
+      await userEvent.click(await screen.findByRole('button', { name: 'Qeydiyyatı təsdiqlə' }));
 
       // Still «maybe booked», not «slot taken» and back to step 2.
       await screen.findByText(/qeydiniz artıq alınıb/);
@@ -684,7 +775,8 @@ describe('BookingFlow', () => {
       window.history.back();
       await userEvent.click(await screen.findByRole('option', { name: '12:00' }));
       await userEvent.click(screen.getByRole('button', { name: 'Davam et' }));
-      await fillAndSubmit();
+      // The form is kept after «slot taken».
+      await userEvent.click(await screen.findByRole('button', { name: 'Qeydiyyatı təsdiqlə' }));
 
       await screen.findByText('Qeydiyyatınız təsdiqləndi');
       expect(new Set(keys()).size).toBe(1);
@@ -703,7 +795,8 @@ describe('BookingFlow', () => {
       window.history.back();
       await userEvent.click(await screen.findByRole('option', { name: '12:15' }));
       await userEvent.click(screen.getByRole('button', { name: 'Davam et' }));
-      await fillAndSubmit();
+      // The form is kept after «slot taken».
+      await userEvent.click(await screen.findByRole('button', { name: 'Qeydiyyatı təsdiqlə' }));
 
       // Plain «slot taken»: back to step 2, not the «maybe booked» banner.
       await screen.findByText('Vaxt seçin');

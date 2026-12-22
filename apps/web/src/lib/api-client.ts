@@ -6,6 +6,7 @@ import type {
   CreatePublicBookingRequest,
   ErrorResponse,
   PublicBookingConfirmation,
+  PublicMaster,
   PublicSlotsResponse,
 } from './types';
 
@@ -40,6 +41,16 @@ async function parseError(res: Response): Promise<ApiError> {
   } catch {
     return new ApiError(res.status, 'INTERNAL_ERROR');
   }
+}
+
+/** Browser → API. Current profile and services, past the 60 s caches of the page. */
+export async function fetchMaster(slug: string): Promise<PublicMaster> {
+  const res = await fetch(`${API_BASE_URL}/public/masters/${slug}`, {
+    headers: { Accept: 'application/json' },
+    cache: 'no-store',
+  });
+  if (!res.ok) throw await parseError(res);
+  return (await res.json()) as PublicMaster;
 }
 
 /** Browser → API. Fetch free slots for a service over a date window (≤ 7 days). */
