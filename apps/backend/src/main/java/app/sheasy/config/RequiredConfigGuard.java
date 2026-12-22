@@ -65,7 +65,9 @@ public class RequiredConfigGuard implements EnvironmentPostProcessor, Ordered {
             return;
         }
         List<String> missing = new ArrayList<>(REQUIRED_IN_DEPLOYED.stream()
-                .filter(name -> isBlank(environment.getProperty(name)))
+                .filter(name -> isBlank(environment.getProperty(name))
+                        // A list of only separators (" , ") binds to an empty actor list: as missing (Idrak SUP-T0).
+                        || "SUPPORT_ACTORS".equals(name) && environment.getProperty(name).replace(",", "").isBlank())
                 .toList());
         String emailProvider = environment.getProperty("EMAIL_PROVIDER");
         if (!isBlank(emailProvider) && !EMAIL_PROVIDER_FORMAT.matcher(emailProvider).matches()) {
