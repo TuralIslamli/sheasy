@@ -207,6 +207,18 @@ class SupportScriptTest {
         }
     }
 
+    /** SUP-T6: the phone goes to curl on stdin only. */
+    @Test
+    void clearPhoneSendsThePhoneOnlyOnStdin() throws Exception {
+        Run run = run("+994501234567\n", Map.of(), "clear-phone", "--actor", "tural", "--ticket", "2027-001", "--user", USER,
+                "--confirm");
+
+        assertThat(run.exit()).isZero();
+        assertThat(body()).isEqualTo("{\"phone\":\"+994501234567\",\"confirm\":true}");
+        assertThat(args()).doesNotContain("+994501234567").contains("/accounts/" + USER + "/clear-contact-phone");
+        assertThat(run.out() + run.err()).doesNotContain("+994501234567");
+    }
+
     /** §2.5 rule 5 / §2.4 rule 6: without --confirm the command is a preview. */
     @Test
     void changingCommandWithoutConfirmIsPreview() throws Exception {
