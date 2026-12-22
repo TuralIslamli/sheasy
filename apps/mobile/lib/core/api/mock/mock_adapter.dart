@@ -656,6 +656,7 @@ class MockAdapter implements HttpClientAdapter {
             'bookingEnabled': true,
             'bufferMinutes': 0,
             'onboardingCompletedAt': '2026-12-01T08:05:00Z',
+            'onlineBookingCount': 0,
           };
 
   /// Right after sign-up: nothing filled, onboarding not done (UI-22).
