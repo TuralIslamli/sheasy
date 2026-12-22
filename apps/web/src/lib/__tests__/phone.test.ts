@@ -4,6 +4,7 @@ import {
   toE164,
   isValidNational,
   isValidE164,
+  formatPhone,
 } from '../phone';
 
 describe('normalizeNationalDigits', () => {
@@ -75,5 +76,17 @@ describe('isValidE164', () => {
     expect(isValidE164('+994501234567')).toBe(true);
     expect(isValidE164('+99450123456')).toBe(false);
     expect(isValidE164('994501234567')).toBe(false);
+  });
+});
+
+describe('formatPhone', () => {
+  it.each([
+    ['+994501234567', '+994 50 123-45-67'],
+    ['+994994123456', '+994 99 412-34-56'],
+    ['+905321234567', '+905321234567'],
+    ['+99450123456', '+99450123456'],
+    ['', ''],
+  ])('%s → %s', (phone, shown) => {
+    expect(formatPhone(phone)).toBe(shown);
   });
 });
