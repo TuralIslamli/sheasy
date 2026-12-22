@@ -13,10 +13,14 @@ export function isValidName(name: string): boolean {
 /**
  * A link, @ or phone number in a name (PO 22.12, D-140): the cases the
  * server's `format` for clientName gets the err_name_format text for.
- * NFKC first like the server (＠, ｗｗｗ．, full-width digits).
+ * NFKC first like the server (＠, ｗｗｗ．, full-width digits). A phone number
+ * is 7+ digits with only spaces or dashes between them (same pattern as the
+ * server); dots, brackets, colons and letters break the run.
  */
 export function hasContactInName(name: string): boolean {
-  return /:\/\/|www\.|@|\d{7,}/i.test(name.normalize('NFKC'));
+  return /:\/\/|www\.|@|\p{Nd}(?:[\s\p{Pd}]*\p{Nd}){6,}/iu.test(
+    name.normalize('NFKC'),
+  );
 }
 
 export interface BookingFormValues {

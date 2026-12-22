@@ -805,6 +805,7 @@ describe('BookingFlow', () => {
     ['format', 'Leyla https://salon.az', 'Adda link, @ işarəsi və ya telefon nömrəsi olmamalıdır'],
     ['format', 'leyla@salon', 'Adda link, @ işarəsi və ya telefon nömrəsi olmamalıdır'],
     ['format', 'Leyla 0501234567', 'Adda link, @ işarəsi və ya telefon nömrəsi olmamalıdır'],
+    ['format', 'Leyla 050 123 45 67', 'Adda link, @ işarəsi və ya telefon nömrəsi olmamalıdır'],
     ['format', 'Ley\u200Bla', 'Adınızı düzgün daxil edin'],
     ['too_short', 'Leyla', 'Adınızı düzgün daxil edin'],
   ])('on VALIDATION_ERROR clientName %s for «%s» shows «%s» at the name field', async (code, name, text) => {
@@ -871,5 +872,67 @@ describe('BookingFlow', () => {
     expect(
       screen.queryByRole('button', { name: 'Yenidən cəhd et' }),
     ).not.toBeInTheDocument();
+  });
+
+  describe('server field errors, QA delta (PO 22.12)', () => {
+    const FORMAT = 'Adda link, @ işarəsi və ya telefon nömrəsi olmamalıdır';
+    const PHONE = 'Mobil nömrəni düzgün daxil edin';
+    const CTA = 'Qeydiyyatı təsdiqlə';
+    const invalid = (...fields: { field: string; code: string }[]) =>
+      new ApiError(400, 'VALIDATION_ERROR', 'Request is invalid', { fields });
+    const nameFormat = { field: 'clientName', code: 'format' };
+
+    beforeEach(() => fetchSlots.mockImplementation(slotsImpl));
+
+    it('shows name and phone errors together; fixing one keeps the other', async () => {
+      createBooking.mockRejectedValue(
+        invalid(nameFormat, { field: 'clientPhone', code: 'pattern' }),
+      );
+      await openForm();
+      await fillAndSubmit(undefined, 'WWW.salon');
+
+      expect(await screen.findByText(FORMAT)).toBeInTheDocument();
+      expect(screen.getByText(PHONE)).toBeInTheDocument();
+
+      await userEvent.type(screen.getByLabelText('Adınız'), 'a');
+      expect(screen.queryByText(FORMAT)).not.toBeInTheDocument();
+      expect(screen.getByText(PHONE)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: CTA })).toBeDisabled();
+    });
+
+    it('resubmits the corrected name once, with a new Idempotency-Key', async () => {
+      createBooking.mockRejectedValueOnce(invalid(nameFormat));
+      createBooking.mockReturnValue(new Promise(() => {}));
+      await openForm();
+      await fillAndSubmit(undefined, 'leyla@salon');
+      await screen.findByText(FORMAT);
+
+      await userEvent.clear(screen.getByLabelText('Adınız'));
+      await userEvent.type(screen.getByLabelText('Adınız'), 'Leyla');
+      await userEvent.dblClick(screen.getByRole('button', { name: CTA }));
+
+      expect(createBooking).toHaveBeenCalledTimes(2);
+      const [first, second] = createBooking.mock.calls;
+      expect(second[1]).toMatchObject({ clientName: 'Leyla' });
+      expect(second[2]).not.toBe(first[2]);
+    });
+
+    it('browser Back and Forward reopen the form without the old error', async () => {
+      createBooking.mockRejectedValue(invalid(nameFormat));
+      await openForm();
+      await fillAndSubmit(undefined, 'leyla@salon');
+      await screen.findByText(FORMAT);
+
+      window.history.back();
+      await screen.findByText('Vaxt seçin');
+      window.history.forward();
+      await screen.findByText('Məlumatlarınız');
+
+      expect(screen.queryByText(FORMAT)).not.toBeInTheDocument();
+      expect(screen.getByLabelText('Adınız')).toHaveAttribute(
+        'aria-invalid',
+        'false',
+      );
+    });
   });
 });
