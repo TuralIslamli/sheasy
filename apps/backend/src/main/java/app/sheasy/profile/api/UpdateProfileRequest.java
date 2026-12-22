@@ -52,8 +52,8 @@ public class UpdateProfileRequest {
         present.add("contactPhone");
     }
 
-    @ArraySchema(maxItems = 10, uniqueItems = true)
-    @Size(max = 10)
+    @ArraySchema(maxItems = 13, uniqueItems = true)
+    @Size(max = 13)
     public List<@NotNull Sector> getSectors() {
         return sectors;
     }

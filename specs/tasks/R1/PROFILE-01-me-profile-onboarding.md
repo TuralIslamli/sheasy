@@ -14,7 +14,7 @@ Onboarding: `PATCH /v1/me/profile {sectors}` → `PATCH {displayName, contactPho
 ### Business Rules
 1. `displayName`: trim, collapse internal spaces; `""` or `null` → stored `NULL`; otherwise 2–60 chars, regex `^[\p{L}][\p{L} .'-]*$`; else `400 VALIDATION_ERROR` (`field=displayName`).
 2. `contactPhone`: trim; `""` or `null` → stored `NULL`; otherwise `^\+994[0-9]{9}$` (any +994 number, no prefix list, not verified — D-56) → else `400 VALIDATION_ERROR` (`field=contactPhone`).
-2a. `sectors`: 0–10 unique values from `manicure, hair_cut, hair_color, eyelash, cosmetology, massage, makeup, barber, tattoo, other`; duplicates or unknown → `400 VALIDATION_ERROR`. Replaces the whole set.
+2a. `sectors`: 0–13 unique values from `manicure, hair_cut, hair_color, eyelash, cosmetology, massage, makeup, barber, tattoo, fitness, yoga, pilates, other`; duplicates or unknown → `400 VALIDATION_ERROR`. Replaces the whole set.
 3. `bufferMinutes` ∈ {0, 5, 10, 15, 20, 30}; `bookingEnabled` boolean.
 4. `onboardingCompleted`: only `true` accepted; first call sets `onboardingCompletedAt = now()`; later calls keep the original value; `false` → `400 VALIDATION_ERROR`.
 5. `locale` (PATCH /v1/me) ∈ {az, ru, en}.

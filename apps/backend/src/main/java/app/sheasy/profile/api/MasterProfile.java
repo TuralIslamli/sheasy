@@ -17,7 +17,7 @@ import java.util.List;
 public record MasterProfile(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, minLength = 2, maxLength = 60) String displayName,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, pattern = "^\\+994[0-9]{9}$") String contactPhone,
-        @NotNull @ArraySchema(maxItems = 10, uniqueItems = true) List<Sector> sectors,
+        @NotNull @ArraySchema(maxItems = 13, uniqueItems = true) List<Sector> sectors,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String slug,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean slugCustomized,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, format = "uri") String publicUrl,
