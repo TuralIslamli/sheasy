@@ -158,6 +158,7 @@
   "onb_name_placeholder": "Məs.: Aynur Məmmədova",
   "onb_name_hint": "Müştərilər sizi bu adla görəcək",
   "err_name_invalid": "Ad 2–60 hərfdən ibarət olmalıdır",
+  "err_name_reserved": "Bu ad istifadə edilə bilməz. Başqa ad yazın",
   "onb_phone_label": "Telefon nömrəniz",
   "onb_phone_hint": "Müştərilər qeydiyyatdan sonra bu nömrəyə zəng edəcək",
   "err_phone_incomplete": "Nömrə 9 rəqəmdən ibarət olmalıdır",

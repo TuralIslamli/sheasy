@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/state_message.dart';
@@ -45,10 +46,10 @@ class DaysOffSection extends ConsumerWidget {
             for (var i = 0; i < 2; i++) _SkeletonRow(last: i == 1),
           ]),
         ),
-        error: (_, __) => StateMessage(
+        error: (e, _) => StateMessage(
           icon: LucideIcons.wifiOff,
           error: true,
-          title: l.error_generic,
+          title: e is ApiError ? apiErrorText(l, e.messageKey) : l.error_generic,
           action: SecondaryButton(
             label: l.retry,
             icon: LucideIcons.refreshCw,

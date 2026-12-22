@@ -56,13 +56,13 @@ class ScheduleConflictsSheet extends ConsumerStatefulWidget {
 class _ScheduleConflictsSheetState
     extends ConsumerState<ScheduleConflictsSheet> {
   late ScheduleConflicts _data = widget.initial;
-  bool _failed = false;
+  ApiError? _failure;
   bool _loading = false;
 
   Future<void> _reload() async {
     setState(() {
       _loading = true;
-      _failed = false;
+      _failure = null;
     });
     try {
       final next = await ref
@@ -78,11 +78,11 @@ class _ScheduleConflictsSheetState
         _data = next;
         _loading = false;
       });
-    } on ApiError {
+    } on ApiError catch (e) {
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _failed = true;
+        _failure = e;
       });
     }
   }
@@ -103,8 +103,9 @@ class _ScheduleConflictsSheetState
       }
       if (!mounted) return;
       await showAppointmentDetail(context, appointment: a, range: range);
-    } catch (_) {
-      messenger.showSnackBar(SnackBar(content: Text(l.error_generic)));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(
+          content: Text(e is ApiError ? apiErrorText(l, e.messageKey) : l.error_generic)));
       return;
     }
     if (mounted) await _reload();
@@ -122,11 +123,11 @@ class _ScheduleConflictsSheetState
           padding: const EdgeInsets.fromLTRB(
               AppSpace.screenX, AppSpace.s2, AppSpace.screenX, AppSpace.s4),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            if (_failed)
+            if (_failure != null)
               StateMessage(
                 icon: LucideIcons.wifiOff,
                 error: true,
-                title: l.error_generic,
+                title: apiErrorText(l, _failure!.messageKey),
                 action: SecondaryButton(
                     label: l.retry,
                     icon: LucideIcons.refreshCw,

@@ -251,13 +251,14 @@ class SessionFlowTest extends AuthIntegrationTest {
         SessionService.Tokens tokens = sessions.issue(user);
         assertThat(tokens.refreshToken()).hasSize(43).hasSizeLessThanOrEqualTo(SessionService.MAX_TOKEN_LENGTH);
         String overlong = "a".repeat(SessionService.MAX_TOKEN_LENGTH + 1);
-        long keysBefore = redis.keys("*").size();
+        // Session keys only: the authenticated logout also counts in rl:api:{userId} (TECH-09).
+        long keysBefore = redis.keys("rt:*").size();
 
         assertError(refresh(overlong), 401, "INVALID_REFRESH_TOKEN");
         assertThat(logout(tokens.accessToken(), "{\"refreshToken\":\"" + overlong + "\"}").getResponse().getStatus())
                 .isEqualTo(204);
 
-        assertThat(redis.keys("*")).hasSize((int) keysBefore);
+        assertThat(redis.keys("rt:*")).hasSize((int) keysBefore);
         assertThat(refresh(tokens.refreshToken()).getResponse().getStatus()).isEqualTo(200);
     }
 

@@ -93,15 +93,19 @@ class _NameStepState extends ConsumerState<NameStep> {
       widget.onDone(me);
     } on ApiError catch (e) {
       if (!mounted) return;
-      final fields = [
+      final fields = {
         for (final f in (e.details?['fields'] as List?) ?? const [])
-          if (f is Map) f['field']
-      ];
+          if (f is Map) f['field']: f['code']
+      };
       setState(() {
         _saving = false;
         if (e.code == 'VALIDATION_ERROR' && fields.isNotEmpty) {
-          if (fields.contains('displayName')) _nameServerError = l.err_name_invalid;
-          if (fields.contains('contactPhone')) _phoneServerError = l.err_phone_invalid;
+          if (fields.containsKey('displayName')) {
+            _nameServerError = fields['displayName'] == 'reserved'
+                ? l.err_name_reserved
+                : l.err_name_invalid;
+          }
+          if (fields.containsKey('contactPhone')) _phoneServerError = l.err_phone_invalid;
         }
       });
       if (e.code != 'VALIDATION_ERROR' || fields.isEmpty) {
