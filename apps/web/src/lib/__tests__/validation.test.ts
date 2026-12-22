@@ -42,6 +42,9 @@ describe('hasContactInName (PO 22.12, D-140)', () => {
   it.each([
     'Leyla https://salon.az',
     'Leyla WWW.salon.az',
+    'HTTP://salon.az',
+    'wWw.salon',
+    'Leyla+994501234567',
     'leyla@salon',
     'Leyla ＠salon', // full-width, NFKC like the server
     'ｗｗｗ．salon',
@@ -52,12 +55,19 @@ describe('hasContactInName (PO 22.12, D-140)', () => {
     expect(hasContactInName(name)).toBe(true);
   });
 
-  it.each(['Leyla', 'Ley\u200Bla', 'Leyla 123456', 'Leyla (salon) 2', 'Nərmin 🌸'])(
-    'finds nothing in %s',
-    (name) => {
-      expect(hasContactInName(name)).toBe(false);
-    },
-  );
+  it.each([
+    'Leyla',
+    'Ley\u200Bla',
+    'Leyla 123456',
+    'Leyla １２３４５６',
+    'Leyla 050 123 45 67', // D-140: only 7+ digits in a row
+    'www salon',
+    'Leyla (salon) 2',
+    'Nərmin 🌸',
+    '🌸💅👩‍👧',
+  ])('finds nothing in %s', (name) => {
+    expect(hasContactInName(name)).toBe(false);
+  });
 });
 
 describe('validateBookingForm', () => {
