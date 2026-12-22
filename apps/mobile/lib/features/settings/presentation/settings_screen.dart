@@ -195,7 +195,7 @@ class _Group extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(
             AppSpace.s1, AppSpace.s5, AppSpace.s1, AppSpace.s2),
-        child: Text(text.toUpperCase(),
+        child: Text(upperFor(context, text),
             style: AppTextStyles.labelSm()
                 .copyWith(color: context.tokens.textSecondary)),
       );

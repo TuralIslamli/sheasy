@@ -175,7 +175,7 @@ void main() {
     testWidgets('groups, existing rows and no «Pro»', (tester) async {
       await pumpAccount(tester, AccountApi());
       for (final s in [
-        _l.settings_business.toUpperCase(), _l.services_title, _l.schedule_title, _l.ob_title,
+        'BİZNES', _l.services_title, _l.schedule_title, _l.ob_title,
         _l.settings_language, _l.settings_theme, _l.legal_terms, _l.legal_privacy,
         _l.settings_email, _l.settings_logout, _l.logout_all, _l.delete_account,
       ]) {
@@ -561,6 +561,26 @@ void main() {
       await tapText(tester, 'Saxla');
       expect(api.last('PATCH', '/v1/me/profile').data,
           {'contactPhone': '+994501234567'});
+      await drain(tester);
+    });
+
+    testWidgets('audit №5: the first open shows the saved profile; a new '
+        'sector is added to the old ones', (tester) async {
+      final api = AccountApi();
+      await pumpAccount(tester, api);
+      final mes = api.fake.count('/v1/me');
+      await tapText(tester, 'Əli M.');
+      expect(
+          tester.widget<TextField>(find.byType(TextField).first).controller!.text,
+          'Əli M.');
+      await tester.ensureVisible(find.text('Masaj / SPA'));
+      await tapText(tester, 'Masaj / SPA');
+      await tapText(tester, 'Saxla');
+      expect(api.last('PATCH', '/v1/me/profile').data, {
+        'sectors': ['massage', 'barber']
+      });
+      // Settings re-reads /v1/me, so its card shows the new sectors.
+      expect(api.fake.count('/v1/me'), greaterThan(mes));
       await drain(tester);
     });
 

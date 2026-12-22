@@ -148,7 +148,7 @@ class _WorkHoursPickerState extends State<WorkHoursPicker> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(l.onb_days_label.toUpperCase(), style: label),
+        Text(upperFor(context, l.onb_days_label), style: label),
         const SizedBox(height: AppSpace.s2),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -164,7 +164,7 @@ class _WorkHoursPickerState extends State<WorkHoursPicker> {
         ),
         if (v.weekdays.isEmpty) error(l.err_no_days),
         const SizedBox(height: AppSpace.s5),
-        Text(l.onb_hours_label.toUpperCase(), style: label),
+        Text(upperFor(context, l.onb_hours_label), style: label),
         const SizedBox(height: AppSpace.s2),
         Row(children: [
           timeField(_Field.start, l.onb_hours_start, v.start),

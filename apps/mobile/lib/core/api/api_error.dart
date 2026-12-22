@@ -19,6 +19,14 @@ class ApiError implements Exception {
       ? 'err_range_too_large'
       : apiErrorMessageKey(code);
 
+  /// `details.fields` of a `VALIDATION_ERROR` as {field: code}, so a form can
+  /// show the error at the field the server named. Empty for other errors.
+  Map<String, String> get fieldErrors => {
+        if (code == 'VALIDATION_ERROR')
+          for (final f in (details?['fields'] as List?) ?? const [])
+            if (f is Map && f['field'] is String) '${f['field']}': '${f['code']}'
+      };
+
   /// `GET /v1/appointments` over its row cap: only `details.fields` says so.
   bool get _rangeTooLarge {
     final fields = details?['fields'];

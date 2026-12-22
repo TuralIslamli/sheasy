@@ -153,7 +153,7 @@ class _CommonBreakSheetState extends State<CommonBreakSheet> {
                     ),
                   ],
                   const SizedBox(height: AppSpace.s5),
-                  Text(l.wh_days_label.toUpperCase(),
+                  Text(upperFor(context, l.wh_days_label),
                       style: AppTextStyles.labelSm().copyWith(
                           color: t.textSecondary, letterSpacing: 0.6)),
                   const SizedBox(height: AppSpace.s2),

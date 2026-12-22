@@ -8,6 +8,7 @@ import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
+import 'package:sheasy/features/clients/domain/client_format.dart';
 import 'package:sheasy/features/clients/domain/clients_providers.dart';
 import 'package:sheasy/features/onboarding/domain/profile_format.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
@@ -42,6 +43,7 @@ class _ClientEditSheetState extends ConsumerState<ClientEditSheet> {
   bool _busy = false;
   bool _phoneTaken = false;
   ApiError? _failure;
+  Map<String, String> _fieldErrors = const {};
 
   @override
   void dispose() {
@@ -53,7 +55,7 @@ class _ClientEditSheetState extends ConsumerState<ClientEditSheet> {
 
   String get _nameText => _name.text.trim();
   String get _digits => phoneDigits(_phone.text);
-  bool get _nameValid => _nameText.length >= 2 && _nameText.length <= 60;
+  bool get _nameValid => isClientNameValid(_nameText);
   bool get _canSave =>
       _nameValid &&
       (_digits.isEmpty || _digits.length == 9) &&
@@ -85,10 +87,14 @@ class _ClientEditSheetState extends ConsumerState<ClientEditSheet> {
       if (!mounted) return;
       setState(() {
         _busy = false;
+        _fieldErrors = e.fieldErrors;
         if (e.code == 'CLIENT_PHONE_EXISTS') {
           _phoneTaken = true;
         } else {
-          _failure = e;
+          // Errors the fields show need no line under the form.
+          final atFields = _fieldErrors.isNotEmpty &&
+              _fieldErrors.keys.every({'name', 'phoneNumber'}.contains);
+          _failure = atFields ? null : e;
         }
       });
     }
@@ -136,10 +142,14 @@ class _ClientEditSheetState extends ConsumerState<ClientEditSheet> {
                   label: l.client_name,
                   controller: _name,
                   readOnly: _busy,
-                  error: _nameValid ? null : l.err_name_invalid,
+                  error: !_nameValid
+                      ? l.err_client_name
+                      : _fieldErrors['name'] == null
+                          ? null
+                          : clientNameError(l, _fieldErrors['name']!),
                   textCapitalization: TextCapitalization.words,
                   inputFormatters: [LengthLimitingTextInputFormatter(60)],
-                  onChanged: (_) => setState(() {}),
+                  onChanged: (_) => setState(() => _fieldErrors = const {}),
                 ),
                 const SizedBox(height: AppSpace.s4),
                 LabeledTextField(
@@ -148,7 +158,11 @@ class _ClientEditSheetState extends ConsumerState<ClientEditSheet> {
                   readOnly: _busy,
                   hint: '50 123-45-67',
                   help: l.client_phone_help,
-                  error: _phoneTaken ? l.err_client_phone_exists : null,
+                  error: _phoneTaken
+                      ? l.err_client_phone_exists
+                      : _fieldErrors.containsKey('phoneNumber')
+                          ? l.err_phone_invalid
+                          : null,
                   keyboardType: TextInputType.phone,
                   inputFormatters: [AzPhoneInputFormatter()],
                   prefix: Padding(
@@ -156,7 +170,10 @@ class _ClientEditSheetState extends ConsumerState<ClientEditSheet> {
                     child: Text('+994',
                         style: AppTextStyles.bodyMd().copyWith(color: t.textPrimary)),
                   ),
-                  onChanged: (_) => setState(() => _phoneTaken = false),
+                  onChanged: (_) => setState(() {
+                    _phoneTaken = false;
+                    _fieldErrors = const {};
+                  }),
                 ),
                 const SizedBox(height: AppSpace.s4),
                 LabeledTextField(
