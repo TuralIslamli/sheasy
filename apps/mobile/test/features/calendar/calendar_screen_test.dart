@@ -47,6 +47,18 @@ void main() {
     expect(q['to'], '2026-04-26'); // Sunday
   });
 
+  testWidgets('«today» is the Asia/Baku date, not the clock zone date',
+      (tester) async {
+    final api = AppointmentsApi([]);
+    // Sunday 26 Apr 21:00Z = Monday 27 Apr 01:00 Baku → the next week.
+    await pumpScreen(tester,
+        api: api, home: CalendarScreen(clock: DateTime.utc(2026, 4, 26, 21)));
+
+    final q = api.lastListRequest!.uri.queryParameters;
+    expect(q['from'], '2026-04-27');
+    expect(q['to'], '2026-05-03');
+  });
+
   testWidgets('renders today appointments as cards', (tester) async {
     final api = AppointmentsApi(todayItems());
     await pumpScreen(tester, api: api, home: CalendarScreen(clock: clock));
