@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react';
+import { act, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithIntl } from '@/test-utils/render';
 import { BookingFlow, resolveStep } from '../BookingFlow';
@@ -387,6 +387,39 @@ describe('BookingFlow', () => {
       const [first, second] = createBooking.mock.calls;
       expect(second[1]).toMatchObject({ serviceId: 's2', clientName: 'Leyla' });
       expect(second[2]).not.toBe(first[2]);
+    });
+
+    it('does the same when the slots request says so on step 2', async () => {
+      fetchMaster.mockResolvedValue({ ...two, services: [...two.services, added] });
+      fetchSlots.mockRejectedValueOnce(new ApiError(404, 'SERVICE_NOT_FOUND'));
+      renderWithIntl(<BookingFlow master={two} />);
+      await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(goneText);
+      expect(await screen.findByRole('button', { name: /Gel-lak/ })).toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Manikür/ })).not.toBeInTheDocument();
+      await waitFor(() => expect(window.location.search).toBe(''));
+
+      fetchSlots.mockImplementation(slotsImpl);
+      await userEvent.click(screen.getByRole('button', { name: /Pedikür/ }));
+      expect(await screen.findByRole('option', { name: '12:00' })).toBeInTheDocument();
+      expect(screen.queryByText(goneText)).not.toBeInTheDocument();
+      expect(fetchMaster).toHaveBeenCalledTimes(1);
+    });
+
+    it('ignores a late slots 404 after the client left step 2', async () => {
+      let fail = (_: unknown) => {};
+      fetchSlots.mockReturnValueOnce(new Promise((_, reject) => (fail = reject)));
+      renderWithIntl(<BookingFlow master={two} />);
+      await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
+      await screen.findByText('Vaxt seçin');
+      window.history.back();
+      await screen.findByText('Xidmət seçin');
+      const back = jest.spyOn(window.history, 'back');
+      await act(async () => fail(new ApiError(404, 'SERVICE_NOT_FOUND')));
+      expect(back).not.toHaveBeenCalled();
+      expect(screen.queryByText(goneText)).not.toBeInTheDocument();
+      back.mockRestore();
     });
 
     it('still drops the service when the reload fails', async () => {

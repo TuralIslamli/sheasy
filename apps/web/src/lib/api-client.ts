@@ -43,7 +43,7 @@ async function parseError(res: Response): Promise<ApiError> {
   }
 }
 
-/** Browser → API. Current profile and services, past the 60 s caches of the page. */
+/** Browser → API. Current profile and services, past the 60 s cache of the profile. */
 export async function fetchMaster(slug: string): Promise<PublicMaster> {
   const res = await fetch(`${API_BASE_URL}/public/masters/${slug}`, {
     headers: { Accept: 'application/json' },

@@ -214,6 +214,35 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
     setSlotDate(null);
   }, []);
 
+  // The service was deleted or hidden meanwhile: step 1 with a fresh list.
+  const dropService = useCallback(
+    (goneId: string) => {
+      const withoutGone = (m: PublicMaster) => ({
+        ...m,
+        services: m.services.filter((s) => s.id !== goneId),
+      });
+      setServiceGone(true);
+      setService(null);
+      setSlot(null);
+      setSlotDate(null);
+      setCurrent(withoutGone);
+      // If the reload fails, the old list without this service stays.
+      fetchMaster(master.slug).then(
+        (m) => setCurrent(withoutGone(m)),
+        () => {},
+      );
+    },
+    [master.slug],
+  );
+
+  const handleServiceGone = useCallback(
+    (goneId: string) => {
+      dropService(goneId);
+      window.history.back();
+    },
+    [dropService],
+  );
+
   const handleContinue = () => {
     if (!slot) return;
     setBanner(null);
@@ -315,28 +344,12 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
           idempotencyKey.current = null;
           window.history.back();
           return;
-        case 'SERVICE_NOT_FOUND': {
-          // Deleted or hidden meanwhile: back to step 1 with a fresh list.
-          const goneId = service?.id;
-          const withoutGone = (m: PublicMaster) => ({
-            ...m,
-            services: m.services.filter((s) => s.id !== goneId),
-          });
+        case 'SERVICE_NOT_FOUND':
           draft.current = values;
-          setServiceGone(true);
-          setService(null);
-          setSlot(null);
-          setSlotDate(null);
-          setCurrent(withoutGone);
-          // If the reload fails, the old list without this service stays.
-          fetchMaster(master.slug).then(
-            (m) => setCurrent(withoutGone(m)),
-            () => {},
-          );
           idempotencyKey.current = null;
+          if (service) dropService(service.id);
           window.history.go(-2);
           return;
-        }
         case 'BOOKING_LIMIT_REACHED':
           setBanner('limit');
           idempotencyKey.current = newIdempotencyKey();
@@ -508,6 +521,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
           selectedSlotDate={slotDate}
           onSelectSlot={handleSelectSlot}
           onSlotGone={handleSlotGone}
+          onServiceGone={handleServiceGone}
           onContinue={handleContinue}
           refreshToken={refreshToken}
         />
