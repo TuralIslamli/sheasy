@@ -3,6 +3,7 @@ package app.sheasy.booking;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -35,6 +36,24 @@ class BusinessBlockTest extends BookingTestBase {
                     book("no-such-master", body(m, WEDNESDAY_10), uniqueKey(), uniqueKey(), randomIp()));
         }
         assertThat(count("SELECT count(*) FROM appointments WHERE business_id = ?", m.business())).isZero();
+    }
+
+    /** Leyla: web redirects an old slug (308) only on a 200 that names the current slug; blocked must not leak it. */
+    @Test
+    void oldSlugOfABlockedMasterGivesNoRedirectTarget() throws Exception {
+        Master m = master();
+        String current = "blk-" + m.slug();
+        MvcResult changed = mvc.perform(put("/v1/me/profile/slug").header(HttpHeaders.AUTHORIZATION, "Bearer " + token(m))
+                .contentType(MediaType.APPLICATION_JSON).content("{\"slug\":\"" + current + "\"}")).andReturn();
+        assertThat(changed.getResponse().getStatus()).as(changed.getResponse().getContentAsString()).isEqualTo(200);
+        block(m);
+
+        for (String slug : List.of(m.slug(), current)) {
+            MvcResult result = send(get("/v1/public/masters/" + slug));
+            assertSameAsUnknown(result, send(get("/v1/public/masters/no-such-master")));
+            assertThat(result.getResponse().getContentAsString()).doesNotContain(current);
+            assertThat(result.getResponse().getHeader(HttpHeaders.LOCATION)).isNull();
+        }
     }
 
     @Test
