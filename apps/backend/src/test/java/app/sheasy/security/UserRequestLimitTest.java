@@ -76,4 +76,16 @@ class UserRequestLimitTest extends IntegrationTest {
         assertThat(redis.opsForValue().get("rl:api:" + userA)).isEqualTo("300");
         assertLimited(getMe(tokenA));
     }
+
+    /** Idrak (QA): when the window ends (key expired) the user is served again and a new window of 60 s starts. */
+    @Test
+    void newWindowAfterTheOldOneEnds() throws Exception {
+        String key = "rl:api:" + userA;
+        redis.opsForValue().set(key, "300", Duration.ofMinutes(1));
+        assertLimited(getMe(tokenA));
+        redis.delete(key); // the window's end without waiting for real time
+        assertThat(getMe(tokenA).getResponse().getStatus()).isEqualTo(200);
+        assertThat(redis.opsForValue().get(key)).isEqualTo("1");
+        assertThat(redis.getExpire(key)).isBetween(1L, 60L);
+    }
 }

@@ -22,4 +22,13 @@ class DisplayNameBrandTokenTest {
     void lookAlikesAndAcceptedRiskAreAllowed(String name) {
         assertThat(SlugService.containsBrandToken(name)).as(name).isFalse();
     }
+
+    /** Idrak (QA): real Azerbaijani and Russian names that contain "bir", "bank", "pay", "she" or "kapital" stay allowed. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Sabir", "Kebir", "Əsəd Bankov", "Sabir Bankov", "Kəbirə Payızova", "Bəşir Paşayev", "Şeyda Əsədova",
+            "Aişə Asya", "Ayşə Səbinə", "Birnarə", "Pəri Bankova", "Kapitalina", "Сабир Банков", "Шейда", "Nail-Bar Sabina",
+            "Bir Sevgi", "Sheyda Beauty"})
+    void azerbaijaniNamesAreAllowed(String name) {
+        assertThat(SlugService.containsBrandToken(name)).as(name).isFalse();
+    }
 }
