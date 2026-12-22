@@ -251,6 +251,23 @@ describe('BookingFlow', () => {
     expect(sessionStorage.getItem('sheasy:booking:aynur-nails')).toBeNull();
   });
 
+  it('shows the address on step 1 only and never stores it (FB-11)', async () => {
+    const address = 'Nümunə küç. 12';
+    fetchSlots.mockImplementation(slotsImpl);
+    renderWithIntl(<BookingFlow master={{ ...master, address }} />);
+    expect(screen.getByText(address)).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
+    await userEvent.click(await screen.findByRole('option', { name: '12:00' }));
+    expect(screen.queryByText(address)).not.toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Davam et' }));
+    await screen.findByText('Məlumatlarınız');
+    expect(screen.queryByText(address)).not.toBeInTheDocument();
+    expect(
+      decodeURIComponent(JSON.stringify([{ ...sessionStorage }, { ...localStorage }, window.location.href])),
+    ).not.toContain('Nümunə');
+  });
+
   it('advances from service to time step on service tap', async () => {
     fetchSlots.mockImplementation(slotsImpl);
     renderWithIntl(<BookingFlow master={master} />);

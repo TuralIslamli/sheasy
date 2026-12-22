@@ -18,6 +18,7 @@ import { hasContactInName, type BookingFormValues } from '@/lib/validation';
 import { initials } from '@/lib/initials';
 import { LocaleSwitch } from '@/components/LocaleSwitch';
 import { Footer } from '@/components/Footer';
+import { MasterAddress } from './MasterAddress';
 import { ServiceList } from './ServiceList';
 import { TimeStep } from './TimeStep';
 import {
@@ -467,6 +468,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
               </span>
             </span>
           </div>
+          <MasterAddress address={current.address} />
           <Progress step={1} className="mt-5" />
         </>
       ) : (

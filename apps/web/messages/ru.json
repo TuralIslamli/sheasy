@@ -64,6 +64,8 @@
     "conf_date": "Дата",
     "conf_time": "Время",
     "conf_price": "Цена",
+    "booking_address": "Адрес",
+    "booking_map": "Открыть на карте",
     "master_phone": "Номер мастера",
     "call": "Позвонить",
     "call_to_change": "Чтобы отменить или перенести, позвоните мастеру"
