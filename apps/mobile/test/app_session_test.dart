@@ -15,6 +15,8 @@ import 'package:sheasy/core/storage/secure_cache.dart';
 import 'package:sheasy/core/storage/session_store.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/core/navigation/main_shell.dart';
+import 'package:sheasy/core/navigation/sheasy_fab.dart';
+import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
 import 'package:hive/hive.dart';
 import 'package:pinput/pinput.dart';
@@ -517,7 +519,7 @@ void main() {
 
       up = true;
       await _drain(tester);
-      await tester.pump(const Duration(milliseconds: 500));
+      await _drain(tester); // the 10 s retry counts from Home, not from here
       expect(find.byType(SectorStep), findsOneWidget);
       expect(find.byType(MainShell), findsNothing);
       await _drain(tester);
@@ -547,6 +549,146 @@ void main() {
       expect(failure, isA<DioException>());
       expect(find.byType(SignInScreen), findsOneWidget);
       expect(find.text('Sessiyanın vaxtı bitib. Yenidən daxil olun'), findsOneWidget);
+      await _drain(tester);
+    });
+
+    testWidgets('TECH-64 M-10: one request always times out waiting for the '
+        'answer: 60 s without a banner, its screen shows its own error',
+        (tester) async {
+      final api = FakeBackend((o) async => switch (o.path) {
+            '/v1/me' => (200, account()),
+            '/v1/services' => throw DioException.receiveTimeout(
+                timeout: const Duration(seconds: 20), requestOptions: o),
+            _ => (200, {'items': <Object>[]}),
+          });
+      final container = await _pumpApp(tester, _NoDiskCache(), api: api);
+      final flags = <bool>[];
+      container.listen(offlineProvider, (_, v) => flags.add(v));
+      unawaited(Navigator.of(tester.element(find.byType(MainShell))).push(
+          MaterialPageRoute<void>(builder: (_) => const ServicesScreen())));
+      for (var i = 0; i < 6; i++) {
+        await _drain(tester); // 10 s
+        expect(find.text('Yenidən cəhd et'), findsOneWidget);
+        await tester.tap(find.text('Yenidən cəhd et'));
+        container.invalidate(appointmentsProvider); // answered as usual
+      }
+      await _drain(tester);
+      expect(flags, isEmpty);
+      expect(api.count('/v1/services'), 7);
+    });
+
+    group('TECH-64 M-13: onboarding by a late /v1/me waits for', () {
+      Future<Completer<void>> homeWithoutMe(WidgetTester tester) async {
+        online = true;
+        final wire = Completer<void>();
+        await _pumpApp(tester, _NoDiskCache(),
+            api: server((_) async {
+              await wire.future;
+              return (200, account(onboarded: false));
+            }));
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(find.byType(MainShell), findsOneWidget);
+        return wire;
+      }
+
+      Future<void> wait(WidgetTester tester) async {
+        for (var i = 0; i < 8; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
+
+      testWidgets('the appointment form with typed data', (tester) async {
+        final wire = await homeWithoutMe(tester);
+        openAddAppointmentSheet(tester.element(find.byType(MainShell)));
+        await wait(tester);
+        final field = find
+            .descendant(
+                of: find.byType(AppointmentFormSheet), matching: find.byType(TextField))
+            .first;
+        await tester.enterText(field, 'Aysel');
+        await wait(tester);
+
+        wire.complete();
+        await wait(tester);
+        await _drain(tester);
+        expect(find.byType(AppointmentFormSheet), findsOneWidget);
+        expect(find.text('Aysel'), findsWidgets);
+        expect(find.byType(SectorStep), findsNothing);
+
+        Navigator.of(tester.element(find.byType(AppointmentFormSheet))).pop();
+        await wait(tester);
+        expect(find.byType(SectorStep), findsOneWidget);
+        expect(find.byType(MainShell), findsNothing);
+        await _drain(tester);
+      });
+
+      testWidgets('a screen opened from Settings', (tester) async {
+        final wire = await homeWithoutMe(tester);
+        await tester.tap(find.byKey(const ValueKey('nav_tab_settings')));
+        await wait(tester);
+        await tester.tap(find.text('Xidmətlər'));
+        await wait(tester);
+        expect(find.byType(ServicesScreen), findsOneWidget);
+
+        wire.complete();
+        await wait(tester);
+        expect(find.byType(ServicesScreen), findsOneWidget);
+        expect(find.byType(SectorStep), findsNothing);
+
+        // Two screens deep: closing the upper one is not enough.
+        unawaited(Navigator.of(tester.element(find.byType(ServicesScreen)))
+            .push(MaterialPageRoute<void>(builder: (_) => const Text('upper'))));
+        await wait(tester);
+        Navigator.of(tester.element(find.text('upper'))).pop();
+        await wait(tester);
+        expect(find.byType(ServicesScreen), findsOneWidget);
+        expect(find.byType(SectorStep), findsNothing);
+
+        Navigator.of(tester.element(find.byType(ServicesScreen))).pop();
+        await wait(tester);
+        expect(find.byType(SectorStep), findsOneWidget);
+        expect(find.byType(MainShell), findsNothing);
+        await _drain(tester);
+      });
+    });
+
+    testWidgets('TECH-64 M-13: a late /v1/me of an onboarded master closes '
+        'nothing and applies the account language', (tester) async {
+      online = true;
+      final wire = Completer<void>();
+      final container = await _pumpApp(tester, _NoDiskCache(),
+          api: server((_) async {
+            await wire.future;
+            return (200, {...account(), 'locale': 'ru'});
+          }));
+      await tester.pump(const Duration(milliseconds: 500));
+      final nav = Navigator.of(tester.element(find.byType(MainShell)));
+      unawaited(nav.push(
+          MaterialPageRoute<void>(builder: (_) => const ServicesScreen())));
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      wire.complete();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(ServicesScreen), findsOneWidget);
+      expect(container.read(localeProvider).languageCode, 'ru');
+      nav.pop();
+      await _drain(tester);
+      expect(find.byType(MainShell), findsOneWidget);
+      expect(find.byType(SectorStep), findsNothing);
+    });
+
+    testWidgets('sign-in with isNewUser: onboarding at once, /v1/me is not '
+        'awaited', (tester) async {
+      final container = await _pumpApp(tester, _NoDiskCache(),
+          signedIn: false, api: server((_) => Completer<(int, Object)>().future));
+      bool? onboarding;
+      unawaited(container
+          .read(completeSignInProvider)('b@sheasy.az',
+              AuthSessionResponse.fromJson({...tokens('b', 'rb'), 'isNewUser': true}))
+          .then((v) => onboarding = v));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(onboarding, isTrue);
       await _drain(tester);
     });
   });
