@@ -11,7 +11,7 @@ class DisplayNameBrandTokenTest {
     @ParameterizedTest
     @ValueSource(strings = {"Kapital Bank", "kapital bank", "Sheasy Support", "Official Sheasy", "Bir Bank", "BirPay", "Bir-Pay",
             "Kapital Banka", "Akapital Bank", "S.h.e.a.s.y", "She'asy", "Шеасы", "Sheаsy", "KAPİTAL BANK", "Kapital  Bank",
-            "Aynur Sheasy"})
+            "Aynur Sheasy", "Shéasy", "Ｓｈｅａｓｙ", "Kapitál Bank"})
     void brandNamesAreReserved(String name) {
         assertThat(SlugService.containsBrandToken(name)).as(name).isTrue();
     }

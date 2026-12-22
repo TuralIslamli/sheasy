@@ -8,6 +8,7 @@ import app.sheasy.common.text.TextFold;
 import app.sheasy.event.DomainEventPublisher;
 import java.security.SecureRandom;
 import java.sql.Timestamp;
+import java.text.Normalizer;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -198,7 +199,10 @@ public class SlugService implements SlugAutoRegeneration {
      */
     public static boolean containsBrandToken(String text) {
         // Skeleton (Leyla F-1): look-alike digits as letters; 1 is tried both as i and as l.
-        String skeleton = TextFold.fold(text).replace('0', 'o').replace('3', 'e').replace('4', 'a').replace('5', 's')
+        // F-2: fold first (ş, ə…), then NFKD without marks (é → e, fullwidth Ｓ → s).
+        String plain = Normalizer.normalize(TextFold.fold(text), Normalizer.Form.NFKD).replaceAll("\\p{M}+", "")
+                .toLowerCase(Locale.ROOT);
+        String skeleton = plain.replace('0', 'o').replace('3', 'e').replace('4', 'a').replace('5', 's')
                 .replaceAll("^[^a-z0-9]+", "");
         return hasBrandToken(skeleton.replace('1', 'i').split("[^a-z0-9]+"))
                 || hasBrandToken(skeleton.replace('1', 'l').split("[^a-z0-9]+"));
