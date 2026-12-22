@@ -20,6 +20,7 @@ Sheasy handles PII including the master's email and contact phone, client names 
 - CORS restricted by environment.
 - Mobile tokens stored in Keychain/Keystore through `flutter_secure_storage`; iOS Keychain items use `KeychainAccessibility.first_unlock_this_device`.
 - Web server-side secrets must not enter the client bundle.
+- Dependencies with native code (Flutter plugins with Android/iOS code, packages with install scripts) that have not been reviewed by Leyla are pinned to an exact version in `pubspec.yaml` / `package.json` (no `^` or `~`); an upgrade is a separate change with a security review. `pubspec.lock` and `pnpm-lock.yaml` are committed and CI installs only from them (`flutter pub get --enforce-lockfile`, `pnpm install --frozen-lockfile`). (FB-06 review, Leyla, 2026-12-22)
 
 ## Release Requirements
 
