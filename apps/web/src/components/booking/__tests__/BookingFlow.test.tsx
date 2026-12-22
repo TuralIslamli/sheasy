@@ -387,6 +387,55 @@ describe('BookingFlow', () => {
     allIsolated('דנה');
   });
 
+  describe('Idempotency-Key on retry', () => {
+    const keyOf = (call: number) => createBooking.mock.calls[call][2];
+    async function submitTwice(firstError: Error, editPhone = false) {
+      fetchSlots.mockImplementation(slotsImpl);
+      createBooking
+        .mockRejectedValueOnce(firstError)
+        .mockRejectedValueOnce(new TypeError('Failed to fetch'));
+      renderWithIntl(<BookingFlow master={master} />);
+      await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
+      await userEvent.click(await screen.findByRole('option', { name: '12:00' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Davam et' }));
+      await screen.findByText('Məlumatlarınız');
+      const phone = screen.getByLabelText('Telefon nömrəsi');
+      await userEvent.type(phone, '501234567');
+      await userEvent.click(screen.getByRole('checkbox'));
+      await userEvent.click(screen.getByRole('button', { name: 'Qeydiyyatı təsdiqlə' }));
+      await waitFor(() => expect(createBooking).toHaveBeenCalledTimes(1));
+      if (editPhone) {
+        await userEvent.clear(phone);
+        await userEvent.type(phone, '551234567');
+      }
+      await userEvent.click(await screen.findByRole('button', { name: /Yenidən cəhd et|Qeydiyyatı təsdiqlə/ }));
+      await waitFor(() => expect(createBooking).toHaveBeenCalledTimes(2));
+    }
+
+    it('keeps the key after a 502', async () => {
+      await submitTwice(new ApiError(502, 'INTERNAL_ERROR'));
+      expect(keyOf(1)).toBe(keyOf(0));
+    });
+
+    it('keeps the key after a network error', async () => {
+      await submitTwice(new TypeError('Failed to fetch'));
+      expect(keyOf(1)).toBe(keyOf(0));
+    });
+
+    it.each([
+      ['400', new ApiError(400, 'VALIDATION_ERROR')],
+      ['409', new ApiError(409, 'BOOKING_UNAVAILABLE')],
+    ])('gets a new key after a definite %s', async (_s, err) => {
+      await submitTwice(err);
+      expect(keyOf(1)).not.toBe(keyOf(0));
+    });
+
+    it('gets a new key when the form data change after a 502', async () => {
+      await submitTwice(new ApiError(502, 'INTERNAL_ERROR'), true);
+      expect(keyOf(1)).not.toBe(keyOf(0));
+    });
+  });
+
   it('browser Back from step 3 returns to step 2 with the service and slot kept', async () => {
     fetchSlots.mockImplementation(slotsImpl);
     renderWithIntl(<BookingFlow master={master} />);

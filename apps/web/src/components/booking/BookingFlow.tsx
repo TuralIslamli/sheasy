@@ -98,6 +98,9 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
   // TECH-22: an earlier attempt for this slot ended without an answer
   // (network / 5xx), so the booking may already exist on the server.
   const unansweredAttempt = useRef(false);
+  // Body the current key was used with; a changed body needs a new key
+  // (same key + other body = 409 IDEMPOTENCY_CONFLICT). Memory only, never stored.
+  const keyedBody = useRef<string | null>(null);
 
   // Auto-dismiss the slot-taken toast after a few seconds.
   useEffect(() => {
@@ -175,9 +178,11 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
     if (!service || !slot) return;
     const phone = toE164(values.national);
     if (!phone) return;
-    if (!idempotencyKey.current) {
+    const body = JSON.stringify([service.id, slot.startsAt, values.name.trim(), phone]);
+    if (!idempotencyKey.current || keyedBody.current !== body) {
       idempotencyKey.current = newIdempotencyKey();
     }
+    keyedBody.current = body;
 
     setSubmitting(true);
     setBanner(null);
@@ -233,11 +238,13 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
           return;
         case 'BOOKING_LIMIT_REACHED':
           setBanner('limit');
+          idempotencyKey.current = newIdempotencyKey();
           return;
         case 'CAPTCHA_INVALID':
           // Reset the widget, keep form values and the selected slot.
           setBanner('captcha_failed');
           setCaptchaResetToken((n) => n + 1);
+          idempotencyKey.current = newIdempotencyKey();
           return;
         case 'BOOKING_UNAVAILABLE':
         case 'BOOKING_REJECTED':
@@ -245,8 +252,10 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
         case 'PHONE_NOT_ALLOWED':
         default:
           setBanner('network');
-          idempotencyKey.current = newIdempotencyKey();
+          // 5xx: the server may have saved the booking, retry with the same
+          // key. A definite 4xx answer: the next attempt gets a new key.
           if (unanswered) unansweredAttempt.current = true;
+          else idempotencyKey.current = newIdempotencyKey();
           return;
       }
     }
