@@ -4,10 +4,14 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_native_contact_picker/model/contact.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sheasy/core/api/api_models.dart' as models;
 import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
+import 'package:sheasy/core/widgets/time_wheel.dart';
+import 'package:sheasy/features/appointment_form/presentation/client_picker.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
+import 'package:sheasy/features/services/presentation/widgets/duration_picker.dart';
 
 import '../../core/api/fake_backend.dart';
 import '../../core/widgets/unsaved_close.dart';
@@ -27,7 +31,8 @@ final _saveButton = find
 void main() {
   for (final (name, method) in [('new', 'POST'), ('edit', 'PATCH')]) {
     /// Saves into an overlap; [other] holds the load of the other appointment.
-    Future<(FakeBackend, Completer<(int, Object)?>)> gap(WidgetTester t) async {
+    Future<(FakeBackend, Completer<(int, Object)?>)> gap(WidgetTester t,
+        {Future<void> Function()? before}) async {
       final inner = form.api();
       final other = Completer<(int, Object)?>();
       final fake = FakeBackend((o) async {
@@ -66,6 +71,7 @@ void main() {
                 priceAmount: '30.00'))));
       }
       await form.enterPrice(t, '20');
+      await before?.call();
       await form.tap(t, find.text('Saxla'));
       expect(find.text(_overlap), findsNothing);
       return (fake, other);
@@ -135,33 +141,121 @@ void main() {
       await drain(t);
     });
 
-    for (final (what, reply, text) in <(String, (int, Object)?, String)>[
-      ('500', (500, err('INTERNAL')), 'Xəta baş verdi. Yenidən cəhd edin'),
-      ('no answer', null, 'İnternet bağlantısı yoxdur'),
-      ('a malformed answer', (200, <String, Object>{}),
-          'Xəta baş verdi. Yenidən cəhd edin'),
+    // The question is asked anyway (release-1 UI-26), with the times only.
+    for (final (what, reply) in <(String, (int, Object)?)>[
+      ('500', (500, err('INTERNAL'))),
+      ('no answer', null),
+      ('a malformed answer', (200, <String, Object>{})),
     ]) {
       testWidgets('$name: the other appointment does not load ($what) → the '
-          'error, unlocked', (t) async {
+          'question without the name', (t) async {
         final (fake, other) = await gap(t);
+        await t.tap(_saveButton, warnIfMissed: false);
+        await closeEveryWay(t);
         reply == null
             ? other.completeError(DioException.connectionError(
                 requestOptions: RequestOptions(), reason: 'offline'))
             : other.complete(reply);
         await settle(t);
-        expect(find.text(_overlap), findsNothing);
-        expect(find.text(text), findsOneWidget);
+        expect(find.text(_overlap), findsOneWidget);
+        expect(find.text('10:00 – 10:45'), findsOneWidget);
+        expect(find.textContaining('Səbinə'), findsNothing);
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        await form.tap(t, find.text('Geri'));
         expect(find.byType(CircularProgressIndicator), findsNothing);
-        expect(
-            t.widget<FilledButton>(find.widgetWithText(FilledButton, 'Saxla'))
-                .onPressed,
-            isNotNull);
-        expect(allowed(fake), 0);
-        await t.binding.handlePopRoute();
-        await settle(t, 6);
-        expect(find.text(_question), findsOneWidget);
+        expect(find.text('20'), findsOneWidget);
+        expect(form.sent(fake, method), hasLength(1));
+
+        await form.tap(t, find.text('Saxla'));
+        await settle(t);
+        await form.tap(t, find.text('Yenə də saxla'));
+        await settle(t);
+        expect(allowed(fake), 1);
+        expect(find.byType(AppointmentFormSheet), findsNothing);
         await drain(t);
       });
     }
+
+    for (final (label, picker) in [('Vaxt', TimeWheel), ('Müddət', DurationPicker)]) {
+      testWidgets('$name: an open «$label» picker closes on «Saxla»; the same '
+          'values are sent after the question', (t) async {
+        final (fake, other) = await gap(t, before: () async {
+          await form.tap(t, find.text(label));
+          expect(find.byType(picker), findsOneWidget);
+        });
+        expect(find.byType(picker), findsNothing);
+        other.complete(null);
+        await settle(t);
+        await form.tap(t, find.text('Yenə də saxla'));
+        final sent = form.sent(fake, method);
+        expect(sent.last, {...sent.first, 'allowOverlap': true});
+        await drain(t);
+      });
+    }
+
+    testWidgets('$name: no field can be changed before the question', (t) async {
+      final (fake, other) = await gap(t);
+      for (final f in [
+        find.text('Pedikür'),
+        find.text('+ Başqa xidmət'),
+        find.text('Tarix'),
+        find.text('Vaxt'),
+        find.text('Müddət'),
+        find.byTooltip('Bağla').last, // «remove the client»
+      ]) {
+        await t.ensureVisible(f);
+        await t.tap(f, warnIfMissed: false);
+        await settle(t, 3);
+      }
+      expect(find.byType(DatePickerDialog), findsNothing);
+      expect(find.byType(TimeWheel), findsNothing);
+      expect(find.byType(DurationPicker), findsNothing);
+      final fields = t.widgetList<TextField>(find.byType(TextField));
+      expect(fields, isNotEmpty);
+      expect(fields.every((f) => f.readOnly), isTrue);
+      other.complete(null);
+      await settle(t);
+      await form.tap(t, find.text('Yenə də saxla'));
+      final sent = form.sent(fake, method);
+      expect(sent.last, {...sent.first, 'allowOverlap': true});
+      await drain(t);
+    });
   }
+
+  testWidgets('a picked contact found while the form saves does not replace '
+      'the client', (t) async {
+    final byPhone = Completer<void>();
+    final inner = form.api();
+    final fake = FakeBackend((o) async {
+      if (o.uri.path == '/v1/clients' && '${o.uri}'.contains('501112233')) {
+        await byPhone.future;
+        return (
+          200,
+          {
+            'items': [
+              {'id': 'c9', 'name': 'Aysel', 'phoneNumber': '+994501112233'}
+            ]
+          }
+        );
+      }
+      return inner.handler(o);
+    });
+    await form.pumpForm(t, fake, overrides: [
+      contactPickerProvider.overrideWithValue(() async =>
+          Contact(fullName: 'Aysel', selectedPhoneNumber: '+994501112233')),
+    ]);
+    await form.tap(t, find.text('Kontaktlardan seç'));
+    await form.pickLeyla(t);
+    await form.tap(t, find.text('Manikür'));
+    final answer = fake.write = Completer();
+    await form.tap(t, find.text('Saxla'));
+    byPhone.complete();
+    await settle(t);
+    expect(find.text('Leyla Məmmədova'), findsOneWidget);
+    expect(find.text('Aysel'), findsNothing);
+    answer.complete((500, err('INTERNAL')));
+    await settle(t);
+    expect(find.text('Leyla Məmmədova'), findsOneWidget);
+    await drain(t);
+  });
 }
