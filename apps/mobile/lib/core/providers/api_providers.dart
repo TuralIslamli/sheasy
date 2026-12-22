@@ -28,7 +28,7 @@ class SessionNotifier extends StateNotifier<SessionStatus> {
   /// delete is deleted by the next sign-in, before it stores any tokens.
   Future<void> expire() async {
     try {
-      await _clearLocal();
+      await _clearLocal(_store.clearTokens);
     } catch (_) {}
     state = SessionStatus.expired;
   }
@@ -37,14 +37,18 @@ class SessionNotifier extends StateNotifier<SessionStatus> {
   /// and the encrypted cache, with no `session_expired` message. [forgetEmail]
   /// also removes the last email (deletion).
   Future<void> signOutLocally({bool forgetEmail = false}) async {
-    await (forgetEmail ? _store.clearAll() : _store.clearSession());
-    await _cache.wipe();
+    await _clearLocal(forgetEmail ? _store.clearAll : _store.clearSession);
     state = SessionStatus.active;
   }
 
-  Future<void> _clearLocal() async {
-    await _store.clearTokens();
-    await _cache.wipe();
+  /// The cache goes even if secure storage fails (TECH-65); the error is
+  /// still thrown.
+  Future<void> _clearLocal(Future<void> Function() clearStore) async {
+    try {
+      await clearStore();
+    } finally {
+      await _cache.wipe();
+    }
   }
 
   /// After a successful sign-in (UI-21).
