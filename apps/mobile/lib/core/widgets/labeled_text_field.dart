@@ -60,59 +60,62 @@ class LabeledTextField extends StatelessWidget {
           borderRadius: BorderRadius.circular(AppRadius.lg),
           borderSide: BorderSide(color: c, width: w),
         );
+    Widget field(TextEditingValue? value) => TextField(
+      controller: controller,
+      readOnly: readOnly,
+      maxLength: maxLength,
+      maxLines: maxLines,
+      minLines: 1,
+      keyboardType: keyboardType,
+      contextMenuBuilder: flutterTextContextMenu,
+      inputFormatters: codePoints
+          ? [...?inputFormatters, CodePointLengthFormatter(maxLength!)]
+          : inputFormatters,
+      textCapitalization: textCapitalization,
+      onChanged: onChanged,
+      style: AppTextStyles.bodyMd().copyWith(color: t.textPrimary),
+      decoration: InputDecoration(
+        hintText: hint,
+        counterText:
+            value != null ? '${value.text.runes.length}/$maxLength' : null,
+        semanticCounterText: value != null
+            ? MaterialLocalizations.of(context)
+                .remainingTextFieldCharacterCount(
+                    maxLength! - value.text.runes.length)
+            : null,
+        hintStyle: AppTextStyles.bodyMd().copyWith(color: t.textSecondary),
+        filled: true,
+        fillColor: t.bgSurface,
+        constraints: const BoxConstraints(minHeight: AppSize.buttonHeight),
+        contentPadding: const EdgeInsets.symmetric(
+            horizontal: AppSpace.s4, vertical: 18),
+        prefixIcon: prefix,
+        prefixIconConstraints: const BoxConstraints(minHeight: 24),
+        suffixIcon: suffix == null
+            ? null
+            : Padding(
+                padding: const EdgeInsets.only(right: AppSpace.s4),
+                child: suffix,
+              ),
+        suffixIconConstraints: const BoxConstraints(minHeight: 24),
+        enabledBorder: border(hasError ? t.statusError : t.borderStrong, hasError ? 2 : 1),
+        focusedBorder: border(hasError ? t.statusError : t.borderFocus, 2),
+      ),
+    );
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(label.toUpperCase(),
             style: AppTextStyles.labelSm().copyWith(color: t.textSecondary)),
         const SizedBox(height: AppSpace.s2),
-        // Rebuilds the code-point counter on every edit.
-        ValueListenableBuilder<TextEditingValue>(
-          valueListenable: controller,
-          builder: (context, value, _) => TextField(
-            controller: controller,
-            readOnly: readOnly,
-            maxLength: maxLength,
-            maxLines: maxLines,
-            minLines: 1,
-            keyboardType: keyboardType,
-            contextMenuBuilder: flutterTextContextMenu,
-            inputFormatters: [
-              ...?inputFormatters,
-              if (codePoints) CodePointLengthFormatter(maxLength!),
-            ],
-            textCapitalization: textCapitalization,
-            onChanged: onChanged,
-            style: AppTextStyles.bodyMd().copyWith(color: t.textPrimary),
-            decoration: InputDecoration(
-              hintText: hint,
-              counterText:
-                  codePoints ? '${value.text.runes.length}/$maxLength' : null,
-              semanticCounterText: codePoints
-                  ? MaterialLocalizations.of(context)
-                      .remainingTextFieldCharacterCount(
-                          maxLength! - value.text.runes.length)
-                  : null,
-              hintStyle: AppTextStyles.bodyMd().copyWith(color: t.textSecondary),
-              filled: true,
-              fillColor: t.bgSurface,
-              constraints: const BoxConstraints(minHeight: AppSize.buttonHeight),
-              contentPadding: const EdgeInsets.symmetric(
-                  horizontal: AppSpace.s4, vertical: 18),
-              prefixIcon: prefix,
-              prefixIconConstraints: const BoxConstraints(minHeight: 24),
-              suffixIcon: suffix == null
-                  ? null
-                  : Padding(
-                      padding: const EdgeInsets.only(right: AppSpace.s4),
-                      child: suffix,
-                    ),
-              suffixIconConstraints: const BoxConstraints(minHeight: 24),
-              enabledBorder: border(hasError ? t.statusError : t.borderStrong, hasError ? 2 : 1),
-              focusedBorder: border(hasError ? t.statusError : t.borderFocus, 2),
-            ),
-          ),
-        ),
+        // Only the code-point counter needs a rebuild on every edit.
+        if (codePoints)
+          ValueListenableBuilder<TextEditingValue>(
+            valueListenable: controller,
+            builder: (context, value, _) => field(value),
+          )
+        else
+          field(null),
         const SizedBox(height: AppSpace.s2),
         if (hasError)
           Semantics(

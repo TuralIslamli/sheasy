@@ -111,4 +111,12 @@ void main() {
     expect(find.text('60/60'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('flag off: no per-keystroke rebuild wrapper, as before',
+      (tester) async {
+    await pump(tester, maxLength: 500);
+    expect(find.byType(ValueListenableBuilder<TextEditingValue>), findsNothing);
+    await pump(tester, maxLength: 60, codePoints: true);
+    expect(find.byType(ValueListenableBuilder<TextEditingValue>), findsOneWidget);
+  });
 }

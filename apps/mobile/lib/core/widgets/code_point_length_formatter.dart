@@ -35,6 +35,13 @@ class CodePointLengthFormatter extends TextInputFormatter {
         baseOffset: newValue.selection.baseOffset.clamp(0, text.length),
         extentOffset: newValue.selection.extentOffset.clamp(0, text.length),
       ),
+      // Keep the IME composing range, clipped, like Flutter's truncate().
+      composing: newValue.composing.isValid
+          ? TextRange(
+              start: newValue.composing.start.clamp(0, text.length),
+              end: newValue.composing.end.clamp(0, text.length),
+            )
+          : TextRange.empty,
     );
   }
 }

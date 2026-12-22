@@ -80,4 +80,18 @@ void main() {
     final out = run(at('a' * 60), at('a' * 59));
     expect(out.text, 'a' * 59);
   });
+
+  test('IME composing range is kept, clipped to the cut (like Flutter)', () {
+    final out = run(
+      at('a' * 58),
+      TextEditingValue(
+        text: '${'a' * 58}xyz',
+        selection: const TextSelection.collapsed(offset: 61),
+        composing: const TextRange(start: 58, end: 61),
+      ),
+    );
+    expect(out.text, '${'a' * 58}xy');
+    expect(out.composing, const TextRange(start: 58, end: 60));
+    expect(run(at(''), at('a' * 61)).composing, TextRange.empty);
+  });
 }
