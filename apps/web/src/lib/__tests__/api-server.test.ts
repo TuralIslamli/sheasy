@@ -32,6 +32,19 @@ describe('fetchPublicMaster (TECH-18)', () => {
     });
   });
 
+  it('keeps a JSON 404 as not found and 429 as rate limited', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ code: 'MASTER_NOT_FOUND' }), { status: 404 }),
+    );
+    await expect(fetchPublicMaster('aynur-nails')).resolves.toEqual({
+      status: 'not_found',
+    });
+    fetchMock.mockResolvedValueOnce(new Response('', { status: 429 }));
+    await expect(fetchPublicMaster('aynur-nails')).resolves.toEqual({
+      status: 'rate_limited',
+    });
+  });
+
   it('still reports 5xx as an error', async () => {
     fetchMock.mockResolvedValue(new Response('oops', { status: 502 }));
     await expect(fetchPublicMaster('aynur-nails')).resolves.toEqual({
