@@ -14,6 +14,7 @@ import 'package:sheasy/features/clients/presentation/client_detail_screen.dart';
 import 'package:sheasy/features/clients/presentation/clients_screen.dart';
 
 import '../../core/api/fake_backend.dart';
+import '../../core/widgets/unsaved_close.dart';
 import '../auth/auth_harness.dart';
 import '../calendar/appointments_harness.dart' show appt;
 
@@ -387,5 +388,62 @@ void main() {
     expect(find.descendant(of: find.byKey(const ValueKey('nav_tab_clients')),
         matching: find.text('Müştərilər')), findsOneWidget);
     await drain(tester);
+  });
+
+  group('criterion 5: «Müştərini redaktə et» asks before losing changes', () {
+    Future<void> openEditor(WidgetTester tester) async {
+      await tester.tap(find.byTooltip('Redaktə et'));
+      await settle(tester, 6);
+      expect(find.text('Müştərini redaktə et'), findsOneWidget);
+    }
+
+    for (final (how, close) in sheetCloseWays) {
+      testWidgets('changed + $how → the dialog; «Geri» keeps the input, '
+          '«Saxlama» closes', (tester) async {
+        final api = ClientsApi([leyla]);
+        await pumpDetail(tester, api);
+        await openEditor(tester);
+        await tester.enterText(find.byType(TextField).at(0), 'Leyla M.');
+        await settle(tester, 2);
+        await close(tester);
+        await settle(tester, 6);
+        expect(find.text('Dəyişikliklər saxlanılmasın?'), findsOneWidget);
+        await tapText(tester, 'Geri');
+        expect(find.text('Leyla M.'), findsOneWidget);
+
+        await close(tester);
+        await settle(tester, 6);
+        await tapText(tester, 'Saxlama');
+        expect(find.text('Müştərini redaktə et'), findsNothing);
+        expect(api.bodies('PATCH'), isEmpty);
+        await drain(tester);
+      });
+    }
+
+    testWidgets('changed + a swipe down → stays open with the input',
+        (tester) async {
+      await pumpDetail(tester, ClientsApi([leyla]));
+      await openEditor(tester);
+      await tester.enterText(find.byType(TextField).at(0), 'Leyla M.');
+      await settle(tester, 2);
+      await swipeDown(tester, find.text('Müştərini redaktə et'));
+      await settle(tester, 6);
+      expect(find.text('Leyla M.'), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('unchanged: ✕, a tap outside and Back close at once',
+        (tester) async {
+      await pumpDetail(tester, ClientsApi([leyla]));
+      for (final (how, close) in sheetCloseWays) {
+        await openEditor(tester);
+        await close(tester);
+        await settle(tester, 6);
+        expect(find.text('Dəyişikliklər saxlanılmasın?'), findsNothing,
+            reason: how);
+        expect(find.text('Müştərini redaktə et'), findsNothing, reason: how);
+      }
+      await drain(tester);
+    });
   });
 }

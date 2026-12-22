@@ -10,6 +10,7 @@ import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/providers/locale_provider.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
+import 'package:sheasy/features/profile/presentation/profile_edit_screen.dart';
 import 'package:sheasy/features/settings/presentation/account_email_screen.dart';
 import 'package:sheasy/features/settings/presentation/settings_screen.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
@@ -553,6 +554,59 @@ void main() {
       expect(api.last('PATCH', '/v1/me/profile').data, {
         'sectors': ['massage', 'barber']
       });
+      await drain(tester);
+    });
+  });
+
+  group('criterion 5: the profile asks before losing changes', () {
+    final leaveWays = <(String, Future<void> Function(WidgetTester))>[
+      ('the back arrow', (t) => t.tap(find.byType(BackButton))),
+      ('Back', (t) => t.binding.handlePopRoute()),
+    ];
+
+    for (final (how, leave) in leaveWays) {
+      testWidgets('changed + $how → the dialog; «Geri» keeps the input, '
+          '«Saxlama» leaves', (tester) async {
+        final api = AccountApi();
+        await pumpAccount(tester, api);
+        await tapText(tester, 'Əli M.');
+        await tester.enterText(find.byType(TextField).first, 'Əli Məmmədov');
+        await settle(tester, 2);
+        await leave(tester);
+        await settle(tester, 8);
+        expect(find.text('Dəyişikliklər saxlanılmasın?'), findsOneWidget);
+        await tapText(tester, 'Geri');
+        expect(find.text('Əli Məmmədov'), findsOneWidget);
+
+        await leave(tester);
+        await settle(tester, 8);
+        await tapText(tester, 'Saxlama');
+        expect(find.byType(ProfileEditScreen), findsNothing);
+        expect(api.called('PATCH', '/v1/me/profile'), isFalse);
+        await drain(tester);
+      });
+    }
+
+    testWidgets('a new sector asks too; unchanged leaves at once',
+        (tester) async {
+      await pumpAccount(tester, AccountApi());
+      await tapText(tester, 'Əli M.');
+      await tester.ensureVisible(find.text('Masaj / SPA'));
+      await tapText(tester, 'Masaj / SPA');
+      await leaveWays.first.$2(tester);
+      await settle(tester, 8);
+      expect(find.text('Dəyişikliklər saxlanılmasın?'), findsOneWidget);
+      await tapText(tester, 'Saxlama');
+
+      for (final (how, leave) in leaveWays) {
+        await tapText(tester, 'Əli M.');
+        expect(find.byType(ProfileEditScreen), findsOneWidget, reason: how);
+        await leave(tester);
+        await settle(tester, 8);
+        expect(find.text('Dəyişikliklər saxlanılmasın?'), findsNothing,
+            reason: how);
+        expect(find.byType(ProfileEditScreen), findsNothing, reason: how);
+      }
       await drain(tester);
     });
   });

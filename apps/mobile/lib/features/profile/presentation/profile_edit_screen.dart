@@ -9,6 +9,7 @@ import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/core/widgets/state_message.dart';
 import 'package:sheasy/core/widgets/text_context_menu.dart';
+import 'package:sheasy/core/widgets/unsaved_dialog.dart';
 import 'package:sheasy/features/onboarding/domain/profile_format.dart';
 import 'package:sheasy/features/onboarding/presentation/sector_step.dart';
 import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
@@ -86,6 +87,10 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
   bool get _nameOk => _nameText.isEmpty || isNameValid(_nameText);
   bool get _phoneOk => _digits.isEmpty || _digits.length == 9;
   bool get _canSave => _filled && _nameOk && _phoneOk && !_saving;
+  bool get _nameChanged => _nameText != _initialName;
+  bool get _phoneChanged => _digits != _initialDigits;
+  bool get _sectorsChanged => !(_sectors.length == _initialSectors.length &&
+      _sectors.containsAll(_initialSectors));
 
   Future<void> _save() async {
     setState(() {
@@ -98,10 +103,9 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
 
     // Only changed fields (D-100 p.3): an unchanged `displayName` would still
     // regenerate a not-yet-customized slug, i.e. the public link.
-    final nameChanged = _nameText != _initialName;
-    final phoneChanged = _digits != _initialDigits;
-    final sectorsChanged = !(_sectors.length == _initialSectors.length &&
-        _sectors.containsAll(_initialSectors));
+    final nameChanged = _nameChanged;
+    final phoneChanged = _phoneChanged;
+    final sectorsChanged = _sectorsChanged;
     if (!nameChanged && !phoneChanged && !sectorsChanged) {
       Navigator.of(context).pop();
       return;
@@ -156,7 +160,13 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
         (_phoneTouched && !_phoneOk ? l.err_phone_incomplete : null);
     final phoneComplete = _digits.length == 9 && phoneError == null;
 
-    return Scaffold(
+    return PopScope(
+      canPop: !(_nameChanged || _phoneChanged || _sectorsChanged),
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (await confirmUnsaved(context) && context.mounted) Navigator.of(context).pop();
+      },
+      child: Scaffold(
       backgroundColor: t.bgScreen,
       appBar: AppBar(
         backgroundColor: t.bgScreen,
@@ -278,7 +288,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
           ),
         ]),
       ),
-    );
+    ));
   }
 }
 

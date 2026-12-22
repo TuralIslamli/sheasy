@@ -7,6 +7,7 @@ import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
+import 'package:sheasy/core/widgets/unsaved_dialog.dart';
 import 'package:sheasy/features/services/domain/service_format.dart';
 import 'package:sheasy/features/services/domain/services_providers.dart';
 import 'package:sheasy/features/services/presentation/widgets/duration_picker.dart';
@@ -23,6 +24,8 @@ Future<void> showServiceEditSheet(BuildContext context, {Service? service}) =>
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: context.tokens.bgSurface,
+      // A drag closes a sheet past PopScope; ✕, the barrier and Back ask first.
+      enableDrag: false,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (_) => ServiceEditSheet(service: service),
@@ -63,6 +66,18 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
   bool get _priceMissing => _price.text.trim().isEmpty && _nameText.isNotEmpty;
   bool get _canSave =>
       _nameText.isNotEmpty && _priceApi != null && !_nameTaken;
+
+  /// Something typed or picked that «Saxla» has not sent.
+  bool get _dirty => switch (widget.service) {
+        null => _nameText.isNotEmpty ||
+            _price.text.trim().isNotEmpty ||
+            _duration != 60 ||
+            !_active,
+        final s => _nameText != s.name ||
+            _priceApi != s.priceAmount ||
+            _duration != s.durationMinutes ||
+            _active != s.isActive,
+      };
 
   Future<void> _run(Future<void> Function() action) async {
     setState(() {
@@ -129,7 +144,13 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
     final l = AppLocalizations.of(context);
     final t = context.tokens;
     final editing = widget.service != null;
-    return Padding(
+    return PopScope(
+      canPop: !_dirty,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (await confirmUnsaved(context) && context.mounted) Navigator.of(context).pop();
+      },
+      child: Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -153,7 +174,7 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
                 IconButton(
                   tooltip: l.close,
                   icon: Icon(LucideIcons.x, color: t.textPrimary),
-                  onPressed: _busy ? null : () => Navigator.of(context).pop(),
+                  onPressed: _busy ? null : () => Navigator.of(context).maybePop(),
                 ),
               ]),
             ),
@@ -279,7 +300,7 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
           ),
         ],
       ),
-    );
+    ));
   }
 }
 

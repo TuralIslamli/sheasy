@@ -11,6 +11,7 @@ import 'package:sheasy/features/services/presentation/widgets/duration_picker.da
 import 'package:sheasy/l10n/app_localizations.dart';
 
 import '../../core/api/fake_backend.dart';
+import '../../core/widgets/unsaved_close.dart';
 import '../auth/auth_harness.dart';
 
 const _nb = ' ';
@@ -391,5 +392,66 @@ void main() {
             matching: find.widgetWithIcon(Row, LucideIcons.circleAlert)),
         findsOneWidget);
     await drain(tester);
+  });
+
+  group('criterion 5: the service sheet asks before losing changes', () {
+    for (final (how, close) in sheetCloseWays) {
+      testWidgets('changed + $how → the dialog; «Geri» keeps the input, '
+          '«Saxlama» closes', (tester) async {
+        final api = ServicesApi([]);
+        await pumpServices(tester, api);
+        await tapText(tester, 'İlk xidməti əlavə edin');
+        await fill(tester, name: 'Masaj');
+        await close(tester);
+        await settle(tester, 6);
+        expect(find.text('Dəyişikliklər saxlanılmasın?'), findsOneWidget);
+        await tapText(tester, 'Geri');
+        expect(find.text('Masaj'), findsOneWidget);
+
+        await close(tester);
+        await settle(tester, 6);
+        await tapText(tester, 'Saxlama');
+        expect(find.text('Yeni xidmət'), findsNothing);
+        expect(api.bodies('POST'), isEmpty);
+        await drain(tester);
+      });
+    }
+
+    testWidgets('an edited price + ✕ asks too', (tester) async {
+      await pumpServices(tester, ServicesApi([svc('a', 'Manikür', 45, '30.00')]));
+      await tapText(tester, 'Manikür');
+      await fill(tester, price: '35');
+      await sheetCloseWays.first.$2(tester);
+      await settle(tester, 6);
+      expect(find.text('Dəyişikliklər saxlanılmasın?'), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('changed + a swipe down → stays open with the input',
+        (tester) async {
+      await pumpServices(tester, ServicesApi([]));
+      await tapText(tester, 'İlk xidməti əlavə edin');
+      await fill(tester, name: 'Masaj');
+      await swipeDown(tester, find.text('Yeni xidmət'));
+      await settle(tester, 6);
+      expect(find.text('Masaj'), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('unchanged, new or saved: ✕, a tap outside and Back close at '
+        'once', (tester) async {
+      await pumpServices(tester, ServicesApi([svc('a', 'Manikür', 45, '30.00')]));
+      for (final open in ['Xidmət əlavə et', 'Manikür']) {
+        for (final (how, close) in sheetCloseWays) {
+          await tapText(tester, open);
+          await close(tester);
+          await settle(tester, 6);
+          expect(find.text('Dəyişikliklər saxlanılmasın?'), findsNothing,
+              reason: '$open, $how');
+          expect(find.byType(BottomSheet), findsNothing, reason: '$open, $how');
+        }
+      }
+      await drain(tester);
+    });
   });
 }
