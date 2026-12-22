@@ -219,19 +219,28 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
     } catch (error) {
       if (!mounted) return;
       // The form cannot be left while saving: any failure must unlock it.
-      final e = error is ApiError ? error : const ApiError(ApiError.unknown);
-      setState(() => _busy = false);
+      var e = error is ApiError ? error : const ApiError(ApiError.unknown);
       if (e.code == 'APPOINTMENT_OVERLAP' && !allowOverlap) {
-        if (await _confirmOverlap(e) && mounted) await _save(allowOverlap: true);
-      } else {
-        final fields = e.fieldErrors;
-        // Errors the fields show need no line under the form.
-        final atFields = fields.isNotEmpty && fields.keys.every(_atField.contains);
-        setState(() {
-          _fieldErrors = fields;
-          _failure = atFields ? null : e;
-        });
+        try {
+          // D-189: locked until the question is answered.
+          final anyway = await _confirmOverlap(e);
+          if (!mounted) return;
+          if (anyway) return _save(allowOverlap: true);
+          setState(() => _busy = false);
+          return;
+        } catch (error) {
+          if (!mounted) return;
+          e = error is ApiError ? error : const ApiError(ApiError.unknown);
+        }
       }
+      final fields = e.fieldErrors;
+      // Errors the fields show need no line under the form.
+      final atFields = fields.isNotEmpty && fields.keys.every(_atField.contains);
+      setState(() {
+        _busy = false;
+        _fieldErrors = fields;
+        _failure = atFields ? null : e;
+      });
     }
   }
 
@@ -249,12 +258,10 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
         body = '${formatBakuTime(starts)} – ${formatBakuTime(ends)}';
       }
       // The error carries only id and times; name and service come from
-      // GET /v1/appointments/{id} (best-effort).
-      try {
-        final other =
-            await ref.read(appointmentsRepositoryProvider).get('${c['id']}');
-        body = '${other.timeLabel} · ${other.clientName} · ${other.serviceName}';
-      } catch (_) {}
+      // GET /v1/appointments/{id}; its failure goes to the form (D-189).
+      final other =
+          await ref.read(appointmentsRepositoryProvider).get('${c['id']}');
+      body = '${other.timeLabel} · ${other.clientName} · ${other.serviceName}';
     }
     if (!mounted) return false;
     final t = context.tokens;
