@@ -1,10 +1,12 @@
 // FB-11: the master's address in «Ayarlar → Profil».
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/features/profile/domain/address.dart';
 import 'package:sheasy/features/profile/presentation/profile_edit_screen.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
 
 import '../core/api/fake_backend.dart';
 import '../test_me.dart';
@@ -14,7 +16,8 @@ const hint =
     'Evdə işləyirsinizsə, yalnız nişangah yazın, dəqiq ünvanı müştəriyə özünüz göndərin';
 const after =
     'Ünvanı online qeyd edən hər kəs görəcək. Adı və nömrəni yoxlamırıq';
-const public = 'Ünvan qeyd səhifənizdə hamıya görünür';
+const public = 'Ünvan qeyd səhifənizdə hamıya görünür. Axtarış sistemləri onu '
+    'sonradan gizlətsəniz də bir müddət saxlaya bilər';
 const short = 'Ünvan ən azı 5 simvol olmalıdır';
 const long = 'Ünvan ən çox 200 simvol ola bilər';
 const link = 'Ünvanda link, @ işarəsi və ya telefon nömrəsi ola bilməz';
@@ -32,6 +35,7 @@ Future<FakeBackend> pumpProfile(
   Future<(int, Object)> Function()? patch,
   Size size = const Size(390, 1400),
   bool dark = true,
+  Locale locale = const Locale('az'),
 }) async {
   final fake = FakeBackend((o) async =>
       patch != null ? await patch() : (200, (user ?? me()).toJson()));
@@ -39,7 +43,8 @@ Future<FakeBackend> pumpProfile(
       home: const ProfileEditScreen(),
       me: user ?? me(),
       size: size,
-      dark: dark);
+      dark: dark,
+      locale: locale);
   await settle(tester, 4);
   return fake;
 }
@@ -337,6 +342,9 @@ void main() {
             hasToggledState: true,
             isToggled: false,
             hasTapAction: true));
+    await toggle(tester);
+    expect(tester.getSemantics(find.text('Hamı görsün')),
+        containsSemantics(hint: public, isToggled: true));
     handle.dispose();
     await drain(tester);
   });
@@ -385,6 +393,34 @@ void main() {
     expect(find.text(short), findsOneWidget);
     await drain(tester);
   });
+
+  for (final width in [320.0, 360.0, 390.0]) {
+    for (final locale in ['az', 'ru', 'en']) {
+      testWidgets('public caption wraps whole, the switch stays ($width $locale)',
+          (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await pumpProfile(tester,
+            user: me(address: home),
+            size: Size(width, 1400),
+            locale: Locale(locale));
+        final before = tester.getRect(find.byType(Switch));
+        await tester.tap(find.byType(Switch), warnIfMissed: false);
+        await settle(tester, 4);
+        final l = AppLocalizations.of(tester.element(find.byType(Switch)));
+        final caption = find.text(l.address_vis_public);
+        final box = tester.getRect(find.ancestor(
+            of: caption, matching: find.byType(AnimatedContainer)));
+        expect(tester.getRect(find.byType(Switch)), before);
+        expect(tester.getRect(caption).top, greaterThan(before.bottom));
+        expect(box.contains(tester.getRect(caption).bottomRight), isTrue);
+        expect(tester.renderObject<RenderParagraph>(caption).didExceedMaxLines,
+            isFalse);
+        expect(tester.takeException(), isNull);
+        await drain(tester);
+      });
+    }
+  }
 
   testWidgets('320 pt, text 1.3, 200 characters: no overflow', (tester) async {
     tester.platformDispatcher.textScaleFactorTestValue = 1.3;

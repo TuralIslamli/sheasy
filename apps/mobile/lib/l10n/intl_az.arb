@@ -229,7 +229,7 @@
   "address_hint": "Evdə işləyirsinizsə, yalnız nişangah yazın, dəqiq ünvanı müştəriyə özünüz göndərin",
   "address_public": "Hamı görsün",
   "address_vis_after": "Ünvanı online qeyd edən hər kəs görəcək. Adı və nömrəni yoxlamırıq",
-  "address_vis_public": "Ünvan qeyd səhifənizdə hamıya görünür",
+  "address_vis_public": "Ünvan qeyd səhifənizdə hamıya görünür. Axtarış sistemləri onu sonradan gizlətsəniz də bir müddət saxlaya bilər",
   "err_address_short": "Ünvan ən azı 5 simvol olmalıdır",
   "err_address_long": "Ünvan ən çox 200 simvol ola bilər",
   "err_address_link": "Ünvanda link, @ işarəsi və ya telefon nömrəsi ola bilməz",

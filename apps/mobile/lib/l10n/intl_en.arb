@@ -218,7 +218,7 @@
   "address_hint": "If you work from home, enter only a landmark and send the exact address to the client yourself",
   "address_public": "Visible to everyone",
   "address_vis_after": "Anyone who books online will see the address. We don't verify names or numbers",
-  "address_vis_public": "The address is visible to everyone on your booking page",
+  "address_vis_public": "The address is visible to everyone on your booking page. Search engines may keep it for a while even after you hide it",
   "err_address_short": "Address must be at least 5 characters",
   "err_address_long": "Address can be at most 200 characters",
   "err_address_link": "The address can't contain a link, @ or a phone number",
