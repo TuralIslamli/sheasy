@@ -27,15 +27,22 @@ class OnlineBookingRepository {
   }
 
   /// Updates editable profile fields (name, contact phone). Empty string clears
-  /// a field (API: null or empty). Sends only the keys provided.
+  /// a field (API: null or empty; `address` goes as null). Sends only the keys
+  /// provided.
   Future<MeResponse> updateProfile({
     String? displayName,
     String? contactPhone,
+    String? address,
+    String? addressVisibility,
     List<String>? sectors,
   }) async {
     final body = <String, Object?>{};
     if (displayName != null) body['displayName'] = displayName;
     if (contactPhone != null) body['contactPhone'] = contactPhone;
+    if (address != null) body['address'] = address.isEmpty ? null : address;
+    if (addressVisibility != null) {
+      body['addressVisibility'] = addressVisibility;
+    }
     if (sectors != null) body['sectors'] = sectors;
     try {
       final r =

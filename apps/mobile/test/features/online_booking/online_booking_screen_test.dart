@@ -239,7 +239,7 @@ void main() {
       expect(find.text('+994'), findsOneWidget);
 
       // Enter a valid 9-digit national number and save.
-      await tester.enterText(find.byType(TextField).last, '501234567');
+      await tester.enterText(find.byType(TextField).at(1), '501234567');
       await tester.pump();
       await tester.tap(find.text('Saxla'));
       await tester.pump();

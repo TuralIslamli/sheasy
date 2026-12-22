@@ -92,6 +92,8 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
   Future<void> updateProfile({
     String? displayName,
     String? contactPhone,
+    String? address,
+    String? addressVisibility,
     List<String>? sectors,
   }) async {
     state = state.copyWith(isLoading: true, clearError: true);
@@ -99,6 +101,8 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
       final me = await _repo.updateProfile(
           displayName: displayName,
           contactPhone: contactPhone,
+          address: address,
+          addressVisibility: addressVisibility,
           sectors: sectors);
       state = state.copyWith(isLoading: false, me: me);
     } on ApiError catch (e) {
