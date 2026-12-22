@@ -9,6 +9,7 @@ import 'package:pinput/pinput.dart';
 import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/providers/locale_provider.dart';
+import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
 import 'package:sheasy/features/settings/presentation/account_email_screen.dart';
 import 'package:sheasy/features/settings/presentation/settings_screen.dart';
@@ -56,11 +57,21 @@ class AccountApi {
   Completer<void>? hold;
   String newEmail = '';
 
+  /// Non-null → both deletion calls answer 409 (SUP-T8) with these details.
+  Map<String, Object>? deleteLock;
+
   late final fake = FakeBackend((o) async {
     final body = o.data is Map ? o.data as Map : const {};
     (int, Object) code(int status, Object ok) => body['code'] == '123456'
         ? (status, ok)
         : (400, {...err('OTP_INVALID'), 'details': {'attemptsLeft': 2}});
+    if (deleteLock != null &&
+        (o.path == '/v1/me/deletion-code' || o.method == 'DELETE')) {
+      return (
+        409,
+        {...err('DELETE_LOCKED_RECENT_EMAIL_CHANGE'), 'details': deleteLock!},
+      );
+    }
     switch ('${o.method} ${o.path}') {
       case 'GET /v1/me':
         return (200, me);
@@ -158,6 +169,8 @@ Future<void> finishAfterLeaving(WidgetTester tester, AccountApi api,
 }
 
 void main() {
+  setUpAll(initBakuTime);
+
   group('settings list', () {
     testWidgets('groups, existing rows and no «Pro»', (tester) async {
       await pumpAccount(tester, AccountApi());
@@ -330,6 +343,42 @@ void main() {
       expect(cache.wipes, 1);
       expect(await _stored('sheasy_refresh_token'), isNull);
       expect(await _stored('sheasy_last_email'), isNull);
+      await drain(tester);
+    });
+
+    // 22:00Z is already the next day in Baku.
+    const lock = {'lockedUntil': '2026-12-29T22:00:00Z'};
+
+    testWidgets('409 lock on the code request → text with the Baku date',
+        (tester) async {
+      await openDelete(tester, AccountApi()..deleteLock = lock);
+      await tapText(tester, 'Kodu göndər');
+      expect(find.text(_l.err_delete_locked_email_until('30 dekabr, 02:00')),
+          findsOneWidget);
+      expect(find.byType(Pinput), findsNothing);
+      await drain(tester);
+    });
+
+    testWidgets('409 lock on DELETE /v1/me → same text, nothing wiped',
+        (tester) async {
+      final api = AccountApi();
+      final cache = await openDelete(tester, api);
+      await tapText(tester, 'Kodu göndər');
+      api.deleteLock = lock;
+      await enterCode(tester, '123456');
+      await tapText(tester, 'Hesabı həmişəlik sil');
+      expect(find.text(_l.err_delete_locked_email_until('30 dekabr, 02:00')),
+          findsOneWidget);
+      expect(cache.wipes, 0);
+      expect(await _stored('sheasy_refresh_token'), 'ref-1');
+      await drain(tester);
+    });
+
+    testWidgets('409 lock without lockedUntil → text without a date',
+        (tester) async {
+      await openDelete(tester, AccountApi()..deleteLock = const {});
+      await tapText(tester, 'Kodu göndər');
+      expect(find.text(_l.err_delete_locked_email), findsOneWidget);
       await drain(tester);
     });
 
