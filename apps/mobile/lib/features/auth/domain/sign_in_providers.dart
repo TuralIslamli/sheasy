@@ -108,6 +108,7 @@ final completeSignInProvider = Provider((ref) =>
       ref.read(pendingChallengeProvider.notifier).state = null;
       // Nothing of a previous account on this phone survives in memory
       // (logout / deletion / expiry left it there, no screen shows it).
+      ref.read(accountEpochProvider.notifier).state++;
       ref
         ..invalidate(meProvider)
         ..invalidate(appointmentsProvider)

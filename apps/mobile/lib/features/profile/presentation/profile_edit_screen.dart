@@ -50,9 +50,9 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
   @override
   void initState() {
     super.initState();
-    _fill(ref.read(meProvider).valueOrNull?.profile);
-    ref.listenManual(meProvider, (_, next) {
-      if (!_filled) setState(() => _fill(next.valueOrNull?.profile));
+    _fill(ref.read(currentMeProvider)?.profile);
+    ref.listenManual(currentMeProvider, (_, next) {
+      if (!_filled) setState(() => _fill(next?.profile));
     });
   }
 

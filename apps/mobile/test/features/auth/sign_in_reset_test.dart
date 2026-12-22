@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -6,10 +9,17 @@ import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/providers/plan_provider.dart';
 import 'package:sheasy/core/storage/session_store.dart';
+import 'package:sheasy/core/theme/app_theme.dart';
 import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
+import 'package:sheasy/features/home/presentation/widgets/home_header.dart';
+import 'package:sheasy/features/profile/presentation/profile_edit_screen.dart';
 import 'package:sheasy/features/schedule/domain/working_hours_providers.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/api/fake_backend.dart';
+import '../../test_me.dart';
+import '../online_booking/online_booking_harness.dart' show meJson;
 import 'auth_harness.dart';
 
 /// QA, PR #118: a second account must not see (and save) the first one's
@@ -46,5 +56,92 @@ void main() {
     expect(gets, hasLength(2));
     expect(gets.last.headers['Authorization'], 'Bearer acc-b');
     expect(c.read(isProProvider), isFalse);
+  });
+
+  testWidgets('A → logout → B whose /v1/me fails: the Home header and the '
+      'profile form show nothing of A, also while B loads (Leyla, PR #202)',
+      (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    FlutterSecureStorage.setMockInitialValues({});
+    final meB = onboardedMe.copyWith(
+        id: 'u2',
+        email: 'b@sheasy.az',
+        profile: onboardedMe.profile.copyWith(displayName: 'Bəxtiyar'));
+    final firstB = Completer<void>();
+    var bCalls = 0;
+    final fake = FakeBackend((o) async {
+      switch (o.headers['Authorization']) {
+        case 'Bearer acc-a':
+          return (200, meJson(onboardedMe));
+        case 'Bearer acc-b':
+          if (++bCalls > 1) return (200, meJson(meB));
+          await firstB.future;
+          return (500, err('INTERNAL'));
+      }
+      return (401, err('UNAUTHORIZED'));
+    });
+    final store = SessionStore();
+    final c = ProviderContainer(overrides: [
+      sessionStoreProvider.overrideWithValue(store),
+      secureCacheProvider.overrideWithValue(NoDiskCache()),
+      apiClientProvider.overrideWithValue(buildApiDio(
+          store: store, onSessionExpired: () async {}, mocks: false, adapter: fake)),
+    ]);
+    addTearDown(c.dispose);
+    Future<void> show(Widget body) async {
+      await tester.pumpWidget(UncontrolledProviderScope(
+        container: c,
+        child: MaterialApp(
+          theme: AppTheme.light,
+          locale: const Locale('az'),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: body,
+        ),
+      ));
+      await settle(tester, 4);
+    }
+
+    final screens = Scaffold(
+      body: Column(children: [
+        HomeHeader(now: DateTime(2026, 12, 22, 10)),
+        const Expanded(child: ProfileEditScreen()),
+      ]),
+    );
+    Future<bool> signIn(String email, String acc, String ref) =>
+        c.read(completeSignInProvider)(email,
+            AuthSessionResponse.fromJson({...tokens(acc, ref), 'isNewUser': false}));
+    Finder ofA() => find.textContaining('Əli');
+
+    await tester.runAsync(() => signIn('ali@sheasy.az', 'acc-a', 'ref-a'));
+    await show(screens);
+    expect(ofA(), findsWidgets); // header and the name field
+    expect(find.byType(TextField), findsWidgets);
+
+    // Settings → «Çıxış»: wipe, invalidate /me, Sign-in replaces everything.
+    await c.read(sessionProvider.notifier).signOutLocally();
+    c.invalidate(meProvider);
+    await show(const Text('sign-in'));
+
+    final signingIn = signIn('b@sheasy.az', 'acc-b', 'ref-b');
+    await show(screens);
+    expect(ofA(), findsNothing, reason: 'B\'s /v1/me is still loading');
+    expect(find.byType(TextField), findsNothing);
+
+    firstB.complete();
+    await settle(tester, 4);
+    expect(await signingIn, isFalse);
+    await show(screens);
+    expect(ofA(), findsNothing, reason: 'B\'s /v1/me failed');
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('Yenidən cəhd et'), findsOneWidget);
+    expect(c.read(currentMeProvider), isNull); // the WhatsApp text reads it too
+
+    // Within B's account the form still waits for /v1/me and then fills.
+    await tester.tap(find.text('Yenidən cəhd et'));
+    await settle(tester, 4);
+    expect(find.text('Bəxtiyar'), findsWidgets);
+    expect(ofA(), findsNothing);
+    await tester.pumpWidget(const SizedBox());
   });
 }

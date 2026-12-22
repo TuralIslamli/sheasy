@@ -208,7 +208,7 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final t = context.tokens;
-    final current = ref.watch(meProvider).valueOrNull?.email ?? '';
+    final current = ref.watch(currentMeProvider)?.email ?? '';
     final isCode = _step != _Step.newEmail;
 
     return PopScope(

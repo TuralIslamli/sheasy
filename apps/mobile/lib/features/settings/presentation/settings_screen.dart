@@ -107,7 +107,7 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final t = context.tokens;
-    final me = ref.watch(meProvider).valueOrNull;
+    final me = ref.watch(currentMeProvider);
     final locale = ref.watch(localeProvider).languageCode;
     final dark = ref.watch(isDarkModeProvider);
     final profile = me?.profile;
