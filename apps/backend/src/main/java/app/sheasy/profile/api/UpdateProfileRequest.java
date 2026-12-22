@@ -26,8 +26,15 @@ public class UpdateProfileRequest {
     private static final Pattern PHONE = Pattern.compile("^\\+994[0-9]{9}$");
     private static final Set<Integer> BUFFERS = Set.of(0, 5, 10, 15, 20, 30);
 
-    // FB-11 rule 4: the address is on a public page, so no links.
-    private static final Pattern LINK = Pattern.compile("://|www\\.", Pattern.CASE_INSENSITIVE);
+    // FB-11 rule 2: NFC is quadratic on long runs of combining marks, so the raw length is limited before it.
+    private static final int MAX_RAW_ADDRESS = 1000;
+    // FB-11 rule 3: invisible marks (category Mn, so not in invisiblePresent); U+FE0F stays, emoji need it.
+    private static final Pattern INVISIBLE_MARK = Pattern.compile("[\\u034F\\x{E0100}-\\x{E01EF}]");
+    private static final Pattern LETTER_OR_DIGIT = Pattern.compile("[\\p{L}\\p{N}]");
+    // FB-11 rule 4: the address is on a public page, so no links, emails, phone or card numbers.
+    private static final Pattern CONTACT = Pattern.compile("://|www\\.|@|\\p{Nd}(?:[\\s\\p{Pd}()]*\\p{Nd}){8,}",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern MARKS = Pattern.compile("\\p{M}+");
     private static final Set<String> ADDRESS_VISIBILITIES = Set.of("after_booking", "public");
 
     private final Set<String> present = new HashSet<>();
@@ -60,7 +67,7 @@ public class UpdateProfileRequest {
         present.add("contactPhone");
     }
 
-    @Schema(nullable = true, description = "Optional master address (FB-11), one line, 5-200 code points, no links; null or empty clears.")
+    @Schema(nullable = true, description = "Optional master address (FB-11), one line, 5-200 code points, at least one letter or digit, no links, @ or numbers of 9+ digits; null or empty clears.")
     public String getAddress() {
         return address;
     }
@@ -202,11 +209,16 @@ public class UpdateProfileRequest {
     }
 
     /**
-     * FB-11 rules 1-4: NFC, whitespace to one space, trim; empty or {@code null} → {@code null}; invisible characters as
-     * in client names; 5–200 code points; no link (checked on NFKC, so full-width {@code ｗｗｗ．} counts, as D-140).
+     * FB-11 rules 1-4: NFC, whitespace to one space, trim; empty or {@code null} → {@code null}; no invisible characters
+     * or Zalgo (as client names), at least one letter or digit; 5–200 code points; no link, {@code @} or number of 9+
+     * digits (checked on NFKC without marks, so full-width {@code ｗｗｗ．} and keycap digits count).
      */
     private String normalizedAddress(RequestErrors.Fields errors) {
         if (address == null) {
+            return null;
+        }
+        if (address.length() > MAX_RAW_ADDRESS) {
+            errors.add("address", "too_long");
             return null;
         }
         String value = PersonName.singleSpaced(Normalizer.normalize(address, Normalizer.Form.NFC));
@@ -214,13 +226,14 @@ public class UpdateProfileRequest {
             return null;
         }
         int length = value.codePointCount(0, value.length());
-        if (PersonName.invisibleOutsideEmoji(value)) {
+        if (PersonName.invisibleOutsideEmoji(value) || INVISIBLE_MARK.matcher(value).find()
+                || PersonName.NOT_TEXT.matcher(value).find() || !LETTER_OR_DIGIT.matcher(value).find()) {
             errors.add("address", "format");
         } else if (length < 5) {
             errors.add("address", "too_short");
         } else if (length > 200) {
             errors.add("address", "too_long");
-        } else if (LINK.matcher(Normalizer.normalize(value, Normalizer.Form.NFKC)).find()) {
+        } else if (CONTACT.matcher(MARKS.matcher(Normalizer.normalize(value, Normalizer.Form.NFKC)).replaceAll("")).find()) {
             errors.add("address", "pattern");
         }
         return value;
