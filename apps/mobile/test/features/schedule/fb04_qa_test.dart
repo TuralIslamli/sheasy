@@ -204,17 +204,20 @@ void main() {
       await drain(tester);
     });
 
-    testWidgets('drag the sheet down', (tester) async {
+    // UI-24: the sheet does not close by drag, so nothing is asked or lost.
+    testWidgets('drag the sheet down: stays open, the chip stays selected',
+        (tester) async {
       await openWithChip(tester);
       await tester.fling(
           find.text('Bazar ertəsi').last, const Offset(0, 800), 3000);
       await settle(tester);
+      expect(find.text('Dəyişikliklər saxlanılmasın?'), findsNothing);
+      // Still unsaved input: Back asks (the chip was not cleared).
+      await tester.binding.handlePopRoute();
+      await settle(tester);
       expect(find.text('Dəyişikliklər saxlanılmasın?'), findsOneWidget);
       await drain(tester);
-    },
-        // DEFECT FB04-D1 (pre-existing UI-24): X and drag-down use Navigator.pop,
-        // which bypasses PopScope; unskip when fixed.
-        skip: true);
+    });
 
     testWidgets('close button X', (tester) async {
       await openWithChip(tester);
@@ -222,10 +225,7 @@ void main() {
       await settle(tester);
       expect(find.text('Dəyişikliklər saxlanılmasın?'), findsOneWidget);
       await drain(tester);
-    },
-        // DEFECT FB04-D1 (pre-existing UI-24): X and drag-down use Navigator.pop,
-        // which bypasses PopScope; unskip when fixed.
-        skip: true);
+    });
   });
 
   testWidgets('AC-E2 + AC-E4: copy save gets 400 -> sheet open, list unchanged',
