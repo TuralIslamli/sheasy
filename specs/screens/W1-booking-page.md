@@ -3,7 +3,8 @@
 > **Решение D-53 (29.11.2026): реализуем вариант B** — `docs/design/prototypes/booking-page/variant-b.html` (3 шага, автопереход).
 
 Status: draft, awaiting choice of variant (Nigar → Tural) · Author: Aleksandra · 29.11.2026
-Task: UI-10 (Fidan) · Decisions: D-31, D-33, D-34, D-43, D-44, D-47, D-48
+Task: UI-10 (Fidan) · Decisions: D-31, D-33, D-34, D-43, D-44, D-47, D-48, D-125
+Updated 22.12.2026 by Sergei: the client name is required and may contain any visible characters; server-error mapping on submit (Tural's decisions 22.12.2026, FB-15, web PR #199). See «Form validation and server errors».
 **Source: prototype `docs/design/prototypes/booking-page/variant-b.html` (recommended), alternative `variant-a.html`.** Not in Figma.
 This file is the screen spec that UI-10 calls `specs/web-pages/master-public-page.md`. That file is outside my write area. Nigar/Sergei should point it here or replace it.
 
@@ -42,7 +43,10 @@ Variant A uses the same components: numbered section headers (28 px circle, `acc
 | horizon | All dates disabled + card `no_slots_horizon` + «Başqa xidmət seçin» (a shorter service may still fit); no reason |
 | tz | Pill `baku_time` |
 | slottaken | Toast `slot_taken` (top), grid refreshed without the taken time; B returns to step 2 |
-| formempty / invalid / form | CTA disabled until valid; inline errors `err_name`, `err_phone`, `err_consent`; checkbox border `status.error` |
+| formempty / invalid / form | CTA «Qeydiyyatı təsdiqlə» is active only when the name (trimmed, 2–60 Unicode code points, any visible characters), the phone and the consent are valid. An inline error appears when the client leaves a field (or after a tap on the CTA): `err_name_required` (empty name), `err_name`, `err_phone`, `err_consent`; field and checkbox border `status.error`. Details: «Form validation and server errors» |
+| fielderror (server) | `400 VALIDATION_ERROR` naming `clientName` / `clientPhone`, or `400 PHONE_NOT_ALLOWED`: error under that field, values kept, CTA disabled until the field is edited |
+| checkfields | `400 VALIDATION_ERROR` naming no form field: banner `errors.check_fields`, values kept |
+| unavailable on submit | `409 BOOKING_UNAVAILABLE` on submit: banner `errors.unavailable`, CTA disabled, no retry |
 | submitting | CTA spinner, inputs disabled |
 | captcha / captchafail | Turnstile slot; banner `captcha_failed`, form values kept |
 | limit | Banner `limit_generic` (one text for every limit, D-48), CTA disabled |
@@ -50,6 +54,35 @@ Variant A uses the same components: numbered section headers (28 px circle, `acc
 | confirmed | Confirmation |
 | unavailable | Master block + card `unavailable`, no form |
 | notfound | HTTP 404 page: wordmark, `not_found` + hint (new text below) |
+
+## Form validation and server errors (step 3)
+
+Source: Tural's decisions 22.12.2026 (client name required; client names may contain any visible characters), FB-15, web PR #199 (branch `fix/AUD-01-booking-page`). The local checks are hints; the server decides (OpenAPI `CreatePublicBookingRequest`).
+
+**Local checks**
+
+| Field | Valid when | Error under the field |
+|---|---|---|
+| «Adınız» (required: `required`, `aria-required="true"`) | after trim, 2–60 Unicode code points (an emoji = 1 code point, `Array.from(name.trim()).length`); any visible characters: letters, digits, brackets, emoji | empty → `err_name_required`; otherwise → `err_name` |
+| «Telefon nömrəsi» (required) | 9 digits after `+994`, mobile prefix (UI-10) | `err_phone` |
+| Consent checkbox | ticked | `err_consent` |
+
+1. The CTA «Qeydiyyatı təsdiqlə» is active only when all three are valid (and no server field error is pending, rule 4).
+2. An error appears under a field when the client leaves it (blur) or after a tap on the CTA; not while the client types in a field for the first time. Errors are announced to screen readers (`role="alert"`, as built in PR #199).
+3. Values are never cleared by an error.
+
+**Server answers to `POST /v1/public/masters/{slug}/bookings`**
+
+| Answer | What the client sees | `Idempotency-Key` |
+|---|---|---|
+| `409 BOOKING_UNAVAILABLE` (the master switched booking off or is not ready) | Banner `errors.unavailable`; CTA disabled; no retry button | not used again |
+| `400 VALIDATION_ERROR`, `details.fields[].field` contains `clientName` and/or `clientPhone` | Error under that field: `clientName` → `err_name`, `clientPhone` → `err_phone`; values kept | new key for the next attempt |
+| `400 VALIDATION_ERROR` without `clientName` / `clientPhone` in `details.fields` | Banner `errors.check_fields`; values kept | new key |
+| `400 PHONE_NOT_ALLOWED` | Error under the phone field `err_phone` | new key |
+| `409 SLOT_UNAVAILABLE`, `429 BOOKING_LIMIT_REACHED`, `400 CAPTCHA_INVALID`, network / 5xx | Unchanged: states `slottaken`, `limit`, `captchafail`, `network` (D-125 for an attempt without an answer) | as in D-125 |
+
+4. A server field error (rows 2 and 4) keeps the CTA disabled until the client edits that field; editing removes the error.
+5. `details.fields` is read as an array of `{field, code}`; anything else is treated as «no field» (row 3).
 
 ## Theme
 
@@ -73,6 +106,8 @@ All keys from UI-10 «Localization». New texts proposed here:
 | `call` | Zəng et | Позвонить | Call |
 | `not_found_hint` | Linki yoxlayın və ya ustadan yenisini istəyin | Проверьте ссылку или попросите у мастера новую | Check the link or ask the master for a new one |
 | `powered_by` | Online qeyd: Sheasy | Онлайн-запись: Sheasy | Online booking: Sheasy |
+| `err_name_required` (`form.err_name_required`, PR #199) | Adınızı yazın | Введите имя | Enter your name |
+| `errors.check_fields` (PR #199) | Məlumatları yoxlayın və yenidən göndərin | Проверьте данные и отправьте снова | Check your details and send again |
 
 ## Accessibility
 

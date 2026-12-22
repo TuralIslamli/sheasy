@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Sheasy API
-  version: 0.5.3
+  version: 0.9.0
   description: |
     Source-of-truth API contract for Sheasy. Version 0.5.x = Release 1 (R1) scope, see `specs/release-1.md`.
 
@@ -52,6 +52,16 @@ info:
     - `MeResponse`: `phoneNumber` removed; `email`, `emailIsPrivateRelay`, `signInMethods` added. `MasterProfile.contactPhone` (not verified) and
       `UpdateProfileRequest.contactPhone`; readiness item `contact_phone` (D-56, D-44).
     - `PHONE_NOT_ALLOWED` now applies only to the client phone of an online booking.
+
+    Changes vs 0.5.3 (2026-12-22, FB-10 and FB-11 — Tural's decisions at the R1 acceptance; additive, clients generated from 0.5.3 stay valid
+    except for the new response enum value `time_off`; 0.6.0–0.8.0 are used by open branches FB-05, BOOK-03, FB-09, AUD-03 and the acceptance
+    build, the numbers are reconciled at merge. The price of a completed appointment and the client-name rule (AUD-02) are documented by PR #200):
+    - FB-10 partial working day: `DayOff.startTime` / `endTime` (nullable `HH:mm`; both null = whole day, otherwise the time range
+      `[startTime ?? 00:00, endTime ?? 24:00)` is closed on the single date `startDate = endDate`); same fields in `CreateDayOffRequest` /
+      `UpdateDayOffRequest`; `DAY_OFF_INVALID` reasons `partial_range`, `not_on_grid`, `time_order`, `whole_day`; overlap is checked per date and
+      time; slots and the booking re-check subtract closed ranges; `ScheduleConflictReason` gains `time_off`.
+    - FB-11 master address: `MasterProfile.address` / `addressVisibility`, `UpdateProfileRequest.address` / `addressVisibility`,
+      `PublicMaster.address` (only when `addressVisibility = public`), `PublicBookingConfirmation.master.address` (any visibility).
 
     Changes vs 0.5.2 (2026-12-22, TECH-44; additive, no schema shape changes):
     - Technical cap (not a tariff limit, D-45) of 2000 scheduled future appointments (`startsAt > now`) per master. `POST /v1/appointments`
@@ -875,8 +885,13 @@ paths:
       operationId: createDayOff
       description: |
         `startDate ≥ today`, `endDate ≥ startDate`, `endDate − startDate ≤ 365`, `endDate ≤ today + 365` (local dates, Asia/Baku).
-        Must not overlap another day-off range of the master (adjacent ranges allowed). At most 100 ranges with `endDate ≥ today` (technical cap).
-        Existing appointments on these dates are not changed (D-43); online slots on these dates disappear immediately.
+        Whole day (both `startTime` and `endTime` null or absent) or part of one date (FB-10): `startTime` and/or `endTime` set → `startDate = endDate`
+        (else `reason = partial_range`); times on the 15-minute grid, `endTime ≤ 23:45` (else `not_on_grid`); both set → `startTime < endTime`
+        (else `time_order`); `startTime = 00:00` with `endTime = null` → `whole_day`. Closed range = `[startTime ?? 00:00, endTime ?? 24:00)`.
+        The range does not have to lie inside working hours, and the date does not have to be a working day.
+        Must not overlap another exception of the master: on every common date their time ranges (a whole day = `[00:00, 24:00)`) must not intersect
+        (touching allowed, adjacent dates allowed). At most 100 exceptions with `endDate ≥ today` (technical cap, whole days and parts together).
+        Existing appointments are not changed (D-43); online slots in the closed time disappear immediately.
       requestBody:
         required: true
         content:
@@ -891,7 +906,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/DayOff"
         "400":
-          description: VALIDATION_ERROR | DAY_OFF_INVALID (details.reason = start_in_past | end_before_start | too_long | beyond_horizon)
+          description: VALIDATION_ERROR | DAY_OFF_INVALID (details.reason = start_in_past | end_before_start | too_long | beyond_horizon | partial_range | not_on_grid | time_order | whole_day)
           content:
             application/json:
               schema:
@@ -918,7 +933,8 @@ paths:
       summary: Change dates or label of a current or future day off
       operationId: updateDayOff
       description: |
-        Same rules as create for the resulting range, except that a `startDate` already in the past may stay unchanged (ongoing vacation).
+        Same rules as create for the resulting range and times, except that a `startDate` already in the past may stay unchanged (ongoing vacation).
+        `startTime` / `endTime`: absent = unchanged, `null` = open end (both null = whole day).
         `endDate` may be set before today (still ≥ `startDate`): the range ends early, disappears from `GET /v1/me/days-off`, and later
         `PATCH` / `DELETE` of it → 404. `DELETE` is the usual way to end a day off now.
         Ended ranges (`endDate < today`), unknown ids and ids of another master → 404 NOT_FOUND.
@@ -968,8 +984,9 @@ paths:
       summary: Future scheduled appointments that fall outside the current schedule
       operationId: listScheduleConflicts
       description: |
-        Conflict = appointment with status `scheduled`, `startsAt ≥ now`, local start date in [from, to], and either the date is inside a day off
-        (`reason = day_off`) or `[startsAt, endsAt)` is not fully inside one effective working interval of that date (`reason = outside_working_hours`).
+        Conflict = appointment with status `scheduled`, `startsAt ≥ now`, local start date in [from, to], checked in this order: the date is inside a
+        whole-day exception (`reason = day_off`); `[startsAt, endsAt)` intersects a closed time range of that date (`reason = time_off`, FB-10);
+        `[startsAt, endsAt)` is not fully inside one effective working interval of that date (`reason = outside_working_hours`).
         Any source (manual and online). Computed on request, `Cache-Control: no-store`. Returns `total` and the first 100 items by `startsAt` asc.
       parameters:
         - name: from
@@ -1430,6 +1447,7 @@ paths:
         `slug` may be a historical slug; the response `slug` is always the current one (web redirects with 308 if different).
         Response is cacheable: `Cache-Control: public, max-age=60`. Rate limit 120 req/min per IP; requests with a valid `X-Internal-Key`
         (Next.js server only) use a separate bucket of 600 req/min instead. Never returns the master phone or any client data.
+        `address` is returned only when the master chose `addressVisibility = public` (FB-11), otherwise `null`.
       parameters:
         - name: X-Internal-Key
           in: header
@@ -1462,7 +1480,8 @@ paths:
       security: []
       description: |
         Slot step 15 min; lead time 60 min; horizon today..today+30 (local Asia/Baku). Dates beyond the horizon return empty `slots`.
-        Days off, non-working weekdays and breaks produce no slots; a service never overlaps a break (D-43). The response never says why a date or time is unavailable.
+        Days off, closed time ranges of a date (FB-10), non-working weekdays and breaks produce no slots; a service never overlaps a break or a closed
+        range, and the buffer is not applied around them (D-43). The response never says why a date or time is unavailable.
         `Cache-Control: no-store`. Rate limit 120 req/min per IP.
       parameters:
         - name: serviceId
@@ -1968,7 +1987,7 @@ components:
     MasterProfile:
       type: object
       description: The master's business (D-59 — stored as `businesses`; the API keeps the one-master shape).
-      required: [displayName, contactPhone, sectors, slug, slugCustomized, publicUrl, timezone, bookingEnabled, bufferMinutes, onboardingCompletedAt]
+      required: [displayName, contactPhone, address, addressVisibility, sectors, slug, slugCustomized, publicUrl, timezone, bookingEnabled, bufferMinutes, onboardingCompletedAt]
       properties:
         displayName:
           type: string
@@ -1980,6 +1999,15 @@ components:
             - $ref: "#/components/schemas/PhoneNumber"
           nullable: true
           description: Not verified (D-56). Shown to clients on the booking confirmation; required for booking readiness.
+        address:
+          type: string
+          nullable: true
+          minLength: 5
+          maxLength: 200
+          description: Optional master address (FB-11), one line. Personal data — never logged. Not part of booking readiness.
+          example: Təbriz küç. 12, «Gənclik» m/st yanı
+        addressVisibility:
+          $ref: "#/components/schemas/AddressVisibility"
         sectors:
           type: array
           maxItems: 10
@@ -2010,6 +2038,12 @@ components:
           type: string
           format: date-time
           nullable: true
+    AddressVisibility:
+      type: string
+      enum: [after_booking, public]
+      default: after_booking
+      description: "FB-11. `after_booking` — the address is shown only to a client who booked (booking confirmation); `public` — also on the public
+        master page. Stored even when `address` is null."
     MeResponse:
       type: object
       required: [id, email, emailIsPrivateRelay, signInMethods, locale, subscriptionTier, createdAt, profile, bookingReadiness]
@@ -2061,6 +2095,14 @@ components:
           type: string
           nullable: true
           description: "`^\\+994[0-9]{9}$` (any +994 number, not verified); null or empty clears."
+        address:
+          type: string
+          nullable: true
+          description: "FB-11. NFC, every run of whitespace (line breaks too) → one space, trim; null or empty clears. 5–200 code points
+            (`too_short` / `too_long`); an invisible character (Unicode Cf and the Hangul fillers U+115F, U+1160, U+3164, U+FFA0; U+200D is allowed,
+            it joins emoji) → `format`; `://` or `www.` in any case → `pattern`. Errors: 400 VALIDATION_ERROR with `{field: address, code}`."
+        addressVisibility:
+          $ref: "#/components/schemas/AddressVisibility"
         sectors:
           type: array
           maxItems: 10
@@ -2190,7 +2232,7 @@ components:
             $ref: "#/components/schemas/WorkingDay"
     DayOff:
       type: object
-      required: [id, startDate, endDate, label, createdAt, updatedAt]
+      required: [id, startDate, endDate, startTime, endTime, label, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -2201,6 +2243,16 @@ components:
           allOf:
             - $ref: "#/components/schemas/LocalDate"
           description: Inclusive; equals startDate for a single day.
+        startTime:
+          allOf:
+            - $ref: "#/components/schemas/LocalTime"
+          nullable: true
+          description: "FB-10. null with `endTime` null = whole day(s). Otherwise the closed range of the single date starts here; null = from 00:00."
+        endTime:
+          allOf:
+            - $ref: "#/components/schemas/LocalTime"
+          nullable: true
+          description: "FB-10. Exclusive end of the closed range, ≤ 23:45; null = until the end of the day (24:00)."
         label:
           type: string
           nullable: true
@@ -2220,6 +2272,15 @@ components:
           $ref: "#/components/schemas/LocalDate"
         endDate:
           $ref: "#/components/schemas/LocalDate"
+        startTime:
+          allOf:
+            - $ref: "#/components/schemas/LocalTime"
+          nullable: true
+          description: "FB-10. Absent or null together with `endTime` = whole day(s)."
+        endTime:
+          allOf:
+            - $ref: "#/components/schemas/LocalTime"
+          nullable: true
         label:
           type: string
           nullable: true
@@ -2233,13 +2294,24 @@ components:
           $ref: "#/components/schemas/LocalDate"
         endDate:
           $ref: "#/components/schemas/LocalDate"
+        startTime:
+          allOf:
+            - $ref: "#/components/schemas/LocalTime"
+          nullable: true
+          description: "FB-10. Absent = unchanged; null = open start (both null = whole day)."
+        endTime:
+          allOf:
+            - $ref: "#/components/schemas/LocalTime"
+          nullable: true
+          description: "FB-10. Absent = unchanged; null = open end."
         label:
           type: string
           nullable: true
           maxLength: 60
     ScheduleConflictReason:
       type: string
-      enum: [day_off, outside_working_hours]
+      enum: [day_off, time_off, outside_working_hours]
+      description: "`day_off` — whole-day exception; `time_off` — intersects a closed time range of the date (FB-10); `outside_working_hours` — otherwise not inside one effective working interval."
     ScheduleConflict:
       type: object
       required: [appointmentId, startsAt, endsAt, localDate, localTime, serviceName, source, client, reason]
@@ -2638,7 +2710,7 @@ components:
           $ref: "#/components/schemas/Currency"
     PublicMaster:
       type: object
-      required: [slug, displayName, sectors, timezone, bookingAvailable, captchaRequired, services]
+      required: [slug, displayName, sectors, address, timezone, bookingAvailable, captchaRequired, services]
       properties:
         slug:
           type: string
@@ -2654,6 +2726,10 @@ components:
         timezone:
           type: string
           enum: [Asia/Baku]
+        address:
+          type: string
+          nullable: true
+          description: The master's address (FB-11) only when `addressVisibility = public`; otherwise null. Render as text.
         bookingAvailable:
           type: boolean
         captchaRequired:
@@ -2748,13 +2824,17 @@ components:
           enum: [confirmed]
         master:
           type: object
-          required: [displayName, phoneNumber]
+          required: [displayName, phoneNumber, address]
           description: The client calls this number to cancel or reschedule (D-44). `phoneNumber` = the business `contactPhone` (never null — readiness requires it).
           properties:
             displayName:
               type: string
             phoneNumber:
               $ref: "#/components/schemas/PhoneNumber"
+            address:
+              type: string
+              nullable: true
+              description: "FB-11. The master's address at the time of booking, for any `addressVisibility`; null when not set. An idempotent replay returns the first response."
         serviceName:
           type: string
         durationMinutes:

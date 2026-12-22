@@ -1,8 +1,8 @@
 # Data Models
 
-Status: R1 (Release 1), draft for review · Updated 2026-12-22 by Sergei (SUP-DOC: §11b `support_actions`; DOC-02: composite FKs `appointments → clients / services` and `UNIQUE (business_id, id)` as built in APPT-01); earlier 2026-11-29 (security review F-01…F-14: Redis keys §14, Apple token format §2; D-56 email / Google / Apple sign-in, D-59 business workspace, entitlements, events; earlier: D-43 schedule, D-45 no limits, D-46 deletion, D-48 security)
+Status: R1 (Release 1), draft for review · Updated 2026-12-22 by Sergei (FB-10 partial working day: `days_off.start_time` / `end_time`; FB-11 `businesses.address` / `address_visibility`; earlier the same day SUP-DOC: §11b `support_actions`; DOC-02: composite FKs `appointments → clients / services` and `UNIQUE (business_id, id)` as built in APPT-01); earlier 2026-11-29 (security review F-01…F-14: Redis keys §14, Apple token format §2; D-56 email / Google / Apple sign-in, D-59 business workspace, entitlements, events; earlier: D-43 schedule, D-45 no limits, D-46 deletion, D-48 security)
 Database: PostgreSQL 16 (ADR-0002), migrations with Flyway. Ephemeral state: Redis (ADR-0004).
-Scope: `specs/release-1.md`. API contract: `specs/api.openapi.yaml` 0.5.2.
+Scope: `specs/release-1.md` and the acceptance follow-ups `specs/tasks/FB-10…FB-15`. API contract: `specs/api.openapi.yaml` 0.9.0.
 Migration: `apps/backend/src/main/resources/db/migration/V1__baseline.sql` is merged but has not been applied to any shared database; it is rewritten to this document by task PROFILE-06 (§14 lists every change).
 
 ## Conventions
@@ -87,6 +87,8 @@ The workspace (D-59). In R1 = one master's business. Row is also the **per-busin
 | `id` | uuid | no | | PK (= `business_id` used everywhere) |
 | `display_name` | varchar(60) | yes | | public name; `CHECK (display_name IS NULL OR char_length(display_name) >= 2)`; no brand token when set via API (release-1 §6.5 rule 1, TECH-17; rows saved before are not checked) |
 | `contact_phone` | varchar(13) | yes | | phone shown to clients after booking (D-44, D-56); not verified; `CHECK (contact_phone IS NULL OR contact_phone ~ '^\+994[0-9]{9}$')` |
+| `address` | varchar(200) | yes | | FB-11: one line, normalized by the API (NFC, whitespace collapsed, trimmed); `CHECK (address IS NULL OR char_length(address) >= 5)`; personal data — never logged, never in `domain_events` |
+| `address_visibility` | varchar(16) | no | `'after_booking'` | FB-11: `CHECK (address_visibility IN ('after_booking','public'))`; `after_booking` = only in the booking confirmation, `public` = also on the public page |
 | `sectors` | varchar(16)[] | no | `'{}'` | values ⊂ {`manicure, hair_cut, hair_color, eyelash, cosmetology, massage, makeup, barber, tattoo, other`}, max 10, unique |
 | `slug` | varchar(30) | no | | current slug; FK → `business_slugs.slug` (deferrable) |
 | `slug_customized` | boolean | no | `false` | true after first manual change |
@@ -130,7 +132,7 @@ Resolution: `GET /public/masters/{slug}` → `business_slugs.slug = lower(:slug)
 
 ## 6. Work schedule (D-43)
 
-Effective working time of a local date = (no day off on that date) ∧ (working day of its weekday) → `[start_time, end_time)` minus all breaks of that weekday. Rules: release-1 §6.9. All writes run under the per-business lock.
+Effective working time of a local date = (no whole-day exception on that date) ∧ (working day of its weekday) → `[start_time, end_time)` minus all breaks of that weekday minus all closed time ranges of that date (FB-10). Rules: release-1 §6.9 and `specs/tasks/FB-10-partial-working-day.md`. All writes run under the per-business lock.
 
 ### 6.1 `working_days`
 
@@ -162,7 +164,7 @@ Rules enforced by the application (inside the per-business lock): ≤ 3 rows per
 
 ### 6.3 `days_off`
 
-Non-working dates (single date or inclusive range, e.g. vacation).
+Schedule exceptions: non-working dates (single date or inclusive range, e.g. vacation) and, since FB-10, a closed part of one date («leave at 17:00», «back from lunch at 15:00»).
 
 | Column | Type | Null | Default | Notes |
 |---|---|---|---|---|
@@ -170,11 +172,16 @@ Non-working dates (single date or inclusive range, e.g. vacation).
 | `business_id` | uuid | no | | FK → `businesses.id` ON DELETE CASCADE |
 | `start_date` | date | no | | local date (Asia/Baku) |
 | `end_date` | date | no | | inclusive; `CHECK (start_date <= end_date AND end_date - start_date <= 365)` |
+| `start_time` | time | yes | | FB-10: `NULL` with `end_time NULL` = whole day(s); otherwise start of the closed range of the single date (`NULL` = 00:00); 15-min grid |
+| `end_time` | time | yes | | FB-10: exclusive end of the closed range (`NULL` = 24:00); 15-min grid, `<= '23:45'` |
 | `label` | varchar(60) | yes | | visible only to the master; never logged, never public |
 | `created_at`, `updated_at` | timestamptz | no | `now()` | |
 
+Checks (FB-10): `days_off_partial_single_date CHECK ((start_time IS NULL AND end_time IS NULL) OR start_date = end_date)`; `days_off_time_grid` (both times on the 15-minute grid, `end_time <= '23:45'`); `days_off_time_order CHECK (start_time IS NULL OR end_time IS NULL OR start_time < end_time)`; `days_off_not_whole_day CHECK (NOT (start_time = '00:00' AND end_time IS NULL))`.
+Migration: next free Flyway version at merge time, `V{n}__days_off_partial.sql` (`ALTER TABLE … ADD COLUMN … NULL` + the checks); existing rows stay whole days (D-115: V1 is not edited).
+
 Indexes: `(business_id, end_date)` (list of current/future ranges; slot engine lookup `start_date <= :to AND end_date >= :from`).
-Rules enforced by the application (inside the per-business lock): no overlap between ranges of one business (inclusive dates); `start_date >= today` on create; `end_date <= today + 365`; ≤ 100 rows with `end_date >= today` per business (technical cap). Ended rows are kept until account deletion and are not returned by the API.
+Rules enforced by the application (inside the per-business lock): no overlap between exceptions of one business — on every common date their time ranges (whole day = `[00:00, 24:00)`, part = `[coalesce(start_time, 00:00), coalesce(end_time, 24:00))`) must not intersect; touching ranges and adjacent dates are allowed; `start_date >= today` on create; `end_date <= today + 365`; ≤ 100 rows with `end_date >= today` per business (technical cap). Ended rows are kept until account deletion and are not returned by the API.
 
 ## 7. `services`
 
@@ -352,7 +359,7 @@ Catalog R1 (`schema_version = 1`):
 | `onboarding.completed` | first `onboardingCompleted=true` | — | `{}` | PROFILE-01 |
 | `slug.changed` | manual slug change | — | `{}` | PROFILE-02 |
 | `working_hours.updated` | `PUT /v1/me/working-hours` | — | `{workingDays: int, breaks: int}` | PROFILE-03 |
-| `day_off.created` | day off created | day off id | `{days: int}` | PROFILE-05 |
+| `day_off.created` | day off created | day off id | `{days: int, partial: bool}` (`partial` since FB-10) | PROFILE-05, FB-10 |
 | `service.created` | service created | service id | `{durationMinutes: int, priceAmount: "30.00"}` | SERVICE-01 |
 | `appointment.created` | manual appointment created | appointment id | `{source: manual, durationMinutes: int}` | APPT-01 |
 | `appointment.status_changed` | status change | appointment id | `{from: status, to: status, source: manual\|online}` | APPT-01 |
@@ -430,3 +437,4 @@ Code already in `main` that depends on the old schema (AUTH-00) and must follow 
 | 2026-11-29 | `master_profiles` → `businesses` + `business_members`; `master_id` → `business_id`; `master_slugs` → `business_slugs`; `subscription_tier` moved to `businesses`; new `business_entitlements`, `domain_events` | D-59 |
 | 2026-12-22 | `UNIQUE (business_id, id)` on `clients` and `services`; composite FKs `appointments (business_id, client_id)` and `(business_id, service_id)` (as built in APPT-01) | Leyla F-3 (CLIENT-01), APPT-01 review; DOC-02 |
 | 2026-12-22 | New `support_actions` (§11b, migration V7, PR #177): audit of support commands, no FK on `user_id`, no PII, kept 730 days | SUP-T9, `specs/support-tools.md` §5; SUP-DOC |
+| 2026-12-22 | `days_off.start_time` / `end_time` (closed part of one date) + checks; `businesses.address` / `address_visibility`; event property `day_off.created.partial`. New migrations, numbers assigned at merge | Tural at the R1 acceptance 22.12.2026: FB-10, FB-11 |
