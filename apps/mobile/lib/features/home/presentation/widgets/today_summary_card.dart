@@ -4,8 +4,8 @@ import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
-/// «Bu gün» — two tiles: appointment count and money sum of today's
-/// non-cancelled appointments (M1-home-r1 §2).
+/// «Bu gün» — two tiles: count of today's non-cancelled appointments and the
+/// money of today's completed ones (M1-home-r1 §2, audit №7).
 class TodaySummaryCard extends StatelessWidget {
   final int count;
   final String sumLabel;

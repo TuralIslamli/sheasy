@@ -54,6 +54,7 @@
   "home_tile_count": "Appointments",
   "home_tile_sum": "Amount",
   "home_pending_title": "Upcoming appointments",
+  "home_unclosed_title": "Unclosed appointments",
   "home_empty_title": "No appointments today",
   "home_empty_hint": "Add one with the SHEASY button.",
   "home_share_title": "Share your booking link",

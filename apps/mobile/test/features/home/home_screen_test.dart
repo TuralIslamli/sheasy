@@ -9,6 +9,7 @@ import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_card.dart';
 import 'package:sheasy/features/home/presentation/home_screen.dart';
 import 'package:sheasy/features/home/presentation/widgets/share_booking_banner.dart';
+import 'package:sheasy/features/home/presentation/widgets/today_summary_card.dart';
 
 import '../calendar/appointments_harness.dart';
 
@@ -47,33 +48,29 @@ void main() {
       expect(find.bySemanticsLabel('Bildirişlər'), findsNothing);
     });
 
-    testWidgets('Bu gün shows count and sum of non-cancelled appointments',
+    testWidgets('Qeydlər counts non-cancelled, Məbləğ sums completed only',
         (tester) async {
       final api = AppointmentsApi([
-        todayAppt('a1', 11, price: '30.00'),
+        todayAppt('a1', 11, status: 'completed', price: '30.50'),
         todayAppt('a2', 13, price: '45.50'),
         todayAppt('a3', 15, status: 'cancelled', price: '99.00'),
+        todayAppt('a4', 16, status: 'no_show', price: '20.00'),
       ]);
       await pumpScreen(tester, api: api, home: HomeScreen(clock: clock));
 
       expect(find.text('Qeydlər'), findsOneWidget);
       expect(find.text('Məbləğ'), findsOneWidget);
-      // Two non-cancelled; the cancelled 99 is excluded from both.
-      expect(find.text('2'), findsOneWidget);
-      // formatMoney uses a non-breaking space before ₼.
-      expect(find.textContaining('75,50'), findsOneWidget);
+      // Three non-cancelled (scheduled, completed, no-show)...
+      expect(find.text('3'), findsOneWidget);
+      // ...but only the completed 30 is money (no-show and pending are not).
+      final sum = find.descendant(
+          of: find.byType(TodaySummaryCard), matching: find.textContaining('₼'));
+      expect(tester.widget<Text>(sum).data, '30,50\u00a0₼');
     });
 
     testWidgets('pending list shows future scheduled appointments only',
         (tester) async {
       final api = AppointmentsApi([
-        // 07:00Z = 11:00 Baku → already ended by 13:00.
-        appt(
-          id: 'past',
-          startsAt: '2026-06-05T07:00:00Z',
-          endsAt: '2026-06-05T08:00:00Z',
-          clientName: 'Keçmiş Müştəri',
-        ),
         // 10:00Z = 14:00 Baku → future.
         appt(
           id: 'future',
@@ -87,7 +84,7 @@ void main() {
       expect(find.text('Gözləyən qeydlər'), findsOneWidget);
       expect(find.byType(AppointmentCard), findsOneWidget);
       expect(find.text('Gələcək Müştəri'), findsOneWidget);
-      expect(find.text('Keçmiş Müştəri'), findsNothing);
+      expect(find.text('Bağlanmamış qeydlər'), findsNothing);
     });
 
     testWidgets('empty day shows the empty hint', (tester) async {

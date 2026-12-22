@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/features/calendar/data/appointments_repository.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
+import 'package:sheasy/features/clients/domain/clients_providers.dart';
 
 final appointmentsRepositoryProvider = Provider<AppointmentsRepository>(
   (ref) => AppointmentsRepository(
@@ -30,6 +31,22 @@ class DateRange {
   String toString() => 'DateRange($from, $to)';
 }
 
+/// Money counts only what was actually earned: `completed` (Tural, audit
+/// №7). Used by the Home «Məbləğ» tile and the Calendar day total alike.
+Iterable<String> earnedAmounts(Iterable<Appointment> items) => items
+    .where((a) => a.status == AppointmentStatus.completed)
+    .map((a) => a.priceAmount);
+
+/// Any appointment write (create, edit, status) changes Home, every Calendar
+/// range and the client card/list, so all of them reload (audit 22.12 №2).
+/// Pass `ref.invalidate` from a [Ref] or a [WidgetRef].
+void invalidateAppointmentData(void Function(ProviderOrFamily) invalidate) {
+  invalidate(appointmentsProvider);
+  invalidate(clientsListProvider);
+  invalidate(clientProvider);
+  invalidate(clientHistoryProvider);
+}
+
 /// Loads and caches the appointments for one visible range, and performs
 /// status changes (business rules 1, 3, 6). The cache (read-through) gives an
 /// instant first paint; a live request always revalidates right after.
@@ -45,10 +62,11 @@ class AppointmentsNotifier
   @override
   Future<List<Appointment>> build(DateRange arg) async {
     // Instant display from the encrypted cache, then revalidate from the API.
-    final cached = await _repo.cached(arg.from, arg.to);
-    if (cached != null) {
+    // On a rebuild (invalidate) the previous value is fresher than the cache.
+    if (!state.hasValue) {
+      final cached = await _repo.cached(arg.from, arg.to);
       // Seed the state so the UI paints immediately while the network runs.
-      state = AsyncData(cached);
+      if (cached != null) state = AsyncData(cached);
     }
     return _repo.list(arg.from, arg.to);
   }
@@ -69,6 +87,7 @@ class AppointmentsNotifier
         for (final a in current)
           if (a.id == id) updated else a,
       ]);
+      invalidateAppointmentData(ref.invalidate);
       return true;
     } catch (_) {
       await refresh();

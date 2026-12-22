@@ -54,6 +54,7 @@
   "home_tile_count": "Записи",
   "home_tile_sum": "Сумма",
   "home_pending_title": "Ожидающие записи",
+  "home_unclosed_title": "Незакрытые записи",
   "home_empty_title": "Сегодня записей нет",
   "home_empty_hint": "Добавьте запись кнопкой SHEASY.",
   "home_share_title": "Поделитесь ссылкой онлайн-записи",
