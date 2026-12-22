@@ -4,6 +4,21 @@ import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.da
 import 'package:sheasy/features/onboarding/domain/profile_format.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
+/// Client name (Tural, 22.12): any visible characters — digits, brackets,
+/// emoji — 2–60 after trimming and collapsing spaces, counted in code points
+/// like the server.
+bool isClientNameValid(String raw) {
+  final n = raw.trim().replaceAll(RegExp(r'\s+'), ' ').runes.length;
+  return n >= 2 && n <= 60;
+}
+
+/// Text for a server field code of a client name (`client.name`, `name`).
+String clientNameError(AppLocalizations l, String code) => switch (code) {
+      'format' => l.err_name_chars, // an invisible character (TECH-06)
+      'pattern' => l.err_name_invalid, // the old letters-only rule
+      _ => l.err_client_name,
+    };
+
 /// «LM» — first letters of the first two words, upper case.
 String initialsOf(String name) => name
     .trim()

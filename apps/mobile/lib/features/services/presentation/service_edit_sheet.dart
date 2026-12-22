@@ -47,6 +47,7 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
   bool _busy = false;
   bool _nameTaken = false;
   ApiError? _failure;
+  Map<String, String> _fieldErrors = const {};
 
   @override
   void dispose() {
@@ -58,6 +59,8 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
   String get _nameText => _name.text.trim();
   String? get _priceApi => parseMoneyInput(_price.text);
   bool get _priceInvalid => _price.text.trim().isNotEmpty && _priceApi == null;
+  // «Saxla» is off without a price: say so once the name is in (audit №15).
+  bool get _priceMissing => _price.text.trim().isEmpty && _nameText.isNotEmpty;
   bool get _canSave =>
       _nameText.isNotEmpty && _priceApi != null && !_nameTaken;
 
@@ -74,10 +77,14 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
       if (!mounted) return;
       setState(() {
         _busy = false;
+        _fieldErrors = e.fieldErrors;
         if (e.code == 'SERVICE_NAME_EXISTS') {
           _nameTaken = true;
         } else {
-          _failure = e;
+          // Errors the fields show need no line under the form.
+          final atFields = _fieldErrors.isNotEmpty &&
+              _fieldErrors.keys.every({'name', 'priceAmount'}.contains);
+          _failure = atFields ? null : e;
         }
       });
     }
@@ -166,11 +173,18 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
                     textCapitalization: TextCapitalization.sentences,
                     // UI-23 rule 1: name 1–60, as the API.
                     inputFormatters: [LengthLimitingTextInputFormatter(60)],
-                    error: _nameTaken ? l.err_service_exists : null,
-                    onChanged: (_) => setState(() => _nameTaken = false),
+                    error: _nameTaken
+                        ? l.err_service_exists
+                        : _fieldErrors.containsKey('name')
+                            ? l.err_name_chars
+                            : null,
+                    onChanged: (_) => setState(() {
+                      _nameTaken = false;
+                      _fieldErrors = const {};
+                    }),
                   ),
                   const SizedBox(height: AppSpace.s5),
-                  Text(l.service_duration.toUpperCase(),
+                  Text(upperFor(context, l.service_duration),
                       style: AppTextStyles.labelSm().copyWith(color: t.textSecondary)),
                   const SizedBox(height: AppSpace.s2),
                   Wrap(spacing: AppSpace.s2, runSpacing: AppSpace.s2, children: [
@@ -200,8 +214,9 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
                   MoneyField(
                     controller: _price,
                     readOnly: _busy,
-                    invalid: _priceInvalid,
-                    onChanged: (_) => setState(() {}),
+                    invalid: _priceInvalid || _fieldErrors.containsKey('priceAmount'),
+                    error: _priceMissing ? l.err_price_required : null,
+                    onChanged: (_) => setState(() => _fieldErrors = const {}),
                   ),
                   const SizedBox(height: AppSpace.s4),
                   SwitchListTile(

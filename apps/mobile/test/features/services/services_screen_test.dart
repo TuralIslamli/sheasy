@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/features/services/domain/service_format.dart';
 import 'package:sheasy/features/services/presentation/services_screen.dart';
 import 'package:sheasy/features/services/presentation/widgets/duration_picker.dart';
@@ -320,6 +321,50 @@ void main() {
     await fill(tester, name: 'a' * 61);
     expect(tester.widget<TextField>(find.byType(TextField).at(0)).controller!.text,
         'a' * 60);
+    await drain(tester);
+  });
+
+  testWidgets('audit №15: name without a price → «Qiymət daxil edin» says why '
+      '«Saxla» is off', (tester) async {
+    await pumpServices(tester, ServicesApi([]));
+    await tapText(tester, 'İlk xidməti əlavə edin');
+    expect(find.text('Qiymət daxil edin'), findsNothing); // nothing typed yet
+    await fill(tester, name: 'Masaj');
+    expect(saveEnabled(tester), isFalse);
+    expect(find.text('Qiymət daxil edin'), findsOneWidget);
+    await fill(tester, price: '30');
+    expect(find.text('Qiymət daxil edin'), findsNothing);
+    expect(saveEnabled(tester), isTrue);
+    await drain(tester);
+  });
+
+  testWidgets('VALIDATION_ERROR priceAmount → shown at the price, no generic '
+      'error', (tester) async {
+    final fake = FakeBackend((o) async => o.method == 'GET'
+        ? (200, {'items': <Object>[]})
+        : (
+            400,
+            {
+              ...err('VALIDATION_ERROR'),
+              'details': {
+                'fields': [
+                  {'field': 'priceAmount', 'code': 'max'}
+                ]
+              }
+            }
+          ));
+    await pumpAuth(tester, fake,
+        home: const ServicesScreen(), size: const Size(390, 1000));
+    await tapText(tester, 'İlk xidməti əlavə edin');
+    await fill(tester, name: 'Masaj', price: '30');
+    await tapText(tester, 'Saxla');
+    expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsNothing);
+    // The price help turns into the error line (icon + text) under the field.
+    expect(
+        find.ancestor(
+            of: find.text('0 – 10 000 ₼'),
+            matching: find.widgetWithIcon(Row, LucideIcons.circleAlert)),
+        findsOneWidget);
     await drain(tester);
   });
 }

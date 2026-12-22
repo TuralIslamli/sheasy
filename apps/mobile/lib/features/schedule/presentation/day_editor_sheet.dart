@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/unsaved_dialog.dart';
 import 'package:sheasy/features/schedule/domain/working_hours_models.dart';
 import 'package:sheasy/features/schedule/presentation/break_editor_sheet.dart';
 import 'package:sheasy/features/schedule/presentation/sheet_helpers.dart';
@@ -59,38 +60,6 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
   }
 
   bool get _valid => _day.valid;
-
-  Future<bool> _confirmDiscard() async {
-    final l = AppLocalizations.of(context);
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l.unsaved_confirm,
-            style: AppTextStyles.titleSm()
-                .copyWith(color: ctx.tokens.textPrimary)),
-        backgroundColor: ctx.tokens.bgSurface,
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.lg + 4)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: TextButton.styleFrom(
-                foregroundColor: ctx.tokens.statusError),
-            child: Text(l.discard,
-                style: AppTextStyles.labelLg()
-                    .copyWith(color: ctx.tokens.statusError)),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(l.back,
-                style: AppTextStyles.labelLg()
-                    .copyWith(color: ctx.tokens.textAccent)),
-          ),
-        ],
-      ),
-    );
-    return result ?? false;
-  }
 
   Future<void> _save() async {
     if (!_valid) return;
@@ -155,7 +124,7 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
       canPop: false,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        final discard = await _confirmDiscard();
+        final discard = await confirmUnsaved(context);
         if (discard && context.mounted) Navigator.of(context).pop();
       },
       child: Padding(
@@ -358,7 +327,7 @@ class _TimePairSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label.toUpperCase(),
+        Text(upperFor(context, label),
             style: AppTextStyles.labelSm()
                 .copyWith(color: t.textSecondary, letterSpacing: 0.6)),
         const SizedBox(height: AppSpace.s2),
@@ -491,7 +460,7 @@ class _BreaksSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(l.wh_breaks_count(day.breaks.length).toUpperCase(),
+        Text(upperFor(context, l.wh_breaks_count(day.breaks.length)),
             style: AppTextStyles.labelSm()
                 .copyWith(color: t.textSecondary, letterSpacing: 0.6)),
         const SizedBox(height: AppSpace.s2),

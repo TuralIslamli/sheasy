@@ -8,6 +8,7 @@ import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
+import 'package:sheasy/features/clients/domain/client_format.dart';
 import 'package:sheasy/features/onboarding/domain/profile_format.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
@@ -27,10 +28,9 @@ class NewClient extends ClientChoice {
   final String name;
   final String phoneDigits;
 
-  bool get isValid =>
-      name.trim().length >= 2 &&
-      name.trim().length <= 60 &&
-      (phoneDigits.isEmpty || phoneDigits.length == 9);
+  bool get nameOk => isClientNameValid(name);
+  bool get phoneOk => phoneDigits.isEmpty || phoneDigits.length == 9;
+  bool get isValid => nameOk && phoneOk;
 }
 
 /// M4 §1: search (debounce 300 ms) → result rows + «Yeni müştəri: «q»»;
@@ -41,13 +41,24 @@ class ClientPicker extends ConsumerStatefulWidget {
     required this.value,
     required this.onChanged,
     this.error,
+    this.nameError,
+    this.phoneError,
     this.enabled = true,
+    this.allowNew = true,
   });
 
   final ClientChoice? value;
   final ValueChanged<ClientChoice?> onChanged;
   final String? error;
+
+  /// Errors under the new client's name and phone fields.
+  final String? nameError;
+  final String? phoneError;
   final bool enabled;
+
+  /// False in the edit form: `PATCH /v1/appointments/{id}` takes only an
+  /// existing `clientId`, so a new client there would be silently dropped.
+  final bool allowNew;
 
   @override
   ConsumerState<ClientPicker> createState() => _ClientPickerState();
@@ -139,6 +150,7 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
           controller: _name,
           readOnly: !widget.enabled,
           textCapitalization: TextCapitalization.words,
+          error: widget.nameError,
           onChanged: (_) => _emitNew(),
         ),
         const SizedBox(height: AppSpace.s2),
@@ -147,6 +159,7 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
           controller: _phone,
           readOnly: !widget.enabled,
           hint: '50 123-45-67',
+          error: widget.phoneError,
           keyboardType: TextInputType.phone,
           inputFormatters: [AzPhoneInputFormatter()],
           onChanged: (_) => _emitNew(),
@@ -203,23 +216,30 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
                 onTap: () => widget.onChanged(ExistingClient(c)),
                 child: _ClientRow(client: c),
               ),
-            InkWell(
-              onTap: _newClient,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 52),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: AppSpace.s4),
-                  child: Row(children: [
-                    Icon(LucideIcons.plus, size: AppSize.iconMd, color: t.textAccent),
-                    const SizedBox(width: AppSpace.s3),
-                    Expanded(
-                      child: Text(l.appt_new_client_q(q),
-                          style: AppTextStyles.labelLg().copyWith(color: t.textAccent)),
-                    ),
-                  ]),
+            if (widget.allowNew)
+              InkWell(
+                onTap: _newClient,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 52),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: AppSpace.s4),
+                    child: Row(children: [
+                      Icon(LucideIcons.plus, size: AppSize.iconMd, color: t.textAccent),
+                      const SizedBox(width: AppSpace.s3),
+                      Expanded(
+                        child: Text(l.appt_new_client_q(q),
+                            style: AppTextStyles.labelLg().copyWith(color: t.textAccent)),
+                      ),
+                    ]),
+                  ),
                 ),
+              )
+            else
+              Padding(
+                padding: const EdgeInsets.all(AppSpace.s4),
+                child: Text(l.appt_edit_existing_only,
+                    style: AppTextStyles.bodySm().copyWith(color: t.textSecondary)),
               ),
-            ),
           ]),
         ],
       ]);

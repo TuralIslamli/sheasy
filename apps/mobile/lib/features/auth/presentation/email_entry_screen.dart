@@ -181,7 +181,7 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
                       ),
                       const SizedBox(height: AppSpace.s4),
                     ],
-                    Text(l.email_label.toUpperCase(),
+                    Text(upperFor(context, l.email_label),
                         style: AppTextStyles.labelSm()
                             .copyWith(color: t.textSecondary)),
                     const SizedBox(height: AppSpace.s2),
