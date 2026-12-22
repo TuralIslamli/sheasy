@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -14,9 +17,11 @@ import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/core/navigation/main_shell.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
 import 'package:pinput/pinput.dart';
+import 'package:sheasy/features/home/presentation/widgets/home_header.dart';
 import 'package:sheasy/features/onboarding/presentation/name_step.dart';
 import 'package:sheasy/features/onboarding/presentation/sector_step.dart';
 import 'package:sheasy/features/settings/presentation/settings_screen.dart';
+import 'package:sheasy/features/splash/splash_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'core/api/fake_backend.dart';
@@ -34,6 +39,7 @@ Future<ProviderContainer> _pumpApp(WidgetTester tester, _NoDiskCache cache,
     {bool dark = true,
     bool signedIn = true,
     bool keepStorage = false,
+    bool firstFrameOnly = false,
     MeResponse? me,
     FakeBackend? api}) async {
   SharedPreferences.setMockInitialValues({'sheasy_dark': dark});
@@ -57,11 +63,17 @@ Future<ProviderContainer> _pumpApp(WidgetTester tester, _NoDiskCache cache,
           onSessionExpired: api == null
               ? () async {}
               : () => ref.read(sessionProvider.notifier).expire(),
+          onOffline: api == null
+              ? null
+              : (v) => ref.read(offlineProvider.notifier).state = v,
           adapter: api ?? legal,
           debug: false)),
     ],
     child: const SheasyApp(),
   ));
+  if (firstFrameOnly) {
+    return ProviderScope.containerOf(tester.element(find.byType(SheasyApp)));
+  }
   await tester.pump(const Duration(seconds: 3)); // splash
   await tester.pump(const Duration(seconds: 1));
   return ProviderScope.containerOf(tester.element(find.byType(SheasyApp)));
@@ -275,5 +287,141 @@ void main() {
     expect(find.byType(SectorStep), findsOneWidget);
     expect(find.byType(MainShell), findsNothing);
     await _drain(tester);
+  });
+
+  group('TECH-60: the server does not answer at the start', () {
+    /// `/v1/me` answers through [me]; everything else fails without a network
+    /// until [online] turns true.
+    var online = false;
+    setUp(() => online = false);
+    FakeBackend server(Future<(int, Object)> Function(RequestOptions o) me) =>
+        FakeBackend((o) async {
+          if (o.path == '/v1/me') return me(o);
+          if (!online) {
+            throw DioException.connectionError(requestOptions: o, reason: 'offline');
+          }
+          return (200, {'items': <Object>[]});
+        });
+    Map<String, Object> account({bool onboarded = true}) {
+      final me = meJson(onboardedMe);
+      (me['profile']! as Map)['onboardingCompletedAt'] =
+          onboarded ? '2026-12-01T00:00:00Z' : null;
+      return me;
+    }
+
+    Finder header(String text) =>
+        find.descendant(of: find.byType(HomeHeader), matching: find.textContaining(text));
+
+    testWidgets('/v1/me hangs: the splash from the first frame until Home, '
+        'Home in 5 s, then the late profile', (tester) async {
+      final wire = Completer<void>();
+      await _pumpApp(tester, _NoDiskCache(), firstFrameOnly: true,
+          api: server((_) async {
+            await wire.future;
+            return (200, account());
+          }));
+      for (var ms = 0; ms < 3900; ms += 100) {
+        expect(find.byType(SplashScreen), findsOneWidget, reason: '$ms ms');
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      for (var i = 0; i < 11; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byType(MainShell), findsOneWidget);
+      expect(find.byType(SplashScreen), findsNothing);
+      expect(header('Əli'), findsNothing);
+
+      wire.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(header('Əli'), findsOneWidget);
+      await _drain(tester);
+    });
+
+    testWidgets('the first /v1/me fails, the next one succeeds: the header '
+        'updates by itself, then no more requests', (tester) async {
+      var up = false;
+      final api = server((o) async {
+        if (!up) {
+          throw DioException.connectionError(requestOptions: o, reason: 'offline');
+        }
+        return (200, account());
+      });
+      final container = await _pumpApp(tester, _NoDiskCache(), api: api);
+      expect(find.byType(MainShell), findsOneWidget);
+      expect(header('Əli'), findsNothing);
+      expect(container.read(offlineProvider), isTrue);
+
+      up = true;
+      await _drain(tester);
+      expect(header('Əli'), findsOneWidget);
+      expect(container.read(offlineProvider), isFalse);
+
+      final asked = api.count('/v1/me');
+      await _drain(tester);
+      await _drain(tester);
+      expect(api.count('/v1/me'), asked);
+    });
+
+    testWidgets('in the background it does not ask', (tester) async {
+      final api = server((_) async => (500, err('INTERNAL')));
+      await _pumpApp(tester, _NoDiskCache(), api: api);
+      const leaving = [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+      ];
+      leaving.forEach(tester.binding.handleAppLifecycleStateChanged);
+      final asked = api.count('/v1/me');
+      await _drain(tester);
+      await _drain(tester);
+      expect(api.count('/v1/me'), asked);
+      [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]
+          .forEach(tester.binding.handleAppLifecycleStateChanged);
+      await _drain(tester);
+      await _drain(tester);
+      expect(api.count('/v1/me'), greaterThan(asked + 1), reason: 'asks again');
+    });
+
+    testWidgets('another request gets through → the profile loads at once',
+        (tester) async {
+      final api = server((o) async {
+        if (!online) {
+          throw DioException.connectionError(requestOptions: o, reason: 'offline');
+        }
+        return (200, account());
+      });
+      final container = await _pumpApp(tester, _NoDiskCache(), api: api);
+      expect(container.read(offlineProvider), isTrue);
+
+      online = true;
+      unawaited(container.read(apiClientProvider).get<Object>('/v1/services'));
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(header('Əli'), findsOneWidget);
+      await _drain(tester);
+    });
+
+    testWidgets('onboarding not finished: Home first, onboarding once /v1/me '
+        'answers (UI-22 rule 4)', (tester) async {
+      final wire = Completer<void>();
+      final container = await _pumpApp(tester, _NoDiskCache(),
+          api: server((_) async {
+            await wire.future;
+            return (200, {...account(onboarded: false), 'locale': 'ru'});
+          }));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byType(MainShell), findsOneWidget);
+
+      wire.complete();
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byType(SectorStep), findsOneWidget);
+      expect(find.byType(MainShell), findsNothing);
+      expect(container.read(localeProvider).languageCode, 'ru');
+      await _drain(tester);
+    });
   });
 }

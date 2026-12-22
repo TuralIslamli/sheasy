@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -64,37 +66,13 @@ class SettingsScreen extends ConsumerWidget {
     } on ApiError catch (_) {}
   }
 
-  Future<void> _logout(BuildContext context, WidgetRef ref) async {
-    final l = AppLocalizations.of(context);
-    final session = ref.read(sessionProvider.notifier);
-    final store = ref.read(sessionStoreProvider);
-    final account = ref.read(accountRepositoryProvider);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (_) => _ConfirmDialog(
-          title: l.logout_confirm,
-          body: l.logout_body,
-          confirm: l.settings_logout),
-    );
-    if (ok != true) return;
-    // Works offline: the server revoke is best effort, the local wipe is not.
-    final refresh = await store.refreshToken();
-    if (refresh != null) {
-      try {
-        await account.logout(refresh, await store.deviceId());
-      } on ApiError catch (_) {}
-    }
-    await session.signOutLocally();
-    if (context.mounted) openSignIn(context);
-  }
-
-  Future<void> _logoutAll(BuildContext context) async {
+  Future<void> _logout(BuildContext context, {bool all = false}) async {
     final done = await showDialog<bool>(
-        context: context, builder: (_) => const _LogoutAllDialog());
+        context: context, builder: (_) => _LogoutDialog(all: all));
     // The dialog has already wiped the session.
     if (done == true && context.mounted) {
       openSignIn(context,
-          message: AppLocalizations.of(context).logout_all_done);
+          message: all ? AppLocalizations.of(context).logout_all_done : null);
     }
   }
 
@@ -170,11 +148,11 @@ class SettingsScreen extends ConsumerWidget {
         _Row(
             icon: LucideIcons.logOut,
             label: l.settings_logout,
-            onTap: () => _logout(context, ref)),
+            onTap: () => _logout(context)),
         _Row(
             icon: LucideIcons.phone,
             label: l.logout_all,
-            onTap: () => _logoutAll(context)),
+            onTap: () => _logout(context, all: true)),
         _Row(
             icon: LucideIcons.trash2,
             label: l.delete_account,
@@ -275,35 +253,21 @@ class _Row extends StatelessWidget {
   }
 }
 
-/// Danger confirmation with «Geri».
-class _ConfirmDialog extends StatelessWidget {
-  const _ConfirmDialog(
-      {required this.title, required this.body, required this.confirm});
+/// How long «Çıxış» waits for the server before it leaves without it.
+const _logoutLimit = Duration(seconds: 4);
 
-  final String title;
-  final String body;
-  final String confirm;
+/// «Çıxış» and «Bütün cihazlardan çıx» ([all]): confirm, wait with a spinner,
+/// wipe the local session. Pops true when the session is wiped.
+class _LogoutDialog extends ConsumerStatefulWidget {
+  const _LogoutDialog({required this.all});
 
-  @override
-  Widget build(BuildContext context) => _DialogShell(
-        title: title,
-        body: body,
-        confirm: confirm,
-        busy: false,
-        onConfirm: () => Navigator.of(context).pop(true),
-      );
-}
-
-/// `POST /v1/auth/logout-all`; on failure nothing is wiped and the dialog
-/// shows the error (UI-30 rule 3c).
-class _LogoutAllDialog extends ConsumerStatefulWidget {
-  const _LogoutAllDialog();
+  final bool all;
 
   @override
-  ConsumerState<_LogoutAllDialog> createState() => _LogoutAllDialogState();
+  ConsumerState<_LogoutDialog> createState() => _LogoutDialogState();
 }
 
-class _LogoutAllDialogState extends ConsumerState<_LogoutAllDialog> {
+class _LogoutDialogState extends ConsumerState<_LogoutDialog> {
   bool _busy = false;
   String? _error;
 
@@ -314,15 +278,37 @@ class _LogoutAllDialogState extends ConsumerState<_LogoutAllDialog> {
       _error = null;
     });
     final session = ref.read(sessionProvider.notifier);
+    final store = ref.read(sessionStoreProvider);
+    final account = ref.read(accountRepositoryProvider);
     try {
-      await ref.read(accountRepositoryProvider).logoutAll();
+      if (widget.all) {
+        // On failure nothing is wiped: the other phones are still signed in
+        // (UI-30 rule 3c).
+        await account.logoutAll();
+      } else {
+        // Works offline: the server revoke is best effort, the wipe is not.
+        final refresh = await store.refreshToken();
+        if (refresh != null) {
+          try {
+            await account
+                .logout(refresh, await store.deviceId())
+                .timeout(_logoutLimit);
+          } on ApiError catch (_) {
+          } on TimeoutException catch (_) {}
+        }
+      }
       await session.signOutLocally();
       if (mounted) Navigator.of(context).pop(true);
-    } on ApiError catch (e) {
+    } catch (e) {
+      // Not an ApiError: the phone could not wipe; the button tries again.
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = e.isOffline ? l.err_network : apiErrorText(l, e.messageKey);
+        _error = switch (e) {
+          ApiError(isOffline: true) => l.err_network,
+          ApiError() => apiErrorText(l, e.messageKey),
+          _ => l.error_generic,
+        };
       });
     }
   }
@@ -331,9 +317,9 @@ class _LogoutAllDialogState extends ConsumerState<_LogoutAllDialog> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     return _DialogShell(
-      title: l.logout_all_confirm,
-      body: l.logout_all_body,
-      confirm: l.logout_all,
+      title: widget.all ? l.logout_all_confirm : l.logout_confirm,
+      body: widget.all ? l.logout_all_body : l.logout_body,
+      confirm: widget.all ? l.logout_all : l.settings_logout,
       busy: _busy,
       error: _error,
       onConfirm: _run,
@@ -362,6 +348,14 @@ class _DialogShell extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final t = context.tokens;
+    // Closing it while it works would wipe the session with no way to Sign-in.
+    return PopScope(
+      canPop: !busy,
+      child: _dialog(context, l, t),
+    );
+  }
+
+  Widget _dialog(BuildContext context, AppLocalizations l, AppTokens t) {
     return Dialog(
       backgroundColor: t.bgSurface,
       insetPadding: const EdgeInsets.symmetric(horizontal: AppSpace.s6),

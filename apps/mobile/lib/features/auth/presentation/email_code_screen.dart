@@ -96,6 +96,11 @@ class _EmailCodeScreenState extends ConsumerState<EmailCodeScreen>
       if (!mounted) return;
       setState(() => _verifying = false);
       _onVerifyError(l, e);
+    } catch (_) {
+      // Not the server: the phone could not wipe the cache or save the tokens.
+      if (!mounted) return;
+      setState(() => _verifying = false);
+      _onVerifyError(l, const ApiError(ApiError.unknown));
     }
   }
 

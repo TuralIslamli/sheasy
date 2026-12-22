@@ -37,17 +37,34 @@ class SessionStore {
   static const deviceIdKey = 'sheasy_device_id';
   static const lastEmailKey = 'sheasy_last_email';
 
+  /// Number of the session on this phone: grows on sign-in, logout and expiry,
+  /// not on a token refresh. A request remembers it, so an answer that arrives
+  /// in another session is not applied to it (TECH-55).
+  int get session => _session;
+  int _session = 0;
+
   Future<String?> accessToken() => _storage.read(key: accessTokenKey);
   Future<String?> refreshToken() => _storage.read(key: refreshTokenKey);
 
-  /// Used after sign-in, refresh and email change (UI-30).
-  Future<void> replaceTokens(AuthTokensResponse tokens) async {
+  /// After sign-in: these tokens start a new session.
+  Future<void> startSession(AuthTokensResponse tokens) {
+    _session++;
+    return replaceTokens(tokens);
+  }
+
+  /// New tokens of the same session: refresh and email change (UI-30). Writes
+  /// nothing more once [ifSession] (by default the current one) is over.
+  Future<void> replaceTokens(AuthTokensResponse tokens, {int? ifSession}) async {
+    final session = ifSession ?? _session;
+    if (session != _session) return;
     await _storage.write(key: refreshTokenKey, value: tokens.refreshToken);
+    if (session != _session) return; // ended during the first write
     await _storage.write(key: accessTokenKey, value: tokens.accessToken);
   }
 
   /// Keeps device id and last email (pre-fill on the next sign-in, D-56).
   Future<void> clearTokens() async {
+    _session++;
     await _storage.delete(key: accessTokenKey);
     await _storage.delete(key: refreshTokenKey);
   }

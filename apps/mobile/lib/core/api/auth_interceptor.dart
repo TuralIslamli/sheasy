@@ -5,6 +5,10 @@ import 'package:sheasy/core/storage/session_store.dart';
 /// Bearer + single-flight refresh (UI-20 rules 1, 5; release-1 §6.4 rule 4).
 /// Never present a superseded refresh token: at most one refresh runs, and
 /// the new pair is stored before the waiting requests are retried.
+///
+/// A request belongs to the session it was made in ([SessionStore.session]).
+/// Once that session is over, its answer is dropped: no tokens stored, no
+/// retry, no «session expired», no data for the caller (TECH-55).
 class AuthInterceptor extends Interceptor {
   AuthInterceptor({
     required this.store,
@@ -22,6 +26,7 @@ class AuthInterceptor extends Interceptor {
 
   static const refreshPath = '/v1/auth/refresh';
   static const _retried = 'auth_retried';
+  static const _session = 'auth_session';
 
   /// `extra` flag: the JSON body carries `refreshToken` (logout, email
   /// confirm). It is filled with the stored token when the request is sent,
@@ -33,15 +38,18 @@ class AuthInterceptor extends Interceptor {
   /// «session expired» flow (logout: the app is leaving anyway).
   static const silentExpiry = 'auth_silent_expiry';
 
-  Future<String?>? _refreshing;
+  /// The refresh in flight, by session: the next master must not wait for or
+  /// share the previous one's.
+  final _refreshing = <int, Future<String?>>{};
 
   @override
   Future<void> onRequest(
       RequestOptions options, RequestInterceptorHandler handler) async {
+    // `??=`: the retry after a refresh keeps the session of the first try.
+    final int session = options.extra[_session] ??= store.session;
     // A refresh in flight rotates the pair: wait for it, so this request
     // goes out with the new tokens.
-    final refreshing = _refreshing;
-    if (refreshing != null) await refreshing;
+    await _refreshing[session];
     if (options.extra[refreshTokenInBody] == true && options.data is Map) {
       options.data = {
         ...(options.data as Map),
@@ -49,9 +57,27 @@ class AuthInterceptor extends Interceptor {
       };
     }
     final token = await store.accessToken();
+    // The token read above may already be the next master's.
+    if (session != store.session) return handler.reject(_sessionOver(options));
     if (token != null) options.headers['Authorization'] = 'Bearer $token';
     handler.next(options);
   }
+
+  @override
+  void onResponse(Response response, ResponseInterceptorHandler handler) {
+    final req = response.requestOptions;
+    // Requests without a token (sign-in, legal versions) hold nobody's data.
+    if (req.headers['Authorization'] != null &&
+        req.extra[_session] != store.session) {
+      return handler.reject(_sessionOver(req));
+    }
+    handler.next(response);
+  }
+
+  DioException _sessionOver(RequestOptions o) => DioException(
+      requestOptions: o,
+      type: DioExceptionType.cancel,
+      message: 'The session of this request is over');
 
   @override
   Future<void> onError(
@@ -62,9 +88,11 @@ class AuthInterceptor extends Interceptor {
     if (res?.statusCode != 401) return handler.next(err);
 
     final req = err.requestOptions;
+    final session = req.extra[_session] as int?;
+    if (session == null || session != store.session) return handler.next(err);
     final silent = req.extra[silentExpiry] == true;
     Future<void> expire() async {
-      if (!silent) await onSessionExpired();
+      if (!silent && session == store.session) await onSessionExpired();
     }
 
     // e.g. POST /v1/me/email/confirm with a dead refresh token (UI-30).
@@ -85,9 +113,11 @@ class AuthInterceptor extends Interceptor {
     // Another request already refreshed while this one was in flight.
     final token = current != null && 'Bearer $current' != sent
         ? current
-        : await (_refreshing ??=
-            _refresh(expire).whenComplete(() => _refreshing = null));
-    if (token == null) return handler.next(err);
+        : await (_refreshing[session] ??=
+            _refresh(session, expire).whenComplete(() {
+            _refreshing.remove(session);
+          }));
+    if (token == null || session != store.session) return handler.next(err);
 
     req.extra[_retried] = true;
     try {
@@ -97,7 +127,7 @@ class AuthInterceptor extends Interceptor {
     }
   }
 
-  Future<String?> _refresh(Future<void> Function() expire) async {
+  Future<String?> _refresh(int session, Future<void> Function() expire) async {
     final refreshToken = await store.refreshToken();
     if (refreshToken == null) {
       await expire();
@@ -109,7 +139,7 @@ class AuthInterceptor extends Interceptor {
         data: {'refreshToken': refreshToken},
       );
       final tokens = AuthTokensResponse.fromJson(res.data!);
-      await store.replaceTokens(tokens);
+      await store.replaceTokens(tokens, ifSession: session);
       return tokens.accessToken;
     } on DioException catch (e) {
       // 401 INVALID_REFRESH_TOKEN (reuse, old family D-83, expired) → sign in again.

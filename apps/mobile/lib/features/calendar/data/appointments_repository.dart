@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/api/api_models.dart' as api;
 import 'package:sheasy/core/storage/secure_cache.dart';
+import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 
 /// `GET/POST /v1/appointments`, `GET/PATCH /v1/appointments/{id}`,
@@ -99,6 +100,12 @@ class AppointmentsRepository {
     try {
       final box = await _cache.open<String>(boxName);
       await box.put(key, jsonEncode(items));
+      // Ranges that ended before today would pile up on the phone, one per day.
+      final today = _ymd.format(bakuToday());
+      await box.deleteAll([
+        for (final String k in box.keys)
+          if (k != key && k.split('_').last.compareTo(today) < 0) k
+      ]);
     } catch (_) {
       // Caching is best-effort; a failure must not break a successful load.
     }

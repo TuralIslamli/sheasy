@@ -100,11 +100,12 @@ final pendingChallengeProvider = StateProvider<PendingChallenge?>((ref) => null)
 final completeSignInProvider = Provider((ref) =>
     (String email, AuthSessionResponse session) async {
       final store = ref.read(sessionStoreProvider);
-      await store.replaceTokens(session.tokens);
-      await store.saveLastEmail(email);
-      // The previous account's request still in flight at logout can write its
-      // answer to the disk cache after the logout wipe (Leyla, PR #201).
+      // The previous account's answer received just before logout can still be
+      // written to the disk cache after the logout wipe (Leyla, PR #201).
+      // Before the tokens: if the wipe fails, nobody is signed in on top of it.
       await ref.read(secureCacheProvider).wipe();
+      await store.startSession(session.tokens);
+      await store.saveLastEmail(email);
       ref.read(sessionProvider.notifier).signedIn();
       ref.read(pendingChallengeProvider.notifier).state = null;
       // Reset what a previous account on this phone left in memory. Riverpod
