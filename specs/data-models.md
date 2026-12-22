@@ -410,7 +410,7 @@ Catalog R1 (`schema_version = 1`):
 | `slug.changed` | manual slug change | — | `{}` | PROFILE-02 |
 | `working_hours.updated` | `PUT /v1/me/working-hours` | — | `{workingDays: int, breaks: int}` | PROFILE-03 |
 | `day_off.created` | day off created | day off id | `{days: int}` | PROFILE-05 |
-| `special_day.saved` | `PUT /v1/me/special-days/{date}` (create or replace) | — | `{breaks: int}` (no date, no times) | FB-10 |
+| `special_day.saved` | `PUT /v1/me/special-days/{date}` (create or replace); no date, no times in the properties | — | `{breaks: int}` | FB-10 |
 | `service.created` | service created | service id | `{durationMinutes: int, priceAmount: "30.00"}` | SERVICE-01 |
 | `appointment.created` | manual appointment created | appointment id | `{source: manual, durationMinutes: int}` | APPT-01 |
 | `appointment.status_changed` | status change | appointment id | `{from: status, to: status, source: manual\|online}` | APPT-01 |
