@@ -70,4 +70,19 @@ class AppointmentsFutureLimitTest extends AppointmentsTestBase {
 
         appointment(edit(past, "{\"startsAt\":\"" + free(3) + "\"}"), 200);
     }
+
+    /** TECH-51: at the cap, another master's {@code serviceId} or {@code clientId} is still {@code 404}, not {@code 422}. */
+    @Test
+    void atTheLimitAForeignServiceOrClientIsNotFoundBeforeTheLimit() throws Exception {
+        future(business, AppointmentService.FUTURE_LIMIT);
+        UUID foreignService = service(otherBusiness, "Pedikür", 30, "10.00");
+        UUID foreignClient = client(otherBusiness, "Nərmin", null);
+        UUID past = row(business, client, "scheduled", slot(Duration.ofDays(-1)), 60);
+
+        error(create(with(body(free(0)), "\"serviceId\":\"" + foreignService + "\"")), 404, "SERVICE_NOT_FOUND");
+        error(create("{\"clientId\":\"" + foreignClient + "\",\"serviceName\":\"Manikür\",\"durationMinutes\":60,"
+                + "\"startsAt\":\"" + free(0) + "\"}"), 404, "CLIENT_NOT_FOUND");
+        error(edit(past, "{\"startsAt\":\"" + free(3) + "\",\"serviceId\":\"" + foreignService + "\"}"), 404, "SERVICE_NOT_FOUND");
+        error(create(body(free(0))), 422, "APPOINTMENT_LIMIT");
+    }
 }
