@@ -128,7 +128,7 @@ Source: `docs/security/PROFILE-05-review.md`.
 
 Source: `docs/security/BOOKING-01-review.md`.
 
-- Responses `404` and `429` on `/v1/public/**` never carry `Cache-Control: public` (test).
+- Every response under `/v1/public/masters/**` (profile, slots, booking, errors) is `no-store` (TECH-65, test): a deleted or blocked page and an address the master has hidden must not live on in a shared cache. The only public response with `Cache-Control: public` is `GET /v1/public/legal` (document versions, no personal data); `404` and `429` on `/v1/public/**` never carry it.
 - IP-based limits aggregate IPv6 to the `/64` prefix; IPv4-mapped IPv6 counts as IPv4 (test).
 - `WEB_INTERNAL_KEY` is at least 32 bytes in `stg`/`prod` (startup fails otherwise), compared in constant time, never logged; it only selects the shared SSR bucket. Its rotation is described in the R1-06 runbook.
 - Web SSR (UI-10) must not let one visitor exhaust the shared SSR bucket: validate the slug format before calling the backend, cache `404` responses, apply its own per-client-IP limit and show a page for `429`; every `fetch` to the backend has an explicit `revalidate` (≤ 60 s), never the Next.js default.

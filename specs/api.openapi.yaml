@@ -1571,7 +1571,7 @@ paths:
       security: []
       description: |
         `slug` may be a historical slug; the response `slug` is always the current one (web redirects with 308 if different).
-        Response is cacheable: `Cache-Control: public, max-age=60`. Rate limit 120 req/min per IP; requests with a valid `X-Internal-Key`
+        `Cache-Control: no-store` (TECH-65): a deleted or blocked page and a hidden address must not live on in a shared cache. Rate limit 120 req/min per IP; requests with a valid `X-Internal-Key`
         (Next.js server only) use a separate bucket of 600 req/min instead. Never returns the master phone or any client data.
         `address` is returned only when the master chose `addressVisibility = public` and `bookingAvailable = true` (FB-11), otherwise `null`.
       parameters:

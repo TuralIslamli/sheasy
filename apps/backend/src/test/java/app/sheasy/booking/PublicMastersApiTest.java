@@ -74,7 +74,7 @@ class PublicMastersApiTest extends IntegrationTest {
         assertThat(json.path("services").get(0).toString())
                 .isEqualTo("{\"id\":\"" + m.service + "\",\"name\":\"Manikür\",\"durationMinutes\":60,\"priceAmount\":\"20.00\",\"currency\":\"AZN\"}");
         assertThat(result.getResponse().getContentAsString()).doesNotContain("+994", "557771234", m.business.toString());
-        assertThat(result.getResponse().getHeader(HttpHeaders.CACHE_CONTROL)).isEqualTo("max-age=60, public");
+        assertThat(result.getResponse().getHeader(HttpHeaders.CACHE_CONTROL)).isEqualTo("no-store");
     }
 
     @Test
