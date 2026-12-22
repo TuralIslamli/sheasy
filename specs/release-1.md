@@ -381,7 +381,7 @@ Rules:
 
 1. `displayName`: optional; when set, 2–60 chars after trim; letters, spaces, `-`, `'`, `.`; collapses multiple spaces. Empty string → `null` (cleared).
 2. `contactPhone`: optional; `^\+994[0-9]{9}$`; empty string or `null` → `null` (cleared); not verified (§6.1 rule 2).
-3. `sectors`: array of 0–10 unique codes: `manicure, hair_cut, hair_color, eyelash, cosmetology, massage, makeup, barber, tattoo, other` (D-41).
+3. `sectors`: array of 0–13 unique codes: `manicure, hair_cut, hair_color, eyelash, cosmetology, massage, makeup, barber, tattoo, fitness, yoga, pilates, other` (D-41).
 4. `locale`: `az | ru | en`, default `az`; set at account creation from the sign-in request `locale`, changed in Settings via `PATCH /v1/me`. Used for push and emails.
 5. `timezone`: always `Asia/Baku` in R1 (not editable).
 6. `onboardingCompletedAt`: `null` until the client sends `onboardingCompleted=true`; cannot be reset.

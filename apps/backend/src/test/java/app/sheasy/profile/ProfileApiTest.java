@@ -153,11 +153,21 @@ class ProfileApiTest extends IntegrationTest {
     }
 
     @Test
-    void moreThanTenSectorsAreRejected() throws Exception {
+    void moreThanThirteenSectorsAreRejected() throws Exception {
         assertInvalid(patchProfile("{\"sectors\":[\"manicure\",\"hair_cut\",\"hair_color\",\"eyelash\",\"cosmetology\","
-                + "\"massage\",\"makeup\",\"barber\",\"tattoo\",\"other\",\"other\"]}"), "sectors");
+                + "\"massage\",\"makeup\",\"barber\",\"tattoo\",\"fitness\",\"yoga\",\"pilates\",\"other\",\"other\"]}"), "sectors");
         ok(patchProfile("{\"sectors\":[\"manicure\",\"hair_cut\",\"hair_color\",\"eyelash\",\"cosmetology\","
-                + "\"massage\",\"makeup\",\"barber\",\"tattoo\",\"other\"]}"));
+                + "\"massage\",\"makeup\",\"barber\",\"tattoo\",\"fitness\",\"yoga\",\"pilates\",\"other\"]}"));
+    }
+
+    /** FB-09: fitness, yoga, pilates are sectors; duplicates and wrong case of them are still rejected. */
+    @Test
+    void fitnessYogaPilatesSectorsAreAccepted() throws Exception {
+        ok(patchProfile("{\"sectors\":[\"fitness\",\"yoga\",\"pilates\"]}"));
+        assertThat(me().path("profile").path("sectors").toString()).isEqualTo("[\"fitness\",\"yoga\",\"pilates\"]");
+        assertInvalid(patchProfile("{\"sectors\":[\"yoga\",\"yoga\"]}"), "sectors");
+        assertInvalid(patchProfile("{\"sectors\":[\"Pilates\"]}"), "sectors");
+        assertInvalid(patchProfile("{\"sectors\":[\"trainer\"]}"), "sectors");
     }
 
     @Test

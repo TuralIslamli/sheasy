@@ -87,7 +87,7 @@ The workspace (D-59). In R1 = one master's business. Row is also the **per-busin
 | `id` | uuid | no | | PK (= `business_id` used everywhere) |
 | `display_name` | varchar(60) | yes | | public name; `CHECK (display_name IS NULL OR char_length(display_name) >= 2)` |
 | `contact_phone` | varchar(13) | yes | | phone shown to clients after booking (D-44, D-56); not verified; `CHECK (contact_phone IS NULL OR contact_phone ~ '^\+994[0-9]{9}$')` |
-| `sectors` | varchar(16)[] | no | `'{}'` | values ⊂ {`manicure, hair_cut, hair_color, eyelash, cosmetology, massage, makeup, barber, tattoo, other`}, max 10, unique |
+| `sectors` | varchar(16)[] | no | `'{}'` | values ⊂ {`manicure, hair_cut, hair_color, eyelash, cosmetology, massage, makeup, barber, tattoo, fitness, yoga, pilates, other`}, max 13, unique |
 | `slug` | varchar(30) | no | | current slug; FK → `business_slugs.slug` (deferrable) |
 | `slug_customized` | boolean | no | `false` | true after first manual change |
 | `timezone` | varchar(32) | no | `'Asia/Baku'` | `CHECK (timezone = 'Asia/Baku')` in R1 |
