@@ -1,12 +1,14 @@
 import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { renderWithIntl } from '@/test-utils/render';
 import tailwindConfig from '../../../tailwind.config';
 import { LocaleSwitch } from '../LocaleSwitch';
 
+const replace = jest.fn();
 jest.mock('next/navigation', () => ({
   usePathname: () => '/az/aynur-nails',
   useParams: () => ({ locale: 'az' }),
-  useRouter: () => ({ replace: jest.fn() }),
+  useRouter: () => ({ replace }),
 }));
 
 describe('LocaleSwitch', () => {
@@ -23,5 +25,12 @@ describe('LocaleSwitch', () => {
       expect(btn).not.toHaveClass('h-touch');
       expect(btn).not.toHaveClass('w-touch');
     }
+  });
+
+  it('keeps the query string (booking step) when switching language', async () => {
+    window.history.pushState({}, '', '/az/aynur-nails?step=2');
+    renderWithIntl(<LocaleSwitch />);
+    await userEvent.click(screen.getByRole('button', { name: 'ru' }));
+    expect(replace).toHaveBeenCalledWith('/ru/aynur-nails?step=2');
   });
 });

@@ -105,7 +105,36 @@ describe('BookingFlow', () => {
   beforeEach(() => {
     fetchSlots.mockReset();
     createBooking.mockReset();
+    sessionStorage.clear();
     window.history.pushState({}, '', '/az/aynur-nails');
+  });
+
+  it('keeps service, slot and step across a remount (language switch, TECH-39)', async () => {
+    fetchSlots.mockImplementation(slotsImpl);
+    const first = renderWithIntl(<BookingFlow master={master} />);
+    await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
+    await userEvent.click(await screen.findByRole('option', { name: '12:15' }));
+
+    // Step 2 with a highlighted slot survives a remount.
+    first.unmount();
+    const second = renderWithIntl(<BookingFlow master={master} />);
+    expect(screen.getByText('Vaxt seçin')).toBeInTheDocument();
+    expect(
+      await screen.findByRole('option', { name: '12:15' }),
+    ).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('button', { name: 'Davam et' })).toBeEnabled();
+
+    await userEvent.click(screen.getByRole('button', { name: 'Davam et' }));
+    await screen.findByText('Məlumatlarınız');
+
+    // Step 3 survives too; storage holds no form values.
+    second.unmount();
+    renderWithIntl(<BookingFlow master={master} />);
+    expect(screen.getByText('Məlumatlarınız')).toBeInTheDocument();
+    expect(screen.getAllByText(/12:15/).length).toBeGreaterThan(0);
+    expect(sessionStorage.getItem('sheasy:booking:aynur-nails')).not.toMatch(
+      /name|phone/i,
+    );
   });
 
   it('advances from service to time step on service tap', async () => {

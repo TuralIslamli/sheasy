@@ -110,7 +110,17 @@ export function TimeStep({
 
   // Once a window is loaded, auto-select the first date that has slots.
   useEffect(() => {
-    if (selectedDate) return;
+    if (selectedDate) {
+      // A restored slot date (TECH-39) may lie outside the first window.
+      if (slotsByDate[selectedDate] === undefined && !loading && !error) {
+        void loadWindow(selectedDate);
+      }
+      return;
+    }
+    if (selectedSlotDate) {
+      setSelectedDate(selectedSlotDate);
+      return;
+    }
     const firstWithSlots = allDates.find(
       (d) => (slotsByDate[d]?.length ?? 0) > 0,
     );
@@ -126,7 +136,7 @@ export function TimeStep({
     ) {
       void loadWindow(addDays(loadedThrough, 1));
     }
-  }, [slotsByDate, allDates, selectedDate, loadedThrough, horizonEnd, loadWindow]);
+  }, [slotsByDate, allDates, selectedDate, selectedSlotDate, loadedThrough, horizonEnd, loadWindow, loading, error]);
 
   const horizonLoaded = loadedThrough === horizonEnd;
   const anySlots = allDates.some((d) => (slotsByDate[d]?.length ?? 0) > 0);
