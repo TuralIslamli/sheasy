@@ -625,12 +625,13 @@ void main() {
       await drain(tester);
     });
 
-    testWidgets('AC-E1: picker failure → snackbar, form unchanged', (tester) async {
+    testWidgets('AC-E1: picker failure → error visible in the form, form unchanged', (tester) async {
       final fake = api();
       await pumpForm(tester, fake,
           overrides: [picker(() => throw PlatformException(code: 'intent_error'))]);
       await tap(tester, find.text(pickBtn));
-      expect(find.text('Kontaktları açmaq olmadı'), findsOneWidget);
+      // Not a SnackBar: it would be drawn under the sheet (ACC-D1).
+      expect(find.text('Kontaktları açmaq olmadı').hitTestable(), findsOneWidget);
       expect(find.text(pickBtn), findsOneWidget);
       expect(clientRequests(fake), isEmpty);
       await drain(tester);

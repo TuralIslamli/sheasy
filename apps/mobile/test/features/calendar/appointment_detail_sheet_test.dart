@@ -205,7 +205,7 @@ void main() {
   });
 
   group('QA 22.12: a failed status change', () {
-    Future<void> openFailing(WidgetTester tester) async {
+    Future<AppointmentsApi> openFailing(WidgetTester tester) async {
       final api = AppointmentsApi([
         appt(
           id: 'a1',
@@ -216,6 +216,7 @@ void main() {
       ], statusError: true);
       await pumpScreen(tester, api: api, home: host(range, 'a1'));
       await open(tester);
+      return api;
     }
 
     testWidgets('the error is visible, not under the sheet', (tester) async {
@@ -224,9 +225,28 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Xəta baş verdi. Yenidən cəhd edin').hitTestable(),
           findsOneWidget);
-    },
-        // DEFECT ACC-D1: the SnackBar is drawn under the sheet; unskip when fixed.
-        skip: true);
+    });
+
+    testWidgets('no network at all: the sheet stays open with the error',
+        (tester) async {
+      final api = await openFailing(tester);
+      api.offline = true; // the reload after the failure fails too
+      await tester.tap(find.text('Tamamlandı'));
+      await tester.pumpAndSettle();
+      expect(find.text('Xəta baş verdi. Yenidən cəhd edin').hitTestable(),
+          findsOneWidget);
+    });
+
+    testWidgets('the appointment is gone after the reload: the sheet closes, '
+        'the page shows the error', (tester) async {
+      final api = await openFailing(tester);
+      api.items.clear();
+      await tester.tap(find.text('Tamamlandı'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppointmentDetailSheet), findsNothing);
+      expect(find.text('Xəta baş verdi. Yenidən cəhd edin').hitTestable(),
+          findsOneWidget);
+    });
 
     testWidgets('a failed cancel does not say «tell the client»',
         (tester) async {
@@ -236,8 +256,25 @@ void main() {
       await tester.tap(find.text('Ləğv et').last); // the dialog button
       await tester.pumpAndSettle();
       expect(find.textContaining('Müştəriyə xəbər verin'), findsNothing);
-    },
-        // DEFECT ACC-D2: the hint shows even when the cancel failed; unskip when fixed.
-        skip: true);
+      expect(find.text('Xəta baş verdi. Yenidən cəhd edin').hitTestable(),
+          findsOneWidget);
+    });
+
+    testWidgets('a retry that succeeds clears the error and shows the hint',
+        (tester) async {
+      final api = await openFailing(tester);
+      Future<void> cancel() async {
+        await tester.tap(find.text('Ləğv et'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Ləğv et').last);
+        await tester.pumpAndSettle();
+      }
+
+      await cancel();
+      api.statusError = false;
+      await cancel();
+      expect(find.textContaining('Müştəriyə xəbər verin'), findsOneWidget);
+      expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsNothing);
+    });
   });
 }

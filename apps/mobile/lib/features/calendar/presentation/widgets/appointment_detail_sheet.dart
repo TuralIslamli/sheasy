@@ -4,6 +4,8 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
+import 'package:sheasy/features/appointment_form/presentation/client_picker.dart'
+    show FieldError;
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_status.dart';
@@ -61,6 +63,9 @@ class _AppointmentDetailSheetState
   bool _busy = false;
   bool _showCancelHint = false;
 
+  /// The last action failed; shown in the sheet, a SnackBar is drawn under it.
+  bool _failed = false;
+
   Appointment? _current(List<Appointment>? list) {
     for (final a in list ?? const <Appointment>[]) {
       if (a.id == widget.appointmentId) return a;
@@ -68,19 +73,30 @@ class _AppointmentDetailSheetState
     return null;
   }
 
-  Future<void> _change(AppointmentStatus status) async {
-    if (_busy) return;
-    setState(() => _busy = true);
+  /// Returns true when the server accepted the change.
+  Future<bool> _change(AppointmentStatus status) async {
+    if (_busy) return false;
+    setState(() {
+      _busy = true;
+      _failed = false;
+    });
     final l10n = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final ok = await ref
         .read(appointmentsProvider(widget.range).notifier)
         .changeStatus(widget.appointmentId, status);
-    if (!mounted) return;
-    setState(() => _busy = false);
-    if (!ok) {
+    if (!mounted) return ok;
+    setState(() {
+      _busy = false;
+      _failed = !ok;
+    });
+    // The reload dropped the appointment: the sheet closes, so the page shows it.
+    if (!ok &&
+        _current(ref.read(appointmentsProvider(widget.range)).valueOrNull) ==
+            null) {
       messenger.showSnackBar(SnackBar(content: Text(l10n.error_generic)));
     }
+    return ok;
   }
 
   Future<void> _confirmCancel(Appointment a) async {
@@ -113,8 +129,8 @@ class _AppointmentDetailSheetState
       ),
     );
     if (confirmed != true) return;
-    await _change(AppointmentStatus.cancelled);
-    if (mounted && a.isOnline) setState(() => _showCancelHint = true);
+    final ok = await _change(AppointmentStatus.cancelled);
+    if (ok && mounted && a.isOnline) setState(() => _showCancelHint = true);
   }
 
   @override
@@ -139,6 +155,8 @@ class _AppointmentDetailSheetState
       top: false,
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+        Flexible(
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -159,7 +177,12 @@ class _AppointmentDetailSheetState
               if (a.clientPhone != null && a.clientPhone!.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 ContactActions(
-                    appointment: a, layout: ContactActionsLayout.row),
+                  appointment: a,
+                  layout: ContactActionsLayout.row,
+                  onResult: (ok) {
+                    if (mounted) setState(() => _failed = !ok);
+                  },
+                ),
               ],
               const SizedBox(height: 12),
               _Pills(visual: visual, isOnline: a.isOnline),
@@ -199,6 +222,10 @@ class _AppointmentDetailSheetState
             ],
           ),
         ),
+        ),
+        // Outside the scroll view: visible at any scroll position.
+        if (_failed) FieldError(l10n.error_generic),
+        ]),
       ),
     );
   }
