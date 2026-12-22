@@ -203,4 +203,41 @@ void main() {
     expect(find.byType(AppointmentFormSheet), findsOneWidget);
     expect(find.text('Qeydi redaktə et'), findsOneWidget);
   });
+
+  group('QA 22.12: a failed status change', () {
+    Future<void> openFailing(WidgetTester tester) async {
+      final api = AppointmentsApi([
+        appt(
+          id: 'a1',
+          startsAt: '2026-04-23T06:00:00Z',
+          endsAt: '2026-04-23T07:00:00Z',
+          source: 'online',
+        ),
+      ], statusError: true);
+      await pumpScreen(tester, api: api, home: host(range, 'a1'));
+      await open(tester);
+    }
+
+    testWidgets('the error is visible, not under the sheet', (tester) async {
+      await openFailing(tester);
+      await tester.tap(find.text('Tamamlandı'));
+      await tester.pumpAndSettle();
+      expect(find.text('Xəta baş verdi. Yenidən cəhd edin').hitTestable(),
+          findsOneWidget);
+    },
+        // DEFECT ACC-D1: the SnackBar is drawn under the sheet; unskip when fixed.
+        skip: true);
+
+    testWidgets('a failed cancel does not say «tell the client»',
+        (tester) async {
+      await openFailing(tester);
+      await tester.tap(find.text('Ləğv et'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ləğv et').last); // the dialog button
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Müştəriyə xəbər verin'), findsNothing);
+    },
+        // DEFECT ACC-D2: the hint shows even when the cancel failed; unskip when fixed.
+        skip: true);
+  });
 }
