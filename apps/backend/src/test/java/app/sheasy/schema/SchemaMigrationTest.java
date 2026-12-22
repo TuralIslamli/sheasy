@@ -30,7 +30,7 @@ class SchemaMigrationTest extends IntegrationTest {
     /** data-models §16 row 9. */
     private static final List<String> R1_TABLES = List.of("users", "auth_identities", "businesses", "business_members",
             "business_slugs", "working_days", "working_breaks", "days_off", "services", "clients", "appointments",
-            "online_bookings", "devices", "business_entitlements", "domain_events", "email_change_log");
+            "online_bookings", "devices", "business_entitlements", "domain_events", "email_change_log", "support_actions");
 
     private static final String APPOINTMENT = "INSERT INTO appointments (id, business_id, client_id, service_name, "
             + "duration_minutes, starts_at, ends_at, source) VALUES (gen_random_uuid(), :business, :client, 'X', 30, ";
