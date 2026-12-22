@@ -435,6 +435,31 @@ class PublicBookingQaApiTest extends BookingTestBase {
         return results;
     }
 
+    /** Idrak (QA) TECH-44: cancelled future and past rows do not count; a booking at the cap writes nothing. */
+    @Test
+    void futureCapCountsOnlyScheduledFutureAndRejectsWithoutWriting() throws Exception {
+        Master m = master();
+        UUID client = UUID.randomUUID();
+        jdbc.update("INSERT INTO clients (id, business_id, name) VALUES (?, ?, 'Seed')", client, m.business());
+        seed(m.business(), client, "scheduled", "2026-12-10T10:00", app.sheasy.appointments.AppointmentService.FUTURE_LIMIT - 1);
+        seed(m.business(), client, "cancelled", "2026-12-25T10:00", 20);
+        seed(m.business(), client, "scheduled", "2026-11-20T10:00", 20);
+
+        created(book(m, body(m, WEDNESDAY_10)));
+        int before = jdbc.queryForObject("SELECT count(*) FROM appointments WHERE business_id = ?", Integer.class, m.business());
+        limit(book(m, body(m, "2026-12-02T12:00")));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM appointments WHERE business_id = ?", Integer.class, m.business()))
+                .isEqualTo(before);
+    }
+
+    private void seed(UUID business, UUID client, String status, String bakuStart, int n) {
+        Timestamp from = Timestamp.from(baku(bakuStart));
+        jdbc.update("INSERT INTO appointments (id, business_id, client_id, service_name, duration_minutes, starts_at, ends_at, status, source) "
+                + "SELECT gen_random_uuid(), ?, ?, 'X', 5, ?::timestamptz + i * interval '10 minutes', "
+                + "?::timestamptz + i * interval '10 minutes' + interval '5 minutes', ?, 'manual' FROM generate_series(0, ? - 1) i",
+                business, client, from, from, status, n);
+    }
+
     private static void limit(MvcResult result) throws Exception {
         JsonNode json = error(result, 429, "BOOKING_LIMIT_REACHED");
         assertThat(json.has("details")).isFalse();
