@@ -188,9 +188,20 @@ public class SlugService implements SlugAutoRegeneration {
         if (reserved.contains(slug) || reservedPrefixes.stream().anyMatch(slug::startsWith)) {
             return true;
         }
+        return containsBrandToken(slug);
+    }
+
+    /**
+     * D-78, D-79 for any text: the slug, and the master's {@code displayName} (TECH-17). The text is folded
+     * ({@link TextFold}) and split into words at every run of characters other than {@code [a-z0-9]}; for a slug that is
+     * exactly the split at {@code -}.
+     */
+    public static boolean containsBrandToken(String text) {
         // Skeleton (Leyla F-1): look-alike digits as letters; 1 is tried both as i and as l.
-        String skeleton = slug.replace('0', 'o').replace('3', 'e').replace('4', 'a').replace('5', 's');
-        return hasBrandToken(skeleton.replace('1', 'i').split("-")) || hasBrandToken(skeleton.replace('1', 'l').split("-"));
+        String skeleton = TextFold.fold(text).replace('0', 'o').replace('3', 'e').replace('4', 'a').replace('5', 's')
+                .replaceAll("^[^a-z0-9]+", "");
+        return hasBrandToken(skeleton.replace('1', 'i').split("[^a-z0-9]+"))
+                || hasBrandToken(skeleton.replace('1', 'l').split("[^a-z0-9]+"));
     }
 
     /**

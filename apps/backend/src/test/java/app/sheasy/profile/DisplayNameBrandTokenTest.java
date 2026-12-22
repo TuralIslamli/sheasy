@@ -1,0 +1,25 @@
+package app.sheasy.profile;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+/** TECH-17: the slug brand-token rule (D-78, D-79) applied to a display name. No Spring context. */
+class DisplayNameBrandTokenTest {
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Kapital Bank", "kapital bank", "Sheasy Support", "Official Sheasy", "Bir Bank", "BirPay", "Bir-Pay",
+            "Kapital Banka", "Akapital Bank", "S.h.e.a.s.y", "She'asy", "Шеасы", "Sheаsy", "KAPİTAL BANK", "Kapital  Bank",
+            "Aynur Sheasy"})
+    void brandNamesAreReserved(String name) {
+        assertThat(SlugService.containsBrandToken(name)).as(name).isTrue();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Lash Easy", "Polish Easy", "Brow Lash Easy", "Ayshe Asya", "Sabir Payizova", "Sabir Bank",
+            "Kebir Bank", "Kapital", "Aynur", "Səbinə Bank", "Akapital Banka"})
+    void lookAlikesAndAcceptedRiskAreAllowed(String name) {
+        assertThat(SlugService.containsBrandToken(name)).as(name).isFalse();
+    }
+}
