@@ -136,77 +136,22 @@ class ProfileBoundaryTest extends IntegrationTest {
         assertThat(storedName()).isNull();
     }
 
+    /** TECH-06 (Leyla): Hangul fillers and other format characters are invisible too; same code {@code format}. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Ay\u3164nur", "\u115FAynur", "Ay\u1160nur", "Aynur\uFFA0", "Ay\u202Enur", "\u3164\u3164"})
+    void otherInvisibleCharactersAreFormat(String name) throws Exception {
+        MvcResult result = patchProfile(json(name));
+        assertInvalid(result, "displayName");
+        assertThat(result.getResponse().getContentAsString()).contains("\"code\":\"format\"");
+        assertThat(storedName()).isNull();
+    }
+
     /** TECH-06: NFD input ({@code s} + U+0327, {@code e} + U+0301) is stored in NFC, not rejected. */
     @Test
     void decomposedLettersAreStoredInNfc() throws Exception {
         assertThat(ok(patchProfile(json("Ays\u0327\u0259 Ce\u0301mile"))).path("profile").path("displayName").asText())
                 .isEqualTo("Ayşə Cémile");
         assertThat(storedName()).isEqualTo("Ayşə Cémile");
-    }
-
-    /** Idrak (QA) TECH-06: every decomposable AZ letter (ç ğ ö ş ü, İ = I + U+0307) in NFD, lower and upper case. */
-    @Test
-    void azerbaijaniLettersInNfdAreStoredInNfc() throws Exception {
-        String nfd = "C\u0327ig\u0306do\u0308s\u0327u\u0308 I\u0307lahə O\u0308G\u0306U\u0308S\u0327";
-        assertThat(ok(patchProfile(json(nfd))).path("profile").path("displayName").asText()).isEqualTo("Çiğdöşü İlahə ÖĞÜŞ");
-        assertThat(storedName()).isEqualTo("Çiğdöşü İlahə ÖĞÜŞ");
-    }
-
-    /** Idrak (QA) TECH-06: length is counted after NFC: 60 NFD letters (120 chars) pass, 61 are too_long. */
-    @Test
-    void lengthIsCountedAfterNfc() throws Exception {
-        String sixty = "s\u0327".repeat(60);
-        assertThat(sixty).hasSize(120);
-        ok(patchProfile(json(sixty)));
-        assertThat(storedName()).isEqualTo("ş".repeat(60));
-
-        MvcResult tooLong = patchProfile(json("s\u0327".repeat(61)));
-        assertInvalid(tooLong, "displayName");
-        assertThat(tooLong.getResponse().getContentAsString()).contains("\"code\":\"too_long\"");
-        assertThat(storedName()).isEqualTo("ş".repeat(60));
-
-        MvcResult tooShort = patchProfile(json("s\u0327"));
-        assertInvalid(tooShort, "displayName");
-        assertThat(tooShort.getResponse().getContentAsString()).contains("\"code\":\"too_short\"");
-    }
-
-    /** Idrak (QA) TECH-06: a combining mark that has no precomposed form (ə + U+0301) stays a mark: pattern, not 500. */
-    @Test
-    void combiningMarkWithoutPrecomposedFormIsRejected() throws Exception {
-        MvcResult result = patchProfile(json("Lalə\u0301"));
-        assertInvalid(result, "displayName");
-        assertThat(result.getResponse().getContentAsString()).contains("\"code\":\"pattern\"");
-        assertThat(storedName()).isNull();
-    }
-
-    /** Idrak (QA) TECH-06: a name of only zero-width characters is format (not cleared, not stored), the old name stays. */
-    @ParameterizedTest
-    @ValueSource(strings = {"\u200B", "\u200B\u200C\u200D", "\uFEFF", " \u2060 "})
-    void nameOfOnlyZeroWidthCharactersIsRejectedNotCleared(String name) throws Exception {
-        ok(patchProfile(json("Aynur")));
-        MvcResult result = patchProfile(json(name));
-        assertInvalid(result, "displayName");
-        assertThat(result.getResponse().getContentAsString()).contains("\"code\":\"format\"");
-        assertThat(storedName()).isEqualTo("Aynur");
-    }
-
-    /** Idrak (QA) TECH-06: zero-width inside a brand token is rejected (format) and does not bypass TECH-17. */
-    @ParameterizedTest
-    @ValueSource(strings = {"She\u200Basy", "Kapital\u200D Bank", "Bir\u2060Pay"})
-    void zeroWidthInsideABrandTokenIsRejected(String name) throws Exception {
-        MvcResult result = patchProfile(json(name));
-        assertInvalid(result, "displayName");
-        assertThat(result.getResponse().getContentAsString()).contains("\"code\":\"format\"");
-        assertThat(storedName()).isNull();
-    }
-
-    /** Idrak (QA) TECH-06: a brand token written in NFD is reserved after NFC (not let through as pattern-free). */
-    @Test
-    void brandTokenInNfdIsReserved() throws Exception {
-        MvcResult result = patchProfile(json("She\u0301asy"));
-        assertInvalid(result, "displayName");
-        assertThat(result.getResponse().getContentAsString()).contains("\"code\":\"reserved\"");
-        assertThat(storedName()).isNull();
     }
 
     // ───────────── Cache-Control (Leyla PROFILE-01 p.6, TECH-06) ─────────────

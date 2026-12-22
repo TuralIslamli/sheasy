@@ -2020,7 +2020,7 @@ components:
           type: string
           nullable: true
           maxLength: 60
-          description: "2–60 chars after trim; letters, spaces, - ' . ; null or empty clears. A brand token (same rule as the slug, TECH-17) → 400 VALIDATION_ERROR {field: displayName, code: reserved}; checked only when the name is set. Normalized to NFC first; a zero-width character (U+200B–U+200D, U+2060, U+FEFF) → 400 VALIDATION_ERROR {field: displayName, code: format} (TECH-06)."
+          description: "2–60 chars after trim; letters, spaces, - ' . ; null or empty clears. A brand token (same rule as the slug, TECH-17) → 400 VALIDATION_ERROR {field: displayName, code: reserved}; checked only when the name is set. Normalized to NFC first; an invisible character (any Unicode format character Cf, e.g. U+200B–U+200D, U+2060, U+FEFF, and the Hangul fillers U+115F, U+1160, U+3164, U+FFA0) → 400 VALIDATION_ERROR {field: displayName, code: format}; brand look-alikes (Cyrillic/Greek letters that look Latin) count as the brand (TECH-06)."
         contactPhone:
           type: string
           nullable: true

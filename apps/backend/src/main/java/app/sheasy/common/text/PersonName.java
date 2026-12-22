@@ -19,8 +19,14 @@ public final class PersonName {
         return WHITESPACE.matcher(raw).replaceAll(" ").strip().replaceAll("[\u2018\u2019\u02BC]", "'");
     }
 
-    /** @return {@code null} when the normalized name is valid, else the error code ({@code too_short, too_long, pattern}) */
+    /**
+     * @return {@code null} when the normalized name is valid, else the error code ({@code format} for an invisible
+     *         character (TECH-06, {@link ControlCharacters#invisiblePresent}), {@code too_short, too_long, pattern})
+     */
     public static String violation(String normalized) {
+        if (ControlCharacters.invisiblePresent(normalized)) {
+            return "format";
+        }
         int length = normalized.codePointCount(0, normalized.length());
         if (length < 2) {
             return "too_short";

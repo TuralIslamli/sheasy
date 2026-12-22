@@ -21,11 +21,12 @@ public final class ControlCharacters {
     }
 
     /**
-     * TECH-06: zero-width characters (U+200B–U+200D, U+2060, U+FEFF) are invisible in a name, so the master's
-     * {@code displayName} rejects them with the same {@code format} code. Not applied to every string: U+200D joins emoji
-     * in notes.
+     * TECH-06 (Leyla): characters that print as nothing in a name: every format character (Unicode {@code Cf}: zero-width
+     * U+200B–U+200D, U+2060, U+FEFF, bidi marks, soft hyphen…) and the Hangul fillers U+115F, U+1160, U+3164, U+FFA0
+     * (letters by category). Names only: U+200D joins emoji in notes, so it is not rejected in every string.
      */
-    public static boolean zeroWidthPresent(String text) {
-        return text.chars().anyMatch(c -> (c >= '\u200B' && c <= '\u200D') || c == '\u2060' || c == '\uFEFF');
+    public static boolean invisiblePresent(String text) {
+        return text.codePoints().anyMatch(c -> Character.getType(c) == Character.FORMAT
+                || c == 0x115F || c == 0x1160 || c == 0x3164 || c == 0xFFA0);
     }
 }

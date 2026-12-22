@@ -250,6 +250,18 @@ class ClientBoundaryTest extends ClientsTestBase {
                 .isEqualTo("line 1\r\nline 2\tend");
     }
 
+    /** TECH-06: client names reject invisible characters like the master's name; notes keep U+200D (emoji sequences). */
+    @Test
+    void invisibleCharactersInNameAre400ButZwjEmojiInNotesIsKept() throws Exception {
+        UUID id = client(business, "Leyla", null, Instant.now());
+
+        assertInvalid(patchClient(id, "{\"name\":\"Ley\\u200Bla\"}"), "name");
+        assertInvalid(patchClient(id, "{\"name\":\"Ley\\u3164la\"}"), "name");
+        String family = "\uD83D\uDC69\u200D\uD83D\uDC67"; // 👩‍👧
+        assertThat(ok(patchClient(id, "{\"notes\":" + json(family) + "}"), "Client").path("notes").asText()).isEqualTo(family);
+        assertThat(jdbc.queryForObject("SELECT name FROM clients WHERE id = ?", String.class, id)).isEqualTo("Leyla");
+    }
+
     // ───────────── list ─────────────
 
     /** Rule 4 tie-break «name asc»: an Azerbaijani master expects alphabetical order regardless of case. */
