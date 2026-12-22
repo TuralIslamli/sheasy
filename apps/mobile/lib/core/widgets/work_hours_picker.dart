@@ -204,6 +204,7 @@ class _WorkHoursPickerState extends State<WorkHoursPicker> {
       return Expanded(
         child: Semantics(
           button: true,
+          enabled: widget.enabled,
           // The block name tells the two «Başlama» apart.
           label: '$block, ${caption.toLowerCase()} ${WorkHours.hhmm(minutes)}',
           excludeSemantics: true,
@@ -408,7 +409,9 @@ class _DayChip extends StatelessWidget {
     final t = context.tokens;
     return Semantics(
       button: true,
-      toggled: selected,
+      // Not `toggled`: that is a switch, and the state must be «selected».
+      enabled: onTap != null,
+      selected: selected,
       label: semanticLabel,
       excludeSemantics: true,
       onTap: onTap,

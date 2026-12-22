@@ -63,7 +63,7 @@ For Leyla: (1) iOS `selectPhoneNumber` also returns **all** numbers of the chose
 1. **Button.** Text button «Kontaktlardan seç» (`appt_pick_contact`) with a contacts icon, min height 44, directly under the client search field, visible only in the search state (no client chosen). Hidden on web (not a target) — mobile only. Same for Free and Pro (D-45).
 2. **Picker call.** Only `selectPhoneNumber()` (one person + one number). No `selectContact()`/`selectContacts()`, no multi-select, no import. While the picker is open the button is disabled (a second tap does nothing).
 3. **Cancel.** `null` result → no change, no message.
-4. **Picker failure.** `PlatformException` (for example Android `intent_error` when no contacts app exists) → snackbar `contacts_pick_error`; form unchanged.
+4. **Picker failure.** `PlatformException` (for example Android `intent_error` when no contacts app exists) → error line `contacts_pick_error` (icon + text, live region) right under «Kontaktlardan seç», inside the form sheet; form unchanged. Not a snackbar: a snackbar is drawn under the open sheet (ACC-D1, `b2ac51e`). The line disappears at the next tap on the button and when the search text changes.
 5. **Name.** `fullName` trimmed, inner whitespace collapsed to one space, cut to the first 60 characters (UI-26 name limit). `null`/empty → name field empty; the existing rule then asks for it on save (`err_appt_client`, name 2–60).
 6. **Phone normalisation** `azPhoneFromContact(raw) → String? (9 digits)`:
    - Remove spaces, `-`, `(`, `)`, `.` and Unicode direction marks; keep digits and one leading `+`. Any other character (letters, `*`, `#`, `,`, `;`, `/`) → invalid.
@@ -117,7 +117,7 @@ Format Given / When / Then. Picker results are faked through the plugin's platfo
 - [ ] AC-C10 Given the button was tapped and the picker is open, When it is tapped again, Then `selectPhoneNumber` is called once.
 
 **Error handling**
-- [ ] AC-E1 Given the plugin throws `PlatformException(code: "intent_error")`, Then the snackbar `contacts_pick_error` is shown and the form is unchanged.
+- [ ] AC-E1 Given the plugin throws `PlatformException(code: "intent_error")`, Then the error line `contacts_pick_error` is shown under «Kontaktlardan seç» inside the sheet, no snackbar is shown, and the form is unchanged; When the master types in the search field, Then the line disappears.
 - [ ] AC-E2 Given a pick produced `NewClient` and save fails with `err_network`, Then the form stays open with the prefilled values (existing UI-26 behaviour).
 
 **Security / privacy**

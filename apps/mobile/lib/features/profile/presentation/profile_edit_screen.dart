@@ -174,8 +174,10 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
           );
       ref.invalidate(meProvider); // the Settings card and the Home header
       if (mounted) Navigator.of(context).pop();
-    } on ApiError catch (e) {
+    } catch (error) {
       if (!mounted) return;
+      // The form cannot be left while saving: any failure must unlock it.
+      final e = error is ApiError ? error : const ApiError(ApiError.unknown);
       final fields = e.fieldErrors;
       setState(() {
         _saving = false;
@@ -239,13 +241,14 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     final phoneComplete = _digits.length == 9 && phoneError == null;
 
     return PopScope(
-      canPop: !(_nameChanged ||
+      canPop: !(_saving ||
+          _nameChanged ||
           _phoneChanged ||
           _addressChanged ||
           _publicChanged ||
           _sectorsChanged),
       onPopInvokedWithResult: (didPop, _) async {
-        if (didPop) return;
+        if (didPop || _saving) return;
         if (await confirmUnsaved(context) && context.mounted) Navigator.of(context).pop();
       },
       child: Scaffold(

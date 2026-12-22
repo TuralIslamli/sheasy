@@ -221,7 +221,9 @@ class DayChip extends StatelessWidget {
             : t.borderStrong;
     return Semantics(
       button: true,
-      toggled: selected,
+      // Not `toggled`: that is a switch, and the state must be «selected».
+      enabled: onTap != null,
+      selected: selected,
       label: error ? '$semanticLabel, ${AppLocalizations.of(context).wh_chip_not_fit}' : semanticLabel,
       excludeSemantics: true,
       onTap: onTap,

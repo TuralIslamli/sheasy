@@ -11,6 +11,7 @@ import 'package:sheasy/features/online_booking/presentation/widgets/readiness_ch
 import 'package:sheasy/features/online_booking/presentation/widgets/share_link_card.dart';
 
 import '../../core/api/fake_backend.dart';
+import '../../core/widgets/unsaved_close.dart';
 import 'online_booking_harness.dart';
 
 void main() {
@@ -199,6 +200,74 @@ void main() {
       final saveButton = tester.widget<FilledButton>(
           find.widgetWithText(FilledButton, 'Saxla'));
       expect(saveButton.onPressed, isNotNull);
+    });
+  });
+
+  // TECH-64 M-5 (D-156): the slug sheet asks before the typed address is lost.
+  group('SlugEditSheet unsaved —', () {
+    const confirm = 'Dəyişikliklər saxlanılmasın?';
+    const title = 'Linki dəyiş';
+
+    Future<FakeBackend> open(WidgetTester tester) async {
+      final fake = bookingBackend(meInitial: readyMe);
+      await pumpBookingScreen(tester, fake);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('slug_edit_btn')));
+      await tester.pumpAndSettle();
+      return fake;
+    }
+
+    Future<void> type(WidgetTester tester, String v) async {
+      await tester.enterText(find.byType(TextField), v);
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+    }
+
+    for (final (way, close) in sheetCloseWays) {
+      testWidgets('changed → $way asks; «Saxlama» drops without a request',
+          (tester) async {
+        final fake = await open(tester);
+        await type(tester, 'yeni-link');
+        await close(tester);
+        await tester.pumpAndSettle();
+        expect(find.text(confirm), findsOneWidget);
+        await tester.tap(find.text('Geri'));
+        await tester.pumpAndSettle();
+        expect(find.text('yeni-link'), findsOneWidget);
+        await close(tester);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Saxlama'));
+        await tester.pumpAndSettle();
+        expect(find.text(title), findsNothing);
+        expect(fake.requests.where((r) => r.method == 'PUT'), isEmpty);
+      });
+
+      testWidgets('back to the current address → $way closes at once',
+          (tester) async {
+        await open(tester);
+        await type(tester, 'yeni-link');
+        await type(tester, readyMe.profile.slug);
+        await close(tester);
+        await tester.pumpAndSettle();
+        expect(find.text(confirm), findsNothing);
+        expect(find.text(title), findsNothing);
+      });
+    }
+
+    testWidgets('a swipe down does not close', (tester) async {
+      await open(tester);
+      await swipeDown(tester, find.text(title));
+      await tester.pumpAndSettle();
+      expect(find.text(title), findsOneWidget);
+    });
+
+    testWidgets('a successful save closes without asking', (tester) async {
+      await open(tester);
+      await type(tester, 'yeni-link');
+      await tester.tap(find.text('Saxla'));
+      await tester.pumpAndSettle();
+      expect(find.text(confirm), findsNothing);
+      expect(find.text(title), findsNothing);
     });
   });
 

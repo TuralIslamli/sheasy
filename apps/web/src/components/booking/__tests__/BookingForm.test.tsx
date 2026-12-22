@@ -17,7 +17,7 @@ function setup(
   props: Partial<React.ComponentProps<typeof BookingForm>> = {},
 ) {
   const onSubmit = jest.fn();
-  renderWithIntl(
+  const { unmount } = renderWithIntl(
     <BookingForm
       service={service}
       slot={slot}
@@ -31,7 +31,7 @@ function setup(
       {...props}
     />,
   );
-  return { onSubmit };
+  return { onSubmit, unmount };
 }
 
 describe('BookingForm', () => {
@@ -149,6 +149,10 @@ describe('BookingForm', () => {
 
   it('disabled CTA says what is missing', async () => {
     setup();
+    // The first missing thing in field order (D-176).
+    expect(screen.getByText('Adınızı yazın')).toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText('Adınız'), 'Aysel');
     expect(
       screen.getByText('Telefon nömrəsini yazın və razılığı qeyd edin'),
     ).toBeInTheDocument();
@@ -158,6 +162,26 @@ describe('BookingForm', () => {
 
     await userEvent.click(screen.getByRole('checkbox'));
     expect(screen.queryByText('Razılığı qeyd edin')).not.toBeInTheDocument();
+  });
+
+  it('hint: a wrong name, then only the phone missing', () => {
+    const draft = { name: 'A', national: '501234567', consent: true };
+    const { unmount } = setup({ draft });
+    expect(screen.getByText('Adınızı düzgün daxil edin')).toBeInTheDocument();
+    unmount();
+    setup({ draft: { ...draft, name: 'Aysel', national: '' } });
+    expect(screen.getByText('Telefon nömrəsini yazın')).toBeInTheDocument();
+  });
+
+  it.each([
+    { submitting: true },
+    { banner: 'limit' },
+    { banner: 'unavailable' },
+    { banner: 'maybe_booked' },
+    { banner: 'rejected' },
+  ] as const)('no hint with %p', (props) => {
+    setup(props);
+    expect(screen.queryByText('Adınızı yazın')).not.toBeInTheDocument();
   });
 
   it('summary line uses text-primary (AA on surfaceRaised)', () => {

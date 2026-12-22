@@ -26,7 +26,8 @@ class DateRangePicker extends StatefulWidget {
   final DateTime end;
   final DateTime minDate;
   final DateTime maxDate;
-  final ValueChanged<DateTime> onTap;
+  /// Null while the owner is saving: the days are announced as unavailable.
+  final ValueChanged<DateTime>? onTap;
 
   @override
   State<DateRangePicker> createState() => _DateRangePickerState();
@@ -116,14 +117,17 @@ class _DateRangePickerState extends State<DateRangePicker> {
     final edge = isStart || isEnd;
     final inRange = !d.isBefore(widget.start) && !d.isAfter(widget.end);
     final isToday = d == widget.today;
+    final onTap = widget.onTap;
+    final tap = enabled && onTap != null ? () => onTap(d) : null;
     return Semantics(
       button: true,
-      enabled: enabled,
+      enabled: tap != null,
       selected: inRange,
       label: labels.dayMonth(d),
       excludeSemantics: true,
+      onTap: tap,
       child: InkWell(
-        onTap: enabled ? () => widget.onTap(d) : null,
+        onTap: tap,
         child: Container(
           height: AppSize.touchTargetMin,
           color: inRange && !edge ? t.bgAccentSubtle : null,

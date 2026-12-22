@@ -2,12 +2,13 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import userEvent from '@testing-library/user-event';
 import { renderWithIntl } from '@/test-utils/render';
-import { BookingFlow, resolveStep } from '../BookingFlow';
+import { BookingFlow, drafts, resolveStep } from '../BookingFlow';
 import { todayInBaku } from '../dates';
 import { ApiError } from '@/lib/api-client';
 import type { PublicMaster } from '@/lib/types';
 import az from '../../../../messages/az.json';
 import ru from '../../../../messages/ru.json';
+import en from '../../../../messages/en.json';
 
 // Mirrors the App Router: useSearchParams follows pushState/replaceState and
 // back/forward (jsdom fires no event on push/replace, so we emit one).
@@ -129,6 +130,7 @@ describe('BookingFlow', () => {
     fetchSlots.mockReset();
     createBooking.mockReset();
     fetchMaster.mockReset();
+    drafts.clear();
     sessionStorage.clear();
     window.history.pushState({}, '', '/az/aynur-nails');
   });
@@ -781,6 +783,7 @@ describe('BookingFlow', () => {
       expect(stored).not.toMatch(/501234567|Aynur/);
 
       first.unmount();
+      drafts.clear(); // a reload drops the page memory
       renderWithIntl(<BookingFlow master={master} />);
       await fillAndSubmit();
 
@@ -795,6 +798,7 @@ describe('BookingFlow', () => {
         .mockRejectedValueOnce(new ApiError(409, 'SLOT_UNAVAILABLE'));
       const first = await firstAttempt();
       first.unmount();
+      drafts.clear(); // a reload drops the page memory
       renderWithIntl(<BookingFlow master={master} />);
       await fillAndSubmit('551234567');
       await userEvent.click(await screen.findByRole('button', { name: 'Yenidən cəhd et' }));
@@ -864,6 +868,7 @@ describe('BookingFlow', () => {
         .mockResolvedValueOnce(confirmed);
       const first = await firstAttempt();
       first.unmount();
+      drafts.clear(); // a reload drops the page memory
       renderWithIntl(<BookingFlow master={master} />);
       await fillAndSubmit();
       await userEvent.click(await screen.findByRole('button', { name: 'Yenidən cəhd et' }));
@@ -880,6 +885,7 @@ describe('BookingFlow', () => {
         .mockRejectedValueOnce(new ApiError(409, 'SLOT_UNAVAILABLE'));
       const first = await firstAttempt();
       first.unmount();
+      drafts.clear(); // a reload drops the page memory
       window.history.pushState({}, '', '/az/other');
 
       renderWithIntl(<BookingFlow master={{ ...master, slug: 'other' }} />);
@@ -964,7 +970,7 @@ describe('BookingFlow', () => {
     await openForm();
     await fillAndSubmit(undefined, name);
 
-    expect(await screen.findByText(text)).toBeInTheDocument();
+    expect(await screen.findByText(text, { selector: '[role=alert]' })).toBeInTheDocument();
     expect(screen.getByLabelText('Adınız')).toHaveAttribute(
       'aria-invalid',
       'true',
@@ -990,7 +996,7 @@ describe('BookingFlow', () => {
     );
     await openForm();
     await fillAndSubmit();
-    await screen.findByText('Adınızı düzgün daxil edin');
+    await screen.findByText('Adınızı düzgün daxil edin', { selector: '[role=alert]' });
 
     window.history.back();
     await userEvent.click(await screen.findByRole('option', { name: '12:00' }));
@@ -1037,12 +1043,12 @@ describe('BookingFlow', () => {
       await openForm();
       await fillAndSubmit(undefined, 'WWW.salon');
 
-      expect(await screen.findByText(FORMAT)).toBeInTheDocument();
-      expect(screen.getByText(PHONE)).toBeInTheDocument();
+      expect(await screen.findByText(FORMAT, { selector: '[role=alert]' })).toBeInTheDocument();
+      expect(screen.getByText(PHONE, { selector: '[role=alert]' })).toBeInTheDocument();
 
       await userEvent.type(screen.getByLabelText('Adınız'), 'a');
       expect(screen.queryByText(FORMAT)).not.toBeInTheDocument();
-      expect(screen.getByText(PHONE)).toBeInTheDocument();
+      expect(screen.getByText(PHONE, { selector: '[role=alert]' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: CTA })).toBeDisabled();
     });
 
@@ -1051,7 +1057,7 @@ describe('BookingFlow', () => {
       createBooking.mockReturnValue(new Promise(() => {}));
       await openForm();
       await fillAndSubmit(undefined, 'leyla@salon');
-      await screen.findByText(FORMAT);
+      await screen.findByText(FORMAT, { selector: '[role=alert]' });
 
       await userEvent.clear(screen.getByLabelText('Adınız'));
       await userEvent.type(screen.getByLabelText('Adınız'), 'Leyla');
@@ -1067,7 +1073,7 @@ describe('BookingFlow', () => {
       createBooking.mockRejectedValue(invalid(nameFormat));
       await openForm();
       await fillAndSubmit(undefined, 'leyla@salon');
-      await screen.findByText(FORMAT);
+      await screen.findByText(FORMAT, { selector: '[role=alert]' });
 
       window.history.back();
       await screen.findByText('Vaxt seçin');
@@ -1207,6 +1213,258 @@ describe('BookingFlow', () => {
       );
       await settle();
       expect(window.location.pathname).toBe('/ru/aynur-nails');
+    });
+  });
+
+  describe('TECH-64 web tails', () => {
+    const CTA = 'Qeydiyyatı təsdiqlə';
+    const RETRY = 'Yenidən cəhd et';
+    const UNAVAILABLE = 'Usta hazırda online qeyd qəbul etmir';
+    const GENERIC = 'Xəta baş verdi. Yenidən cəhd edin';
+    const nameInput = () => screen.getByLabelText('Adınız');
+    const phoneInput = () => screen.getByLabelText('Telefon nömrəsi');
+    const keys = () => createBooking.mock.calls.map((c) => c[2]);
+    const view = (locale: 'az' | 'ru' | 'en', messages: object, slug = 'aynur-nails') =>
+      render(
+        <NextIntlClientProvider locale={locale} messages={messages as typeof az}>
+          <BookingFlow master={{ ...master, slug }} />
+        </NextIntlClientProvider>,
+      );
+    const expectForm = (name: string, phone: string, consent: boolean) => {
+      expect(nameInput()).toHaveValue(name);
+      expect(phoneInput()).toHaveValue(phone);
+      expect(screen.getByRole('checkbox')).toHaveAttribute('aria-checked', String(consent));
+    };
+    async function fill() {
+      await userEvent.type(nameInput(), 'Aysel');
+      await userEvent.type(phoneInput(), '501234567');
+      await userEvent.click(screen.getByRole('checkbox'));
+    }
+
+    beforeEach(() => fetchSlots.mockImplementation(slotsImpl));
+
+    it.each([
+      ['az', az, 'Qeyd alınmadı. Səhifəni yeniləyin və yenidən cəhd edin'],
+      ['ru', ru, 'Запись не прошла. Обновите страницу и попробуйте снова'],
+      ['en', en, "The booking didn't go through. Reload the page and try again"],
+    ] as const)('W-1: BOOKING_REJECTED in %s has its own text and no retry', async (l, m, text) => {
+      createBooking.mockRejectedValue(new ApiError(422, 'BOOKING_REJECTED'));
+      view(l, m);
+      await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
+      await userEvent.click(await screen.findByRole('option', { name: '12:00' }));
+      await userEvent.click(screen.getByRole('button', { name: m.steps.continue }));
+      await userEvent.type(await screen.findByLabelText(m.form.name), 'Aysel');
+      await userEvent.type(screen.getByLabelText(m.form.phone), '501234567');
+      await userEvent.click(screen.getByRole('checkbox'));
+      await userEvent.click(screen.getByRole('button', { name: m.form.cta }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(text);
+      expect(screen.queryByRole('button', { name: m.form.retry })).not.toBeInTheDocument();
+      expect(screen.getByRole('button', { name: m.form.cta })).toBeDisabled();
+      expect(screen.getByLabelText(m.form.name)).toHaveValue('Aysel');
+      expect(screen.getByLabelText(m.form.phone)).toHaveValue('50 123-45-67');
+      expect(screen.getByRole('checkbox')).toBeChecked();
+
+      // A reload restores the step without the banner; the next key is new.
+      const stored = JSON.parse(sessionStorage.getItem('sheasy:booking:aynur-nails:attempt')!);
+      expect(stored.unanswered).toBe(false);
+      expect(stored.key).not.toBe(keys()[0]);
+    });
+
+    it('W-2: VALIDATION_ERROR for the phone only', async () => {
+      createBooking.mockRejectedValue(
+        new ApiError(400, 'VALIDATION_ERROR', '', {
+          fields: [{ field: 'clientPhone', code: 'pattern' }],
+        }),
+      );
+      await openForm();
+      await fill();
+      await userEvent.click(screen.getByRole('button', { name: CTA }));
+
+      expect(await screen.findByRole('alert')).toHaveTextContent('Mobil nömrəni düzgün daxil edin');
+      expect(phoneInput()).toHaveAttribute('aria-invalid', 'true');
+      expect(screen.queryByText('Məlumatları yoxlayın və yenidən göndərin')).not.toBeInTheDocument();
+      expectForm('Aysel', '50 123-45-67', true);
+      expect(screen.getByRole('button', { name: CTA })).toBeDisabled();
+
+      await userEvent.type(phoneInput(), '{Backspace}8');
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      await userEvent.click(screen.getByRole('button', { name: CTA }));
+      await waitFor(() => expect(createBooking).toHaveBeenCalledTimes(2));
+      expect(createBooking.mock.calls[1][1].clientPhone).toBe('+994501234568');
+      expect(keys()[1]).not.toBe(keys()[0]);
+    });
+
+    it.each([
+      [
+        'a contact in the name',
+        new ApiError(400, 'VALIDATION_ERROR', '', { fields: [{ field: 'clientName', code: 'format' }] }),
+        'leyla@salon',
+        'Adda link, @ işarəsi və ya telefon nömrəsi olmamalıdır',
+      ],
+      ['PHONE_NOT_ALLOWED', new ApiError(400, 'PHONE_NOT_ALLOWED'), 'Aysel', 'Mobil nömrəni düzgün daxil edin'],
+    ])('W-3: the hint repeats the server field error: %s', async (_l, error, name, text) => {
+      createBooking.mockRejectedValue(error);
+      await openForm();
+      await fillAndSubmit(undefined, name);
+      // Under the field and under the disabled CTA.
+      await waitFor(() => expect(screen.getAllByText(text)).toHaveLength(2));
+    });
+
+    describe('W-4: the form is kept in page memory', () => {
+      it('Back and Forward, then «Dəyiş» and another time', async () => {
+        await openForm();
+        await fill();
+        window.history.back();
+        await screen.findByText('Vaxt seçin');
+        window.history.forward();
+        await screen.findByText('Məlumatlarınız');
+        expectForm('Aysel', '50 123-45-67', true);
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+
+        await userEvent.click(screen.getByRole('button', { name: 'Dəyiş' }));
+        await userEvent.click(await screen.findByRole('option', { name: '12:15' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Davam et' }));
+        await screen.findByText('Məlumatlarınız');
+        expectForm('Aysel', '50 123-45-67', true);
+      });
+
+      it('a language switch keeps it, storage and URL never get it', async () => {
+        const first = view('az', az);
+        await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
+        await userEvent.click(await screen.findByRole('option', { name: '12:00' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Davam et' }));
+        await screen.findByText('Məlumatlarınız');
+        await fill();
+        window.history.back();
+        await screen.findByText('Vaxt seçin');
+        window.history.forward();
+        await screen.findByText('Məlumatlarınız');
+
+        first.unmount();
+        window.history.replaceState(null, '', '/ru/aynur-nails?step=3');
+        view('ru', ru);
+        expect(screen.getByLabelText(ru.form.name)).toHaveValue('Aysel');
+        expect(screen.getByLabelText(ru.form.phone)).toHaveValue('50 123-45-67');
+        expect(screen.getByRole('checkbox')).toBeChecked();
+
+        const kept = decodeURIComponent(
+          JSON.stringify([
+            { ...sessionStorage },
+            { ...localStorage },
+            document.cookie,
+            window.location.href,
+            window.history.state,
+          ]),
+        );
+        expect(kept).toContain('s1'); // the selection is there, so the check is not empty
+        expect(kept).not.toMatch(/Aysel/);
+        expect(kept.replace(/[\s-]/g, '')).not.toMatch(/501234567|1234567/);
+      });
+
+      it('is empty for another master, and after a booking', async () => {
+        const first = view('az', az);
+        await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
+        await userEvent.click(await screen.findByRole('option', { name: '12:00' }));
+        await userEvent.click(screen.getByRole('button', { name: 'Davam et' }));
+        await screen.findByText('Məlumatlarınız');
+        await fill();
+        first.unmount();
+
+        const again = async (slug: string) => {
+          window.history.pushState(null, '', `/az/${slug}`);
+          const v = view('az', az, slug);
+          await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
+          await userEvent.click(await screen.findByRole('option', { name: '12:00' }));
+          await userEvent.click(screen.getByRole('button', { name: 'Davam et' }));
+          await screen.findByText('Məlumatlarınız');
+          return v;
+        };
+        const other = await again('other-master');
+        expectForm('', '', false);
+        other.unmount();
+
+        const back = await again('aynur-nails');
+        expectForm('Aysel', '50 123-45-67', true);
+        createBooking.mockResolvedValue({
+          bookingId: 'b1',
+          status: 'confirmed',
+          master: { displayName: 'Aynur', phoneNumber: '+994501234567' },
+          serviceName: 'Manikür',
+          durationMinutes: 45,
+          priceAmount: '30.00',
+          currency: 'AZN',
+          startsAt: '2026-12-01T08:00:00Z',
+          endsAt: '2026-12-01T08:45:00Z',
+          localDate: '2026-12-01',
+          localTime: '12:00',
+          clientName: 'Aysel',
+        });
+        await userEvent.click(screen.getByRole('button', { name: CTA }));
+        await screen.findByText('Qeydiyyatınız təsdiqləndi');
+        back.unmount();
+        await again('aynur-nails');
+        expectForm('', '', false);
+      });
+    });
+
+    describe('W-8: the master is gone or closed booking', () => {
+      it('step 3, 404 MASTER_NOT_FOUND', async () => {
+        createBooking.mockRejectedValue(new ApiError(404, 'MASTER_NOT_FOUND'));
+        await openForm();
+        await fill();
+        await userEvent.click(screen.getByRole('button', { name: CTA }));
+        expect(await screen.findByRole('alert')).toHaveTextContent(UNAVAILABLE);
+        expect(screen.queryByRole('button', { name: RETRY })).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: CTA })).toBeDisabled();
+        const stored = JSON.parse(sessionStorage.getItem('sheasy:booking:aynur-nails:attempt')!);
+        expect(stored.key).not.toBe(keys()[0]);
+      });
+
+      it.each([
+        ['404 MASTER_NOT_FOUND', new ApiError(404, 'MASTER_NOT_FOUND')],
+        ['409 BOOKING_UNAVAILABLE', new ApiError(409, 'BOOKING_UNAVAILABLE')],
+      ])('step 2, slots answer %s', async (_l, error) => {
+        // The first week is empty, the next one gets the answer: no request loop.
+        fetchSlots
+          .mockResolvedValueOnce({ days: [] })
+          .mockImplementation(async () => {
+            await new Promise((r) => setTimeout(r, 10)); // like a real network
+            throw error;
+          });
+        renderWithIntl(<BookingFlow master={master} />);
+        await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
+        expect(await screen.findByText(UNAVAILABLE)).toBeInTheDocument();
+        expect(screen.queryByText(GENERIC)).not.toBeInTheDocument();
+        expect(screen.queryByRole('button', { name: RETRY })).not.toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Davam et' })).toBeDisabled();
+        await act(() => new Promise((r) => setTimeout(r, 50)));
+        expect(fetchSlots.mock.calls.map((c) => c[2])).toHaveLength(2);
+      });
+
+      it('step 2: «Davam et» is off for a time picked before', async () => {
+        renderWithIntl(<BookingFlow master={master} />);
+        await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
+        await userEvent.click(await screen.findByRole('option', { name: '12:00' }));
+        expect(screen.getByRole('button', { name: 'Davam et' })).toBeEnabled();
+        fetchSlots.mockRejectedValue(new ApiError(404, 'MASTER_NOT_FOUND'));
+        const ribbon = screen.getByRole('listbox', { name: 'Vaxt seçin' });
+        await userEvent.click(ribbon.querySelectorAll('button')[12]);
+        expect(await screen.findByText(UNAVAILABLE)).toBeInTheDocument();
+        expect(screen.getByRole('button', { name: 'Davam et' })).toBeDisabled();
+      });
+
+      it.each([
+        ['a network error', new TypeError('Failed to fetch')],
+        ['a 502', new ApiError(502, 'INTERNAL_ERROR')],
+      ])('step 2, %s keeps the retry', async (_l, error) => {
+        fetchSlots.mockRejectedValueOnce(error);
+        renderWithIntl(<BookingFlow master={master} />);
+        await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
+        expect(await screen.findByText(GENERIC)).toBeInTheDocument();
+        await userEvent.click(screen.getByRole('button', { name: RETRY }));
+        expect(await screen.findByRole('option', { name: '12:00' })).toBeInTheDocument();
+      });
     });
   });
 });

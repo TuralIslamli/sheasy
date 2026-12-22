@@ -4,6 +4,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { isLocale } from '@/i18n/config';
 import { WEB_DOMAIN } from '@/lib/env';
 import { isLegalDoc, readLegal } from '@/lib/legal';
+import { generateMetadata as notFoundMetadata } from '../../not-found';
 import { LegalDocumentView } from '@/components/LegalDocumentView';
 
 interface PageParams {
@@ -17,7 +18,7 @@ export const dynamic = 'force-dynamic';
 
 export async function generateMetadata({ params }: PageParams): Promise<Metadata> {
   const { locale, doc } = await params;
-  if (!isLocale(locale) || !isLegalDoc(doc)) return {};
+  if (!isLocale(locale) || !isLegalDoc(doc)) return notFoundMetadata();
   const t = await getTranslations({ locale, namespace: 'legal' });
   return {
     title: `${t(doc)} — Sheasy`,

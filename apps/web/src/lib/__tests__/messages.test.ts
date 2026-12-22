@@ -11,6 +11,7 @@ it.each([
   expect(m.errors.maybe_booked).toEqual(expect.any(String));
   expect(m.errors.maybe_booked.length).toBeGreaterThan(0);
   expect(m.errors.service_unavailable.length).toBeGreaterThan(0);
+  expect(m.errors.rejected.length).toBeGreaterThan(0);
   expect(m.confirmation.confirmed_sub).toContain('<bdi>{name}</bdi>');
 });
 

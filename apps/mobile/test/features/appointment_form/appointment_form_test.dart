@@ -17,6 +17,7 @@ import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 
 import '../../core/api/fake_backend.dart';
+import '../../core/widgets/unsaved_close.dart';
 import '../auth/auth_harness.dart';
 import '../calendar/appointments_harness.dart' show appt;
 
@@ -130,6 +131,15 @@ List<Map> sent(FakeBackend f, String method) => [
       for (final r in f.requests)
         if (r.method == method && r.path.startsWith('/v1/appointments')) r.data as Map
     ];
+
+Future<void> enterPrice(WidgetTester tester, String price) async {
+  final field = find.descendant(
+      of: find.byWidgetPredicate((w) => w is LabeledTextField && w.label == 'Qiymət'),
+      matching: find.byType(TextField));
+  await tester.ensureVisible(field);
+  await tester.enterText(field, price);
+  await settle(tester, 2);
+}
 
 Future<void> tap(WidgetTester tester, Finder f) async {
   await tester.ensureVisible(f);
@@ -323,6 +333,7 @@ void main() {
         matching: find.byType(TextField));
     await tester.enterText(name, 'Saç boyama');
     await settle(tester, 2);
+    await enterPrice(tester, '20');
     final before = fake.count('/v1/services');
     await tap(tester, find.text('Saxla'));
 
@@ -351,6 +362,7 @@ void main() {
             matching: find.byType(TextField)),
         'Saç boyama');
     await settle(tester, 2);
+    await enterPrice(tester, '20');
     final before = fake.count('/v1/services');
     await tap(tester, find.text('Saxla'));
 
@@ -832,5 +844,102 @@ void main() {
     expect(find.text('MÜŞTƏRİ'), findsOneWidget);
     expect(find.text('XİDMƏT'), findsOneWidget);
     await drain(tester);
+  });
+
+  group('M-4: an empty price is an error', () {
+    const required_ = 'Qiymət daxil edin';
+    Finder price() => find.byWidgetPredicate(
+        (w) => w is LabeledTextField && w.label == 'Qiymət');
+    Finder priceInput() =>
+        find.descendant(of: price(), matching: find.byType(TextField));
+    bool saveOn(WidgetTester t) =>
+        t.widget<FilledButton>(find.widgetWithText(FilledButton, 'Saxla')).onPressed !=
+        null;
+    Appointment edited() => Appointment.fromApi(models.Appointment.fromJson(appt(
+        id: 'a1',
+        startsAt: '2026-12-03T08:00:00Z',
+        endsAt: '2026-12-03T08:45:00Z',
+        priceAmount: '30.00')));
+    Future<void> type(WidgetTester t, String v) async {
+      await t.ensureVisible(priceInput());
+      await t.enterText(priceInput(), v);
+      await settle(t, 2);
+    }
+
+    Future<void> leave(WidgetTester t) async {
+      FocusManager.instance.primaryFocus?.unfocus();
+      await settle(t, 2);
+    }
+
+    testWidgets('create: erased → nothing while typing; after leaving, error and no save',
+        (tester) async {
+      await pumpForm(tester, api());
+      expect(
+          find.byWidgetPredicate(
+              (w) => w is LabeledTextField && w.label == 'Şərh'),
+          findsOneWidget); // M-1
+      await pickLeyla(tester);
+      await tap(tester, find.text('Manikür'));
+      await type(tester, '');
+      expect(find.text(required_), findsNothing);
+      await leave(tester);
+      expect(find.text(required_), findsOneWidget);
+      expect(saveOn(tester), isFalse);
+      await drain(tester);
+    });
+
+    testWidgets('edit: erased → «Saxla» → no request, error under the field',
+        (tester) async {
+      final fake = api();
+      await pumpForm(tester, fake, appointment: edited());
+      await type(tester, '');
+      await tap(tester, find.text('Saxla'));
+      expect(find.text(required_), findsOneWidget);
+      expect(sent(fake, 'PATCH'), isEmpty);
+      expect(find.byType(AppointmentFormSheet), findsOneWidget);
+      await drain(tester);
+    });
+
+    for (final (name, close) in sheetCloseWays) {
+      testWidgets('edit: erased price is a change → $name asks', (tester) async {
+        await pumpForm(tester, api(), appointment: edited());
+        await type(tester, '');
+        // The client card has a «Bağla» of its own: take the header's ✕.
+        name == '✕' ? await tester.tap(find.byTooltip('Bağla').first) : await close(tester);
+        await settle(tester, 6);
+        expect(find.text('Dəyişikliklər saxlanılmasın?'), findsOneWidget);
+        await drain(tester);
+      });
+    }
+
+    testWidgets('edit: «0» → priceAmount 0.00', (tester) async {
+      final fake = api();
+      await pumpForm(tester, fake, appointment: edited());
+      await type(tester, '0');
+      await tap(tester, find.text('Saxla'));
+      expect(sent(fake, 'PATCH').single['priceAmount'], '0.00');
+      await drain(tester);
+    });
+
+    testWidgets('create with «Başqa xidmət»: price required, 0 allowed', (tester) async {
+      final fake = api();
+      await pumpForm(tester, fake);
+      await pickLeyla(tester);
+      await tap(tester, find.text('+ Başqa xidmət'));
+      await tester.enterText(
+          find.descendant(
+              of: find.byWidgetPredicate(
+        (w) => w is LabeledTextField && w.label == 'Xidmətin adı'),
+              matching: find.byType(TextField)),
+          'Saç boyama');
+      await settle(tester, 2);
+      await tap(tester, find.text('Saxla'));
+      expect(find.text(required_), findsOneWidget);
+      expect(sent(fake, 'POST'), isEmpty);
+      await type(tester, '0');
+      await tap(tester, find.text('Saxla'));
+      expect(sent(fake, 'POST').single['priceAmount'], '0.00');
+      await drain(tester);
+    });
   });
 }

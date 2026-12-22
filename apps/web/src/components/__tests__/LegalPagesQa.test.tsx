@@ -24,7 +24,10 @@ jest.mock('next/navigation', () => ({
 }));
 jest.mock('next-intl/server', () => ({
   setRequestLocale: jest.fn(),
-  getTranslations: async ({ locale }: { locale: 'az' | 'ru' | 'en' }) => {
+  getTranslations: async (arg: 'notFound' | { locale: 'az' | 'ru' | 'en' }) => {
+    // The 404 metadata passes no locale: next-intl takes it from the request.
+    if (arg === 'notFound') return (key: string) => az.notFound[key as keyof typeof az.notFound];
+    const { locale } = arg;
     const m = { az, ru, en }[locale].legal as Record<string, string>;
     return (key: string) => m[key];
   },
@@ -111,7 +114,9 @@ describe('legal route', () => {
     await expect(route().default({ params: Promise.resolve({ locale, doc }) })).rejects.toThrow(
       'NEXT_NOT_FOUND',
     );
-    await expect(route().generateMetadata({ params: Promise.resolve({ locale, doc }) })).resolves.toEqual({});
+    await expect(route().generateMetadata({ params: Promise.resolve({ locale, doc }) })).resolves.toEqual({
+      title: 'Səhifə tapılmadı — Sheasy',
+    });
   });
 
   it('is rendered per request (CSP nonce, D-48)', () => {

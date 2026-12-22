@@ -88,6 +88,7 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
     if (!_valid) return;
     setState(() {
       _busy = true;
+      _open = null; // the wheel would still change what is being saved
       _serverError = null;
     });
     try {
@@ -145,9 +146,9 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
 
     final dirty = _dirty;
     return PopScope(
-      canPop: !dirty,
+      canPop: !dirty && !_busy,
       onPopInvokedWithResult: (didPop, _) async {
-        if (didPop) return;
+        if (didPop || _busy) return;
         final discard = await confirmUnsaved(context);
         if (discard && context.mounted) Navigator.of(context).pop();
       },
@@ -170,10 +171,12 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
                       subtitle:
                           _day.isWorking ? null : l.wh_off_sub,
                       value: _day.isWorking,
-                      onChanged: (v) => setState(() {
-                        _day = _day.copyWith(isWorking: v);
-                        if (!v) _copyTo.clear();
-                      }),
+                      onChanged: _busy
+                          ? null
+                          : (v) => setState(() {
+                                _day = _day.copyWith(isWorking: v);
+                                if (!v) _copyTo.clear();
+                              }),
                       t: t,
                     ),
                     if (!_day.isWorking) ...[
@@ -195,9 +198,9 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
                         errorText: _day.hoursOrderValid
                             ? null
                             : l.err_hours_order,
-                        onToggleStart: () => setState(() => _open =
+                        onToggleStart: _busy ? null : () => setState(() => _open =
                             _open == TimePickerField.start ? null : TimePickerField.start),
-                        onToggleEnd: () => setState(() =>
+                        onToggleEnd: _busy ? null : () => setState(() =>
                             _open =
                                 _open == TimePickerField.end ? null : TimePickerField.end),
                         t: t,
@@ -221,9 +224,9 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
                       const SizedBox(height: AppSpace.s5),
                       _BreaksSection(
                         day: _day,
-                        onAdd: _addBreak,
-                        onEdit: _editBreak,
-                        onDelete: _deleteBreak,
+                        onAdd: _busy ? null : _addBreak,
+                        onEdit: _busy ? null : _editBreak,
+                        onDelete: _busy ? null : _deleteBreak,
                         t: t,
                         l: l,
                       ),
@@ -233,25 +236,28 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
                       _CopyToSection(
                         from: widget.weekdayIndex,
                         selected: _copyTo,
-                        onToggle: (i) => setState(() =>
-                            _copyTo.contains(i) ? _copyTo.remove(i) : _copyTo.add(i)),
+                        onToggle: _busy
+                            ? null
+                            : (i) => setState(() => _copyTo.contains(i)
+                                ? _copyTo.remove(i)
+                                : _copyTo.add(i)),
                         t: t,
                         l: l,
                       ),
-                      if (_serverError != null) ...[
-                        const SizedBox(height: AppSpace.s3),
-                        Row(children: [
-                          Icon(LucideIcons.circleAlert,
-                              size: AppSize.iconSm,
-                              color: t.statusError),
-                          const SizedBox(width: AppSpace.s1_5),
-                          Expanded(
-                            child: Text(_serverError!,
-                                style: AppTextStyles.labelSm()
-                                    .copyWith(color: t.statusError)),
-                          ),
-                        ]),
-                      ],
+                    ],
+                    if (_serverError != null) ...[
+                      const SizedBox(height: AppSpace.s3),
+                      Row(children: [
+                        Icon(LucideIcons.circleAlert,
+                            size: AppSize.iconSm,
+                            color: t.statusError),
+                        const SizedBox(width: AppSpace.s1_5),
+                        Expanded(
+                          child: Text(_serverError!,
+                              style: AppTextStyles.labelSm()
+                                  .copyWith(color: t.statusError)),
+                        ),
+                      ]),
                     ],
                   ],
                 ),
@@ -285,17 +291,21 @@ class _SwitchRow extends StatelessWidget {
   final String label;
   final String? subtitle;
   final bool value;
-  final ValueChanged<bool> onChanged;
+  final ValueChanged<bool>? onChanged;
   final AppTokens t;
 
   @override
   Widget build(BuildContext context) {
+    final change = onChanged;
+    final tap = change == null ? null : () => change(!value);
     return Semantics(
+      enabled: tap != null,
       toggled: value,
       label: label,
       excludeSemantics: true,
+      onTap: tap,
       child: InkWell(
-        onTap: () => onChanged(!value),
+        onTap: tap,
         child: ConstrainedBox(
           constraints:
               const BoxConstraints(minHeight: AppSize.touchTargetMin),
@@ -354,8 +364,9 @@ class TimePairSection extends StatelessWidget {
   final TimePickerField? openPicker;
   final bool hasError;
   final String? errorText;
-  final VoidCallback onToggleStart;
-  final VoidCallback onToggleEnd;
+  /// Null while saving.
+  final VoidCallback? onToggleStart;
+  final VoidCallback? onToggleEnd;
   final AppTokens t;
 
   @override
@@ -424,7 +435,7 @@ class _TimeCell extends StatelessWidget {
   final String value;
   final bool active;
   final bool hasError;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final AppTokens t;
 
   @override
@@ -437,8 +448,10 @@ class _TimeCell extends StatelessWidget {
     return Expanded(
       child: Semantics(
         button: true,
+        enabled: onTap != null,
         label: '$caption $value',
         excludeSemantics: true,
+        onTap: onTap,
         child: InkWell(
           borderRadius: BorderRadius.circular(AppRadius.lg),
           onTap: onTap,
@@ -486,7 +499,8 @@ class _CopyToSection extends StatelessWidget {
 
   final int from;
   final Set<int> selected;
-  final void Function(int) onToggle;
+  /// Null while saving.
+  final void Function(int)? onToggle;
   final AppTokens t;
   final AppLocalizations l;
 
@@ -511,7 +525,7 @@ class _CopyToSection extends StatelessWidget {
                 label: short[i],
                 semanticLabel: full[i],
                 selected: selected.contains(i),
-                onTap: () => onToggle(i),
+                onTap: onToggle == null ? null : () => onToggle!(i),
               ),
         ]),
       ],
@@ -530,9 +544,10 @@ class _BreaksSection extends StatelessWidget {
   });
 
   final DayState day;
-  final VoidCallback onAdd;
-  final void Function(int) onEdit;
-  final void Function(int) onDelete;
+  /// Null while saving.
+  final VoidCallback? onAdd;
+  final void Function(int)? onEdit;
+  final void Function(int)? onDelete;
   final AppTokens t;
   final AppLocalizations l;
 
@@ -550,8 +565,8 @@ class _BreaksSection extends StatelessWidget {
             breakItem: day.breaks[i],
             index: i,
             day: day,
-            onEdit: () => onEdit(i),
-            onDelete: () => onDelete(i),
+            onEdit: onEdit == null ? null : () => onEdit!(i),
+            onDelete: onDelete == null ? null : () => onDelete!(i),
             t: t,
             l: l,
           ),
@@ -595,8 +610,8 @@ class _BreakRow extends StatelessWidget {
   final WorkBreak breakItem;
   final int index;
   final DayState day;
-  final VoidCallback onEdit;
-  final VoidCallback onDelete;
+  final VoidCallback? onEdit;
+  final VoidCallback? onDelete;
   final AppTokens t;
   final AppLocalizations l;
 

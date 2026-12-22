@@ -69,6 +69,9 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
   final _notes = TextEditingController();
   _Open _open = _Open.none;
   bool _showErrors = false;
+
+  /// The price field was left: an empty one is shown as an error from now on.
+  bool _priceLeft = false;
   bool _busy = false;
   ApiError? _failure;
 
@@ -117,14 +120,22 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
   bool get _serviceOk =>
       _custom ? _serviceName.text.trim().isNotEmpty : _serviceId != null;
   String? get _priceApi => parseMoneyInput(_price.text);
-  bool get _priceOk => _price.text.trim().isEmpty || _priceApi != null;
+  bool get _priceEmpty => _price.text.trim().isEmpty;
+  bool get _priceOk => _priceEmpty || _priceApi != null;
+  // D-175: no price is an error (0 ₼ is typed), not shown while typing.
+  bool get _priceMissing => _priceEmpty && (_priceLeft || _showErrors);
   bool get _isEmpty =>
       _client == null && _serviceId == null && !_custom && _price.text.isEmpty;
   bool get _canSave =>
-      !_isEmpty && _priceOk && (!_showErrors || (_clientOk && _serviceOk));
+      !_isEmpty &&
+      _priceOk &&
+      !_priceMissing &&
+      (!_showErrors || (_clientOk && _serviceOk));
   bool get _dirty => switch (_orig) {
         null => !_isEmpty || _notes.text.trim().isNotEmpty,
-        final a => _client is! ExistingClient || _patchBody(a).isNotEmpty,
+        // A cleared price is not in the body, but it is unsaved input.
+        final a =>
+          _client is! ExistingClient || _priceEmpty || _patchBody(a).isNotEmpty,
       };
 
   void _clearField(String field) {
@@ -180,7 +191,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
   }
 
   Future<void> _save({bool allowOverlap = false}) async {
-    if (!_clientOk || !_serviceOk) {
+    if (!_clientOk || !_serviceOk || _priceEmpty) {
       setState(() => _showErrors = true);
       return;
     }
@@ -205,8 +216,10 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
       ref.read(calendarFocusDayProvider.notifier).state = saved.day;
       ref.read(mainTabIndexProvider.notifier).state = 1;
       if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
-    } on ApiError catch (e) {
+    } catch (error) {
       if (!mounted) return;
+      // The form cannot be left while saving: any failure must unlock it.
+      final e = error is ApiError ? error : const ApiError(ApiError.unknown);
       setState(() => _busy = false);
       if (e.code == 'APPOINTMENT_OVERLAP' && !allowOverlap) {
         if (await _confirmOverlap(e) && mounted) await _save(allowOverlap: true);
@@ -299,9 +312,9 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
     final serverName = _fieldErrors['client.name'];
 
     return PopScope(
-      canPop: !_dirty,
+      canPop: !_dirty && !_busy,
       onPopInvokedWithResult: (didPop, _) async {
-        if (didPop) return;
+        if (didPop || _busy) return;
         if (await confirmUnsaved(context) && context.mounted) Navigator.of(context).pop();
       },
       child: Padding(
@@ -426,11 +439,18 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                 ),
                 const SizedBox(width: AppSpace.s3),
                 Expanded(
-                  child: MoneyField(
-                    controller: _price,
-                    readOnly: _busy,
-                    invalid: !_priceOk || _fieldErrors.containsKey('priceAmount'),
-                    onChanged: (_) => setState(() => _clearField('priceAmount')),
+                  child: Focus(
+                    canRequestFocus: false,
+                    skipTraversal: true,
+                    onFocusChange: (focused) =>
+                        setState(() => _priceLeft = !focused),
+                    child: MoneyField(
+                      controller: _price,
+                      readOnly: _busy,
+                      invalid: !_priceOk || _fieldErrors.containsKey('priceAmount'),
+                      error: _priceMissing ? l.err_price_required : null,
+                      onChanged: (_) => setState(() => _clearField('priceAmount')),
+                    ),
                   ),
                 ),
               ]),

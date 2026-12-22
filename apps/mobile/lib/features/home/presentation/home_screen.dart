@@ -192,41 +192,11 @@ class _Content extends StatelessWidget {
       children: [
         if (async.hasError) ...[
           // The global strip already says why; this says what it means.
-          _StaleNotice(text: l10n.home_data_stale, onRetry: onRetry),
+          StaleNotice(onRetry: onRetry),
           const SizedBox(height: AppSpace.s4),
         ],
         _Loaded(all: all, today: today, now: now, range: range),
       ],
-    );
-  }
-}
-
-/// Shown above the last loaded data when a reload failed (e.g. offline).
-class _StaleNotice extends StatelessWidget {
-  final String text;
-  final VoidCallback onRetry;
-  const _StaleNotice({required this.text, required this.onRetry});
-
-  @override
-  Widget build(BuildContext context) {
-    final t = context.tokens;
-    return Container(
-      padding: const EdgeInsets.only(left: AppSpace.s4),
-      decoration: BoxDecoration(
-        color: t.bgSurfaceRaised,
-        borderRadius: BorderRadius.circular(AppRadius.md),
-      ),
-      child: Row(children: [
-        Icon(LucideIcons.cloudOff, size: AppSize.iconSm, color: t.textSecondary),
-        const SizedBox(width: AppSpace.s2),
-        Expanded(
-          child: Text(text,
-              style: AppTextStyles.bodySm().copyWith(color: t.textSecondary)),
-        ),
-        TextButton(
-            onPressed: onRetry,
-            child: Text(AppLocalizations.of(context).cal_retry)),
-      ]),
     );
   }
 }

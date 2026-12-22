@@ -30,7 +30,8 @@ public class UpdateProfileRequest {
     private static final int MAX_RAW_ADDRESS = 1000;
     // FB-11 rule 3: invisible marks (category Mn, so not in invisiblePresent); U+FE0F stays, emoji need it.
     private static final Pattern INVISIBLE_MARK = Pattern.compile("[\\u034F\\x{E0100}-\\x{E01EF}]");
-    private static final Pattern LETTER_OR_DIGIT = Pattern.compile("[\\p{L}\\p{N}]");
+    // U+13441, U+13442: letters by category, drawn blank (TECH-64, as in PersonName).
+    private static final Pattern LETTER_OR_DIGIT = Pattern.compile("[\\p{L}\\p{N}&&[^\\x{13441}\\x{13442}]]");
     // FB-11 rule 4: the address is on a public page, so no links, emails, phone or card numbers.
     private static final Pattern CONTACT = Pattern.compile("://|www\\.|@|\\p{Nd}(?:[\\s\\p{Pd}()]*\\p{Nd}){8,}",
             Pattern.CASE_INSENSITIVE);

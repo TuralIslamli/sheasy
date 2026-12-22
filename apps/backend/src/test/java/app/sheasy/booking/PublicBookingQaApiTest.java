@@ -23,6 +23,9 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpHeaders;
@@ -135,6 +138,35 @@ class PublicBookingQaApiTest extends BookingTestBase {
                 m.business(), phone);
         String id = created(book(m, body(m, WEDNESDAY_10, "Aysel Sukurova", phone))).path("bookingId").asText();
         assertThat(jdbc.queryForObject("SELECT booked_name FROM appointments WHERE id = ?::uuid", String.class, id)).isNull();
+    }
+
+    /** TECH-64 B-4: the stored name is compared in the same form as the entered one; it is not rewritten. */
+    @ParameterizedTest
+    @CsvSource({"Aygu\u0308n S\u0327u\u0308ku\u0308rova, Aygün Şükürova,", "Aygün  Şükürova, Aygün Şükürova,", "Mə\u2019sumə, Mə'sumə,",
+            "AYGÜN, aygun,", "Aygün, Leyla, Leyla"})
+    void bookedNameIsOnlyAReallyDifferentName(String stored, String entered, String bookedName) throws Exception {
+        Master m = master();
+        String phone = phone();
+        jdbc.update("INSERT INTO clients (id, business_id, name, phone_number) VALUES (?, ?, ?, ?)", UUID.randomUUID(),
+                m.business(), stored, phone);
+
+        created(book(m, body(m, WEDNESDAY_10, entered, phone)));
+
+        JsonNode item = master(m, get("/v1/appointments").param("from", "2026-12-02").param("to", "2026-12-02")).path("items").get(0);
+        assertThat(item.path("bookedName").asText(null)).isEqualTo(bookedName);
+        assertThat(item.path("client").path("name").asText()).isEqualTo(stored);
+    }
+
+    /** TECH-64 B-1, B-2: the master sees the emoji exactly as the client entered it. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Ana 🙂\u200D↔\uFE0F", "Ana 🏴\uDB40\uDC67\uDB40\uDC62\uDB40\uDC65\uDB40\uDC6E\uDB40\uDC67\uDB40\uDC7F"})
+    void joinedEmojiAndTagFlagReachTheMasterUnchanged(String name) throws Exception {
+        Master m = master();
+
+        created(book(m, body(m, WEDNESDAY_10, name, phone())));
+
+        JsonNode item = master(m, get("/v1/appointments").param("from", "2026-12-02").param("to", "2026-12-02")).path("items").get(0);
+        assertThat(item.path("client").path("name").asText()).isEqualTo(name);
     }
 
     // ───────────── validation ─────────────

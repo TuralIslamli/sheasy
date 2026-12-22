@@ -9,7 +9,7 @@ Mobile is on mocks (D-8). R1 needs a real backend; every feature screen depends 
 None (no UI). node ID = <TO_FILL_FROM_FIGMA_MCP> (n/a).
 
 ### Screen states
-- Global: offline banner «İnternet bağlantısı yoxdur» when requests fail with no connectivity; session expired → Sign-in screen (UI-21) with the last email pre-filled for the email flow (D-56).
+- Global: offline banner «İnternet bağlantısı yoxdur» when requests fail with no connectivity: only a connection error turns it on — every Dio error without a response except `receiveTimeout`, `sendTimeout`, `cancel` and `badCertificate` (these change nothing; the screen shows its own error). Any server response, of any status, turns it off. The «back online» reload (`onBackOnline`) runs once per real return: the banner was on and went off (TECH-64 M-10, `3bd18a8`). Session expired → Sign-in screen (UI-21) with the last email pre-filled for the email flow (D-56).
 
 ### Components
 - `ApiClient` (Dio): base URL from `--dart-define=API_BASE_URL` — host only, because OpenAPI paths already include `/v1` (production `https://api.sheasy.az`, local `http://localhost:8080`; D-47, D-87), timeouts 10 s connect / 20 s receive, `Accept-Language` = app locale, JSON.

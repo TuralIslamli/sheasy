@@ -232,7 +232,7 @@ Constraint `services_business_id_uq UNIQUE (business_id, id)`: target of the com
 No limit on the number of services (D-45).
 Booking readiness item `services`: no row with `is_active AND public_visible AND deleted_at IS NULL`.
 `V2__services_public_visible.sql`: `ADD COLUMN public_visible boolean NOT NULL DEFAULT true`, then `UPDATE services SET public_visible = false, is_active = true WHERE NOT is_active` (the mobile switch «Online qeyddə göstər» moved from `is_active` to `public_visible`).
-Find-or-create from an appointment (FB-05): at most 2 attempts of `INSERT … ON CONFLICT (business_id, lower(name)) WHERE deleted_at IS NULL DO NOTHING RETURNING id` → select by `lower(name)` (returns `Optional`, never throws on 0 rows); both empty → error, transaction rolled back. Same pattern as client find-or-create by phone.
+Find-or-create from an appointment (FB-05): at most 2 attempts of `INSERT … ON CONFLICT (business_id, az_fold(name)) WHERE deleted_at IS NULL DO NOTHING` (inserted when the update count is 1; the new service is active and hidden from the public page, D-107) → else `SELECT id … WHERE business_id = ? AND az_fold(name) = az_fold(?) AND deleted_at IS NULL` (returns `Optional`, never throws on 0 rows); both empty → error `500`, transaction rolled back. The comparison is `az_fold`, the same as the unique index above (D-70, TECH-07), so «Saç Boyama» finds «saç boyama» and «sac boyama». Same pattern as client find-or-create by phone.
 
 ## 8. `clients`
 

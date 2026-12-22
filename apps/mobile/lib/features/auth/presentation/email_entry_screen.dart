@@ -88,8 +88,11 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
     return switch (issue?.kind) {
       null => l.email_example,
       EmailIssueKind.empty => l.email_need_input,
-      EmailIssueKind.badChar => l.email_bad_char(
-          issue!.char!.trim().isEmpty ? l.email_char_space : issue.char!),
+      EmailIssueKind.badChar => issue!.char!.trim().isEmpty
+          ? l.email_bad_char(l.email_char_space)
+          : isInvisibleChar(issue.char!)
+              ? l.email_bad_char_invisible
+              : l.email_bad_char(issue.char!),
       EmailIssueKind.noAt => l.email_need_at,
       EmailIssueKind.manyAt => l.email_one_at,
       EmailIssueKind.noName => l.email_need_name,

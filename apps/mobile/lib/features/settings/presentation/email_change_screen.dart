@@ -65,6 +65,13 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
     });
   }
 
+  /// Anything that is not an [ApiError] (secure storage, an unexpected body).
+  /// Never logged: it may carry the address, the code or a token.
+  void _crash() => setState(() {
+        _busy = false;
+        _message = AppLocalizations.of(context).error_generic;
+      });
+
   void _toCode(_Step step, String challengeId, int resendIn) {
     _pin.clear();
     setState(() {
@@ -97,6 +104,8 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
       _toCode(_Step.currentCode, c.challengeId, c.resendAvailableInSeconds);
     } on ApiError catch (e) {
       if (mounted) _fail(e);
+    } catch (_) {
+      if (mounted) _crash();
     }
   }
 
@@ -114,6 +123,8 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
       _toCode(_Step.newCode, c.challengeId, c.resendAvailableInSeconds);
     } on ApiError catch (e) {
       if (mounted) _fail(e);
+    } catch (_) {
+      if (mounted) _crash();
     }
   }
 
@@ -126,6 +137,8 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
       _toCode(_Step.newCode, c.challengeId, c.resendAvailableInSeconds);
     } on ApiError catch (e) {
       if (mounted) _fail(e);
+    } catch (_) {
+      if (mounted) _crash();
     }
   }
 
@@ -156,16 +169,22 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
           );
       // The old tokens are dead: store the new pair before any other request.
       await store.replaceTokens(r.tokens);
-      await store.saveLastEmail(r.me.email);
+      try {
+        await store.saveLastEmail(r.me.email);
+      } catch (_) {} // only a pre-fill for the next sign-in; the change is done
       ref.invalidate(meProvider);
       messenger.showSnackBar(SnackBar(content: Text(l.email_changed_toast)));
       nav.pop();
     } on ApiError catch (e) {
       if (mounted) _fail(e);
+    } catch (_) {
+      if (mounted) _crash();
     }
   }
 
   void _back() {
+    // While confirming, leaving would let the success close one screen more.
+    if (_busy && _step == _Step.newCode) return;
     if (_step == _Step.newEmail) {
       Navigator.of(context).pop();
     } else {

@@ -76,7 +76,7 @@ Sequence diagram: `specs/release-1.md` §6.20.
 - [ ] Redis contains no `newEmail` after confirm or after both challenges expired (scan test).
 
 **API Contract**
-- [ ] Responses validate against `OtpChallengeResponse`, `EmailChangeConfirmResponse`, `ErrorResponse` (OpenAPI 0.5.0).
+- [ ] Responses validate against `OtpChallengeResponse`, `EmailChangeConfirmResponse`, `ErrorResponse` (OpenAPI 0.9.0, the current contract; these schemas are unchanged since 0.5.0).
 
 ### 🔗 Endpoints in Scope
 | Method | Endpoint | Auth Required |

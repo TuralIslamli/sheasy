@@ -13,13 +13,18 @@ class FakeBackend implements HttpClientAdapter {
   final Handler handler;
   final requests = <RequestOptions>[];
 
+  /// Set → a write (not GET) waits for it and gets its answer; null in it → the
+  /// answer of [handler].
+  Completer<(int, Object)?>? write;
+
   int count(String path) => requests.where((r) => r.path == path).length;
 
   @override
   Future<ResponseBody> fetch(RequestOptions options,
       Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
     requests.add(options);
-    final (status, body) = await handler(options);
+    final held = options.method == 'GET' ? null : await write?.future;
+    final (status, body) = held ?? await handler(options);
     return ResponseBody.fromString(jsonEncode(body), status, headers: {
       Headers.contentTypeHeader: [Headers.jsonContentType],
     });

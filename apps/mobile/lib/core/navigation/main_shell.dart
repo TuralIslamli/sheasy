@@ -41,6 +41,10 @@ class _MainShellState extends ConsumerState<MainShell> {
   static const _retryEvery = Duration(seconds: 10);
   late final Timer _retry;
 
+  /// `/v1/me` said that onboarding is not finished; it opens once nothing is
+  /// open above the shell (D-181).
+  bool _onboardingDue = false;
+
   @override
   void initState() {
     super.initState();
@@ -74,7 +78,15 @@ class _MainShellState extends ConsumerState<MainShell> {
   void _onMe(MeResponse? me) {
     if (me == null) return;
     ref.read(localeProvider.notifier).adoptAccountLocale(me.locale);
-    if (me.profile.onboardingCompletedAt != null) return;
+    _onboardingDue = me.profile.onboardingCompletedAt == null;
+    _openOnboarding();
+  }
+
+  void _openOnboarding() {
+    if (!mounted || !_onboardingDue || ModalRoute.isCurrentOf(context) == false) {
+      return;
+    }
+    _onboardingDue = false;
     Navigator.of(context).pushAndRemoveUntil(
       MaterialPageRoute<void>(builder: (_) => const OnboardingFlow()),
       (_) => false,
@@ -85,6 +97,11 @@ class _MainShellState extends ConsumerState<MainShell> {
   Widget build(BuildContext context) {
     ref.listen(currentMeProvider, (_, me) => _onMe(me));
     onBackOnline(ref, _loadMissingMe);
+    // Rebuilds when the last route above closes; checked again after the frame,
+    // the closing one may have opened another.
+    if (ModalRoute.isCurrentOf(context) != false && _onboardingDue) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _openOnboarding());
+    }
     final index = ref.watch(mainTabIndexProvider);
 
     return Scaffold(

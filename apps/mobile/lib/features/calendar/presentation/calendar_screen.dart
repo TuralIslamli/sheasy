@@ -9,6 +9,7 @@ import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/time/baku_time.dart';
+import 'package:sheasy/core/widgets/state_message.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_card.dart';
@@ -157,6 +158,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
     });
     final range = _range;
     final async = ref.watch(appointmentsProvider(range));
+    // «Too many appointments» replaces the list even with cached data.
+    final all = _tooLarge(async.error) ? null : async.valueOrNull;
     // UI-31 rule 7: days off cached for the session; a failed load just
     // shows no markers.
     final daysOff = ref.watch(daysOffProvider).valueOrNull ?? const <DayOff>[];
@@ -175,35 +178,30 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
           ref.invalidate(daysOffProvider);
           return ref.read(appointmentsProvider(range).notifier).refresh();
         },
-        child: async.when(
-          loading: () => const _CalendarSkeleton(),
-          error: (e, __) => _CalendarError(
-            error: e,
-            onRetry: () =>
-                ref.read(appointmentsProvider(range).notifier).refresh(),
-          ),
-          data: (all) => _CalendarBody(
-            all: all,
-            dots: _dots(all),
-            selectedDay: _selectedDay,
-            today: _today,
-            visibleMonth: _visibleMonth,
-            isMonthView: _isMonthView,
-            filter: _filter,
-            matchesFilter: _matchesFilter,
-            onSelectDay: _selectDay,
-            onToggleView: _toggleView,
-            onPrevMonth: () => _shiftMonth(-1),
-            onNextMonth: () => _shiftMonth(1),
-            onFilterChanged: (f) => setState(() => _filter = f),
-            isDayOff: isDayOff,
-            onAdd: () => openAddAppointmentSheet(context, day: _selectedDay),
-            onOpen: (a) => showAppointmentDetail(
-              context,
-              appointment: a,
-              range: range,
-              clock: widget.clock,
-            ),
+        child: _CalendarBody(
+          all: all,
+          error: async.error,
+          onRetry: () =>
+              ref.read(appointmentsProvider(range).notifier).refresh(),
+          dots: _dots(all ?? const []),
+          selectedDay: _selectedDay,
+          today: _today,
+          visibleMonth: _visibleMonth,
+          isMonthView: _isMonthView,
+          filter: _filter,
+          matchesFilter: _matchesFilter,
+          onSelectDay: _selectDay,
+          onToggleView: _toggleView,
+          onPrevMonth: () => _shiftMonth(-1),
+          onNextMonth: () => _shiftMonth(1),
+          onFilterChanged: (f) => setState(() => _filter = f),
+          isDayOff: isDayOff,
+          onAdd: () => openAddAppointmentSheet(context, day: _selectedDay),
+          onOpen: (a) => showAppointmentDetail(
+            context,
+            appointment: a,
+            range: range,
+            clock: widget.clock,
           ),
         ),
       ),
@@ -211,8 +209,15 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
   }
 }
 
+bool _tooLarge(Object? e) =>
+    e is ApiError && e.messageKey == 'err_range_too_large';
+
+/// The card with the month arrows is always there. Without data ([all] null)
+/// the day below it is a skeleton or the error, never zeros (TECH-64 M-2).
 class _CalendarBody extends StatelessWidget {
-  final List<Appointment> all;
+  final List<Appointment>? all;
+  final Object? error;
+  final VoidCallback onRetry;
   final Map<DateTime, int> dots;
   final DateTime selectedDay;
   final DateTime today;
@@ -231,6 +236,8 @@ class _CalendarBody extends StatelessWidget {
 
   const _CalendarBody({
     required this.all,
+    required this.error,
+    required this.onRetry,
     required this.dots,
     required this.selectedDay,
     required this.today,
@@ -250,7 +257,9 @@ class _CalendarBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dayAppointments = all
+    final all = this.all;
+    final error = this.error;
+    final dayAppointments = (all ?? const <Appointment>[])
         .where((a) => a.day == selectedDay && matchesFilter(a))
         .toList()
       ..sort((a, b) => a.startsAt.compareTo(b.startsAt));
@@ -277,33 +286,43 @@ class _CalendarBody extends StatelessWidget {
           isDayOff: isDayOff,
         ),
         const SizedBox(height: 16),
-        DaySummary(
-          isDayOff: isDayOff(selectedDay),
-          selectedDay: selectedDay,
-          today: today,
-          count: dayAppointments
-              .where((a) => a.status != AppointmentStatus.cancelled)
-              .length,
-          sumLabel: sumLabel,
-          onAddTap: onAdd,
-        ),
-        const SizedBox(height: 12),
-        StatusTabs(current: filter, onChanged: onFilterChanged),
-        const SizedBox(height: 12),
-        if (dayAppointments.isEmpty)
-          const CalendarEmptyState()
-        else
-          for (final a in dayAppointments) ...[
-            AppointmentCard(appointment: a, onTap: () => onOpen(a)),
-            if (a != dayAppointments.last) const SizedBox(height: 12),
+        if (all == null)
+          error == null
+              ? const _DaySkeleton()
+              : _CalendarError(error: error, onRetry: onRetry)
+        else ...[
+          if (error != null) ...[
+            StaleNotice(onRetry: onRetry),
+            const SizedBox(height: 12),
           ],
+          DaySummary(
+            isDayOff: isDayOff(selectedDay),
+            selectedDay: selectedDay,
+            today: today,
+            count: dayAppointments
+                .where((a) => a.status != AppointmentStatus.cancelled)
+                .length,
+            sumLabel: sumLabel,
+            onAddTap: onAdd,
+          ),
+          const SizedBox(height: 12),
+          StatusTabs(current: filter, onChanged: onFilterChanged),
+          const SizedBox(height: 12),
+          if (dayAppointments.isEmpty)
+            const CalendarEmptyState()
+          else
+            for (final a in dayAppointments) ...[
+              AppointmentCard(appointment: a, onTap: () => onOpen(a)),
+              if (a != dayAppointments.last) const SizedBox(height: 12),
+            ],
+        ],
       ],
     );
   }
 }
 
-class _CalendarSkeleton extends StatelessWidget {
-  const _CalendarSkeleton();
+class _DaySkeleton extends StatelessWidget {
+  const _DaySkeleton();
 
   @override
   Widget build(BuildContext context) {
@@ -319,10 +338,7 @@ class _CalendarSkeleton extends StatelessWidget {
           ),
         );
 
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 40, 20, 112),
-      children: [block(220), block(56), block(92), block(92)],
-    );
+    return Column(children: [block(56), block(92), block(92)]);
   }
 }
 
@@ -335,13 +351,13 @@ class _CalendarError extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final e = error;
-    return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 80, 20, 112),
+    return Column(
       children: [
+        const SizedBox(height: 24),
         Icon(LucideIcons.cloudOff, size: 40, color: context.textSecondary),
         const SizedBox(height: 16),
         Text(
-          e is ApiError && e.messageKey == 'err_range_too_large'
+          e is ApiError && _tooLarge(e)
               ? apiErrorText(l10n, e.messageKey)
               : l10n.cal_error_title,
           textAlign: TextAlign.center,

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
@@ -174,7 +175,9 @@ Future<void> pumpSchedule(
   WidgetTester tester,
   ScheduleApi api, {
   List<Uri>? launched,
+  Future<bool> Function(Uri)? launch,
   bool dark = true,
+  List<Override> overrides = const [],
 }) =>
     pumpAuth(
       tester,
@@ -185,10 +188,12 @@ Future<void> pumpSchedule(
       overrides: [
         bakuTodayProvider.overrideWithValue(testToday),
         secureCacheProvider.overrideWithValue(NoCache()),
-        telLauncherProvider.overrideWithValue((u) async {
-          launched?.add(u);
-          return true;
-        }),
+        telLauncherProvider.overrideWithValue(launch ??
+            (u) async {
+              launched?.add(u);
+              return true;
+            }),
+        ...overrides,
       ],
     );
 
