@@ -189,10 +189,10 @@ class AccountDeletionTest extends AuthIntegrationTest {
         String challengeId = requestCodeOk(a.token());
         String code = lastCode(a.email());
         int sent = stub().messages().size();
-        Instant changedAt = clock.instant().minus(Duration.ofDays(6));
+        Instant changedAt = clock.instant().minus(Duration.ofDays(6)).truncatedTo(ChronoUnit.MICROS); // Postgres rounds nanos
         logEmailChange(a.id(), changedAt.minus(Duration.ofDays(30))); // an older change does not move the date
         logEmailChange(a.id(), changedAt);
-        String until = changedAt.plus(Duration.ofDays(7)).truncatedTo(ChronoUnit.MICROS).toString();
+        String until = changedAt.plus(Duration.ofDays(7)).toString();
 
         JsonNode byCode = assertError(delete(a.token(), codeBody(challengeId, code)), 409, "DELETE_LOCKED_RECENT_EMAIL_CHANGE");
         JsonNode newCode = assertError(post("/v1/me/deletion-code", a.token(), "{\"locale\":\"az\"}"), 409,
