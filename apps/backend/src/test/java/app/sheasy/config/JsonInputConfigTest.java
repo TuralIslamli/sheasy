@@ -8,11 +8,12 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.DatabindException;
 import tools.jackson.databind.json.JsonMapper;
 
-/** Docker-free: the mapper rules of {@link JsonInputConfig} (TECH-10). */
+/** Docker-free: the mapper rules of {@link JsonInputConfig} (TECH-10, TECH-05). */
 class JsonInputConfigTest {
 
     static final JsonMapper MAPPER = mapper();
@@ -27,6 +28,42 @@ class JsonInputConfigTest {
     }
 
     record Raw(Object notes) {
+    }
+
+    enum Lang { az, ru, en }
+
+    record Strict(Lang locale, List<Lang> sectors, Integer minutes, int count, Boolean active, String name) {
+    }
+
+    /** TECH-05: no coercion between JSON types. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "{\"locale\":1}            | locale",
+            "{\"locale\":0.0}          | locale",
+            "{\"sectors\":[\"az\",0]}  | sectors",
+            "{\"minutes\":15.9}        | minutes",
+            "{\"minutes\":15.0}        | minutes",
+            "{\"minutes\":\"15\"}      | minutes",
+            "{\"minutes\":true}        | minutes",
+            "{\"count\":\"15\"}        | count",
+            "{\"count\":1.5}           | count",
+            "{\"active\":\"true\"}     | active",
+            "{\"active\":1}            | active",
+            "{\"name\":10}             | name",
+            "{\"name\":1.5}            | name",
+            "{\"name\":true}           | name"})
+    void scalarsAreNeverCoerced(String json, String property) {
+        assertRejectedAt(() -> MAPPER.readValue(json, Strict.class), property);
+    }
+
+    @Test
+    void valuesOfTheRightTypeAreRead() throws Exception {
+        assertThat(MAPPER.readValue("{\"locale\":\"ru\",\"sectors\":[\"en\"],\"minutes\":15,\"count\":2,\"active\":false,"
+                + "\"name\":\"x\"}", Strict.class)).isEqualTo(new Strict(Lang.ru, List.of(Lang.en), 15, 2, false, "x"));
+        assertThat(MAPPER.readValue("{\"minutes\":null,\"count\":0,\"active\":null,\"name\":null}", Strict.class))
+                .isEqualTo(new Strict(null, null, null, 0, null, null));
+        // Raw values (Object) keep their JSON type: validators decide (ServiceRequest, RegisterDeviceRequest).
+        assertThat(MAPPER.readValue("{\"notes\":15}", Raw.class).notes()).isEqualTo(15);
     }
 
     @ParameterizedTest

@@ -10,6 +10,8 @@ info:
     - JSON, UTF-8, camelCase fields.
     - Strings must not contain control characters (U+0000–U+001F, U+007F–U+009F) other than tab, LF and CR: `400 VALIDATION_ERROR`
       with `{field, code: format}` for body properties and `{field: query, code: pattern}` for the `query` parameter of `GET /v1/clients` (TECH-10).
+    - JSON types are strict (TECH-05): a value of another JSON type than the schema is `400 VALIDATION_ERROR` and is never converted —
+      `"15"` or `15.0` for an integer, `"true"` for a boolean, a number or boolean for a string, a number for an enum (`{"locale": 1}`).
     - Timestamps: RFC 3339. Requests accept any offset; responses use UTC (`Z`).
     - Local dates (`YYYY-MM-DD`) and local times (`HH:mm`) are in the master timezone `Asia/Baku`.
     - Money: decimal string with 2 decimals (e.g. `"30.00"`), currency always `AZN`.
