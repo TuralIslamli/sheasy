@@ -273,7 +273,7 @@
   "client_next": "Next appointment",
   "client_notes": "Notes",
   "err_client_phone_exists": "Another client has this number",
-  "err_appointment_limit": "You've reached the limit of 2,000 upcoming appointments. Complete or cancel older ones.",
+  "err_appointment_limit": "You've reached the limit of 2,000 upcoming appointments. Cancel the ones you no longer need.",
   "err_range_too_large": "Too many appointments to show for this period. Contact us and we'll help.",
   "clients_search": "Search by name or number",
   "client_no_phone": "No number",
