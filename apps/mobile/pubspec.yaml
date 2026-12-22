@@ -36,7 +36,7 @@ dependencies:
   pinput: ^4.0.0
 
   # Localization / formatting
-  intl: ^0.20.0
+  intl: ^0.20.3
   timezone: ^0.10.1
   clock: ^1.1.1
 
