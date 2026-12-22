@@ -495,7 +495,7 @@ else → [start, end) of weekday(D) minus every break [bStart, bEnd) of weekday(
 8. Client on create: either `clientId` (must belong to the master) or `client {name, phoneNumber?}` → find-or-create (§6.11). Exactly one of them (`400 VALIDATION_ERROR`).
 9. `notes`: 0–500 chars. Never included in push or logs.
 10. `source`: `manual` (created in app) or `online` (created by public booking); immutable.
-11. List range: `from`/`to` local dates (`YYYY-MM-DD`), `to − from ≤ 62 days`; default sort `startsAt` asc.
+11. List range: `from`/`to` local dates (`YYYY-MM-DD`), `to − from ≤ 62 days`; default sort `startsAt` asc. At most 5000 appointments per response (all statuses, after the `status` filter; TECH-44, Leyla F-1): more in the range → `400 VALIDATION_ERROR` with `{field: to, code: range_too_large}`, the client narrows the range or the filter.
 12. Appointments are never hard-deleted in R1 (except with account deletion). There is no client-side cancel (D-44).
 13. Technical cap against abuse (TECH-44, Leyla PROFILE-05 F-1; technical, not a tariff limit, D-45): at most **2000** `scheduled` appointments with `startsAt > now` per master. Checked after the per-business lock. Manual create with a future `startsAt`, or an edit that moves a past appointment into the future, when the master already has 2000 → `422 APPOINTMENT_LIMIT` without `details`; past appointments and edits of future ones are not limited. An online booking at the cap → `429 BOOKING_LIMIT_REACHED` (§6.13, limit type `future`, only logged).
 

@@ -58,6 +58,8 @@ info:
       with a future `startsAt`, or `PATCH /v1/appointments/{appointmentId}` that moves a past appointment into the future, when the master
       already has 2000 → `422 APPOINTMENT_LIMIT` without `details`. Online booking at the cap → `429 BOOKING_LIMIT_REACHED` (limit `future`, only logged).
     - New error code `APPOINTMENT_LIMIT`.
+    - `GET /v1/appointments` returns at most 5000 appointments (all statuses, after the `status` filter); more in the range →
+      `400 VALIDATION_ERROR` with `{field: to, code: range_too_large}` — narrow the range or the `status` filter (Leyla F-1).
 
     Changes vs 0.5.1 (2026-12-22, documentation of decided and built behaviour; no schema shape changes, no new error codes):
     - Person names (D-123, TECH-47): `NewClientInput.name`, `UpdateClientRequest.name`, `CreatePublicBookingRequest.clientName` follow the same
@@ -1112,7 +1114,7 @@ paths:
         - name: to
           in: query
           required: true
-          description: Inclusive; `to - from` ≤ 62 days.
+          description: "Inclusive; `to - from` ≤ 62 days. More than 5000 appointments in the range (after the `status` filter) → `400 VALIDATION_ERROR` `{field: to, code: range_too_large}` (TECH-44)."
           schema:
             type: string
             format: date

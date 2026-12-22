@@ -57,15 +57,19 @@ class AppointmentRepository {
         return jdbc.query(SELECT + "WHERE a.business_id = ? AND a.id = ?", VIEW, businessId, id).stream().findFirst();
     }
 
-    /** Appointments with {@code startsAt} in {@code [from, to)}, sorted by {@code startsAt}; {@code statuses} are valid enum names. */
-    List<AppointmentView> list(UUID businessId, Instant from, Instant to, Collection<AppointmentStatus> statuses) {
+    /**
+     * Appointments with {@code startsAt} in {@code [from, to)}, sorted by {@code startsAt}, at most {@code limit} rows;
+     * {@code statuses} are valid enum names.
+     */
+    List<AppointmentView> list(UUID businessId, Instant from, Instant to, Collection<AppointmentStatus> statuses, int limit) {
         List<Object> args = new ArrayList<>(List.of(businessId, Timestamp.from(from), Timestamp.from(to)));
         StringBuilder sql = new StringBuilder(SELECT).append("WHERE a.business_id = ? AND a.starts_at >= ? AND a.starts_at < ?");
         if (!statuses.isEmpty()) {
             sql.append(" AND a.status IN (").append(String.join(",", statuses.stream().map(s -> "?").toList())).append(")");
             statuses.forEach(status -> args.add(status.name()));
         }
-        return jdbc.query(sql.append(" ORDER BY a.starts_at, a.id").toString(), VIEW, args.toArray());
+        args.add(limit);
+        return jdbc.query(sql.append(" ORDER BY a.starts_at, a.id LIMIT ?").toString(), VIEW, args.toArray());
     }
 
     /**

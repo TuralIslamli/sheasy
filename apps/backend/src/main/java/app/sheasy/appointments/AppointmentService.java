@@ -35,6 +35,8 @@ public class AppointmentService {
 
     /** TECH-44 (Leyla PROFILE-05 F-1, D-45): technical, not a tariff limit; ~100 days fully booked at 20 a day. */
     public static final int FUTURE_LIMIT = 2000;
+    /** TECH-44, Leyla F-1: most rows one {@code GET /v1/appointments} returns; past and cancelled rows are not capped elsewhere. */
+    public static final int LIST_LIMIT = 5000;
 
     private final AppointmentRepository repository;
     private final ClientResolver clients;
@@ -53,6 +55,7 @@ public class AppointmentService {
 
     /**
      * Rule 9: {@code from} and {@code to} are local dates (Asia/Baku), both inclusive; an empty {@code statuses} means all.
+     * More than {@link #LIST_LIMIT} rows → {@code {field: to, code: range_too_large}}.
      *
      * @throws ApiException {@code 400 VALIDATION_ERROR}
      */
@@ -71,8 +74,12 @@ public class AppointmentService {
         if (ChronoUnit.DAYS.between(from, to) > 62) {
             throw FieldErrors.invalid("to", "max");
         }
-        return repository.list(businessId, from.atStartOfDay(TimeConfig.BUSINESS_ZONE).toInstant(),
-                to.plusDays(1).atStartOfDay(TimeConfig.BUSINESS_ZONE).toInstant(), statusFilter(statuses));
+        List<AppointmentView> items = repository.list(businessId, from.atStartOfDay(TimeConfig.BUSINESS_ZONE).toInstant(),
+                to.plusDays(1).atStartOfDay(TimeConfig.BUSINESS_ZONE).toInstant(), statusFilter(statuses), LIST_LIMIT + 1);
+        if (items.size() > LIST_LIMIT) {
+            throw FieldErrors.invalid("to", "range_too_large");
+        }
+        return items;
     }
 
     /** Streams scheduled appointments with {@code startsAt} in {@code [from, to)}, sorted by {@code startsAt} (PROFILE-05 conflicts). */
