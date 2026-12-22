@@ -192,6 +192,18 @@ class PublicBookingApiTest extends BookingTestBase {
     }
 
     @Test
+    void decomposedClientNameIsStoredInNfc() throws Exception {
+        Master m = master();
+        String phone = phone();
+
+        JsonNode json = created(book(m, body(m, WEDNESDAY_10, "Ce\u0301mile", phone)));
+
+        assertThat(json.path("clientName").asText()).isEqualTo("C\u00E9mile");
+        assertThat(jdbc.queryForObject("SELECT name FROM clients WHERE business_id = ? AND phone_number = ?", String.class,
+                m.business(), phone)).isEqualTo("C\u00E9mile");
+    }
+
+    @Test
     void typographicApostropheInClientNameIsStoredAsAscii() throws Exception {
         Master m = master();
         String phone = phone();

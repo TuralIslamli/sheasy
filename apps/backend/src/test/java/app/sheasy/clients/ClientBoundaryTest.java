@@ -159,16 +159,106 @@ class ClientBoundaryTest extends ClientsTestBase {
         assertThat(names(list("query", "121"))).containsExactly("Leyla");
     }
 
-    /** Rule 5 is an OR: letters go to the name, digits to the phone; either match is enough. */
     @Test
-    void aQueryOfLettersAndDigitsMatchesByNameOrByThePhoneDigits() throws Exception {
+    void aDecomposedQueryFindsTheNfcName() throws Exception {
+        client(business, "C\u00E9mile", "+994551112233", Instant.now());
+
+        assertThat(names(list("query", "Ce\u0301m"))).containsExactly("C\u00E9mile");
+        assertThat(names(list("query", "Ce\u0301mile 551"))).containsExactly("C\u00E9mile");
+    }
+
+    /** Rule 5, D-128: a query of letters and digits needs both the name and the phone digits. */
+    @Test
+    void aQueryOfLettersAndDigitsMatchesByNameAndByThePhoneDigits() throws Exception {
         client(business, "Leyla", "+994551112233", Instant.now());
         client(business, "Aysel", "+994709998877", Instant.now());
+        client(business, "Aysel Quliyeva", "+994551212121", Instant.now());
+        client(business, "Anna-Maria", "+994504445566", Instant.now());
 
-        assertThat(names(list("query", "Leyla 551"))).containsExactly("Leyla");
-        assertThat(names(list("query", "Aysel 551"))).containsExactly("Leyla"); // phone digits win, name does not match
-        assertThat(names(list("query", "ley55"))).isEmpty(); // 2 digits: name only, and «ley55» is not in a name
-        assertThat(names(list("query", "a7b0c9"))).containsExactly("Aysel");
+        assertThat(names(list("query", "Aysel 551"))).containsExactly("Aysel Quliyeva");
+        assertThat(names(list("query", "551 aysel"))).containsExactly("Aysel Quliyeva");
+        assertThat(names(list("query", "Aysel (055) 121-21"))).containsExactly("Aysel Quliyeva");
+        assertThat(names(list("query", "Anna-Maria 050 444"))).containsExactly("Anna-Maria");
+        assertThat(names(list("query", "Leyla 999"))).isEmpty();
+        assertThat(names(list("query", "Aysel 055"))).isEmpty(); // 2 digits: the whole query is matched against the name
+        assertThat(names(list("query", "ley55"))).isEmpty();
+        assertThat(names(list("query", "a7b0c9"))).isEmpty(); // name part «abc»
+        assertThat(names(list("query", "ys709"))).containsExactly("Aysel");
+    }
+
+    /** CLIENT-01 AC (D-128) with the exact fixture of the spec; the page total counts the same filter. */
+    @Test
+    void mixedQueryAcceptanceFixture() throws Exception {
+        client(business, "Leyla", "+994551112233", Instant.now());
+        client(business, "Aysel", "+994707090909", Instant.now());
+        client(business, "Aysel Quliyeva", "+994551212121", Instant.now());
+
+        JsonNode page = ok(list("query", "Aysel 551"), "ClientPage");
+        assertThat(page.path("items")).hasSize(1);
+        assertThat(page.path("items").get(0).path("name").asText()).isEqualTo("Aysel Quliyeva");
+        assertThat(page.path("totalItems").asInt()).isEqualTo(1);
+        assertThat(names(list("query", "Leyla 999"))).isEmpty();
+        assertThat(names(list("query", "a7b0c9"))).isEmpty();
+        assertThat(names(list("query", "Aysel 055"))).isEmpty();
+        assertThat(names(list("query", "Aysel"))).containsExactlyInAnyOrder("Aysel", "Aysel Quliyeva");
+        assertThat(names(list("query", "551"))).containsExactlyInAnyOrder("Leyla", "Aysel Quliyeva");
+    }
+
+    @Test
+    void mixedQueryNamePartIsCollapsedAndTrimmed() throws Exception {
+        client(business, "Aysel Quliyeva", "+994551212121", Instant.now());
+
+        assertThat(names(list("query", "  Aysel   Quliyeva   551 "))).containsExactly("Aysel Quliyeva");
+        assertThat(names(list("query", "Aysel 551 Quliyeva"))).containsExactly("Aysel Quliyeva");
+        assertThat(names(list("query", "Aysel +994 55 121"))).containsExactly("Aysel Quliyeva");
+        assertThat(names(list("query", "-Aysel- 551"))).containsExactly("Aysel Quliyeva");
+        assertThat(names(list("query", "QULIYEVA 121"))).containsExactly("Aysel Quliyeva");
+        assertThat(names(list("query", "Quliyeva Aysel 551"))).isEmpty(); // substring, word order matters
+    }
+
+    @Test
+    void mixedQueryWithAzerbaijaniLettersAndEscapedWildcards() throws Exception {
+        client(business, "Şəhla Məmmədova", "+994501234567", Instant.now());
+
+        assertThat(names(list("query", "məmmədova 0501"))).containsExactly("Şəhla Məmmədova");
+        assertThat(names(list("query", "ə 234"))).containsExactly("Şəhla Məmmədova");
+        assertThat(names(list("query", "Şəh_a 234"))).isEmpty();
+        assertThat(names(list("query", "Şəh%a 234"))).isEmpty();
+    }
+
+    /** LIKE metacharacters in the name part of the AND branch are literal, so they do not match every name. */
+    @Test
+    void mixedQueryLikeMetacharactersAreLiteral() throws Exception {
+        client(business, "Aysel Bəyli", "+994551112233", Instant.now());
+        client(business, "Ab", "+994551212121", Instant.now());
+
+        assertThat(names(list("query", "a%b 551"))).isEmpty();
+        assertThat(names(list("query", "a_ 551"))).isEmpty();
+        assertThat(names(list("query", "% 551"))).containsExactlyInAnyOrder("Aysel Bəyli", "Ab"); // no letter: OR by phone
+        assertThat(names(list("query", "ab 551"))).containsExactly("Ab");
+    }
+
+    @Test
+    void mixedQueryDoesNotSeeAnotherMastersClients() throws Exception {
+        UUID other = createBusiness(createUser());
+        client(other, "Aysel Quliyeva", "+994551212121", Instant.now());
+        client(business, "Aysel", "+994551212121", Instant.now());
+
+        assertThat(names(list("query", "Aysel 551"))).containsExactly("Aysel");
+        assertThat(names(list("query", "Quliyeva 551"))).isEmpty();
+    }
+
+    /** Limits accepted by the PO for now (22.12, TECH-48). Update these assertions when the rule changes. */
+    @Test
+    void mixedQueryKnownLimits() throws Exception {
+        client(business, "O'Neil", "+994551112233", Instant.now());
+        client(business, "Aysel Quliyeva", "+994551212121", Instant.now());
+
+        assertThat(names(list("query", "O'Neil 551"))).containsExactly("O'Neil");
+        assertThat(names(list("query", "O\u2019Neil 551"))).containsExactly("O'Neil"); // curly apostrophe is folded (TECH-50)
+        assertThat(names(list("query", "O\u2019Neil"))).containsExactly("O'Neil");
+        assertThat(names(list("query", "Aysel, 551"))).isEmpty(); // a comma stays in the name part
+        assertThat(names(list("query", "Aysel 055-121 Quliyeva"))).isEmpty(); // name part «Aysel - Quliyeva»
     }
 
     /** TECH-50: iOS Smart Punctuation apostrophes in the query are folded like in names (D-81). */
@@ -183,13 +273,13 @@ class ClientBoundaryTest extends ClientsTestBase {
 
     /** TECH-50 + rule 5 OR: folding the apostrophe keeps the digits path; either the name or the phone digits match. */
     @Test
-    void aCurlyApostropheInAMixedQueryStillMatchesByNameOrByThePhoneDigits() throws Exception {
+    void aCurlyApostropheInAMixedQueryIsFoldedAndBothPartsMustMatch() throws Exception {
         client(business, "D'Artagnan 2", "+994701112233", Instant.now());
         client(business, "Aysel", "+994555667788", Instant.now());
 
         assertThat(names(list("query", "d\u2019artagnan 2"))).containsExactly("D'Artagnan 2"); // 1 digit: name only
-        assertThat(names(list("query", "D\u2019Art 556"))).containsExactly("Aysel"); // phone digits win, name does not match
-        assertThat(names(list("query", "D\u2019Artagnan 111"))).containsExactly("D'Artagnan 2"); // name does not match, phone digits do
+        assertThat(names(list("query", "D\u2019Art 556"))).isEmpty(); // D-128: digits match Aysel, the name part does not
+        assertThat(names(list("query", "D\u2019Artagnan 111"))).containsExactly("D'Artagnan 2"); // name and phone digits both match
     }
 
     // ───────────── PATCH ─────────────
@@ -223,6 +313,29 @@ class ClientBoundaryTest extends ClientsTestBase {
         assertThat(created).isNotEqualTo(leyla);
         assertThat(storedPhone(created)).isEqualTo(phone);
         assertThat(storedPhone(leyla)).isNull();
+    }
+
+    @Test
+    void aDecomposedNameIsStoredInNfc() throws Exception {
+        UUID id = client(business, "Leyla", null, Instant.now());
+
+        assertThat(ok(patchClient(id, "{\"name\":" + json("Ce\u0301mile") + "}"), "Client").path("name").asText())
+                .isEqualTo("C\u00E9mile");
+        assertThat(jdbc.queryForObject("SELECT name FROM clients WHERE id = ?", String.class, id)).isEqualTo("C\u00E9mile");
+    }
+
+    /** release-1 §6.11 rule 9: the 2–60 limit counts code points after NFC. */
+    @Test
+    void nameLengthIsCountedAfterNfc() throws Exception {
+        UUID id = client(business, "Leyla", null, Instant.now());
+
+        assertThat(ok(patchClient(id, "{\"name\":" + json("S\u0327e\u0301") + "}"), "Client").path("name").asText())
+                .isEqualTo("\u015E\u00E9");
+        String sixty = "a".repeat(59) + "\u00E9";
+        assertThat(ok(patchClient(id, "{\"name\":" + json("a".repeat(59) + "e\u0301") + "}"), "Client").path("name").asText())
+                .isEqualTo(sixty);
+        assertInvalid(patchClient(id, "{\"name\":" + json("a".repeat(60) + "e\u0301") + "}"), "name");
+        assertInvalid(patchClient(id, "{\"name\":" + json("e\u0301") + "}"), "name"); // one letter after NFC
     }
 
     @Test

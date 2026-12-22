@@ -120,6 +120,14 @@ class AppointmentsApiTest extends AppointmentsTestBase {
         assertThat(created.path("serviceName").asText()).isEqualTo("Man ikür");
     }
 
+    @Test
+    void aDecomposedClientNameIsStoredInNfc() throws Exception {
+        String body = "{\"client\":{\"name\":\"Ce\\u0301mile\"},\"serviceName\":\"X\",\"durationMinutes\":30,\"startsAt\":\""
+                + slot(Duration.ofDays(2)) + "\"}";
+
+        assertThat(appointment(create(body), 201).path("client").path("name").asText()).isEqualTo("C\u00E9mile");
+    }
+
     // ───────────── create: core logic ─────────────
 
     @Test
