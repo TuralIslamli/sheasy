@@ -5,6 +5,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import java.text.Normalizer;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -41,7 +42,8 @@ class ClientNameRuleQaTest extends BookingTestBase {
     @MethodSource("names")
     void theSameNameThroughEveryEndpoint(String name, String inApp, String onPublicPage) throws Exception {
         Master m = master();
-        String expected = JSON.readTree("\"" + name + "\"").asText();
+        // D-123: names are stored and returned in NFC
+        String expected = Normalizer.normalize(JSON.readTree("\"" + name + "\"").asText(), Normalizer.Form.NFC);
 
         check(send(m, post("/v1/appointments"), "{\"client\":{\"name\":\"" + name + "\"},\"serviceName\":\"X\",\"durationMinutes\":30,"
                 + "\"startsAt\":\"" + baku("2026-12-03T10:00") + "\"}"), 201, inApp, "client.name", "/client/name", expected);
