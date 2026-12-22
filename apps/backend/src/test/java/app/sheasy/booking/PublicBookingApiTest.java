@@ -605,4 +605,27 @@ class PublicBookingApiTest extends BookingTestBase {
         var counter = service.registry().find(PublicBookingService.HONEYPOT_METRIC).counter();
         return counter == null ? 0 : counter.count();
     }
+
+    /** TECH-65: nothing about a master or a booking may stay in a shared cache (a deleted page, a hidden address). */
+    @Test
+    void noPublicMasterResponseIsCacheable() throws Exception {
+        Master m = master();
+        String profile = "/v1/public/masters/" + m.slug();
+        String slots = profile + "/slots?serviceId=" + m.service() + "&from=2026-12-02&to=";
+
+        notCacheable(mvc.perform(get(profile)).andReturn(), 200);
+        notCacheable(mvc.perform(get(slots + "2026-12-02")).andReturn(), 200);
+        notCacheable(book(m, body(m, WEDNESDAY_10)), 201);
+        notCacheable(book(m, Map.of()), 400);
+        notCacheable(mvc.perform(get(slots + "2026-12-01")).andReturn(), 400);
+        notCacheable(mvc.perform(get("/v1/public/masters/no-such-master")).andReturn(), 404);
+        jdbc.update("UPDATE businesses SET booking_enabled = false WHERE id = ?", m.business());
+        notCacheable(mvc.perform(get(profile)).andReturn(), 200);
+        notCacheable(mvc.perform(get(slots + "2026-12-02")).andReturn(), 409);
+    }
+
+    private static void notCacheable(MvcResult result, int status) {
+        assertThat(result.getResponse().getStatus()).isEqualTo(status);
+        assertThat(result.getResponse().getHeader(HttpHeaders.CACHE_CONTROL)).contains("no-store").doesNotContain("public");
+    }
 }
