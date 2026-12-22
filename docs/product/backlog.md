@@ -12,13 +12,13 @@
 | E0-01 | Настроить команду агентов, CLAUDE.md, продуктовые файлы; имена и характеры агентов (D-18) | Nigar | done |
 | E0-02 | Перенести design handoff из старого аккаунта | PO | done |
 | E0-03 | Найти Flutter-проект и свести в `main` (Q-01): код был в ветке `develop`, слит 28.11.2026 | PO | done |
-| E0-04 | Аудит Flutter-кода: что сделано, соответствие спеке и решениям | flutter-dev + qa | todo |
+| E0-04 | Аудит Flutter-кода: что сделано, соответствие спеке и решениям | flutter-dev + qa | obsolete (экраны пересобраны в UI-20…UI-32) |
 | E0-05 | Аудит Figma: статус экранов, маппинг Figma → экран → задача (Q-03) — `docs/design/figma-audit.md` | Aleksandra | done |
-| E0-06 | Закрыть противоречия Q-04…Q-11 с Tural | PO + system-analyst | todo |
-| E0-07 | Обновить PRD, Flutter Spec, Design brief под решения D-05…D-09 | system-analyst | todo |
+| E0-06 | Закрыть противоречия Q-04…Q-11 с Tural | PO + system-analyst | obsolete (Q-04 → R2, Q-06 неактуален) |
+| E0-07 | Обновить PRD, Flutter Spec, Design brief под решения D-05…D-09 | system-analyst | todo, P2: синхронизировать PRD/ROADMAP/Flutter Spec с D-25…D-120 |
 | E0-08 | Заполнить дизайн-токены по D-26, D-27 (Q-16) — `packages/design-tokens/tokens.json`, `docs/design/tokens.md` | Aleksandra | done |
-| MOB-06 | Привести код к токенам: T-01…T-26 из `docs/design/tokens.md` (единый источник цветов, один градиент, primary `#1A56DB`, Inter локально, без хардкода цветов в `features/**`) | Ivan → Yuri | todo |
-| E0-09 | Перепланировать дорожную карту под этап Free (Q-12, Q-24, D-25) | Nigar + Tural | todo |
+| MOB-06 | Привести код к токенам: T-01…T-26 из `docs/design/tokens.md` (единый источник цветов, один градиент, primary `#1A56DB`, Inter локально, без хардкода цветов в `features/**`) | Ivan → Yuri | todo (шрифты сделаны в MOB-12 #157; осталось убрать `Color(0x…)` из 9 файлов `features/`) |
+| E0-09 | Перепланировать дорожную карту под этап Free (Q-12, Q-24, D-25) | Nigar + Tural | obsolete (план R1, D-28…D-33) |
 
 ## R1 — Первый релиз (P0, D-28…D-33)
 
@@ -28,13 +28,18 @@
 |---|---|---|---|
 | R1-01 | Спецификация релиза — `specs/release-1.md`, 27 задач в `specs/tasks/R1/` | Sergei | done |
 | R1-02 | Ревью безопасности спецификации R1 (D-48) | Leyla | done |
-| R1-03 | Backend: auth, профиль, услуги, рабочие часы, записи, свободные слоты, публичная запись, клиенты, push | Rufat / Ilgar | todo |
-| R1-04 | Web: страница записи `sheasy.app/<мастер>` | Fidan | todo |
-| R1-05 | Mobile: интеграция с API, услуги и часы, ссылка «поделиться», push | Ivan / Yuri | todo |
+| R1-03 | Backend: auth, профиль, услуги, рабочие часы, записи, свободные слоты, публичная запись, клиенты, push | Rufat / Ilgar | done (весь backend R1 слит; Google/Apple — AUTH-02) |
+| R1-04 | Web: страница записи `sheasy.app/<мастер>` | Fidan | done (UI-10) |
+| R1-05 | Mobile: интеграция с API, услуги и часы, ссылка «поделиться», push | Ivan / Yuri | done, кроме push → UI-29 |
+| UI-29 | Mobile: push-уведомления (регистрация устройства `POST /v1/devices`, `firebase_messaging`), включает TECH-24 — спека `specs/tasks/R1/UI-29-mobile-push.md` | Ivan → Leyla → Idrak | blocked (нужен проект Firebase — решение Tural, бесплатно) |
+| WEB-01 | Web: страницы `/legal/privacy` и `/legal/terms` (сейчас ссылки в форме записи и футере дают 404), тексты из FB-02, пометка «Layihə» до юриста | Fidan → Idrak | in-progress |
+| MAC-01 | Один проход на Mac: снять golden-эталоны (Home, формы, график, FB-02/FB-04 и др. из QA-01, TECH-30/32/33/38/40) | Nigar (на Mac Tural, вместе с «запусти») | todo |
+| OPS-01 | Runbook эксплуатации без облака: секреты, ротация ключей (TECH-20 F-5), чеклист дня деплоя, бэкапы | Qabil → Leyla | in-progress |
+| SUP-05 | Инструкция поддержки `docs/ops/support-runbook.md` (SUP-01, SUP-04, части SUP-02/03) | Sergei → Leyla | in-progress |
 | R1-06 | Окружения, деплой backend и web, CI — локальное окружение и CI done (#18); облако — в конце (D-39); добавить в чеклист TLS до БД/Redis и поведение health при недоступном Redis; WAF/лимит перед web (Leyla F-1 BOOKING-01), ротация `WEB_INTERNAL_KEY` в runbook, проверить CDN перед API и IPv6; `FCM_CREDENTIALS` по Leyla F-2 NOTIFY-02 (проект и ключ на окружение, свой service account с минимальной ролью `cloudmessaging.messages.create`, только в секретах, ротация 90 дней и при утечке, алерт на всплеск `push_failed`) | Qabil | in-progress |
 | R1-03a | AUTH-00 фундамент backend — PR #19 | Rufat | done |
 | TECH-01 | Spring Boot 4.1.3 + сканер зависимостей в CI (D-52) — PR #24; сканеру нужен `NVD_API_KEY` от Tural | Rufat + Qabil | done |
-| TECH-02 | Бэклог Idrak по AUTH-00 (11 пунктов, `docs/qa/AUTH-00-qa.md`) и мелочи Leyla (IPv6 /64, typ/aud, sha256 wrapper, проверки RequiredConfigGuard) — по ходу AUTH-01/BOOKING | Rufat / Ilgar | todo |
+| TECH-02 | Бэклог Idrak по AUTH-00 (11 пунктов, `docs/qa/AUTH-00-qa.md`) и мелочи Leyla (IPv6 /64, typ/aud, sha256 wrapper, проверки RequiredConfigGuard) — по ходу AUTH-01/BOOKING | Rufat / Ilgar | todo: Idrak сверить по пунктам, вероятно почти всё сделано |
 | R1-07 | Регресс и чеклист приёмки релиза | Idrak | todo |
 | R1-08 | Закрытый тест Google Play: ≥12 тестеров × 14 дней (D-64) | Nigar + Tural | todo |
 | SUP-01 | Инструкция поддержки: проверка личности для смены почты и удаления (F-09) | Nigar → Leyla | todo |
@@ -48,16 +53,16 @@
 | APPT-01 | Записи (ручные) — PR #56 (D-73) | Ilgar → Rufat → Leyla → Idrak | done |
 | PROFILE-02 | Slug: автогенерация из имени, смена ссылки, защита бренда — PR #59 (D-75, D-77) | Rufat → Leyla → Idrak | done |
 | PROFILE-05 | Выходные дни и конфликты графика — PR #64 (3 AC перенесены в BOOKING-01/02) | Rufat → Leyla → Idrak | done |
-| TECH-17 | Бренды в отображаемом имени мастера на публичной странице («Kapital Bank», «Sheasy Support») — главный канал подмены, правило slug его не закрывает (Leyla TECH-15). Решить подход (запрет, пометка, ручная модерация) до публичного запуска / UI-10 | Leyla → Sergei → Rufat | todo |
+| TECH-17 | Бренды в отображаемом имени мастера на публичной странице («Kapital Bank», «Sheasy Support») — главный канал подмены, правило slug его не закрывает (Leyla TECH-15). Решить подход (запрет, пометка, ручная модерация) до публичного запуска / UI-10 | Leyla → Sergei → Rufat | in-progress (Rufat, вместе с TECH-09) |
 | TECH-16 | Бэклог Idrak по PROFILE-05 (`docs/qa/PROFILE-05-qa.md`): Sergei — PATCH `endDate < today` (разрешить явно или `end_in_past`), граница `from ≤ today+365` в спеке и OpenAPI, ссылка на OpenAPI 0.5.0; Ivan — счётчик `label` в code points; Rufat — тесты на реальных часах около полуночи; Aleksandra — подсказка «сначала заполните график» в UI-31 | Sergei / Ivan / Rufat / Aleksandra | todo |
 | TECH-15 | D-78: бренд-токены по словам ссылки вместо всей строки; тесты на ложные срабатывания (`lash-easy`, `ayshe-asya`, `sabir-payizova`) и на подмену; обновить SECURITY.md «Public slug». После PROFILE-05, до первого мастера | Rufat → Leyla → Idrak | done |
 | BOOKING-01 | Публичный профиль мастера и свободные слоты `/v1/public/masters/{slug}` — PR #70 | Rufat → Leyla → Idrak | done |
 | BOOKING-02 | Онлайн-запись клиента `POST /v1/public/masters/{slug}/bookings` (+ D-80) — PR #74 | Rufat → Leyla → Idrak | done |
 | NOTIFY-01 | Регистрация устройства для push — PR #77 | Ilgar → Rufat → Leyla → Idrak | done |
 | NOTIFY-02 | Push мастеру о новой онлайн-записи (FCM, заглушка до аккаунта Firebase) — PR #80 (D-82) | Rufat → Leyla → Idrak | done |
-| TECH-25 | Бэклог Idrak по NOTIFY-02 (`docs/qa/NOTIFY-02-qa.md`): Rufat — «сегодня/завтра» пересчитывать на каждой попытке (ретрай после полуночи); Sergei/Rufat — метка дедупа ставится до отправки, после `push_failed` повторное событие push не пошлёт — решить; Sergei — p95 «до FCM» и «до устройства» в одном месте, длина в code points (составные эмодзи) | Rufat / Sergei | todo |
+| TECH-25 | Бэклог Idrak по NOTIFY-02 (`docs/qa/NOTIFY-02-qa.md`): Rufat — «сегодня/завтра» пересчитывать на каждой попытке (ретрай после полуночи); Sergei/Rufat — метка дедупа ставится до отправки, после `push_failed` повторное событие push не пошлёт — решить; Sergei — p95 «до FCM» и «до устройства» в одном месте, длина в code points (составные эмодзи) | Rufat / Sergei | todo, вместе с UI-29 |
 | TECH-26 | Хвосты AUTH-04 (ревью Rufat, Leyla, Idrak): Sergei — правило 4 спеки привести к коду (удаляется `rt:user:{id}`, хэши `rt:{hash}` истекают по TTL); Rufat — решить fail-open rate limit logout-all при падении Redis (сейчас лимит до записи в БД); задержки ретраев Redis в конфиг (тесты спят ~2,6 с); тесты на правило 5 (повтор в ту же секунду) и тело запроса; учесть чтение `tokens_valid_after` из БД на каждом refresh под нагрузкой | Sergei / Rufat / Idrak | todo |
-| TECH-24 | Бэклог Idrak по NOTIFY-01 (`docs/qa/NOTIFY-01-qa.md`): Ivan (UI-29) — после повторного входа снова вызывать `POST /v1/devices` (reuse удаляет все устройства), `platform` в нижнем регистре; Sergei — длина в code points в спеке | Ivan / Sergei | todo |
+| TECH-24 | Бэклог Idrak по NOTIFY-01 (`docs/qa/NOTIFY-01-qa.md`): Ivan (UI-29) — после повторного входа снова вызывать `POST /v1/devices` (reuse удаляет все устройства), `platform` в нижнем регистре; Sergei — длина в code points в спеке | Ivan / Sergei | → UI-29 |
 | TECH-21 | D-81: в `PersonName.normalize` типографский апостроф `’`/`ʼ` → `'` (iPhone Smart Punctuation, «O’Neil» → 400). Тест — PR #83 | Ilgar → Rufat | done |
 | AUTH-04 | Выйти на всех устройствах (`POST /v1/auth/logout-all`) | Ilgar → Rufat → Leyla → Idrak | done (#85) |
 | AUTH-03 | Смена email кодами со старого и нового адреса (`/v1/me/email/*`), D-84 | Ilgar → Rufat → Leyla → Idrak | done (#89) |
@@ -80,7 +85,7 @@
 | UI-23 | Mobile: услуги (M11, D-92) | Yuri → Ivan → Idrak | done (#107) |
 | TECH-31 | Хвосты UI-23: тест ошибки не-409 над «Saxla»; `err_network` вместо `error_generic` на ошибке списка; дубли ключей `back`/`save` (Sergei); Aleksandra — проверить колесо «Başqa…» | Yuri / Sergei / Aleksandra | todo |
 | UI-26 | Mobile: форма записи — создание по SHEASY и правка из карточки (M4) | Ivan → Idrak | done (#111) |
-| TECH-32 | Хвосты UI-26: `CalendarScreen._today` → `toBaku` + тест около 21:00Z; «Saxla» неактивна в пустой форме (D-94); тесты телефона нового клиента и тапа FAB SHEASY; golden-эталоны формы и WorkHoursPicker переснять на Mac; ключи UI-26 в release-1 (Sergei) | Ivan / Sergei | todo |
+| TECH-32 | Хвосты UI-26: `CalendarScreen._today` → `toBaku` + тест около 21:00Z; «Saxla» неактивна в пустой форме (D-94); тесты телефона нового клиента и тапа FAB SHEASY; golden-эталоны формы и WorkHoursPicker переснять на Mac; ключи UI-26 в release-1 (Sergei) | Ivan / Sergei | in-progress (Yuri, код; golden → MAC-01) |
 | BOOK-03 | `profile.onlineBookingCount` в `GET /v1/me` и скрытие баннера на Home (D-95) | Sergei → Rufat → Ivan | review: Idrak ✅, PR #146 ждёт приёмки Tural |
 | UI-27 | Mobile: клиенты — список, поиск, карточка, правка; вкладка «Müştərilər» (M9, D-96) | Yuri → Ivan → Idrak | done (#113) |
 | TECH-33 | Хвосты UI-27: тест поиска по цифрам телефона; `err_network` на ошибках списков (клиенты, услуги); сообщение под неверным именем клиента; golden календаря/карточки переснять (даты строчными) | Yuri / Ivan | todo |
@@ -120,7 +125,7 @@
 | TECH-11 | Бэклог Idrak по CLIENT-01 (`docs/qa/CLIENT-01-qa.md`): Sergei — смешанный запрос «Aysel 551» сейчас ИЛИ; `@Size` у `query` считает UTF-16 (31 эмодзи → 400); после очистки телефона следующая запись с ним создаёт нового клиента (история делится); Ivan — приложение шлёт телефон `+994XXXXXXXXX` | Sergei / Ivan | todo |
 | TECH-05 | Jackson глобально без приведения типов: `FAIL_ON_NUMBERS_FOR_ENUMS`, без `ACCEPT_FLOAT_AS_INT` и `ALLOW_COERCION_OF_SCALARS`, запрет Integer/Float/Boolean → String. Сейчас `{"locale":1}` → 200 `ru` (Idrak D1 PROFILE-01); снять `@Disabled` с `ProfileBoundaryTest.numericLocaleIsRejectedNotMappedToAnEnumIndex`; переписать `ServiceRequest` на типизированные поля. Меняет поведение смёрженных эндпоинтов (`"15"` → 400) — отдельный QA | Rufat → Idrak | done (#155) |
 | TECH-07 | Свёртка az-букв (D-70) для уникальности имени услуги и поиска клиентов; алфавитная сортировка имён клиентов (сейчас байтовая — Idrak D1 CLIENT-01, снять `@Disabled` с `ClientBoundaryTest.clientsWithTheSameLastActivityAreSortedAlphabeticallyByName`, ICU-коллация); сейчас уникальность имени услуги для `I/ı`: «Iş» и «ış» сейчас разные (Idrak D1 SERVICE-01, Medium) — свёртка `I/İ/ı/i` в ключе индекса; снять `@Disabled` с `ServiceBoundaryTest.dotlessCapitalIIsTheSameNameAsDotlessLowercaseI`. То же проверить для имён клиентов. До релиза | Rufat → Idrak | todo |
-| TECH-09 | Лимит запросов на пользователя (~300/мин) и алерт на необычно большую выгрузку списков (Leyla F-2 CLIENT-01); технический потолок будущих записей у мастера против накрутки (Leyla F-1 PROFILE-05). До беты | Rufat | todo |
+| TECH-09 | Лимит запросов на пользователя (~300/мин) и алерт на необычно большую выгрузку списков (Leyla F-2 CLIENT-01); технический потолок будущих записей у мастера против накрутки (Leyla F-1 PROFILE-05). До беты | Rufat | in-progress (Rufat) |
 | TECH-10 | Отклонять `U+0000` и управляющие символы во всех свободных текстах (сейчас `\u0000` в `notes` даёт 500, Leyla F-4); также `fcmToken` (только печатный ASCII) и `appVersion` (Leyla F-4 NOTIFY-01) — вместе с NFC/zero-width (TECH-06) | Sergei → Rufat | done (#155) |
 | TECH-08 | Бэклог Idrak по SERVICE-01 (`docs/qa/SERVICE-01-qa.md`): Qabil — сверить `lower()` на прод-БД с CI (`postgres:16-alpine`, `en_US.utf8`), в prod/stg настройки лога PostgreSQL по правилу «PostgreSQL server log» в `docs/SECURITY.md` (Leyla F-1 CLIENT-01: `terse`, `log_parameter_max_length*=0`, `log_statement` none/ddl, проверка на stg, хранение ≤ 30 дней); Sergei — ведущие нули в цене, порядок при равном `createdAt`, `?active=false` = все, NFC/zero-width в имени; Ivan — формат поля цены | Qabil / Sergei / Ivan | todo |
 | TECH-06 | Бэклог Idrak по PROFILE-01 (`docs/qa/PROFILE-01-qa.md`): тесты `Cache-Control: no-store` и параллельного первого `onboardingCompleted`; Ivan — mobile шлёт телефон без пробелов; Sergei — NFC и zero-width в имени | Rufat / Ivan / Sergei | todo |
@@ -128,28 +133,28 @@
 | SUP-03 | По ревью Leyla PROFILE-02 (F-5, F-6, D-76): в Privacy Policy — slug удалённого аккаунта хранится навсегда (вопрос юристу); в Terms — адрес для жалоб и запрет чужих названий; в инструкции поддержки — блокировка страницы самозванца без передачи ссылки | Nigar → Leyla, юрист | todo |
 | SUP-02 | Чужой телефон мастера (Leyla F-2, 🟡): подсказка «номер увидят клиенты» под полем, пункт в Terms, адрес для жалоб, порядок отключения записи поддержкой | Nigar → Aleksandra / Sergei | todo |
 | DOC-02 | После APPT-01: data-models §8/§9/§16 — составные FK `appointments → clients/services` и `UNIQUE (business_id, id)` на `clients`, `services`; OpenAPI `updateAppointment` 404 — ещё `CLIENT_NOT_FOUND`, `SERVICE_NOT_FOUND` (Leyla F-2); APPT-01 task — D-73 и `CLIENT_NOT_FOUND` в заметке ревью; решить код ошибки при `clientId`+`client` вместе (сейчас `format`) | Sergei | todo |
-| TECH-13 | Бэклог Idrak по APPT-01 (`docs/qa/APPT-01-qa.md`): Ivan — после `completed → scheduled` клиент остаётся наверху «Müştərilər» (GREATEST), учесть в UX; TECH-10 — `\u0000` в notes записи | Ivan / Rufat | todo |
-| TECH-12 | Перенести `AppointmentView` и `Paged` из `clients` в `appointments` (`refactor`) до BOOKING-02 | Rufat | todo |
+| TECH-13 | Бэклог Idrak по APPT-01 (`docs/qa/APPT-01-qa.md`): Ivan — после `completed → scheduled` клиент остаётся наверху «Müştərilər» (GREATEST), учесть в UX; TECH-10 — `\u0000` в notes записи | Ivan / Rufat | done частично (#155); остаток в TECH-33 |
+| TECH-12 | Перенести `AppointmentView` и `Paged` из `clients` в `appointments` (`refactor`) до BOOKING-02 | Rufat | obsolete (безвредно, P2-рефакторинг при случае) |
 | DOC-01 | Синхронизировать задачу PROFILE-03 с кодом (`businessId`, OpenAPI 0.5.0, data-models §6.1–6.2, правило 9 про `breakIndex`), в OpenAPI PUT 200: «breaks sorted» | Sergei | todo |
-| TECH-03 | Бэклог Idrak по PROFILE-03 (`docs/qa/PROFILE-03-qa.md`): `weekday: 1.5` не должен усекаться до 1; тест правила 12 (Pro по тем же правилам); переиспользовать вектор правила 11 в PROFILE-05 | Rufat / Ilgar | todo |
+| TECH-03 | Бэклог Idrak по PROFILE-03 (`docs/qa/PROFILE-03-qa.md`): `weekday: 1.5` не должен усекаться до 1; тест правила 12 (Pro по тем же правилам); переиспользовать вектор правила 11 в PROFILE-05 | Rufat / Ilgar | done (#155), проверка Idrak в R1-07 |
 
 ## E1 — Mobile UI на моках (P1)
 
 | ID | Задача | Владелец | Статус |
 |---|---|---|---|
-| AUTH-UI | Splash, регистрация (5 шагов), вход (3 шага) | flutter-dev | есть в коде, на моках — проверить в E0-04 |
-| UI-01 | Home + Bottom Navigation | flutter-dev | есть в коде, на моках — проверить в E0-04 |
-| UI-02 | Calendar | flutter-dev | есть в коде, на моках — проверить в E0-04 |
+| AUTH-UI | Splash, регистрация (5 шагов), вход (3 шага) | flutter-dev | obsolete (UI-21 #101) |
+| UI-01 | Home + Bottom Navigation | flutter-dev | obsolete (UI-25) |
+| UI-02 | Calendar | flutter-dev | obsolete (UI-25) |
 | UI-03 | Analytics (вместо Finance) по D-06/D-24, целиком в Free (D-25), **релиз 2** (D-30): прототипы готовы, вариант B выбран (D-36); открыты Q-53, Q-54 | Aleksandra → Sergei → Ivan | design |
 | MOB-01 | Переименовать `BirClickFab` → `SheasyFab` (D-01, D-16) | Nigar | done |
 | CI-01 | Mobile CI: `flutter analyze` + тесты (без golden) на каждый PR | Nigar | done |
-| QA-01 | Golden-эталоны Home: сгенерировать на macOS и закоммитить (`flutter test --update-goldens`) | qa | todo |
-| MOB-02 | Settings: довести экран до спеки | Ivan / Yuri | todo |
-| MOB-03 | Расхождения кода с Figma по аудиту: R-03 (точки прогресса входа), R-11 (список записей на Home), R-15 (длительность не локализована), R-17 (второй набор цветов в `AppTheme.dark`), R-21 (кнопки < 44 pt) | Ivan / Yuri | todo |
-| MOB-04 | Тексты UI по D-23 (`.arb`) | Yuri | todo |
-| MOB-05 | Онбординг: шаги имени и рабочих часов (D-20) | Sergei → Aleksandra → Yuri | todo |
-| SEC-01 | Ревью правил пароля (D-22) | Leyla | todo |
-| UI-04+ | Остальные экраны A1–A7, M1–M13 | — | todo, после E0-05 |
+| QA-01 | Golden-эталоны Home: сгенерировать на macOS и закоммитить (`flutter test --update-goldens`) | qa | todo → MAC-01 |
+| MOB-02 | Settings: довести экран до спеки | Ivan / Yuri | done (UI-30 #118) |
+| MOB-03 | Расхождения кода с Figma по аудиту: R-03 (точки прогресса входа), R-11 (список записей на Home), R-15 (длительность не локализована), R-17 (второй набор цветов в `AppTheme.dark`), R-21 (кнопки < 44 pt) | Ivan / Yuri | obsolete (новые экраны по HTML-прототипам) |
+| MOB-04 | Тексты UI по D-23 (`.arb`) | Yuri | obsolete (тексты в .arb по каждой UI-задаче) |
+| MOB-05 | Онбординг: шаги имени и рабочих часов (D-20) | Sergei → Aleksandra → Yuri | done (UI-22 #105) |
+| SEC-01 | Ревью правил пароля (D-22) | Leyla | obsolete (паролей нет, D-56) |
+| UI-04+ | Остальные экраны A1–A7, M1–M13 | — | obsolete (UI-20…UI-32) |
 
 ## E2 — Backend MVP (P1)
 
