@@ -16,16 +16,17 @@ public record PublicMaster(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true) String displayName,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<Sector> sectors,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"Asia/Baku"}) String timezone,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "Only when addressVisibility = public.") String address,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean bookingAvailable,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean captchaRequired,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) List<PublicService> services) {
 
     static PublicMaster of(PublicProfile profile, boolean captchaRequired, List<PublicService> services) {
         return new PublicMaster(profile.slug(), profile.displayName(), profile.sectors(), "Asia/Baku",
-                profile.bookingAvailable(), captchaRequired, profile.bookingAvailable() ? services : List.of());
+                profile.addressPublic() ? profile.address() : null, profile.bookingAvailable(), captchaRequired, profile.bookingAvailable() ? services : List.of());
     }
 
-    /** The name is PII: never part of a log line through {@code toString()}. */
+    /** Name and address are PII: never part of a log line through {@code toString()}. */
     @Override
     public String toString() {
         return "PublicMaster[***]";

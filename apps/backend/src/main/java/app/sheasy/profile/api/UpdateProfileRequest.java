@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.text.Normalizer;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -25,9 +26,15 @@ public class UpdateProfileRequest {
     private static final Pattern PHONE = Pattern.compile("^\\+994[0-9]{9}$");
     private static final Set<Integer> BUFFERS = Set.of(0, 5, 10, 15, 20, 30);
 
+    // FB-11 rule 4: the address is on a public page, so no links.
+    private static final Pattern LINK = Pattern.compile("://|www\\.", Pattern.CASE_INSENSITIVE);
+    private static final Set<String> ADDRESS_VISIBILITIES = Set.of("after_booking", "public");
+
     private final Set<String> present = new HashSet<>();
     private String displayName;
     private String contactPhone;
+    private String address;
+    private String addressVisibility;
     private List<Sector> sectors;
     private Boolean bookingEnabled;
     private Integer bufferMinutes;
@@ -51,6 +58,26 @@ public class UpdateProfileRequest {
     public void setContactPhone(String contactPhone) {
         this.contactPhone = contactPhone;
         present.add("contactPhone");
+    }
+
+    @Schema(nullable = true, description = "Optional master address (FB-11), one line, 5-200 code points, no links; null or empty clears.")
+    public String getAddress() {
+        return address;
+    }
+
+    public void setAddress(String address) {
+        this.address = address;
+        present.add("address");
+    }
+
+    @Schema(allowableValues = {"after_booking", "public"})
+    public String getAddressVisibility() {
+        return addressVisibility;
+    }
+
+    public void setAddressVisibility(String addressVisibility) {
+        this.addressVisibility = addressVisibility;
+        present.add("addressVisibility");
     }
 
     @ArraySchema(maxItems = 13, uniqueItems = true)
@@ -108,6 +135,15 @@ public class UpdateProfileRequest {
         String name = setName ? normalizedName(errors) : null;
         boolean setPhone = present.contains("contactPhone");
         String phone = setPhone ? normalizedPhone(errors) : null;
+        boolean setAddress = present.contains("address");
+        String normalizedAddress = setAddress ? normalizedAddress(errors) : null;
+        if (present.contains("addressVisibility")) {
+            if (addressVisibility == null) {
+                errors.add("addressVisibility", "required");
+            } else if (!ADDRESS_VISIBILITIES.contains(addressVisibility)) {
+                errors.add("addressVisibility", "enum");
+            }
+        }
         List<Sector> sectorList = null;
         if (present.contains("sectors")) {
             if (sectors == null) {
@@ -138,7 +174,7 @@ public class UpdateProfileRequest {
         if (!errors.isEmpty()) {
             throw errors.toException();
         }
-        return new ProfileChanges(setName, name, setPhone, phone, sectorList, bookingEnabled, bufferMinutes,
+        return new ProfileChanges(setName, name, setPhone, phone, setAddress, normalizedAddress, addressVisibility, sectorList, bookingEnabled, bufferMinutes,
                 present.contains("onboardingCompleted"));
     }
 
@@ -163,6 +199,31 @@ public class UpdateProfileRequest {
             errors.add("displayName", "reserved");
         }
         return name;
+    }
+
+    /**
+     * FB-11 rules 1-4: NFC, whitespace to one space, trim; empty or {@code null} → {@code null}; invisible characters as
+     * in client names; 5–200 code points; no link (checked on NFKC, so full-width {@code ｗｗｗ．} counts, as D-140).
+     */
+    private String normalizedAddress(RequestErrors.Fields errors) {
+        if (address == null) {
+            return null;
+        }
+        String value = PersonName.singleSpaced(Normalizer.normalize(address, Normalizer.Form.NFC));
+        if (value.isEmpty()) {
+            return null;
+        }
+        int length = value.codePointCount(0, value.length());
+        if (PersonName.invisibleOutsideEmoji(value)) {
+            errors.add("address", "format");
+        } else if (length < 5) {
+            errors.add("address", "too_short");
+        } else if (length > 200) {
+            errors.add("address", "too_long");
+        } else if (LINK.matcher(Normalizer.normalize(value, Normalizer.Form.NFKC)).find()) {
+            errors.add("address", "pattern");
+        }
+        return value;
     }
 
     /** Rule 2: trim; empty or {@code null} → {@code null}; else {@code ^\+994[0-9]{9}$}. */
