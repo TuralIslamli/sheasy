@@ -481,7 +481,8 @@ class PublicBookingQaApiTest extends BookingTestBase {
     @Test
     void invisibleCharactersInClientNameAreFormat() throws Exception {
         Master m = master();
-        for (String name : List.of("Ay\u3164sel", "Ay\u200Bsel", "\u115FAysel", "Aysel\uFFA0", "Ay\u00ADsel", "Ay\u202Esel", "\u3164\u3164")) {
+        for (String name : List.of("Ay\u3164sel", "Ay\u200Bsel", "\u115FAysel", "Aysel\uFFA0", "Ay\u00ADsel", "Ay\u202Esel", "\u3164\u3164",
+                "\u200D\u200D", "\uFE0F\uFE0F", "\u2800\u2800", "\u034F\u034F", "A\u200DB", "A" + "\u0301".repeat(59))) {
             JsonNode json = error(book(m, body(m, "2026-12-02T10:00", name, phone())), 400, "VALIDATION_ERROR");
             assertThat(json.path("details").path("fields").findValuesAsText("field")).as(name).containsExactly("clientName");
             assertThat(json.path("details").path("fields").findValuesAsText("code")).as(name).containsExactly("format");

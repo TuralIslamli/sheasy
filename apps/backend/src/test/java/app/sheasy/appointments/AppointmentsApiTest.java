@@ -90,7 +90,7 @@ class AppointmentsApiTest extends AppointmentsTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"{\"name\":null}", "{}", "{\"name\":\"A\"}", "{\"name\":\"   \"}", "{\"name\":[\"Aysel\"]}", "{\"name\":{}}",
+    @ValueSource(strings = {"{\"name\":null}", "{}", "{\"name\":\"A\"}", "{\"name\":\"   \"}", "{\"name\":\"A\\u034F\"}", "{\"name\":\"\\uFE0F\\uFE0F\"}", "{\"name\":[\"Aysel\"]}", "{\"name\":{}}",
             "{\"name\":\"Aysel\",\"phoneNumber\":\"+99450123456\"}", "{\"name\":\"Aysel\",\"phoneNumber\":\"0501234567\"}",
             "{\"name\":\"Aysel\",\"phoneNumber\":[]}", "{\"name\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}"})
     void aBadNewClientIs400Not500(String client) throws Exception {
@@ -102,7 +102,7 @@ class AppointmentsApiTest extends AppointmentsTestBase {
 
     /** Tural 22.12 (AUD-02): a client name is the master's note, any visible characters. */
     @ParameterizedTest
-    @ValueSource(strings = {"Aysel 2", "Leyla (salon)", "Nərmin 🌸", "Ana 👩‍👧", "07"})
+    @ValueSource(strings = {"Aysel 2", "Leyla (salon)", "Nərmin 🌸", "Ana 👩‍👧", "07", "http://x.az", "www.x.az", "a@b.az"})
     void aNewClientNameMayHoldDigitsBracketsAndEmoji(String name) throws Exception {
         String at = slot(Duration.ofDays(2)).toString();
 

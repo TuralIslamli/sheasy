@@ -127,7 +127,8 @@ class ClientsApiTest extends ClientsTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"\"A\"", "\" A \"", "\"\"", "\"   \"", "\"A\\u200BB\"", "\"Ley\\u0007la\"", "null", "[\"Leyla\"]", "{\"a\":1}"})
+    @ValueSource(strings = {"\"A\"", "\" A \"", "\"\"", "\"   \"", "\"A\\u200BB\"", "\"Ley\\u0007la\"", "\"A\\u200DB\"",
+            "\"A\\u034F\"", "\"\\u2800\\u2800\"", "null", "[\"Leyla\"]", "{\"a\":1}"})
     void patchWithAnInvalidNameIsRejected(String name) throws Exception {
         UUID id = client(business, "Leyla", null, Instant.now());
 
@@ -136,7 +137,7 @@ class ClientsApiTest extends ClientsTestBase {
 
     /** Tural 22.12 (AUD-02): a client name is the master's note, any visible characters. */
     @ParameterizedTest
-    @ValueSource(strings = {"Aysel 2", "Leyla (salon)", "Nərmin 🌸", "Leyla@"})
+    @ValueSource(strings = {"Aysel 2", "Leyla (salon)", "Nərmin 🌸", "Leyla@", "http://x.az", "www.x.az", "a@b.az"})
     void patchAcceptsDigitsBracketsAndEmojiInTheName(String name) throws Exception {
         UUID id = client(business, "Leyla", null, Instant.now());
 

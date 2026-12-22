@@ -76,6 +76,31 @@ class PublicBookingApiTest extends BookingTestBase {
         assertThat(json.path("clientName").asText()).isEqualTo("Nərmin 🌸 (2)");
     }
 
+    /** PO 22.12 (PR #200): the public name reaches push and WhatsApp texts, so links and addresses are format. */
+    @Test
+    void aLinkOrAnAddressInThePublicNameIsFormat() throws Exception {
+        Master m = master();
+        for (String name : List.of("http://x.az", "Aysel hxxps://x.az", "www.x.az", "Aysel WWW.X.AZ", "a@b.az", "Aysel \uFF20x",
+                "\uFF57\uFF57\uFF57\uFF0Ex")) {
+            JsonNode json = error(book(m, body(m, WEDNESDAY_10, name, phone())), 400, "VALIDATION_ERROR");
+            assertThat(json.path("details").path("fields").findValuesAsText("field")).as(name).containsExactly("clientName");
+            assertThat(json.path("details").path("fields").findValuesAsText("code")).as(name).containsExactly("format");
+        }
+        assertThat(count("SELECT count(*) FROM appointments WHERE business_id = ?", m.business())).isZero();
+    }
+
+    /** Leyla (PR #200): a lone surrogate used to be stored as «?». Sent as a JSON escape, as a client would. */
+    @Test
+    void aLoneSurrogateInThePublicNameIsFormat() throws Exception {
+        Master m = master();
+        String json = JSON.writeValueAsString(body(m, WEDNESDAY_10, "NAME", phone())).replace("NAME", "Aysel\\ud83d");
+
+        JsonNode error = error(book(m.slug(), json, uniqueKey(), uniqueKey(), randomIp()), 400, "VALIDATION_ERROR");
+
+        assertThat(error.path("details").path("fields").findValuesAsText("code")).containsExactly("format");
+        assertThat(count("SELECT count(*) FROM appointments WHERE business_id = ?", m.business())).isZero();
+    }
+
     @Test
     void landlinePrefixIsPhoneNotAllowed() throws Exception {
         Master m = master();
