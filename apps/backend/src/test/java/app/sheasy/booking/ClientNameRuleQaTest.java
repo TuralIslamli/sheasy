@@ -43,6 +43,8 @@ class ClientNameRuleQaTest extends BookingTestBase {
                 // TECH-64: ZWJ before an arrow, the flag of England (tags), blank symbols
                 same("Ana 🙂\u200D↔\uFE0F", OK), same("Ana 🙂\u200D↕\uFE0F", OK), same("Ana\\u200DBob", "format"),
                 same("Ana 🏴\uDB40\uDC67\uDB40\uDC62\uDB40\uDC65\uDB40\uDC6E\uDB40\uDC67\uDB40\uDC7F", OK), same("Ana\uDB40\uDC67\uDB40\uDC62", "format"),
+                same("Ana 🏴\uDB40\uDC75\uDB40\uDC73\uDB40\uDC63\uDB40\uDC61\uDB40\uDC7F", "format"), // tags of "usca"
+                same("\uD80D\uDC41\uD80D\uDC41", "format"), same("\uD80D\uDC42\uD80D\uDC42", "format"),
                 same("\uFFFC\uFFFC", "format"), same("\u303F\u303F", "format"), same("\uD834\uDD59\uD834\uDD59", "format"),
                 same("A\uFFFC", "too_short"), same("Ana\uFFFC", OK),
                 // PO 22.12: links only on the public page

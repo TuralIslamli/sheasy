@@ -142,7 +142,9 @@ class PersonNameTest {
 
     static Stream<String> brokenTagFlags() {
         return Stream.of("Ana" + tags("gb"), "Ana 🏴" + tags("gb"), "Ana 🏴" + CANCEL_TAG, "Ana 🌸" + tags("gbeng") + CANCEL_TAG,
-                "Ana 🏴" + tags("gbengxyz") + CANCEL_TAG, "Ana 🏴" + tags("gbeng") + CANCEL_TAG + CANCEL_TAG);
+                "Ana 🏴" + tags("gbengxyz") + CANCEL_TAG, "Ana 🏴" + tags("usca") + CANCEL_TAG,
+                "Ana 🏴" + tags("gbabc") + CANCEL_TAG, "Ana 🏴" + tags("gben") + CANCEL_TAG, "Ana 🏴" + tags("GBENG") + CANCEL_TAG,
+                "Ana 🏴" + tags("gbeng") + CANCEL_TAG + CANCEL_TAG);
     }
 
     @ParameterizedTest
@@ -154,7 +156,7 @@ class PersonNameTest {
 
     /** TECH-64 B-3: characters drawn as an empty space are not visible, but not forbidden either (like U+2800). */
     @ParameterizedTest
-    @ValueSource(ints = {0x2800, 0xFFFC, 0x303F, 0x1D159})
+    @ValueSource(ints = {0x2800, 0xFFFC, 0x303F, 0x1D159, 0x13441, 0x13442})
     void blankSymbolIsNotVisible(int codePoint) {
         String blank = Character.toString(codePoint);
         assertThat(PersonName.clientViolation(PersonName.normalize(blank + blank))).isEqualTo("format");
