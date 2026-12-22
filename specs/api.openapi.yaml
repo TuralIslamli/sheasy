@@ -1,9 +1,9 @@
 openapi: 3.0.3
 info:
   title: Sheasy API
-  version: 0.8.0
+  version: 0.9.0
   description: |
-    Source-of-truth API contract for Sheasy. Version 0.8.x = Release 1 (R1) scope, see `specs/release-1.md`.
+    Source-of-truth API contract for Sheasy. Version 0.9.x = Release 1 (R1) scope, see `specs/release-1.md`.
 
     Conventions:
     - All paths are prefixed with `/v1`. Base URL: `https://{API_DOMAIN}/v1` (see server variables). Domains (D-47): `{API_DOMAIN}` default `api.sheasy.az`, `{WEB_DOMAIN}` default `sheasy.az`; both are configuration (`API_DOMAIN`, `WEB_DOMAIN`), never hard-coded. `sheasy.com` redirects (308) to `sheasy.az`; there is no API on `sheasy.com`.
@@ -52,6 +52,16 @@ info:
     - `MeResponse`: `phoneNumber` removed; `email`, `emailIsPrivateRelay`, `signInMethods` added. `MasterProfile.contactPhone` (not verified) and
       `UpdateProfileRequest.contactPhone`; readiness item `contact_phone` (D-56, D-44).
     - `PHONE_NOT_ALLOWED` now applies only to the client phone of an online booking.
+
+    Changes vs 0.8.0 (2026-12-22, FB-10 and FB-11 — Tural's decisions at the R1 acceptance, D-136, D-137, D-138, D-152; additive, clients
+    generated from 0.8.0 stay valid):
+    - FB-10 special hours on a date: new `GET /v1/me/special-days`, `PUT` / `DELETE /v1/me/special-days/{date}`, schemas `SpecialDay`,
+      `SpecialDayRequest`. A special day replaces the weekly hours of its date (shorter, longer, or a non-working weekday opened); a closed date
+      stays a day off. A date never has both: `PUT` on a single-date day off replaces it, `PUT` inside a longer day off → `409 DAY_OFF_OVERLAP`,
+      `POST` / `PATCH /v1/me/days-off` deletes the special days of the resulting range. Slots, the booking re-check and schedule conflicts use the
+      effective hours of the date. No new error codes, no new `ScheduleConflictReason` values.
+    - FB-11 master address: `MasterProfile.address` / `addressVisibility`, `UpdateProfileRequest.address` / `addressVisibility`,
+      `PublicMaster.address` (only when `addressVisibility = public`), `PublicBookingConfirmation.master.address` (any visibility).
 
     Changes vs 0.5.3 (2026-12-22, one contract for the R1 feature branches merged together):
     - `Sector` gained `fitness`, `yoga`, `pilates` (before `other`); `sectors` of `MasterProfile` and `UpdateProfileRequest`: `maxItems: 13`
@@ -898,6 +908,7 @@ paths:
         `startDate ≥ today`, `endDate ≥ startDate`, `endDate − startDate ≤ 365`, `endDate ≤ today + 365` (local dates, Asia/Baku).
         Must not overlap another day-off range of the master (adjacent ranges allowed). At most 100 ranges with `endDate ≥ today` (technical cap).
         Existing appointments on these dates are not changed (D-43); online slots on these dates disappear immediately.
+        Special days (FB-10) on dates of the range are deleted in the same transaction: a date is either closed or has special hours.
       requestBody:
         required: true
         content:
@@ -940,6 +951,7 @@ paths:
       operationId: updateDayOff
       description: |
         Same rules as create for the resulting range, except that a `startDate` already in the past may stay unchanged (ongoing vacation).
+        Special days (FB-10) on dates of the resulting range are deleted in the same transaction, as in create.
         `endDate` may be set before today (still ≥ `startDate`): the range ends early, disappears from `GET /v1/me/days-off`, and later
         `PATCH` / `DELETE` of it → 404. `DELETE` is the usual way to end a day off now.
         Ended ranges (`endDate < today`), unknown ids and ids of another master → 404 NOT_FOUND.
@@ -983,6 +995,98 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+  /v1/me/special-days:
+    get:
+      tags: [Schedule]
+      summary: Current and future special days (date ≥ today), sorted by date asc (FB-10)
+      operationId: listSpecialDays
+      description: |
+        At most 366 items (one per date, `today ≤ date ≤ today + 365`). Past special days are kept but not returned.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/SpecialDay"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /v1/me/special-days/{date}:
+    parameters:
+      - name: date
+        in: path
+        required: true
+        description: "Local date (Asia/Baku). Not a valid `YYYY-MM-DD` date → `400 VALIDATION_ERROR {field: date, code: format}`."
+        schema:
+          type: string
+          format: date
+    put:
+      tags: [Schedule]
+      summary: Set the special hours of one date (create or replace) (FB-10)
+      operationId: putSpecialDay
+      description: |
+        `today ≤ date ≤ today + 365` (local dates, Asia/Baku): earlier → `400 VALIDATION_ERROR {field: date, code: min}`, later → `{field: date, code: max}`.
+        Replaces the special day of the date as a whole (hours and every break) in one transaction under the per-business lock; `200` for create
+        and replace. Hour rules as for a working weekday (`WORKING_HOURS_INVALID`, `details.weekday` = ISO weekday of the date). Check order:
+        date → body shape (`VALIDATION_ERROR`, all invalid fields) → hour rules → day off.
+        A single-date day off on this date (`startDate = endDate = date`) is deleted in the same transaction; a longer day off covering the date →
+        `409 DAY_OFF_OVERLAP` and nothing changes. Existing appointments are not changed (D-43); call `GET /v1/me/schedule-conflicts` for this date
+        after saving. Writes the event `special_day.saved`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SpecialDayRequest"
+      responses:
+        "200":
+          description: Saved; breaks sorted by `start`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpecialDay"
+        "400":
+          description: |
+            VALIDATION_ERROR (date: format | min | max; start, end, breaks[i].start, breaks[i].end: required | pattern; breaks: required)
+            | WORKING_HOURS_INVALID (details.weekday; details.breakIndex for break errors; details.reason = not_on_grid | start_not_before_end
+            | too_many_breaks | break_start_not_before_end | break_outside_hours | break_overlap)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: DAY_OFF_OVERLAP (details.conflictingDayOffId — the day off of two or more dates that covers `date`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      tags: [Schedule]
+      summary: Remove the special hours of a date; the weekly hours apply again (FB-10)
+      operationId: deleteSpecialDay
+      description: |
+        No special day on this date with `date ≥ today` (also a past date, or a date of another master) → 404 NOT_FOUND. No event.
+      responses:
+        "204":
+          description: Deleted
+        "400":
+          description: VALIDATION_ERROR (date format)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/me/schedule-conflicts:
     get:
       tags: [Schedule]
@@ -991,6 +1095,7 @@ paths:
       description: |
         Conflict = appointment with status `scheduled`, `startsAt ≥ now`, local start date in [from, to], and either the date is inside a day off
         (`reason = day_off`) or `[startsAt, endsAt)` is not fully inside one effective working interval of that date (`reason = outside_working_hours`).
+        Effective working intervals of a date = its special day (FB-10) if one exists, else its weekday; minus breaks.
         Any source (manual and online). Computed on request, `Cache-Control: no-store`. Returns `total` and the first 100 items by `startsAt` asc.
       parameters:
         - name: from
@@ -1468,6 +1573,7 @@ paths:
         `slug` may be a historical slug; the response `slug` is always the current one (web redirects with 308 if different).
         Response is cacheable: `Cache-Control: public, max-age=60`. Rate limit 120 req/min per IP; requests with a valid `X-Internal-Key`
         (Next.js server only) use a separate bucket of 600 req/min instead. Never returns the master phone or any client data.
+        `address` is returned only when the master chose `addressVisibility = public` (FB-11), otherwise `null`.
       parameters:
         - name: X-Internal-Key
           in: header
@@ -1500,7 +1606,9 @@ paths:
       security: []
       description: |
         Slot step 15 min; lead time 60 min; horizon today..today+30 (local Asia/Baku). Dates beyond the horizon return empty `slots`.
-        Days off, non-working weekdays and breaks produce no slots; a service never overlaps a break (D-43). The response never says why a date or time is unavailable.
+        Days off, non-working weekdays and breaks produce no slots; a service never overlaps a break (D-43). The hours and breaks of a date are its
+        special day (FB-10) if one exists — it may also open a non-working weekday — else the weekly hours. The response never says why a date or
+        time is unavailable.
         `Cache-Control: no-store`. Rate limit 120 req/min per IP.
       parameters:
         - name: serviceId
@@ -2022,7 +2130,7 @@ components:
     MasterProfile:
       type: object
       description: The master's business (D-59 — stored as `businesses`; the API keeps the one-master shape).
-      required: [displayName, contactPhone, sectors, slug, slugCustomized, publicUrl, timezone, bookingEnabled, bufferMinutes, onboardingCompletedAt, onlineBookingCount]
+      required: [displayName, contactPhone, address, addressVisibility, sectors, slug, slugCustomized, publicUrl, timezone, bookingEnabled, bufferMinutes, onboardingCompletedAt, onlineBookingCount]
       properties:
         displayName:
           type: string
@@ -2034,6 +2142,15 @@ components:
             - $ref: "#/components/schemas/PhoneNumber"
           nullable: true
           description: Not verified (D-56). Shown to clients on the booking confirmation; required for booking readiness.
+        address:
+          type: string
+          nullable: true
+          minLength: 5
+          maxLength: 200
+          description: Optional master address (FB-11), one line. Personal data — never logged. Not part of booking readiness.
+          example: Təbriz küç. 12, «Gənclik» m/st yanı
+        addressVisibility:
+          $ref: "#/components/schemas/AddressVisibility"
         sectors:
           type: array
           maxItems: 13
@@ -2070,6 +2187,12 @@ components:
           description: |
             Appointments of the business with `source = online`, any status (cancelled included; a deleted appointment is not counted).
             Mobile hides the Home banner «Online qeyd linkinizi paylaşın» when > 0 (D-95). Computed, not stored.
+    AddressVisibility:
+      type: string
+      enum: [after_booking, public]
+      default: after_booking
+      description: "FB-11. `after_booking` — the address is shown only to a client who booked (booking confirmation); `public` — also on the public
+        master page. Stored even when `address` is null."
     MeResponse:
       type: object
       required: [id, email, emailIsPrivateRelay, signInMethods, locale, subscriptionTier, createdAt, profile, bookingReadiness]
@@ -2121,6 +2244,14 @@ components:
           type: string
           nullable: true
           description: "`^\\+994[0-9]{9}$` (any +994 number, not verified); null or empty clears."
+        address:
+          type: string
+          nullable: true
+          description: "FB-11. NFC, every run of whitespace (line breaks too) → one space, trim; null or empty clears. 5–200 code points
+            (`too_short` / `too_long`); an invisible character (Unicode Cf and the Hangul fillers U+115F, U+1160, U+3164, U+FFA0; U+200D is allowed,
+            it joins emoji) → `format`; `://` or `www.` in any case → `pattern`. Errors: 400 VALIDATION_ERROR with `{field: address, code}`."
+        addressVisibility:
+          $ref: "#/components/schemas/AddressVisibility"
         sectors:
           type: array
           maxItems: 13
@@ -2297,6 +2428,53 @@ components:
           type: string
           nullable: true
           maxLength: 60
+    SpecialDayRequest:
+      type: object
+      required: [start, end, breaks]
+      description: "FB-10. Hours of one date; the same rules as a working weekday: 15-minute grid, `start < end ≤ 23:45`, 0–3 breaks strictly inside
+        `start–end`, not overlapping (touching allowed)."
+      properties:
+        start:
+          $ref: "#/components/schemas/LocalTime"
+        end:
+          allOf:
+            - $ref: "#/components/schemas/LocalTime"
+          description: Exclusive end of the working period.
+        breaks:
+          type: array
+          maxItems: 3
+          description: 0–3 breaks. 4 or more → `400 WORKING_HOURS_INVALID` reason `too_many_breaks`.
+          items:
+            $ref: "#/components/schemas/WorkingBreak"
+      example:
+        start: "10:00"
+        end: "17:00"
+        breaks:
+          - start: "13:00"
+            end: "15:00"
+    SpecialDay:
+      type: object
+      required: [date, start, end, breaks, createdAt, updatedAt]
+      description: "FB-10. Special hours of one date. Replace the weekly hours of that date in slots, the booking re-check and schedule conflicts."
+      properties:
+        date:
+          $ref: "#/components/schemas/LocalDate"
+        start:
+          $ref: "#/components/schemas/LocalTime"
+        end:
+          $ref: "#/components/schemas/LocalTime"
+        breaks:
+          type: array
+          maxItems: 3
+          description: Sorted by `start`.
+          items:
+            $ref: "#/components/schemas/WorkingBreak"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
     ScheduleConflictReason:
       type: string
       enum: [day_off, outside_working_hours]
@@ -2714,7 +2892,7 @@ components:
           $ref: "#/components/schemas/Currency"
     PublicMaster:
       type: object
-      required: [slug, displayName, sectors, timezone, bookingAvailable, captchaRequired, services]
+      required: [slug, displayName, sectors, address, timezone, bookingAvailable, captchaRequired, services]
       properties:
         slug:
           type: string
@@ -2730,6 +2908,10 @@ components:
         timezone:
           type: string
           enum: [Asia/Baku]
+        address:
+          type: string
+          nullable: true
+          description: The master's address (FB-11) only when `addressVisibility = public`; otherwise null. Render as text.
         bookingAvailable:
           type: boolean
         captchaRequired:
@@ -2824,13 +3006,17 @@ components:
           enum: [confirmed]
         master:
           type: object
-          required: [displayName, phoneNumber]
+          required: [displayName, phoneNumber, address]
           description: The client calls this number to cancel or reschedule (D-44). `phoneNumber` = the business `contactPhone` (never null — readiness requires it).
           properties:
             displayName:
               type: string
             phoneNumber:
               $ref: "#/components/schemas/PhoneNumber"
+            address:
+              type: string
+              nullable: true
+              description: "FB-11. The master's address at the time of booking, for any `addressVisibility`; null when not set. An idempotent replay returns the first response."
         serviceName:
           type: string
         durationMinutes:
