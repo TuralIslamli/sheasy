@@ -1,10 +1,16 @@
+import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:intl/intl.dart';
+import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/features/calendar/presentation/calendar_screen.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_card.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/calendar_empty_state.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/day_cell.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/day_summary.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/online_badge.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/status_tabs.dart';
 
 import 'appointments_harness.dart';
 
@@ -118,5 +124,132 @@ void main() {
     expect(find.byType(AppointmentDetailSheet), findsOneWidget);
     // Service row label is present in the sheet.
     expect(find.text('Xidmət'), findsOneWidget);
+  });
+
+  testWidgets('day total is money of completed only (audit №4)',
+      (tester) async {
+    final api = AppointmentsApi([
+      appt(
+          id: 'c',
+          startsAt: '2026-04-23T05:00:00Z',
+          endsAt: '2026-04-23T06:00:00Z',
+          status: 'completed',
+          priceAmount: '60.50'),
+      appt(
+          id: 's',
+          startsAt: '2026-04-23T07:00:00Z',
+          endsAt: '2026-04-23T08:00:00Z',
+          priceAmount: '30.25'),
+      appt(
+          id: 'n',
+          startsAt: '2026-04-23T08:00:00Z',
+          endsAt: '2026-04-23T09:00:00Z',
+          status: 'no_show',
+          priceAmount: '20.10'),
+    ]);
+    await pumpScreen(tester, api: api, home: CalendarScreen(clock: clock));
+
+    Finder inSummary(String t) => find.descendant(
+        of: find.byType(DaySummary), matching: find.textContaining(t));
+    expect(inSummary('60,50'), findsOneWidget);
+    expect(inSummary('110,85'), findsNothing); // all three
+    expect(inSummary('90,75'), findsNothing); // completed + pending
+  });
+
+  testWidgets('«+ Qeyd» opens the form on the selected day (audit №6)',
+      (tester) async {
+    final api = AppointmentsApi([]);
+    await pumpScreen(tester, api: api, home: CalendarScreen(clock: clock));
+
+    // The week strip and the month grid both hold a 24; tap the visible one.
+    await tester.tap(find
+        .byWidgetPredicate((w) => w is DayCell && w.dayNumber == 24)
+        .hitTestable());
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(
+        of: find.byType(DaySummary), matching: find.text('Qeyd')));
+    await tester.pumpAndSettle();
+
+    final form = find.byType(AppointmentFormSheet);
+    expect(form, findsOneWidget);
+    String day(int d) => DateFormat('d MMMM', 'az').format(DateTime(2026, 4, d));
+    expect(find.descendant(of: form, matching: find.text(day(24))),
+        findsOneWidget);
+    expect(find.descendant(of: form, matching: find.text(day(23))),
+        findsNothing);
+  });
+
+  testWidgets('«Bu gün» moves to the new Baku day on app resume (audit №3)',
+      (tester) async {
+    final api = AppointmentsApi([]);
+    // Sunday 26 Apr 23:59 Baku → the week of 20–26 Apr.
+    final clockN = ValueNotifier(DateTime.utc(2026, 4, 26, 19, 59));
+    addTearDown(clockN.dispose);
+    await pumpScreen(tester,
+        api: api,
+        home: ValueListenableBuilder<DateTime>(
+          valueListenable: clockN,
+          builder: (_, c, __) => CalendarScreen(clock: c),
+        ));
+    expect(api.lastListRequest!.uri.queryParameters['from'], '2026-04-20');
+
+    // Monday 27 Apr 00:00:30 Baku.
+    clockN.value = DateTime.utc(2026, 4, 26, 20, 0, 30);
+    await tester.pump();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pump();
+    // Dio runs the request on zero-length timers: let them fire.
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
+
+    final q = api.lastListRequest!.uri.queryParameters;
+    expect(q['from'], '2026-04-27');
+    expect(q['to'], '2026-05-03');
+    final today = tester.widget<DayCell>(find
+        .byWidgetPredicate((w) => w is DayCell && w.isToday)
+        .hitTestable());
+    expect(today.dayNumber, 27);
+    expect(today.isSelected, isTrue);
+  });
+
+  testWidgets('«Gözlənilir» tab shows the count without a day total',
+      (tester) async {
+    final api = AppointmentsApi([
+      appt(
+          id: 'c',
+          startsAt: '2026-04-23T05:00:00Z',
+          endsAt: '2026-04-23T06:00:00Z',
+          status: 'completed',
+          priceAmount: '60.50'),
+      appt(
+          id: 's1',
+          startsAt: '2026-04-23T07:00:00Z',
+          endsAt: '2026-04-23T08:00:00Z',
+          priceAmount: '30.25'),
+      appt(
+          id: 's2',
+          startsAt: '2026-04-23T11:00:00Z',
+          endsAt: '2026-04-23T12:00:00Z',
+          priceAmount: '20.10'),
+    ]);
+    await pumpScreen(tester, api: api, home: CalendarScreen(clock: clock));
+
+    String meta() => tester
+        .widget<Text>(find.descendant(
+            of: find.byType(DaySummary), matching: find.textContaining('qeyd')))
+        .textSpan!
+        .toPlainText();
+
+    // «Hamısı»: every non-cancelled is counted, only the completed is money.
+    expect(meta(), endsWith('3 qeyd · 60,50\u00a0₼'));
+
+    await tester.tap(find.descendant(
+        of: find.byType(StatusTabs), matching: find.text('Gözlənilir')));
+    await tester.pumpAndSettle();
+
+    // «Gözlənilir»: the count stays, the total and its separator go.
+    expect(meta(), endsWith('2 qeyd'));
+    expect(meta(), isNot(contains('₼')));
   });
 }

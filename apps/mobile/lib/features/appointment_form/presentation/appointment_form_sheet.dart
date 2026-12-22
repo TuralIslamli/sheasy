@@ -22,9 +22,9 @@ import 'package:sheasy/features/services/presentation/widgets/money_field.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 /// New appointment (SHEASY tap) or edit of a scheduled one (UI-26, M4).
-/// [now] is injectable for tests.
+/// [now] is injectable for tests. [day] preselects the date of a new one.
 Future<void> showAppointmentForm(BuildContext context,
-        {Appointment? appointment, DateTime? now}) =>
+        {Appointment? appointment, DateTime? now, DateTime? day}) =>
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -32,16 +32,20 @@ Future<void> showAppointmentForm(BuildContext context,
       backgroundColor: context.tokens.bgSurface,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (_) => AppointmentFormSheet(appointment: appointment, now: now),
+      builder: (_) =>
+          AppointmentFormSheet(appointment: appointment, now: now, day: day),
     );
 
 enum _Open { none, time, duration }
 
 class AppointmentFormSheet extends ConsumerStatefulWidget {
-  const AppointmentFormSheet({super.key, this.appointment, this.now});
+  const AppointmentFormSheet({super.key, this.appointment, this.now, this.day});
 
   final Appointment? appointment;
   final DateTime? now;
+
+  /// Day selected in the Calendar; a new appointment starts on it.
+  final DateTime? day;
 
   @override
   ConsumerState<AppointmentFormSheet> createState() => _AppointmentFormSheetState();
@@ -70,7 +74,8 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
     final a = _orig;
     if (a == null) {
       final now = toBaku(widget.now ?? DateTime.now());
-      _day = DateTime(now.year, now.month, now.day);
+      final d = widget.day ?? now;
+      _day = DateTime(d.year, d.month, d.day);
       // Next 5-minute slot.
       _time = ((now.hour * 60 + now.minute + 4) ~/ 5 * 5).clamp(0, 23 * 60 + 55);
       return;
@@ -178,7 +183,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
     try {
       final saved = a == null ? await repo.create(body) : await repo.update(a.id, body);
       // UI-26 rule 5: show and refresh the appointment's day in the Calendar.
-      ref.invalidate(appointmentsProvider);
+      invalidateAppointmentData(ref.invalidate);
       // FB-05: the server saves a custom service to the services list.
       if (a == null && _custom) ref.invalidate(servicesProvider);
       ref.read(calendarFocusDayProvider.notifier).state = saved.day;

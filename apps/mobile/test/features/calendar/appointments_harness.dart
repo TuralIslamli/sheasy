@@ -69,10 +69,16 @@ class AppointmentsApi {
   final List<Map<String, Object?>> daysOff;
   bool statusError;
 
+  /// List requests fail with a connection error (no network).
+  bool offline = false;
+
   late final fake = FakeBackend((o) async {
     final segs = o.uri.pathSegments;
     if (o.uri.path == '/v1/me/days-off') return (200, {'items': daysOff});
     if (o.method == 'GET' && segs.length == 2) {
+      if (offline) {
+        throw DioException.connectionError(requestOptions: o, reason: 'offline');
+      }
       // /v1/appointments?from&to
       return (200, {'items': items});
     }

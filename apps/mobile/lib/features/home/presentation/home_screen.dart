@@ -1,9 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/theme/colors.dart';
+import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/state_message.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
@@ -27,30 +32,52 @@ class HomeScreen extends ConsumerStatefulWidget {
 
 class _HomeScreenState extends ConsumerState<HomeScreen>
     with WidgetsBindingObserver {
-  late final DateTime _today;
+  late DateTime _today;
+  Timer? _midnight;
   bool _bannerDismissed = false;
 
-  DateRange get _range => DateRange(_today, _today);
+  /// Today plus the [unclosedDays] before it, in one request: the past days
+  /// feed «Bağlanmamış qeydlər».
+  DateRange get _range => DateRange(
+      DateTime(_today.year, _today.month, _today.day - unclosedDays), _today);
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     // «Today» and the greeting follow Asia/Baku, not the device zone.
-    final now = toBaku(widget.clock ?? DateTime.now());
-    _today = DateTime(now.year, now.month, now.day);
+    _today = bakuToday(widget.clock);
+    _scheduleMidnight();
   }
 
   @override
   void dispose() {
+    _midnight?.cancel();
     WidgetsBinding.instance.removeObserver(this);
     super.dispose();
+  }
+
+  void _scheduleMidnight() {
+    _midnight?.cancel();
+    _midnight = Timer(untilBakuMidnight(widget.clock), _syncToday);
+  }
+
+  /// Recomputes «today» (the app can sit in the background for days).
+  /// Returns true if the day changed; the new range then loads by itself.
+  bool _syncToday() {
+    _scheduleMidnight();
+    final today = bakuToday(widget.clock);
+    if (today == _today || !mounted) return false;
+    setState(() => _today = today);
+    return true;
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      ref.read(appointmentsProvider(_range).notifier).refresh();
+      if (!_syncToday()) {
+        ref.read(appointmentsProvider(_range).notifier).refresh();
+      }
       _refreshOnlineBookingCount();
     }
   }
@@ -99,7 +126,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     const SizedBox(height: 24),
                   ],
                   _Content(
-                      async: async, today: _today, now: now, range: _range),
+                    async: async,
+                    today: _today,
+                    now: now,
+                    range: _range,
+                    onRetry: () => ref
+                        .read(appointmentsProvider(_range).notifier)
+                        .refresh(),
+                  ),
                 ],
               ),
             ),
@@ -110,32 +144,84 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   }
 }
 
-class _Content extends ConsumerWidget {
+/// Days before today searched for past appointments still «Gözlənilir».
+const unclosedDays = 7;
+
+class _Content extends StatelessWidget {
   final AsyncValue<List<Appointment>> async;
   final DateTime today;
   final DateTime now;
   final DateRange range;
+  final VoidCallback onRetry;
 
   const _Content({
     required this.async,
     required this.today,
     required this.now,
     required this.range,
+    required this.onRetry,
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    return async.when(
-      loading: () => const _HomeSkeleton(),
-      // Home stays quiet on error: the card shows zeros, the calendar tab
-      // surfaces the retry affordance.
-      error: (_, __) => _Loaded(
-        all: const [],
-        today: today,
-        now: now,
-        range: range,
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final e = async.error;
+    final errorText = e is ApiError
+        ? apiErrorText(l10n, e.messageKey)
+        : l10n.cal_error_title;
+    final all = async.valueOrNull;
+    // Never fake zeros: without data show the error, with stale data a notice.
+    if (all == null) {
+      if (!async.hasError || async.isLoading) return const _HomeSkeleton();
+      return StateMessage(
+        icon: LucideIcons.cloudOff,
+        title: errorText,
+        error: true,
+        action: SecondaryButton(
+            label: l10n.cal_retry,
+            icon: LucideIcons.refreshCw,
+            onPressed: onRetry),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (async.hasError) ...[
+          _StaleNotice(text: errorText, onRetry: onRetry),
+          const SizedBox(height: AppSpace.s4),
+        ],
+        _Loaded(all: all, today: today, now: now, range: range),
+      ],
+    );
+  }
+}
+
+/// Shown above the last loaded data when a reload failed (e.g. offline).
+class _StaleNotice extends StatelessWidget {
+  final String text;
+  final VoidCallback onRetry;
+  const _StaleNotice({required this.text, required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Container(
+      padding: const EdgeInsets.only(left: AppSpace.s4),
+      decoration: BoxDecoration(
+        color: t.bgSurfaceRaised,
+        borderRadius: BorderRadius.circular(AppRadius.md),
       ),
-      data: (all) => _Loaded(all: all, today: today, now: now, range: range),
+      child: Row(children: [
+        Icon(LucideIcons.cloudOff, size: AppSize.iconSm, color: t.textSecondary),
+        const SizedBox(width: AppSpace.s2),
+        Expanded(
+          child: Text(text,
+              style: AppTextStyles.bodySm().copyWith(color: t.textSecondary)),
+        ),
+        TextButton(
+            onPressed: onRetry,
+            child: Text(AppLocalizations.of(context).cal_retry)),
+      ]),
     );
   }
 }
@@ -160,7 +246,8 @@ class _Loaded extends StatelessWidget {
     final todays = all.where((a) => a.day == today).toList();
     final nonCancelled =
         todays.where((a) => a.status != AppointmentStatus.cancelled).toList();
-    final sumLabel = sumMoney(nonCancelled.map((a) => a.priceAmount));
+    // «Məbləğ»: completed only; «Qeydlər» counts every non-cancelled (№7).
+    final sumLabel = sumMoney(earnedAmounts(todays));
 
     // «Gözləyən qeydlər»: today, scheduled, from now on (fixes R-11).
     final pending = todays
@@ -168,6 +255,13 @@ class _Loaded extends StatelessWidget {
             a.status == AppointmentStatus.scheduled && a.endsAt.isAfter(now))
         .toList()
       ..sort((a, b) => a.startsAt.compareTo(b.startsAt));
+
+    // «Bağlanmamış qeydlər»: ended but still scheduled, newest first.
+    final unclosed = all
+        .where((a) =>
+            a.status == AppointmentStatus.scheduled && !a.endsAt.isAfter(now))
+        .toList()
+      ..sort((a, b) => b.startsAt.compareTo(a.startsAt));
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -183,6 +277,22 @@ class _Loaded extends StatelessWidget {
         const SizedBox(height: 12),
         TodaySummaryCard(count: nonCancelled.length, sumLabel: sumLabel),
         const SizedBox(height: 24),
+        if (unclosed.isNotEmpty) ...[
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Text(
+              l10n.home_unclosed_title,
+              style: AppTextStyles.sectionLabel()
+                  .copyWith(color: context.textSecondary),
+            ),
+          ),
+          const SizedBox(height: 12),
+          for (final a in unclosed) ...[
+            _UnclosedItem(key: ValueKey(a.id), appointment: a, range: range),
+            const SizedBox(height: 12),
+          ],
+          const SizedBox(height: 12),
+        ],
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Text(
@@ -206,6 +316,61 @@ class _Loaded extends StatelessWidget {
             ),
             if (a != pending.last) const SizedBox(height: 12),
           ],
+      ],
+    );
+  }
+}
+
+/// A past appointment still «Gözlənilir»: one tap closes it as completed;
+/// the card opens the detail sheet for «Gəlmədi» / «Ləğv et».
+class _UnclosedItem extends ConsumerStatefulWidget {
+  final Appointment appointment;
+  final DateRange range;
+  const _UnclosedItem(
+      {super.key, required this.appointment, required this.range});
+
+  @override
+  ConsumerState<_UnclosedItem> createState() => _UnclosedItemState();
+}
+
+class _UnclosedItemState extends ConsumerState<_UnclosedItem> {
+  bool _busy = false;
+
+  Future<void> _complete() async {
+    final messenger = ScaffoldMessenger.of(context);
+    final l10n = AppLocalizations.of(context);
+    setState(() => _busy = true);
+    final ok = await ref
+        .read(appointmentsProvider(widget.range).notifier)
+        .changeStatus(widget.appointment.id, AppointmentStatus.completed);
+    if (!ok) messenger.showSnackBar(SnackBar(content: Text(l10n.error_generic)));
+    if (mounted) setState(() => _busy = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final a = widget.appointment;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        AppointmentCard(
+          appointment: a,
+          onTap: () =>
+              showAppointmentDetail(context, appointment: a, range: widget.range),
+        ),
+        const SizedBox(height: AppSpace.s2),
+        FilledButton.icon(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size.fromHeight(AppSize.touchTargetMin),
+            backgroundColor: AppColors.statusFillSuccess,
+            foregroundColor: AppColors.white,
+            shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(AppRadius.md)),
+          ),
+          onPressed: _busy ? null : _complete,
+          icon: const Icon(LucideIcons.check, size: AppSize.iconMd),
+          label: Text(AppLocalizations.of(context).appt_complete),
+        ),
       ],
     );
   }
