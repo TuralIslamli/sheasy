@@ -95,6 +95,7 @@ The workspace (D-59). In R1 = one master's business. Row is also the **per-busin
 | `buffer_minutes` | smallint | no | `0` | `CHECK (buffer_minutes IN (0,5,10,15,20,30))` |
 | `subscription_tier` | varchar(8) | no | `'free'` | `CHECK (subscription_tier IN ('free','pro'))`; always `free` in R1 (D-25, D-45); informational — features are decided by entitlements (§12) |
 | `onboarding_completed_at` | timestamptz | yes | | |
+| `blocked_at` | timestamptz | yes | | support block of the public page (SUP-T5, D-76; migration V4). Set and cleared only by an engineer via SQL (support runbook); no API reads or writes it. Not `NULL` → public profile, slots and booking answer `404 MASTER_NOT_FOUND` exactly like an unknown slug; the master's app keeps working; slugs stay reserved |
 | `created_at`, `updated_at` | timestamptz | no | `now()` | |
 
 Indexes: `UNIQUE (slug)`.
