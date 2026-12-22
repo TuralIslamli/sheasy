@@ -1,9 +1,11 @@
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sheasy/core/api/api_models.dart' as models;
 import 'package:sheasy/core/navigation/main_shell.dart';
 import 'package:sheasy/core/time/baku_time.dart';
+import 'package:sheasy/core/widgets/labeled_text_field.dart';
 import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
@@ -22,6 +24,7 @@ Map<String, Object> service(String id, String name, int min, String price) => {
       'priceAmount': price,
       'currency': 'AZN',
       'isActive': true,
+      'publicVisible': true,
       'createdAt': '2026-12-01T08:00:00Z',
       'updatedAt': '2026-12-01T08:00:00Z',
     };
@@ -34,11 +37,13 @@ final services = [
 const leyla = {'id': 'c1', 'name': 'Leyla Məmmədova', 'phoneNumber': '+994559876543'};
 
 /// [overlapOnce] → the first save answers `409 APPOINTMENT_OVERLAP`.
-FakeBackend api({bool overlapOnce = false}) {
+/// Like the server (FB-05), a POST with `serviceName` adds that service to the list.
+FakeBackend api({bool overlapOnce = false, List<Map<String, Object>> more = const []}) {
   var overlap = overlapOnce;
+  final list = [...services, ...more];
   return FakeBackend((o) async {
     final path = o.uri.path;
-    if (o.method == 'GET' && path == '/v1/services') return (200, {'items': services});
+    if (o.method == 'GET' && path == '/v1/services') return (200, {'items': list});
     if (o.method == 'GET' && path == '/v1/clients') return (200, {'items': [leyla]});
     if (o.method == 'GET' && path == '/v1/appointments/other') {
       return (
@@ -66,6 +71,8 @@ FakeBackend api({bool overlapOnce = false}) {
           }
         );
       }
+      final name = (o.data as Map)['serviceName'];
+      if (o.method == 'POST' && name != null) list.add(service('s3', '$name', 60, '0.00'));
       return (o.method == 'POST' ? 201 : 200,
           appt(id: 'new', startsAt: '2026-12-02T06:00:00Z', endsAt: '2026-12-02T07:00:00Z'));
     }
@@ -106,6 +113,12 @@ Future<void> tap(WidgetTester tester, Finder f) async {
   await tester.tap(f);
   await settle(tester, 6);
 }
+
+/// A service chip by its label, optionally by its selected state.
+Finder chip(String label, {bool? selected}) => find.byWidgetPredicate((w) =>
+    w is Semantics &&
+    w.properties.label == label &&
+    (selected == null || w.properties.selected == selected));
 
 Future<void> pickLeyla(WidgetTester tester) async {
   await tester.enterText(find.byType(TextField).first, 'Leyl');
@@ -257,6 +270,107 @@ void main() {
     await tap(tester, find.text('Saxla'));
     expect(find.text('Xidmət seçin və ya adını yazın'), findsOneWidget);
     expect(sent(fake, 'POST'), isEmpty);
+    await drain(tester);
+  });
+
+  // FB-05 AC16: the server saves a custom service, so the services list is refetched.
+  testWidgets('custom service saved → services list is requested again', (tester) async {
+    final fake = api();
+    await pumpForm(tester, fake);
+    await pickLeyla(tester);
+    await tap(tester, find.text('+ Başqa xidmət'));
+    final name = find.descendant(
+        of: find.byWidgetPredicate((w) => w is LabeledTextField && w.label == 'Xidmətin adı'),
+        matching: find.byType(TextField));
+    await tester.enterText(name, 'Saç boyama');
+    await settle(tester, 2);
+    final before = fake.count('/v1/services');
+    await tap(tester, find.text('Saxla'));
+
+    expect(sent(fake, 'POST').single['serviceName'], 'Saç boyama');
+    expect(fake.count('/v1/services'), before + 1);
+
+    // A new form shows the saved service as a chip.
+    await tap(tester, find.text('open'));
+    expect(chip('Saç boyama'), findsOneWidget);
+    await drain(tester);
+  });
+
+  // FB-05 AC19: no network → err_network, the form stays, the services list is not refetched.
+  testWidgets('custom service offline → err_network, nothing refetched', (tester) async {
+    final online = api();
+    final fake = FakeBackend((o) async {
+      if (o.method == 'POST') throw DioException.connectionError(requestOptions: o, reason: 'offline');
+      return online.handler(o);
+    });
+    await pumpForm(tester, fake);
+    await pickLeyla(tester);
+    await tap(tester, find.text('+ Başqa xidmət'));
+    await tester.enterText(
+        find.descendant(
+            of: find.byWidgetPredicate((w) => w is LabeledTextField && w.label == 'Xidmətin adı'),
+            matching: find.byType(TextField)),
+        'Saç boyama');
+    await settle(tester, 2);
+    final before = fake.count('/v1/services');
+    await tap(tester, find.text('Saxla'));
+
+    expect(find.text('İnternet bağlantısı yoxdur'), findsOneWidget);
+    expect(find.text('Yeni qeyd'), findsOneWidget);
+    expect(fake.count('/v1/services'), before);
+    await drain(tester);
+  });
+
+  // FB-05 AC17: a listed service creates nothing, so no extra request.
+  testWidgets('listed service saved → services list is not requested again', (tester) async {
+    final fake = api();
+    await pumpForm(tester, fake);
+    await pickLeyla(tester);
+    await tap(tester, find.text('Pedikür'));
+    final before = fake.count('/v1/services');
+    await tap(tester, find.text('Saxla'));
+
+    expect(sent(fake, 'POST'), hasLength(1));
+    expect(fake.count('/v1/services'), before);
+    await drain(tester);
+  });
+
+  // FB-05 AC18: the saved appointment now has serviceId → its chip is selected, no name field.
+  testWidgets('edit: appointment with a saved custom service → chip selected', (tester) async {
+    final fake = api(more: [service('s3', 'Saç boyama', 60, '0.00')]);
+    final a = Appointment.fromApi(models.Appointment.fromJson({
+      ...appt(
+          id: 'a1',
+          startsAt: '2026-12-03T08:00:00Z',
+          endsAt: '2026-12-03T09:00:00Z',
+          serviceName: 'Saç boyama',
+          durationMinutes: 60,
+          priceAmount: '0.00'),
+      'serviceId': 's3',
+    }));
+    await pumpForm(tester, fake, appointment: a);
+
+    expect(chip('Saç boyama', selected: true), findsOneWidget);
+    expect(chip('+ Başqa xidmət', selected: false), findsOneWidget);
+    expect(find.text('Xidmətin adı'), findsNothing);
+    await drain(tester);
+  });
+
+  // FB-05 AC35: hidden from online booking ≠ inactive; the form filters only by isActive.
+  testWidgets('hidden service (publicVisible=false) → chip shown and selectable', (tester) async {
+    final fake = api(more: [
+      {...service('s3', 'Saç boyama', 60, '0.00'), 'publicVisible': false},
+      {...service('s4', 'Köhnə', 30, '10.00'), 'isActive': false},
+    ]);
+    await pumpForm(tester, fake);
+    await pickLeyla(tester);
+
+    expect(chip('Köhnə'), findsNothing);
+    await tap(tester, find.text('Saç boyama'));
+    expect(chip('Saç boyama', selected: true), findsOneWidget);
+    await tap(tester, find.text('Saxla'));
+
+    expect(sent(fake, 'POST').single['serviceId'], 's3');
     await drain(tester);
   });
 

@@ -118,8 +118,13 @@ public class AppointmentService {
         }
         Instant endsAt = input.startsAt().plus(duration, ChronoUnit.MINUTES);
         checkOverlap(businessId, input.startsAt(), endsAt, null, input.allowOverlap());
+        UUID serviceId = input.serviceId();
+        // FB-05: a custom service is saved to the services list (only within the service range 15-480, step 5 already holds).
+        if (serviceId == null && duration >= 15 && duration <= 480) {
+            serviceId = services.findOrCreateForAppointment(businessId, actorUserId, serviceName, duration, price);
+        }
         UUID id = UUID.randomUUID();
-        repository.insert(businessId, id, clientId, input.serviceId(), serviceName, duration, price, input.startsAt(), endsAt,
+        repository.insert(businessId, id, clientId, serviceId, serviceName, duration, price, input.startsAt(), endsAt,
                 input.notes(), "manual", null, now);
         clients.onAppointmentCreated(businessId, clientId, now);
         // No name, phone or notes in the properties (D-59).

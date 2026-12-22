@@ -3,7 +3,7 @@
 Status: R1 (Release 1), draft for review · Updated 2026-11-29 by Sergei (security review F-01…F-14: Redis keys §14, Apple token format §2; D-56 email / Google / Apple sign-in, D-59 business workspace, entitlements, events; earlier: D-43 schedule, D-45 no limits, D-46 deletion, D-48 security)
 Database: PostgreSQL 16 (ADR-0002), migrations with Flyway. Ephemeral state: Redis (ADR-0004).
 Scope: `specs/release-1.md`. API contract: `specs/api.openapi.yaml` 0.5.0.
-Migration: `apps/backend/src/main/resources/db/migration/V1__baseline.sql` is merged but has not been applied to any shared database; it is rewritten to this document by task PROFILE-06 (§14 lists every change).
+Migration: `apps/backend/src/main/resources/db/migration/V1__baseline.sql` is merged but has not been applied to any shared database; it is rewritten to this document by task PROFILE-06 (§14 lists every change). Since FB-05 (2026-12-18) `V1` is applied on the stakeholder's test machine, so every later schema change is a new migration: `V2__services_public_visible.sql` (§7).
 
 ## Conventions
 
@@ -186,12 +186,16 @@ Rules enforced by the application (inside the per-business lock): no overlap bet
 | `duration_minutes` | smallint | no | | `CHECK (duration_minutes BETWEEN 15 AND 480 AND duration_minutes % 5 = 0)` |
 | `price_amount` | numeric(10,2) | no | | `CHECK (price_amount BETWEEN 0 AND 10000)` |
 | `currency` | char(3) | no | `'AZN'` | |
-| `is_active` | boolean | no | `true` | |
+| `is_active` | boolean | no | `true` | false → hidden from the appointment form and the public page |
+| `public_visible` | boolean | no | `true` | D-107, migration `V2`. Public page, slots and online bookings use only `is_active AND public_visible`; master side ignores it. `false` for a service auto-saved from a custom appointment service (FB-05) |
 | `deleted_at` | timestamptz | yes | | soft delete |
 | `created_at`, `updated_at` | timestamptz | no | `now()` | |
 
 Indexes: `UNIQUE (business_id, az_fold(name)) WHERE deleted_at IS NULL` — `az_fold(t) = lower(translate(t, 'İIıƏəŞşÇçĞğÖöÜü', 'iiieessccggoouu'))`: names differing only in case or Azerbaijani letters are one name (D-70, TECH-07); `(business_id, created_at) WHERE deleted_at IS NULL`.
 No limit on the number of services (D-45).
+Booking readiness item `services`: no row with `is_active AND public_visible AND deleted_at IS NULL`.
+`V2__services_public_visible.sql`: `ADD COLUMN public_visible boolean NOT NULL DEFAULT true`, then `UPDATE services SET public_visible = false, is_active = true WHERE NOT is_active` (the mobile switch «Online qeyddə göstər» moved from `is_active` to `public_visible`).
+Find-or-create from an appointment (FB-05): at most 2 attempts of `INSERT … ON CONFLICT (business_id, lower(name)) WHERE deleted_at IS NULL DO NOTHING RETURNING id` → select by `lower(name)` (returns `Optional`, never throws on 0 rows); both empty → error, transaction rolled back. Same pattern as client find-or-create by phone.
 
 ## 8. `clients`
 
@@ -218,7 +222,7 @@ Derived (computed by query, not stored): `visits_count`, `last_visit_at`, `next_
 | `id` | uuid | no | | PK; also the public `bookingId` |
 | `business_id` | uuid | no | | FK → `businesses.id` ON DELETE CASCADE |
 | `client_id` | uuid | no | | FK → `clients.id` ON DELETE CASCADE |
-| `service_id` | uuid | yes | | FK → `services.id` ON DELETE SET NULL; `NULL` for custom services |
+| `service_id` | uuid | yes | | FK → `services.id` ON DELETE SET NULL; a custom service on create is saved to `services` and linked (FB-05); `NULL` when it was not saved (duration outside 15–480) or after PATCH `serviceId: null` |
 | `service_name` | varchar(60) | no | | snapshot |
 | `duration_minutes` | smallint | no | | snapshot; `CHECK (duration_minutes BETWEEN 5 AND 720 AND duration_minutes % 5 = 0)` |
 | `price_amount` | numeric(10,2) | no | `0` | snapshot; `CHECK (price_amount BETWEEN 0 AND 10000)` |
@@ -400,3 +404,4 @@ Code already in `main` that depends on the old schema (AUTH-00) and must follow 
 | 2026-11-29 | **SMS-OTP and password removed**: `users.phone_number`, `password_hash`, `password_changed_at` and the SMS Redis keys (`otp:sms:*`, `vt:*`, `login:*`) are gone; added `users.email*`, `auth_identities`, `tokens_valid_after`; master phone moved to `businesses.contact_phone` (not verified) | D-56 |
 | 2026-11-29 | Security review F-01…F-14: email change purposes `email_change_current` / `email_change_new`; `superseded` refresh children; `cfg:email_daily_cap`, `logoutall:user:*`; atomic Lua check of codes; Apple token format `v1:` + AAD; devices deleted on logout-all / email change. No table or column change (V1 baseline and §16 unchanged) | F-01…F-08 |
 | 2026-11-29 | `master_profiles` → `businesses` + `business_members`; `master_id` → `business_id`; `master_slugs` → `business_slugs`; `subscription_tier` moved to `businesses`; new `business_entitlements`, `domain_events` | D-59 |
+| 2026-12-18 | `services.public_visible` (migration `V2`, first migration after `V1`); public filter and readiness use `is_active AND public_visible`; FB-05 find-or-create rule (2 attempts, `Optional` lookup) | D-107, FB-05, Leyla's review of PR #137 |

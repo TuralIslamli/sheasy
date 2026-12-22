@@ -42,7 +42,7 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
   late final _price = TextEditingController(
       text: widget.service == null ? '' : moneyToInput(widget.service!.priceAmount));
   late int _duration = widget.service?.durationMinutes ?? 60;
-  late bool _active = widget.service?.isActive ?? true;
+  late bool _visible = widget.service?.publicVisible ?? true;
   late bool _other = !_quickDurations.contains(_duration);
   bool _busy = false;
   bool _nameTaken = false;
@@ -91,14 +91,14 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
             'name': _nameText,
             'durationMinutes': _duration,
             'priceAmount': _priceApi!,
-            'isActive': _active,
+            'publicVisible': _visible,
           }));
     }
     final changes = <String, Object>{
       if (_nameText != s.name) 'name': _nameText,
       if (_duration != s.durationMinutes) 'durationMinutes': _duration,
       if (_priceApi != s.priceAmount) 'priceAmount': _priceApi!,
-      if (_active != s.isActive) 'isActive': _active,
+      if (_visible != s.publicVisible) 'publicVisible': _visible,
     };
     if (changes.isEmpty) {
       Navigator.of(context).pop();
@@ -206,8 +206,8 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
                   const SizedBox(height: AppSpace.s4),
                   SwitchListTile(
                     contentPadding: EdgeInsets.zero,
-                    value: _active,
-                    onChanged: _busy ? null : (v) => setState(() => _active = v),
+                    value: _visible,
+                    onChanged: _busy ? null : (v) => setState(() => _visible = v),
                     activeTrackColor: t.accentFill,
                     title: Text(l.service_visible,
                         style: AppTextStyles.labelLg().copyWith(color: t.textPrimary)),

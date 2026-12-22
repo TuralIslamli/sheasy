@@ -11,7 +11,7 @@ Not drawn (M4). HTML prototype by Aleksandra `docs/design/prototypes/mobile-r1/`
 ### Screen states
 - Create / Edit (prefilled), saving, validation errors, overlap dialog, error.
 - Client field: search existing (`GET /v1/clients?query=`, debounce 300 ms) or «Yeni müştəri» with name + optional phone.
-- Service field: active services list + «Başqa xidmət» (custom name).
+- Service field: active services list + «Başqa xidmət» (custom name; saved to «Xidmətlər» by the server on create — [FB-05](FB-05-custom-service-autosave.md)).
 - Date, start time (5-min step), duration (prefilled from service, editable), price (prefilled, editable), notes (≤ 500).
 - Long-press (2 s) behaviour unchanged (Free stub).
 - Light/dark.
