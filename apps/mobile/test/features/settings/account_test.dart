@@ -14,6 +14,7 @@ import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/providers/locale_provider.dart';
+import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
 import 'package:sheasy/features/profile/presentation/profile_edit_screen.dart';
@@ -781,6 +782,33 @@ void main() {
       await enterCode(tester, '123456');
       expect(find.text(_l.email_changed_toast), findsOneWidget);
       expect(hint, findsNothing);
+      await drain(tester);
+    });
+
+    testWidgets('TECH-69: Back looks disabled only while confirming',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      final api = AccountApi();
+      await openConfirm(tester, api);
+      final back = find.byTooltip('Geri');
+      IconButton button() => tester.widget<IconButton>(
+          find.ancestor(of: find.byType(BackButtonIcon), matching: find.byType(IconButton)));
+      expect(button().onPressed, isNotNull);
+
+      api
+        ..hold = Completer<void>()
+        ..offline = true;
+      await enterCode(tester, '123456');
+      expect(button().onPressed, isNull);
+      expect(tester.getSemantics(back),
+          containsSemantics(isButton: true, hasEnabledState: true, isEnabled: false));
+      final icon = tester.element(find.byType(BackButtonIcon));
+      expect(IconTheme.of(icon).color, icon.tokens.textTertiary);
+
+      api.hold!.complete();
+      await settle(tester, 8);
+      expect(button().onPressed, isNotNull);
+      semantics.dispose();
       await drain(tester);
     });
 

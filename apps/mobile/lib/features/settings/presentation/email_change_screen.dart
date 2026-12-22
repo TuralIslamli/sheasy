@@ -192,9 +192,11 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
     }
   }
 
+  /// While confirming, leaving would let the success close one screen more.
+  bool get _backBlocked => _busy && _step == _Step.newCode;
+
   void _back() {
-    // While confirming, leaving would let the success close one screen more.
-    if (_busy && _step == _Step.newCode) return;
+    if (_backBlocked) return;
     if (_step == _Step.newEmail) {
       Navigator.of(context).pop();
     } else {
@@ -266,7 +268,16 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
         appBar: AppBar(
           backgroundColor: t.bgScreen,
           elevation: 0,
-          leading: BackButton(color: t.textPrimary, onPressed: _back),
+          // `BackButton` without `onPressed` pops the route: it has no
+          // disabled state.
+          leading: _backBlocked
+              ? IconButton(
+                  icon: const BackButtonIcon(),
+                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                  disabledColor: t.textTertiary,
+                  onPressed: null,
+                )
+              : BackButton(color: t.textPrimary, onPressed: _back),
           title: Text(isCode ? l.code_title : l.email_new_title,
               style: AppTextStyles.titleSm().copyWith(color: t.textPrimary)),
         ),
