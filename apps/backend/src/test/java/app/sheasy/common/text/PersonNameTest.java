@@ -17,6 +17,21 @@ class PersonNameTest {
         assertThat(PersonName.violation(normalized)).isNull();
     }
 
+    /** Tural 22.12 (AUD-02): client names take any visible characters; ZWJ joins emoji. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Aysel 2", "Leyla (salon)", "Nərmin 🌸", "Ana 👩‍👧", "07", "a@b.az"})
+    void clientNameTakesAnyVisibleCharacters(String name) {
+        assertThat(PersonName.clientViolation(PersonName.normalize(name))).isNull();
+        assertThat(PersonName.violation(PersonName.normalize(name))).isNotNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "   ", "\u00A0\t ", "A", "A\u200BB", "\u2060Aysel"})
+    void clientNameRejectsEmptyShortAndInvisible(String name) {
+        assertThat(PersonName.clientViolation(PersonName.normalize(name))).isNotNull();
+        assertThat(PersonName.clientViolation("a".repeat(61))).isEqualTo("too_long");
+    }
+
     /** TECH-06 (Leyla): one class of invisible characters, one code; Hangul fillers are letters by category. */
     @ParameterizedTest
     @ValueSource(ints = {0x200B, 0x200C, 0x200D, 0x2060, 0xFEFF, 0x200E, 0x202E, 0x00AD, 0x115F, 0x1160, 0x3164, 0xFFA0,

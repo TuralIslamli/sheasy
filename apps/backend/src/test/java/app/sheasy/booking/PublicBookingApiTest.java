@@ -61,10 +61,19 @@ class PublicBookingApiTest extends BookingTestBase {
     @Test
     void invalidNamesAreValidationErrorsOfClientName() throws Exception {
         Master m = master();
-        for (String name : List.of("A", "Ali123", "http://x.az", "a@b.az", "A".repeat(61))) {
+        for (String name : List.of("A", "   ", "A\u200BB", "A".repeat(61))) {
             JsonNode json = error(book(m, body(m, WEDNESDAY_10, name, phone())), 400, "VALIDATION_ERROR");
             assertThat(json.path("details").path("fields").findValuesAsText("field")).as(name).containsExactly("clientName");
         }
+    }
+
+    /** Tural 22.12 (AUD-02): the booked name is free text, like a client name. */
+    @Test
+    void digitsBracketsAndEmojiInTheNameAreAccepted() throws Exception {
+        Master m = master();
+        String phone = phone();
+        JsonNode json = created(book(m, body(m, WEDNESDAY_10, "Nərmin 🌸 (2)", phone)));
+        assertThat(json.path("clientName").asText()).isEqualTo("Nərmin 🌸 (2)");
     }
 
     @Test

@@ -46,7 +46,7 @@ public record CreatePublicBookingRequest(
             errors.add("clientName", "required");
         } else {
             name = PersonName.normalize(clientName);
-            String violation = PersonName.violation(name);
+            String violation = PersonName.clientViolation(name);
             if (violation != null) {
                 errors.add("clientName", violation);
             }

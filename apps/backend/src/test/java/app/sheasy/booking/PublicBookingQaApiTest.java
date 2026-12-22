@@ -126,6 +126,17 @@ class PublicBookingQaApiTest extends BookingTestBase {
         assertThat(jdbc.queryForObject("SELECT booked_name FROM appointments WHERE id = ?::uuid", String.class, id)).isNull();
     }
 
+    /** Audit row 21: AZ letters typed as Latin are the same name (TextFold), not a booked name. */
+    @Test
+    void latinTypedAzerbaijaniLettersAreNotABookedName() throws Exception {
+        Master m = master();
+        String phone = phone();
+        jdbc.update("INSERT INTO clients (id, business_id, name, phone_number) VALUES (?, ?, 'Aysəl Şükürova', ?)", UUID.randomUUID(),
+                m.business(), phone);
+        String id = created(book(m, body(m, WEDNESDAY_10, "Aysel Sukurova", phone))).path("bookingId").asText();
+        assertThat(jdbc.queryForObject("SELECT booked_name FROM appointments WHERE id = ?::uuid", String.class, id)).isNull();
+    }
+
     // ───────────── validation ─────────────
 
     @Test
