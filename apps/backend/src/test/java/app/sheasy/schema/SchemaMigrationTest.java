@@ -79,6 +79,17 @@ class SchemaMigrationTest extends IntegrationTest {
         assertThat(columnDefault("appointments", "currency")).contains("AZN");
     }
 
+    /** V4 (SUP-T5): nullable support block, not blocked by default. */
+    @Test
+    void businessesAreNotBlockedByDefault() {
+        assertThat(jdbc.queryForMap("SELECT data_type, is_nullable, column_default FROM information_schema.columns "
+                        + "WHERE table_schema = 'public' AND table_name = 'businesses' AND column_name = 'blocked_at'"))
+                .containsEntry("data_type", "timestamp with time zone").containsEntry("is_nullable", "YES")
+                .containsEntry("column_default", null);
+        UUID business = createBusiness(createUser());
+        assertThat(jdbc.queryForObject("SELECT blocked_at FROM businesses WHERE id = ?", Object.class, business)).isNull();
+    }
+
     @Test
     void onlineBookingsStorePhoneHashOnlyAndIdentitiesStoreNoEmail() {
         assertThat(columns("online_bookings")).contains("client_phone_hash", "ip_hash", "device_hash")

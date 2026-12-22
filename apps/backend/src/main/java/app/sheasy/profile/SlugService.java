@@ -173,11 +173,13 @@ public class SlugService implements SlugAutoRegeneration {
 
     /**
      * Rule 8 (used by the public endpoints of BOOKING-01): current or historical slug → business. Unknown slug or a slug
-     * of a deleted account ({@code business_id IS NULL}) → {@code 404 MASTER_NOT_FOUND}.
+     * of a deleted account ({@code business_id IS NULL}) or of a business blocked by support ({@code blocked_at}, SUP-T5)
+     * → {@code 404 MASTER_NOT_FOUND}, the same answer for all three.
      */
     @Transactional(readOnly = true)
     public UUID resolve(String slug) {
-        List<UUID> owners = slug == null ? List.of() : jdbc.query("SELECT business_id FROM business_slugs WHERE slug = ?",
+        List<UUID> owners = slug == null ? List.of() : jdbc.query("SELECT CASE WHEN b.blocked_at IS NULL THEN s.business_id END "
+                        + "AS business_id FROM business_slugs s LEFT JOIN businesses b ON b.id = s.business_id WHERE s.slug = ?",
                 (rs, row) -> rs.getObject("business_id", UUID.class), slug.toLowerCase(Locale.ROOT));
         if (owners.isEmpty() || owners.get(0) == null) {
             throw new ApiException(HttpStatus.NOT_FOUND, ErrorCode.MASTER_NOT_FOUND, "Master not found");

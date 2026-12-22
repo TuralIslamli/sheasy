@@ -401,6 +401,7 @@ Rules:
 8. Old slugs keep working: public API returns the master with `slug` = current; web issues 308 redirect from old to current slug.
 9. Availability check: `GET /v1/me/profile/slug-availability?slug=` → `{slug, available, reason}`; rate limit 30 requests / min / user.
 10. Public page cache: after account deletion or switching booking off, the page may still be served from cache for up to 60 s (ISR revalidate); accepted (D-48 review, low). Booking POST always re-checks and fails correctly.
+11. Support block (SUP-T5, D-76): for impersonation or someone else's phone, support has an engineer set `businesses.blocked_at` via SQL (support runbook). A blocked master's current and historical slugs answer on `GET /v1/public/masters/{slug}`, `GET …/slots` and `POST …/bookings` with `404 MASTER_NOT_FOUND`, the same body as an unknown slug (no hint of the block); no new online bookings. The master's app keeps working (own data, email change, account deletion); `PATCH /v1/me/profile` (including `bookingEnabled`) cannot lift the block, and the master is not shown that the page is blocked. The slugs stay reserved and cannot be taken by another master. A cached page may still be served for up to 60 s (rule 10). Clearing `blocked_at` makes the page public again.
 
 ### 6.7 Booking readiness
 
@@ -661,6 +662,7 @@ sequenceDiagram
 | E10 | Master switches booking off between page load and submit | `409 BOOKING_UNAVAILABLE`; page shows «Usta hazırda online qeyd qəbul etmir». |
 | E11 | Slug changed after link was shared | Old link redirects (308) to new slug. |
 | E12 | Account deleted | Public page and API: `404 MASTER_NOT_FOUND`; web page «Səhifə tapılmadı» (cached page may live ≤ 60 s, §6.6 rule 10). |
+| E12a | Page blocked by support (§6.6 rule 11) | Same as E12 for the public page and API; the master's app is unchanged. |
 | E13 | Online client phone already in master's book with another name | Client name kept; appointment `bookedName` = entered name; app shows «Online adı: …» in detail. |
 | E14 | Client books with the master's contact phone (testing) | Allowed; counts in limits. |
 | E15 | Manual appointment crossing midnight | Allowed; shown on the start date only in calendar. Online slots never cross midnight (periods end ≤ 23:45). |
