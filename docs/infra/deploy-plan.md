@@ -13,11 +13,11 @@
 | Назначение | автодеплой из `main`, проверки команды, чеклист §8.1 «staging» (см. §9, вопрос 1) | реальные мастера и клиенты |
 | Backend | Render web service (Docker), Франкфурт, `dev-api.sheasy.az` | Render web service (Docker), Франкфурт, `api.sheasy.az` |
 | PostgreSQL 16 | Render Postgres, Франкфурт, отдельная БД | Render Postgres, Франкфурт, отдельная БД |
-| Redis | Render Key Value Free | Render Key Value (Free или 256 МБ) |
+| Redis | Render Key Value Free | Render Key Value платный (persistence AOF, `noeviction` — §6) |
 | Web | Vercel preview-деплой ветки `main`, `dev.sheasy.az` | Vercel production, `sheasy.az` |
 | Как попадает | push в `main` → Render сам собирает и деплоит | git-тег `v*` → workflow с ручным подтверждением Tural |
 | Данные | только тестовые, никаких реальных телефонов | персональные данные (EU, Франкфурт) |
-| SMS / push | `SMS_PROVIDER=stub`; Firebase dev-проект | `localsms` (после договора, Q-14); Firebase prod-проект |
+| E-mail / push | `EMAIL_PROVIDER=stub` (или Mailpit); Firebase dev-проект | реальный провайдер писем (`stub` в prod запрещён); Firebase prod-проект |
 
 Окружения никогда не делят БД, Redis, ключи JWT, `HMAC_SECRET`, `OTP_PEPPER`, `WEB_INTERNAL_KEY`.
 
@@ -27,7 +27,7 @@
 - двухэтапная сборка: JDK 21 Temurin собирает jar, в итоговом образе только JRE 21;
 - **non-root**: пользователь `app` (uid 10001);
 - секретов в образе нет, вся конфигурация — переменные окружения;
-- `HEALTHCHECK` на `GET /actuator/health` (публичный по AUTH-00); Render этот `HEALTHCHECK` не использует — у него своя настройка `Health Check Path = /actuator/health` (задаём при создании сервиса);
+- `HEALTHCHECK` на `GET /actuator/health/liveness` (публичный по AUTH-00); Render этот `HEALTHCHECK` не использует — у него своя настройка `Health Check Path = /actuator/health/liveness` (задаём при создании сервиса). Не `/actuator/health`: при сбое Redis или БД он даёт `503`, и платформа перезапускала бы здоровый backend по кругу (`docs/ops/runbook.md` §3.2). `/actuator/health` — для uptime-чека (§8);
 - `java` — PID 1 (exec-форма), получает SIGTERM → корректная остановка при деплое;
 - память JVM — 75 % лимита контейнера, при OOM процесс завершается и платформа его перезапускает.
 
@@ -69,7 +69,7 @@
 
 **Риск:** агенты команды работают через GitHub-аккаунт Tural. Технически они могут запустить workflow и, возможно, подтвердить deployment от его имени. Защита сейчас — правило CLAUDE.md (prod — только с согласия Tural) и то, что подтверждение Tural нажимает сам в интерфейсе GitHub. Надёжнее — отдельный бот-аккаунт для агентов (решение Tural, позже).
 
-Секреты backend (`JWT_*`, `HMAC_SECRET`, `OTP_PEPPER`, `WEB_INTERNAL_KEY`, `DB_*`, `REDIS_URL`, `TURNSTILE_SECRET_KEY`, `FCM_CREDENTIALS`, `SMS_*`) хранятся **в Render** (Environment Group на окружение), не в GitHub: CI они не нужны. `WEB_INTERNAL_KEY` дополнительно — в server-side переменных Vercel (без префикса `NEXT_PUBLIC_`, чтобы не попал в бандл браузера). Полный список имён и локальные значения — `infra/.env.example`, `docs/infra/local-dev.md` §4.
+Секреты backend (`JWT_*`, `HMAC_SECRET`, `OTP_PEPPER`, `WEB_INTERNAL_KEY`, `DB_*`, `REDIS_URL`, `TURNSTILE_SECRET_KEY`, `FCM_CREDENTIALS`, `EMAIL_PROVIDER_API_KEY`) хранятся **в Render** (Environment Group на окружение), не в GitHub: CI они не нужны. Значение `WEB_INTERNAL_KEY` дополнительно — в server-side переменной Vercel **`SHEASY_INTERNAL_API_KEY`** (это имя читает web, `apps/web/src/lib/api-server.ts`; без префикса `NEXT_PUBLIC_`, чтобы не попал в бандл браузера). Полный список имён — `docs/ops/runbook.md` §1.2–1.3, локальные значения — `infra/.env.example`, `docs/infra/local-dev.md` §4.
 
 Генерация секретов для облака — на машине Tural (`openssl rand -base64 32`, пара RSA для JWT), вставка сразу в Render/Vercel. Через чат с агентами секреты не передаются.
 
@@ -78,7 +78,7 @@
 | Пункт | Как | Когда |
 |---|---|---|
 | `TRUSTED_PROXY_HOPS` + тест подмены `X-Forwarded-For` | Значение подбираю на dev. Проверка 1 (подмена не работает): 21 запрос логина с разными несуществующими номерами и каждый раз другим поддельным `X-Forwarded-For` → 21-й получает `429` (лимит 20 на IP за 15 мин, SMS не отправляются). Проверка 2 (не завышено): с двух разных реальных сетей (Wi-Fi и мобильная) счётчики раздельные. Повторить на prod. | после аккаунтов |
-| `SMS_DAILY_CAP=300`, алерты `sms_daily_cap`, `booking_master_daily_limit` | Значение в Render. Канал алертов — предлагаю правило в Sentry (событие → email Tural и Nigar), см. §9 вопрос 2 | после аккаунтов |
+| `EMAIL_DAILY_CAP` (по умолчанию 500), алерты по дневным лимитам и `booking_master_daily_limit` | Значение в Render. Канал алертов — предлагаю правило в Sentry (событие → email Tural и Nigar), см. §9 вопрос 2 | после аккаунтов |
 | `WEB_INTERNAL_KEY` ≥ 32 байт, нет в бандле | генерация `openssl rand -base64 32`; проверка: поиск значения в `.next/static` после сборки = 0 совпадений | при подключении Vercel |
 | Turnstile: `BOOKING_CAPTCHA_ENABLED=false`, ключи, прогон с `true` | ключи из аккаунта Cloudflare; на dev включить флаг, пройти happy path записи, выключить | после аккаунта Cloudflare |
 | Бэкапы: шифрование, EU, ≤ 30 дней, не в артефактах и логах | **готово в коде:** `scripts/db-backup.sh`, `.github/workflows/db-backup.yml` (выключен), `scripts/db-restore-check.sh`; хранилище и lifecycle — §6 | включить после prod |
@@ -99,7 +99,7 @@
 
 Проверено 29.11.2026 (локально, PostgreSQL 16.15 + age 1.x, тестовая БД с 500 строками): бэкап создаётся (rc 0), в зашифрованном файле нет открытого текста телефонов (0 совпадений), восстановление даёт те же счётчики строк, временная БД удаляется; неверный ключ и недоступная БД → rc 1. На реальном Render и R2 — **не проверено** (нет аккаунтов).
 
-Redis не бэкапим (`specs/release-1.md` §8 п. 10): там только счётчики лимитов, токены обновления и idempotency-записи; потеря при сбое приемлема.
+Redis не бэкапим (`specs/release-1.md` §8 п. 10): там счётчики лимитов, refresh-токены сессий (`rt:*`, 30 дней) и idempotency-записи. Потеря данных Redis = все пользователи разлогинены (данные мастеров не теряются). Поэтому **prod Redis обязательно с persistence (AOF) и `maxmemory-policy noeviction`** (решение Nigar, PO; `docs/ops/runbook.md` §3.2, §4 п. 4). Render Key Value Free без persistence — для prod не подходит, нужен платный тариф (наличие AOF и настройки `noeviction` на тарифе — **не проверено**, сверить при создании).
 
 ## 7. Домены и DNS (D-47)
 
@@ -137,10 +137,10 @@ DNS — Cloudflare (бесплатный план). Редирект `308` — R
 |---|---|---|---|
 | Сейчас (до аккаунтов) | только GitHub Actions (бесплатные минуты для приватного репо, лимит — не проверено) | 0 | 0 |
 | dev + закрытое тестирование | backend Starter $7 + Postgres 256 МБ $6 + Key Value Free + Vercel Hobby + R2 (в бесплатном объёме, не проверено) | ≈ 13 | ≈ 22 |
-| Публичный R1, 100 мастеров | **prod:** backend 2 ГБ $25 + Postgres $6–19 + Key Value $0–10 + диск ≈ $1,5 + Vercel Pro $20; **dev ужимаем:** backend Free (засыпает — для dev допустимо) + Postgres $6 | ≈ 58–82 | ≈ 99–139 |
+| Публичный R1, 100 мастеров | **prod:** backend 2 ГБ $25 + Postgres $6–19 + Key Value ≈ $10 (платный, ради persistence; цена не проверена) + диск ≈ $1,5 + Vercel Pro $20; **dev ужимаем:** backend Free (засыпает — для dev допустимо) + Postgres $6 | ≈ 68–82 | ≈ 116–139 |
 | + GitHub Pro (если нужен для required reviewers) | | + 4 (не проверено) | + 7 |
 
-Итого при 100 мастерах ≈ **106–146 AZN/мес** — в пределах потолка 150 AZN (D-37), но верхняя граница близко к нему. Домены — отдельно, раз в год. Если упрёмся в потолок: Postgres 1 ГБ ($19) брать только по факту нагрузки, Key Value оставить Free.
+Итого при 100 мастерах ≈ **123–146 AZN/мес** — в пределах потолка 150 AZN (D-37), но верхняя граница близко к нему. Домены — отдельно, раз в год. Если упрёмся в потолок: Postgres 1 ГБ ($19) брать только по факту нагрузки. Key Value в prod — только платный (persistence, §6).
 
 ## 11. Что Tural делает руками в конце (D-39), по шагам
 
@@ -152,11 +152,11 @@ DNS — Cloudflare (бесплатный план). Редирект `308` — R
 2. **Cloudflare.** Аккаунт, 2FA. Купить `sheasy.com` (Registrar). Добавить сайты `sheasy.com` и `sheasy.az`.
 3. **`sheasy.az`.** Купить у азербайджанского регистратора; в его панели заменить NS-серверы на два NS, которые покажет Cloudflare. Сообщить Nigar, когда Cloudflare покажет «Active».
 4. **Render.** Аккаунт через GitHub, 2FA, workspace Hobby, карта для оплаты. Доступ GitHub-приложения Render — **только** к репозиторию `sheasy`. Регион везде — **Frankfurt**. Создать (по инструкции, которую я дам с точными настройками в части 3):
-   - dev: Postgres (Basic 256 МБ), Key Value (Free), web service Docker (Starter), Dockerfile `docker/backend/Dockerfile`, контекст `apps/backend`, health check `/actuator/health`, auto-deploy с `main`;
-   - prod — позже, перед публичным запуском: те же сервисы, auto-deploy **выключен**.
+   - dev: Postgres (Basic 256 МБ), Key Value (Free), web service Docker (Starter), Dockerfile `docker/backend/Dockerfile`, контекст `apps/backend`, health check `/actuator/health/liveness`, auto-deploy с `main`;
+   - prod — позже, перед публичным запуском: те же сервисы, auto-deploy **выключен**; Key Value — **платный** тариф с persistence (AOF) и `maxmemory-policy noeviction` (§6).
    - Включить email-уведомления о счетах.
 5. **Секреты Render.** На Mac: `openssl rand -base64 32` (три раза: `HMAC_SECRET`, `OTP_PEPPER`, `WEB_INTERNAL_KEY`) и пара RSA для JWT — команды в `local-dev.md` §4. Вставить в Environment Group `dev` (позже — отдельные новые значения для `prod`). Остальные значения (`DB_URL` и т. д.) — по списку из `infra/.env.example`, я подготовлю таблицу «переменная → значение/откуда».
-6. **Vercel.** Аккаунт через GitHub, 2FA, проект из `apps/web`, регион функций — Франкфурт (`fra1`, если доступен). Домены: `sheasy.az` — production, `dev.sheasy.az` — ветка `main`. Server-side переменная `WEB_INTERNAL_KEY`. **Перед публичным запуском** — план Pro ($20/мес) и Spend Management.
+6. **Vercel.** Аккаунт через GitHub, 2FA, проект из `apps/web`, регион функций — Франкфурт (`fra1`, если доступен). Домены: `sheasy.az` — production, `dev.sheasy.az` — ветка `main`. Server-side переменная `SHEASY_INTERNAL_API_KEY` = значение `WEB_INTERNAL_KEY` backend этого же окружения (без префикса `NEXT_PUBLIC_`). **Перед публичным запуском** — план Pro ($20/мес) и Spend Management.
 7. **Firebase.** Проекты `sheasy-dev` и `sheasy-prod` (бесплатно). Service account JSON — сразу в секреты Render, не в чат и не в репозиторий.
 8. **Sentry.** Организация с регионом данных **EU** (выбирается только при создании), 2FA, проекты backend / web / mobile.
 9. **Turnstile.** В Cloudflare → Turnstile → виджет для `sheasy.az` и `dev.sheasy.az`; secret — в Render, site key — в Vercel (`NEXT_PUBLIC_TURNSTILE_SITE_KEY`).

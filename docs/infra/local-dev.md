@@ -76,12 +76,11 @@ cd apps/backend && ./mvnw spring-boot:run
 | `DB_URL`, `DB_USER`, `DB_PASSWORD` | `jdbc:postgresql://localhost:5432/sheasy_dev`, `sheasy`, из `infra/.env` | секреты хостинга (из управляемой БД) |
 | `REDIS_URL` | `redis://127.0.0.1:6379` | секреты хостинга |
 | `JWT_PRIVATE_KEY`, `JWT_PUBLIC_KEY`, `JWT_KID` | сгенерировать (ниже) | секреты хостинга; свой ключ на каждое окружение |
-| `HMAC_SECRET`, `OTP_PEPPER`, `WEB_INTERNAL_KEY` | сгенерировать (ниже) | секреты хостинга; `WEB_INTERNAL_KEY` — также в server-side env Vercel |
+| `HMAC_SECRET`, `OTP_PEPPER`, `WEB_INTERNAL_KEY` | сгенерировать (ниже) | секреты хостинга; значение `WEB_INTERNAL_KEY` — также в server-side env Vercel как `SHEASY_INTERNAL_API_KEY` |
 | `WEB_DOMAIN`, `API_DOMAIN`, `CORS_ALLOWED_ORIGINS` | `localhost:3000`, `localhost:8080`, `http://localhost:3000` | prod: `sheasy.az`, `api.sheasy.az`, `https://sheasy.az` (D-47) |
 | `TRUSTED_PROXY_HOPS` | `0` (адрес сокета) | замеряется на каждом окружении (deploy-plan §5) |
 | `TRUSTED_PROXY_CLOUDFLARE`, `CLOUDFLARE_IP_RANGES` | `false`, пусто | `true` + диапазоны Cloudflare, если включён proxy Cloudflare |
 | `ALLOWED_MOBILE_PREFIXES` | `10,50,51,55,60,70,77,99` | то же, после сверки с официальным источником (§8.1) |
-| `SMS_PROVIDER`, `SMS_DAILY_CAP` | `stub`, `300` | `localsms` (после договора, Q-14), `300` |
 | `TERMS_VERSION`, `PRIVACY_POLICY_VERSION` | `dev` | версии опубликованных текстов (Q-56) |
 | `BOOKING_CAPTCHA_ENABLED`, `TURNSTILE_SECRET_KEY` | `false`, пусто | `false` на старте; ключ — из аккаунта Cloudflare |
 | `FCM_CREDENTIALS` | пусто (push выключен) | секреты хостинга; формат (путь или JSON) определит Rufat |

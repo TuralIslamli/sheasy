@@ -1,6 +1,6 @@
 # Backend image (Java 21, Spring Boot). Build context: apps/backend
 #   docker build -f docker/backend/Dockerfile -t sheasy-backend:local apps/backend
-# Non-root runtime, healthcheck on /actuator/health, no secrets baked in:
+# Non-root runtime, healthcheck on /actuator/health/liveness, no secrets baked in:
 # all configuration comes from environment variables at runtime.
 
 FROM eclipse-temurin:21-jdk AS build
@@ -27,8 +27,9 @@ ENV JAVA_TOOL_OPTIONS="-XX:MaxRAMPercentage=75 -XX:+ExitOnOutOfMemoryError" \
     TZ=UTC \
     SERVER_PORT=8080
 EXPOSE 8080
+# Liveness, not /actuator/health: a Redis or DB outage must not restart-loop a healthy backend (runbook §3.2).
 HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
-  CMD curl -fsS http://127.0.0.1:8080/actuator/health || exit 1
+  CMD curl -fsS http://127.0.0.1:8080/actuator/health/liveness || exit 1
 # Exec form: java is PID 1 and receives SIGTERM for graceful shutdown.
 # On Render set PORT=8080 so the platform routes to the same port.
 ENTRYPOINT ["java", "-jar", "/app/app.jar"]
