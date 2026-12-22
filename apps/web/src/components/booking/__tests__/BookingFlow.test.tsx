@@ -200,19 +200,20 @@ describe('BookingFlow', () => {
     ).toBeDisabled();
   });
 
-  it('on VALIDATION_ERROR for clientName shows the error at the name field', async () => {
+  it.each([
+    ['format', 'Adda link və ya @ olmamalıdır'],
+    ['too_short', 'Adınızı düzgün daxil edin'],
+  ])('on VALIDATION_ERROR clientName %s shows «%s» at the name field', async (code, text) => {
     fetchSlots.mockImplementation(slotsImpl);
     createBooking.mockRejectedValue(
       new ApiError(400, 'VALIDATION_ERROR', 'Request is invalid', {
-        fields: [{ field: 'clientName', code: 'pattern' }],
+        fields: [{ field: 'clientName', code }],
       }),
     );
     await openForm();
     await fillAndSubmit();
 
-    expect(
-      await screen.findByText('Adınızı düzgün daxil edin'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(text)).toBeInTheDocument();
     expect(screen.getByLabelText('Adınız')).toHaveAttribute(
       'aria-invalid',
       'true',
@@ -223,9 +224,7 @@ describe('BookingFlow', () => {
 
     // Editing the name clears the server error and re-enables the CTA.
     await userEvent.type(screen.getByLabelText('Adınız'), 'a');
-    expect(
-      screen.queryByText('Adınızı düzgün daxil edin'),
-    ).not.toBeInTheDocument();
+    expect(screen.queryByText(text)).not.toBeInTheDocument();
     expect(
       screen.getByRole('button', { name: 'Qeydiyyatı təsdiqlə' }),
     ).toBeEnabled();
