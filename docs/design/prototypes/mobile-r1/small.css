@@ -3,3 +3,4 @@
 .small .statusbar { height: 24px; padding: 0 16px 2px; font-size: 12px; line-height: 16px; }
 .small .scroll { top: 24px; }
 .small .bottombar { padding-bottom: 24px; }
+.phone.w360 { width: 360px; } /* demo frame only (FB-11) */

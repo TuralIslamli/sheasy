@@ -20,6 +20,6 @@ Open `index.html`. One variant per screen: these are additions to the existing f
 
 Paths: UI-22…UI-30 name separate folders (`onboarding/`, `services/`, `appointment-detail/`, `appointment-form/`, `clients/`, `online-booking/`, `settings/`). By Nigar's request they are all in this one folder; task files need a path update.
 
-Build: `python3 -I docs/design/prototypes/mobile-r1/build.py`. Screenshots: `screenshots/<screen>.png` (dark) and `<screen>_light.png` — default state of each screen; `onbhours_<state>[_light].png` and `profile_<state>[_light].png` — every state (FB-11, FB-12), made with `python3 -I docs/design/prototypes/_lib/check.py --states=onbhours,profile docs/design/prototypes/mobile-r1/index.html`. `small.css` holds only the 360 × 640 demo frame.
+Build: `python3 -I docs/design/prototypes/mobile-r1/build.py`. Screenshots: `screenshots/<screen>.png` (dark) and `<screen>_light.png` — default state of each screen; `onbhours_<state>[_light].png` and `profile_<state>[_light].png` — every state (FB-11, FB-12), made with `python3 -I docs/design/prototypes/_lib/check.py --states=onbhours,profile docs/design/prototypes/mobile-r1/index.html`. `small.css` holds only the 360 px demo frames. `profile_addr_360_row` is a rejected layout, kept for comparison.
 
-Check 22.12.2026: 232 views, 0 console errors, 0 touch-target failures, 0 contrast failures.
+Check 22.12.2026: 238 views, 0 console errors, 0 touch-target failures, 0 contrast failures.
