@@ -216,8 +216,10 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
       ref.read(calendarFocusDayProvider.notifier).state = saved.day;
       ref.read(mainTabIndexProvider.notifier).state = 1;
       if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
-    } on ApiError catch (e) {
+    } catch (error) {
       if (!mounted) return;
+      // The form cannot be left while saving: any failure must unlock it.
+      final e = error is ApiError ? error : const ApiError(ApiError.unknown);
       setState(() => _busy = false);
       if (e.code == 'APPOINTMENT_OVERLAP' && !allowOverlap) {
         if (await _confirmOverlap(e) && mounted) await _save(allowOverlap: true);
@@ -310,9 +312,9 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
     final serverName = _fieldErrors['client.name'];
 
     return PopScope(
-      canPop: !_dirty,
+      canPop: !_dirty && !_busy,
       onPopInvokedWithResult: (didPop, _) async {
-        if (didPop) return;
+        if (didPop || _busy) return;
         if (await confirmUnsaved(context) && context.mounted) Navigator.of(context).pop();
       },
       child: Padding(

@@ -208,6 +208,11 @@ class SlugAvailabilityNotifier extends StateNotifier<SlugAvailabilityState> {
         state = state.copyWith(saving: false, saveError: e.code);
       }
       return false;
+    } catch (_) {
+      if (mounted) {
+        state = state.copyWith(saving: false, saveError: ApiError.unknown);
+      }
+      return false;
     }
   }
 

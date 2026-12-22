@@ -91,8 +91,10 @@ class _ClientEditSheetState extends ConsumerState<ClientEditSheet> {
       ref.invalidate(clientProvider(c.id));
       ref.invalidate(clientsListProvider);
       if (mounted) Navigator.of(context).pop();
-    } on ApiError catch (e) {
+    } catch (error) {
       if (!mounted) return;
+      // The form cannot be left while saving: any failure must unlock it.
+      final e = error is ApiError ? error : const ApiError(ApiError.unknown);
       setState(() {
         _busy = false;
         _fieldErrors = e.fieldErrors;
@@ -113,9 +115,9 @@ class _ClientEditSheetState extends ConsumerState<ClientEditSheet> {
     final l = AppLocalizations.of(context);
     final t = context.tokens;
     return PopScope(
-      canPop: _changes.isEmpty,
+      canPop: _changes.isEmpty && !_busy,
       onPopInvokedWithResult: (didPop, _) async {
-        if (didPop) return;
+        if (didPop || _busy) return;
         if (await confirmUnsaved(context) && context.mounted) Navigator.of(context).pop();
       },
       child: Padding(
