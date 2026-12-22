@@ -49,8 +49,14 @@ describe('hasContactInName (PO 22.12, D-140)', () => {
     'Leyla ＠salon', // full-width, NFKC like the server
     'ｗｗｗ．salon',
     'Leyla 0501234567',
+    'Aysel 0501234567',
     'Leyla 1234567',
     'Leyla １２３４５６７', // full-width digits
+    // D-140: 7+ digits with only spaces or dashes between them
+    'Leyla 050 123 45 67',
+    'Leyla 050-123-45-67',
+    '(050) 123-45-67',
+    'Leyla 050\u00A0123\u2013 45 67', // no-break space, en dash
   ])('finds a link, @ or phone number in %s', (name) => {
     expect(hasContactInName(name)).toBe(true);
   });
@@ -60,7 +66,11 @@ describe('hasContactInName (PO 22.12, D-140)', () => {
     'Ley\u200Bla',
     'Leyla 123456',
     'Leyla １２３４５６',
-    'Leyla 050 123 45 67', // D-140: only 7+ digits in a row
+    // D-140: dots, brackets, colons and letters break the digit run
+    'Leyla 15.30-16.00',
+    'Aysel 12 34 56',
+    'Kamran (3-cü mərtəbə) 2',
+    '12:30 Leyla 45 67',
     'www salon',
     'Leyla (salon) 2',
     'Nərmin 🌸',

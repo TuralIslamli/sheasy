@@ -206,6 +206,7 @@ describe('BookingFlow', () => {
     ['format', 'Leyla https://salon.az', 'Adda link, @ işarəsi və ya telefon nömrəsi olmamalıdır'],
     ['format', 'leyla@salon', 'Adda link, @ işarəsi və ya telefon nömrəsi olmamalıdır'],
     ['format', 'Leyla 0501234567', 'Adda link, @ işarəsi və ya telefon nömrəsi olmamalıdır'],
+    ['format', 'Leyla 050 123 45 67', 'Adda link, @ işarəsi və ya telefon nömrəsi olmamalıdır'],
     ['format', 'Ley\u200Bla', 'Adınızı düzgün daxil edin'],
     ['too_short', 'Leyla', 'Adınızı düzgün daxil edin'],
   ])('on VALIDATION_ERROR clientName %s for «%s» shows «%s» at the name field', async (code, name, text) => {
