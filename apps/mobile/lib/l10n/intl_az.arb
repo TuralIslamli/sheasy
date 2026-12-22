@@ -193,7 +193,7 @@
   "price_range_help": "0 – 10 000 ₼",
   "duration_other": "Başqa…",
   "service_visible": "Online qeyddə göstər",
-  "service_visible_sub": "Söndürsəniz, xidmət siyahıda «Gizli» qalır",
+  "service_visible_sub": "Söndürsəniz, müştərilər onu görməyəcək. Qeyd formasında qalır.",
   "service_hidden_badge": "Gizli",
   "service_delete_confirm": "Xidmət silinsin? Mövcud qeydlər dəyişməyəcək",
   "duration_min": "{m} dəq",

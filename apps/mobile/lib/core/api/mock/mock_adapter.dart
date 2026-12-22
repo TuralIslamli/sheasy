@@ -181,6 +181,7 @@ class MockAdapter implements HttpClientAdapter {
         'id': '00000000-0000-0000-0000-${(++_serviceSeq).toString().padLeft(12, '0')}',
         'currency': 'AZN',
         'isActive': true,
+        'publicVisible': true,
         ...b,
         'createdAt': now,
         'updatedAt': now,
@@ -621,7 +622,8 @@ class MockAdapter implements HttpClientAdapter {
         'durationMinutes': s.$2,
         'priceAmount': s.$3,
         'currency': 'AZN',
-        'isActive': s.$4,
+        'isActive': true,
+        'publicVisible': s.$4,
         'createdAt': '2026-12-01T08:0$i:00Z',
         'updatedAt': '2026-12-01T08:0$i:00Z',
       }
