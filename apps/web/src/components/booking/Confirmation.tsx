@@ -64,13 +64,13 @@ export function Confirmation({ data }: { data: PublicBookingConfirmation }) {
 
       <div className="mt-3 rounded-lg border border-border-default bg-surface p-4 shadow-card">
         <span className="text-xs text-secondary">{t('master_phone')}</span>
-        <div className="mt-1 flex items-center justify-between gap-3">
+        <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <span className="text-base font-semibold">
             {data.master.phoneNumber}
           </span>
           <a
             href={telHref}
-            className="inline-flex min-h-touch items-center gap-2 rounded-md bg-accent-fill px-4 font-semibold text-on-accent"
+            className="inline-flex min-h-touch items-center gap-2 whitespace-nowrap rounded-md bg-accent-fill px-4 font-semibold text-on-accent"
           >
             <Phone className="h-5 w-5" aria-hidden="true" />
             {t('call')}
