@@ -126,10 +126,10 @@ final completeSignInProvider = Provider((ref) =>
         ..invalidate(isProProvider);
       if (session.isNewUser) return true;
       try {
-        final me = await ref.read(meProvider.future);
+        final me = await ref.read(meProvider.future).timeout(meLimit);
         await ref.read(localeProvider.notifier).adoptAccountLocale(me.locale);
         return me.profile.onboardingCompletedAt == null;
       } catch (_) {
-        return false; // signed in; Home reloads /me and shows its own error
+        return false; // signed in; MainShell keeps asking for /me
       }
     });
