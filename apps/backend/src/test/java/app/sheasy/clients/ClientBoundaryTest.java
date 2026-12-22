@@ -14,7 +14,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -254,7 +253,6 @@ class ClientBoundaryTest extends ClientsTestBase {
 
     /** Rule 4 tie-break «name asc»: an Azerbaijani master expects alphabetical order regardless of case. */
     @Test
-    @Disabled("CLIENT-01 D1 (TECH-07): name tie-break is byte order on postgres:16-alpine, needs ICU collation")
     void clientsWithTheSameLastActivityAreSortedAlphabeticallyByName() throws Exception {
         Instant same = ago(Duration.ofDays(1));
         for (String name : List.of("Zaur", "Ələkbər", "aysel", "Çingiz", "Bakir")) {
@@ -262,6 +260,38 @@ class ClientBoundaryTest extends ClientsTestBase {
         }
 
         assertThat(names(list())).containsExactly("aysel", "Bakir", "Çingiz", "Ələkbər", "Zaur");
+    }
+
+    /** TECH-07: the Azerbaijani alphabet A B C Ç D E Ə F G Ğ H X I İ J K Q L M N O Ö P R S Ş T U Ü V Y Z (ICU «az»). */
+    @Test
+    void namesFollowTheAzerbaijaniAlphabet() throws Exception {
+        Instant same = ago(Duration.ofDays(1));
+        List<String> alphabet = List.of("Cavid", "Çinarə", "Elvin", "Əli", "Gülnar", "Ğalib", "Hüseyn", "Xəyal", "Ilqar",
+                "İlkin", "Kamal", "Qasım", "Oruc", "Ömər", "Samir", "Şamil", "Ulvi", "Ülviyyə", "Zaur");
+        for (String name : alphabet.reversed()) {
+            client(business, name, null, same);
+        }
+
+        assertThat(names(list("size", "50"))).containsExactlyElementsOf(alphabet);
+    }
+
+    /** D-70: the name search ignores case and Azerbaijani letters, in both directions. */
+    @Test
+    void nameSearchFoldsAzerbaijaniLettersAndCase() throws Exception {
+        Instant now = Instant.now();
+        client(business, "Məmmədova Ülkər", null, now);
+        client(business, "Işıq Çələbi", null, now);
+        client(business, "Ağa Şöhrət", null, now);
+        client(business, "memmedova ulker", null, now);
+
+        assertThat(names(list("query", "memmedova"))).containsExactlyInAnyOrder("Məmmədova Ülkər", "memmedova ulker");
+        assertThat(names(list("query", "MƏMMƏDOVA ÜLKƏR"))).containsExactlyInAnyOrder("Məmmədova Ülkər", "memmedova ulker");
+        assertThat(names(list("query", "isiq"))).containsExactly("Işıq Çələbi");
+        assertThat(names(list("query", "İŞIQ"))).containsExactly("Işıq Çələbi");
+        assertThat(names(list("query", "celebi"))).containsExactly("Işıq Çələbi");
+        assertThat(names(list("query", "aga sohret"))).containsExactly("Ağa Şöhrət");
+        assertThat(names(list("query", "ğa ş"))).containsExactly("Ağa Şöhrət");
+        assertThat(names(list("query", "ı_"))).isEmpty(); // _ is still a literal after folding
     }
 
     @Test

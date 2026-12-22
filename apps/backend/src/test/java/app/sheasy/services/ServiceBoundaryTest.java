@@ -17,7 +17,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -259,14 +258,29 @@ class ServiceBoundaryTest extends IntegrationTest {
 
     /**
      * In Azerbaijani the capital of ı is I, so «Iş» and «ış» are one name. Reproduces QA defect SERVICE-01 D1: CI run
-     * 46834193495 got 201 for «ış» after «Iş» (PostgreSQL lower('Iş') = 'iş', not 'ış'), two services with the same name.
-     * Enable after the uniqueness check is made Azerbaijani-aware.
+     * 46834193495 got 201 for «ış» after «Iş» (PostgreSQL lower('Iş') = 'iş', not 'ış'). Fixed by az_fold (TECH-07).
      */
-    @Disabled("QA defect D1 (SERVICE-01): lower() in the unique index maps I to i, so «Iş» and «ış» are not a conflict")
     @Test
     void dotlessCapitalIIsTheSameNameAsDotlessLowercaseI() throws Exception {
         expect(create(body("Iş", 60, "\"30\"")), 201);
         error(create(body("ış", 60, "\"30\"")), 409, "SERVICE_NAME_EXISTS");
         assertThat(rows()).isEqualTo(1);
+    }
+
+    /** D-70: one name regardless of case and Azerbaijani letters — I/İ/ı/i, ə, ş, ç, ğ, ö, ü fold to Latin. */
+    @ParameterizedTest
+    @CsvSource({"İş,ış", "iş,Iş", "ış,İŞ", "Ədəb,edeb", "Şam,sam", "Çay,CAY", "Dağ,dag", "Öz,oz", "Üz,uz",
+            "Məmmədova Ülkər,MEMMEDOVA ULKER"})
+    void namesThatDifferOnlyInAzerbaijaniLettersOrCaseConflict(String first, String second) throws Exception {
+        expect(create(body(first, 60, "\"30\"")), 201);
+        error(create(body(second, 60, "\"30\"")), 409, "SERVICE_NAME_EXISTS");
+        assertThat(rows()).isEqualTo(1);
+    }
+
+    @Test
+    void renamingToAFoldedDuplicateConflicts() throws Exception {
+        expect(create(body("Qaş", 60, "\"30\"")), 201);
+        UUID other = createdId(body("Kirpik", 60, "\"30\""));
+        error(update(other, "{\"name\":\"qas\"}"), 409, "SERVICE_NAME_EXISTS");
     }
 }
