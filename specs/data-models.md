@@ -329,6 +329,7 @@ Rules:
 4. Append-only for the application: no `UPDATE`; the only `DELETE` is the retention job.
 5. Retention: daily job `SupportActionsRetention` at 03:50 Asia/Baku: `DELETE FROM support_actions WHERE at < now() - interval '730 days'`. Account deletion does **not** delete rows. ⚠️ Assumption (needs confirmation, support-tools §10 S3): 2 years matches the support journal (runbook A2) and must match the Privacy Policy (lawyer, Q-56).
 6. Operational, not forensic: people who run the tools can also write to the database. Read only by the engineer through SQL (no API in R1).
+
 ## 12. `business_entitlements`
 
 Features and paid add-ons per business (D-59). **Empty in R1** — everything is free (D-45) and no R1 endpoint checks an entitlement.
