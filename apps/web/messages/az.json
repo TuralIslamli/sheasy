@@ -40,7 +40,7 @@
     "retry": "Yenidən cəhd et",
     "err_name": "Adınızı düzgün daxil edin",
     "err_name_required": "Adınızı yazın",
-    "err_name_format": "Adda link və ya @ olmamalıdır",
+    "err_name_format": "Adda link, @ işarəsi və ya telefon nömrəsi olmamalıdır",
     "err_phone": "Mobil nömrəni düzgün daxil edin",
     "err_consent": "Davam etmək üçün razılığı təsdiqləyin",
     "hint_phone_consent": "Telefon nömrəsini yazın və razılığı qeyd edin",

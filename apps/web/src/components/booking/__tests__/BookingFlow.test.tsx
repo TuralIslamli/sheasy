@@ -110,8 +110,8 @@ async function openForm() {
   await screen.findByText('Məlumatlarınız');
 }
 
-async function fillAndSubmit(phone = '501234567') {
-  await userEvent.type(screen.getByLabelText('Adınız'), 'Leyla');
+async function fillAndSubmit(phone = '501234567', name = 'Leyla') {
+  await userEvent.type(screen.getByLabelText('Adınız'), name);
   await userEvent.type(screen.getByLabelText('Telefon nömrəsi'), phone);
   await userEvent.click(screen.getByRole('checkbox'));
   await userEvent.click(
@@ -799,10 +799,15 @@ describe('BookingFlow', () => {
     ).toBeDisabled();
   });
 
+  // PO 22.12: the link/@/phone text only when the name shows one; other
+  // `format` reasons (here U+200B) keep the general text.
   it.each([
-    ['format', 'Adda link və ya @ olmamalıdır'],
-    ['too_short', 'Adınızı düzgün daxil edin'],
-  ])('on VALIDATION_ERROR clientName %s shows «%s» at the name field', async (code, text) => {
+    ['format', 'Leyla https://salon.az', 'Adda link, @ işarəsi və ya telefon nömrəsi olmamalıdır'],
+    ['format', 'leyla@salon', 'Adda link, @ işarəsi və ya telefon nömrəsi olmamalıdır'],
+    ['format', 'Leyla 0501234567', 'Adda link, @ işarəsi və ya telefon nömrəsi olmamalıdır'],
+    ['format', 'Ley\u200Bla', 'Adınızı düzgün daxil edin'],
+    ['too_short', 'Leyla', 'Adınızı düzgün daxil edin'],
+  ])('on VALIDATION_ERROR clientName %s for «%s» shows «%s» at the name field', async (code, name, text) => {
     fetchSlots.mockImplementation(slotsImpl);
     createBooking.mockRejectedValue(
       new ApiError(400, 'VALIDATION_ERROR', 'Request is invalid', {
@@ -810,7 +815,7 @@ describe('BookingFlow', () => {
       }),
     );
     await openForm();
-    await fillAndSubmit();
+    await fillAndSubmit(undefined, name);
 
     expect(await screen.findByText(text)).toBeInTheDocument();
     expect(screen.getByLabelText('Adınız')).toHaveAttribute(

@@ -10,6 +10,15 @@ export function isValidName(name: string): boolean {
   return length >= 2 && length <= 60;
 }
 
+/**
+ * A link, @ or phone number in a name (PO 22.12, D-140): the cases the
+ * server's `format` for clientName gets the err_name_format text for.
+ * NFKC first like the server (＠, ｗｗｗ．, full-width digits).
+ */
+export function hasContactInName(name: string): boolean {
+  return /:\/\/|www\.|@|\d{7,}/i.test(name.normalize('NFKC'));
+}
+
 export interface BookingFormValues {
   name: string;
   national: string;
