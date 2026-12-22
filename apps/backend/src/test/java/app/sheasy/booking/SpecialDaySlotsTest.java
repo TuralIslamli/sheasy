@@ -97,7 +97,7 @@ class SpecialDaySlotsTest extends BookingTestBase {
         Master m = master();
         special(m, "2026-12-25", "10:00", "20:00", "");
         assertThat(slots(m, "2026-12-25")).isEqualTo(every15(600, 1140));
-        assertThat(book(m, body(m, "2026-12-25T19:00")).getResponse().getStatus()).isEqualTo(201);
+        created(book(m, body(m, "2026-12-25T19:00")));
     }
 
     @Test
@@ -167,7 +167,7 @@ class SpecialDaySlotsTest extends BookingTestBase {
         error(book(m, body(m, "2026-12-24T17:00")), 409, "SLOT_UNAVAILABLE");
         error(book(m, body(m, "2026-12-24T13:00")), 409, "SLOT_UNAVAILABLE");
         assertThat(count("SELECT count(*) FROM appointments WHERE business_id = ?", m.business())).isZero();
-        assertThat(book(m, body(m, "2026-12-24T16:00")).getResponse().getStatus()).isEqualTo(201);
+        created(book(m, body(m, "2026-12-24T16:00")));
     }
 
     @Test
