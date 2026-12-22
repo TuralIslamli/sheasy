@@ -1,0 +1,248 @@
+import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/theme/text_styles.dart';
+import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/features/schedule/domain/working_hours_models.dart';
+import 'package:sheasy/features/schedule/presentation/day_editor_sheet.dart';
+import 'package:sheasy/features/schedule/presentation/sheet_helpers.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
+
+/// FB-04: sets, changes or removes one break on several working days at once.
+/// [onSave] gets the new week and saves it (one `PUT`); returns true when a
+/// request was sent and succeeded, null/false when dismissed or unchanged.
+Future<bool?> showCommonBreakSheet(
+  BuildContext context, {
+  required WeekState week,
+  required Future<void> Function(WeekState) onSave,
+}) =>
+    showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: context.tokens.bgSurface,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (_) => CommonBreakSheet(week: week, onSave: onSave),
+    );
+
+class CommonBreakSheet extends StatefulWidget {
+  const CommonBreakSheet({super.key, required this.week, required this.onSave});
+
+  final WeekState week;
+  final Future<void> Function(WeekState) onSave;
+
+  @override
+  State<CommonBreakSheet> createState() => _CommonBreakSheetState();
+}
+
+class _CommonBreakSheetState extends State<CommonBreakSheet> {
+  // Rule 4: default 13:00–14:00 when no common break exists.
+  static final _defaultBreak = WorkBreak(
+      start: TimeOfDayMinutes(780), end: TimeOfDayMinutes(840));
+
+  late final WorkBreak? _old = commonBreak(widget.week);
+  late TimeOfDayMinutes _start = (_old ?? _defaultBreak).start;
+  late TimeOfDayMinutes _end = (_old ?? _defaultBreak).end;
+  late final Set<int> _days = _old != null
+      ? daysWith(widget.week, _old)
+      : {for (var i = 0; i < 7; i++) if (widget.week[i].isWorking) i};
+  TimePickerField? _open;
+  bool _busy = false;
+  String? _serverError;
+
+  WorkBreak get _next => WorkBreak(start: _start, end: _end);
+  bool get _orderOk => _start < _end;
+
+  /// Rule 8, recalculated live.
+  Set<int> get _bad => _orderOk
+      ? notFitting(widget.week, old: _old, next: _next, days: _days)
+      : <int>{};
+
+  bool get _valid => _orderOk && _days.isNotEmpty && _bad.isEmpty;
+
+  Future<void> _submit(WeekState next) async {
+    if (_busy) return;
+    // Rule 10: nothing changed -> no request, no toast.
+    if (sameWeek(next, widget.week)) {
+      Navigator.of(context).pop(false);
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _serverError = null;
+    });
+    try {
+      await widget.onSave(next);
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _busy = false;
+        _serverError = AppLocalizations.of(context).error_generic;
+      });
+    }
+  }
+
+  void _save() {
+    if (!_valid) return;
+    _submit(applyCommonBreak(widget.week, old: _old, next: _next, days: _days));
+  }
+
+  void _remove() => _submit(removeBreak(widget.week, _old!, _days));
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final t = context.tokens;
+    final short = l.cal_weekday_short.split(',');
+    final full = l.weekday_full_names.split(',');
+    final bad = _bad;
+
+    return Padding(
+      padding:
+          EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SheetGrabBar(t: t),
+          SheetHeader(title: l.wh_common_break, t: t),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(
+                  AppSpace.screenX, AppSpace.s2, AppSpace.screenX, AppSpace.s5),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(l.wh_common_break_hint,
+                      style: AppTextStyles.bodySm()
+                          .copyWith(color: t.textSecondary)),
+                  const SizedBox(height: AppSpace.s5),
+                  TimePairSection(
+                    label: l.wh_break,
+                    startCaption: l.wh_start,
+                    endCaption: l.wh_end,
+                    start: _start,
+                    end: _end,
+                    openPicker: _open,
+                    hasError: !_orderOk,
+                    errorText: _orderOk ? null : l.err_hours_order,
+                    onToggleStart: () => setState(() => _open =
+                        _open == TimePickerField.start
+                            ? null
+                            : TimePickerField.start),
+                    onToggleEnd: () => setState(() => _open =
+                        _open == TimePickerField.end
+                            ? null
+                            : TimePickerField.end),
+                    t: t,
+                  ),
+                  if (_open != null) ...[
+                    const SizedBox(height: AppSpace.s2),
+                    TimeWheelPicker(
+                      key: ValueKey(_open),
+                      minutes: _open == TimePickerField.start
+                          ? _start.value
+                          : _end.value,
+                      onChanged: (m) => setState(() {
+                        if (_open == TimePickerField.start) {
+                          _start = TimeOfDayMinutes(m);
+                        } else {
+                          _end = TimeOfDayMinutes(m);
+                        }
+                      }),
+                    ),
+                  ],
+                  const SizedBox(height: AppSpace.s5),
+                  Text(l.wh_days_label.toUpperCase(),
+                      style: AppTextStyles.labelSm().copyWith(
+                          color: t.textSecondary, letterSpacing: 0.6)),
+                  const SizedBox(height: AppSpace.s2),
+                  Wrap(
+                    spacing: AppSpace.s1_5,
+                    runSpacing: AppSpace.s1_5,
+                    children: [
+                      for (var i = 0; i < 7; i++)
+                        if (widget.week[i].isWorking)
+                          DayChip(
+                            label: short[i],
+                            semanticLabel: full[i],
+                            selected: _days.contains(i),
+                            error: bad.contains(i),
+                            onTap: _busy
+                                ? null
+                                : () => setState(() => _days.contains(i)
+                                    ? _days.remove(i)
+                                    : _days.add(i)),
+                          ),
+                    ],
+                  ),
+                  if (bad.isNotEmpty)
+                    _ErrorLine(
+                      text: l.wh_common_break_not_fit(
+                          [for (final i in bad.toList()..sort()) short[i]]
+                              .join(', ')),
+                      t: t,
+                    ),
+                  if (_serverError != null) ...[
+                    const SizedBox(height: AppSpace.s3),
+                    _ErrorLine(text: _serverError!, t: t),
+                  ],
+                  if (_old != null) ...[
+                    const SizedBox(height: AppSpace.s4),
+                    TextButton.icon(
+                      style: TextButton.styleFrom(
+                        foregroundColor: t.statusError,
+                        minimumSize: const Size(0, AppSize.touchTargetMin),
+                        padding: EdgeInsets.zero,
+                      ),
+                      onPressed: _busy ? null : _remove,
+                      icon: const Icon(LucideIcons.trash2,
+                          size: AppSize.iconMd),
+                      label: Text(l.wh_common_break_remove,
+                          style: AppTextStyles.labelLg()
+                              .copyWith(color: t.statusError)),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          SheetFooter(
+            label: l.save,
+            enabled: _valid,
+            busy: _busy,
+            onTap: _save,
+            t: t,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ErrorLine extends StatelessWidget {
+  const _ErrorLine({required this.text, required this.t});
+
+  final String text;
+  final AppTokens t;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: AppSpace.s2),
+      child: Semantics(
+        liveRegion: true,
+        child: Row(children: [
+          Icon(LucideIcons.circleAlert,
+              size: AppSize.iconSm, color: t.statusError),
+          const SizedBox(width: AppSpace.s1_5),
+          Expanded(
+            child: Text(text,
+                style:
+                    AppTextStyles.labelSm().copyWith(color: t.statusError)),
+          ),
+        ]),
+      ),
+    );
+  }
+}

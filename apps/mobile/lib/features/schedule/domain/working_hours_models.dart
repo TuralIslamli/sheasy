@@ -41,6 +41,13 @@ class WorkBreak {
       WorkBreak(start: start ?? this.start, end: end ?? this.end);
 
   Map<String, String> toJson() => {'start': start.toHHmm(), 'end': end.toHHmm()};
+
+  @override
+  bool operator ==(Object other) =>
+      other is WorkBreak && other.start == start && other.end == end;
+
+  @override
+  int get hashCode => Object.hash(start.value, end.value);
 }
 
 /// One day row in the editor (mutable state; not freezed to avoid codegen).
@@ -167,4 +174,118 @@ WeekState parseWeekFromApi(List<dynamic> days) {
             breaks: [],
           ),
   ];
+}
+
+// ---- FB-04: common break and «apply to other days». Day sets hold 0-based
+// indices (0 = Monday … 6 = Sunday), like `weekdayIndex` in the UI. ----
+
+WeekState _copyWeek(WeekState w) =>
+    [for (final d in w) d.copyWith(breaks: [...d.breaks])];
+
+/// True when both weeks have the same days, hours and breaks.
+bool sameWeek(WeekState a, WeekState b) {
+  for (var i = 0; i < 7; i++) {
+    final x = a[i], y = b[i];
+    if (x.isWorking != y.isWorking ||
+        x.start != y.start ||
+        x.end != y.end ||
+        x.breaks.length != y.breaks.length) {
+      return false;
+    }
+    for (var j = 0; j < x.breaks.length; j++) {
+      if (x.breaks[j] != y.breaks[j]) return false;
+    }
+  }
+  return true;
+}
+
+/// FB-04 rule 2: the break present on most working days (>= 2 days, or all
+/// working days when there are fewer); tie -> earliest start, then end.
+WorkBreak? commonBreak(WeekState week) {
+  final working = week.where((d) => d.isWorking).toList();
+  final counts = <WorkBreak, int>{};
+  for (final d in working) {
+    for (final b in d.breaks.toSet()) {
+      counts[b] = (counts[b] ?? 0) + 1;
+    }
+  }
+  WorkBreak? best;
+  for (final e in counts.entries) {
+    final fits = e.value >= 2 || e.value == working.length;
+    if (!fits) continue;
+    final cur = best;
+    if (cur == null ||
+        e.value > counts[cur]! ||
+        (e.value == counts[cur] &&
+            (e.key.start < cur.start ||
+                (e.key.start == cur.start && e.key.end < cur.end)))) {
+      best = e.key;
+    }
+  }
+  return best;
+}
+
+/// Working days that have exactly break [b].
+Set<int> daysWith(WeekState week, WorkBreak b) =>
+    {for (var i = 0; i < 7; i++) if (week[i].isWorking && week[i].breaks.contains(b)) i};
+
+/// FB-04 rule 7: on every selected working day replace [old] (if the day has
+/// it) or add [next]; breaks are sorted by start. Other days are untouched.
+WeekState applyCommonBreak(WeekState week,
+    {WorkBreak? old, required WorkBreak next, required Set<int> days}) {
+  final out = _copyWeek(week);
+  for (final i in days) {
+    final d = out[i];
+    if (!d.isWorking) continue;
+    // Replace = drop [old], then add [next] once (a day may already have it).
+    if (old != null) d.breaks.remove(old);
+    if (!d.breaks.contains(next)) d.breaks.add(next);
+    d.breaks.sort((a, b) => a.start.value.compareTo(b.start.value));
+  }
+  return out;
+}
+
+/// FB-04 rule 9: remove break [b] from the selected days.
+WeekState removeBreak(WeekState week, WorkBreak b, Set<int> days) {
+  final out = _copyWeek(week);
+  for (final i in days) {
+    out[i].breaks.remove(b);
+  }
+  return out;
+}
+
+/// FB-04 rule 8: selected days where [next] does not fit after the apply:
+/// not strictly inside the hours, overlaps another break, or > 3 breaks.
+Set<int> notFitting(WeekState week,
+    {WorkBreak? old, required WorkBreak next, required Set<int> days}) {
+  final applied = applyCommonBreak(week, old: old, next: next, days: days);
+  final bad = <int>{};
+  for (final i in days) {
+    final d = applied[i];
+    if (!d.isWorking) continue;
+    final others = d.breaks.where((o) => o != next);
+    final overlap = others.any((o) => next.start < o.end && next.end > o.start);
+    if (!(d.start < next.start && next.end < d.end) ||
+        overlap ||
+        d.breaks.length > 3) {
+      bad.add(i);
+    }
+  }
+  return bad;
+}
+
+/// FB-04 rule 12: copy hours and breaks of day [from] to days [to]
+/// (a day off becomes working).
+WeekState copyDay(WeekState week, int from, Set<int> to) {
+  final out = _copyWeek(week);
+  final src = week[from];
+  for (final i in to) {
+    out[i] = DayState(
+      isWorking: true,
+      start: src.start,
+      end: src.end,
+      breaks: [...src.breaks],
+    );
+  }
+  return out;
 }
