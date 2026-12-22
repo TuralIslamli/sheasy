@@ -83,6 +83,7 @@ class AppointmentsFutureLimitTest extends AppointmentsTestBase {
         error(create("{\"clientId\":\"" + foreignClient + "\",\"serviceName\":\"Manikür\",\"durationMinutes\":60,"
                 + "\"startsAt\":\"" + free(0) + "\"}"), 404, "CLIENT_NOT_FOUND");
         error(edit(past, "{\"startsAt\":\"" + free(3) + "\",\"serviceId\":\"" + foreignService + "\"}"), 404, "SERVICE_NOT_FOUND");
+        error(edit(past, "{\"startsAt\":\"" + free(3) + "\",\"clientId\":\"" + foreignClient + "\"}"), 404, "CLIENT_NOT_FOUND");
         error(create(body(free(0))), 422, "APPOINTMENT_LIMIT");
     }
 }
