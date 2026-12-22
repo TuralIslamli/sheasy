@@ -4,10 +4,12 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_native_contact_picker/model/contact.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sheasy/core/api/api_models.dart' as models;
 import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
+import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/time_wheel.dart';
 import 'package:sheasy/features/appointment_form/presentation/client_picker.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
@@ -218,6 +220,28 @@ void main() {
       await form.tap(t, find.text('Yenə də saxla'));
       final sent = form.sent(fake, method);
       expect(sent.last, {...sent.first, 'allowOverlap': true});
+      await drain(t);
+    });
+  }
+
+  for (final dark in [true, false]) {
+    testWidgets('«Yenə də saxla» is a primary button, dark: $dark', (t) async {
+      await form.pumpForm(t, form.api(overlapOnce: true), dark: dark);
+      await form.pickLeyla(t);
+      await form.tap(t, find.text('Manikür'));
+      await form.tap(t, find.text('Saxla'));
+      final label = find.text('Yenə də saxla');
+      final tokens = t.element(label).tokens;
+      expect(
+          t.renderObject<RenderParagraph>(
+                  find.descendant(of: label, matching: find.byType(RichText)))
+              .text.style!.color,
+          tokens.textOnAccent);
+      expect(
+          t.widget<Material>(find
+                  .ancestor(of: label, matching: find.byType(Material)).first)
+              .color,
+          tokens.accentFill);
       await drain(t);
     });
   }

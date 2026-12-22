@@ -278,7 +278,8 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
             child: Text(l.back),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: t.accentFill),
+            style: FilledButton.styleFrom(
+                backgroundColor: t.accentFill, foregroundColor: t.textOnAccent),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: Text(l.appt_save_anyway),
           ),
