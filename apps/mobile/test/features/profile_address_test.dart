@@ -83,6 +83,7 @@ void main() {
       'Bakı 1',
       'Nümunə küç. 12, mənzil 58, 4-cü mərtəbə',
       '🏠 Gənclik',
+      '№ ② — ⅣⅤ', // \p{N}, as on the server
       '👩\u200D🦰 salon',
       'ev 12 34 56 78', // 8 digits
       'a' * 200,
@@ -337,6 +338,51 @@ void main() {
             isToggled: false,
             hasTapAction: true));
     handle.dispose();
+    await drain(tester);
+  });
+
+  testWidgets('screen reader: the hint or the error is linked to the field',
+      (tester) async {
+    final handle = tester.ensureSemantics();
+    await pumpProfile(tester);
+    final field = find.descendant(
+        of: address, matching: find.byType(EditableText));
+    expect(tester.getSemantics(field),
+        containsSemantics(isTextField: true, hint: hint));
+    await type(tester, 'www.salon.az');
+    expect(tester.getSemantics(field),
+        containsSemantics(isTextField: true, hint: link));
+    handle.dispose();
+    await drain(tester);
+  });
+
+  testWidgets('announcements: the caption once per toggle; the counter only '
+      'when 180 and 200 are reached', (tester) async {
+    List<String> said() =>
+        [for (final a in tester.takeAnnouncements()) a.message];
+    await pumpProfile(tester, user: me(address: 'a' * 190));
+    await type(tester, 'a' * 191); // was above 180 on open
+    expect(said(), isEmpty);
+    await type(tester, 'a' * 200);
+    expect(said(), ['200/200']);
+    await type(tester, 'a' * 179);
+    await type(tester, 'a' * 180);
+    await type(tester, 'a' * 181);
+    expect(said(), ['180/200']);
+    await toggle(tester);
+    expect(said(), [public]);
+    await drain(tester);
+  });
+
+  testWidgets('a saved address: «short» also waits until the field is left',
+      (tester) async {
+    await pumpProfile(tester, user: me(address: home));
+    await tester.tap(address);
+    await type(tester, 'Tə');
+    expect(find.text(short), findsNothing);
+    expect(saveEnabled(tester), isFalse);
+    await leave(tester);
+    expect(find.text(short), findsOneWidget);
     await drain(tester);
   });
 

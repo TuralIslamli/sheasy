@@ -85,7 +85,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     _phone.text = formatPhoneDigits(phoneDigits(profile.contactPhone ?? ''));
     _address.text = profile.address ?? '';
     _initialAddress = _addressText;
-    _addressLeft = _initialAddress.isNotEmpty;
+    _lastLength = _initialAddress.runes.length;
     _serverPublic = profile.addressVisibility == 'public';
     _initialPublic = _serverPublic && _initialAddress.isNotEmpty;
     _public = _initialPublic;
@@ -217,7 +217,9 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     final length = _addressText.runes.length;
     for (final mark in [180, addressMaxLength]) {
       if (_lastLength < mark && length >= mark) {
-        SemanticsService.sendAnnouncement(View.of(context),
+        // `sendAnnouncement` needs Flutter 3.35.
+        // ignore: deprecated_member_use
+        SemanticsService.announce(
             '$length/$addressMaxLength', Directionality.of(context));
         break;
       }

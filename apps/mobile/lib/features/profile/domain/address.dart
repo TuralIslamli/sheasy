@@ -11,7 +11,7 @@ final _emojiZwj =
     RegExp('[\\p{So}\\p{Sk}\u{FE0F}]\u{200D}(?=\\p{So})', unicode: true);
 final _invisible =
     RegExp(r'[\p{Cf}\p{Cc}\u115F\u1160\u3164\uFFA0]', unicode: true);
-final _letterOrDigit = RegExp(r'[\p{L}\p{Nd}]', unicode: true);
+final _letterOrDigit = RegExp(r'[\p{L}\p{N}]', unicode: true);
 final _link = RegExp(r'://|www\.|@|\p{Nd}(?:[\s\p{Pd}()]*\p{Nd}){8,}',
     caseSensitive: false, unicode: true);
 

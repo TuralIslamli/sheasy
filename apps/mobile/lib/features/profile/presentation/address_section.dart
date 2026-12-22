@@ -53,40 +53,43 @@ class AddressSection extends StatelessWidget {
         Text(upperFor(context, l.address_label),
             style: AppTextStyles.labelSm().copyWith(color: t.textSecondary)),
         const SizedBox(height: AppSpace.s2),
-        TextField(
-          controller: controller,
-          focusNode: focusNode,
-          enabled: enabled,
-          // One to three lines of one logical line: no Enter, no new lines.
-          minLines: 1,
-          maxLines: 3,
-          keyboardType: TextInputType.text,
-          textInputAction: TextInputAction.done,
-          textCapitalization: TextCapitalization.sentences,
-          autofillHints: const [AutofillHints.fullStreetAddress],
-          inputFormatters: [
-            FilteringTextInputFormatter.deny(RegExp(r'[\r\n\u2028\u2029]'),
-                replacementString: ' '),
-          ],
-          contextMenuBuilder: flutterTextContextMenu,
-          onChanged: onChanged,
-          style: AppTextStyles.bodyMd().copyWith(color: t.textPrimary),
-          decoration: InputDecoration(
-            hintText: l.address_placeholder,
-            hintMaxLines: 1,
-            hintStyle: AppTextStyles.bodyMd().copyWith(
-                color: t.textSecondary, overflow: TextOverflow.ellipsis),
-            filled: true,
-            fillColor: t.bgSurface,
-            constraints: const BoxConstraints(minHeight: AppSize.buttonHeight),
-            contentPadding: const EdgeInsets.symmetric(
-                horizontal: AppSpace.s4, vertical: 18),
-            enabledBorder: border(
-                errorText != null ? t.statusError : t.borderStrong,
-                errorText != null ? 2 : 1),
-            focusedBorder:
-                border(errorText != null ? t.statusError : t.borderFocus, 2),
-            disabledBorder: border(t.borderDefault, 1),
+        Semantics(
+          hint: errorText ?? l.address_hint,
+          child: TextField(
+            controller: controller,
+            focusNode: focusNode,
+            enabled: enabled,
+            // One to three lines of one logical line: no Enter, no new lines.
+            minLines: 1,
+            maxLines: 3,
+            keyboardType: TextInputType.text,
+            textInputAction: TextInputAction.done,
+            textCapitalization: TextCapitalization.sentences,
+            autofillHints: const [AutofillHints.fullStreetAddress],
+            inputFormatters: [
+              FilteringTextInputFormatter.deny(RegExp(r'[\r\n\u2028\u2029]'),
+                  replacementString: ' '),
+            ],
+            contextMenuBuilder: flutterTextContextMenu,
+            onChanged: onChanged,
+            style: AppTextStyles.bodyMd().copyWith(color: t.textPrimary),
+            decoration: InputDecoration(
+              hintText: l.address_placeholder,
+              hintMaxLines: 1,
+              hintStyle: AppTextStyles.bodyMd().copyWith(
+                  color: t.textSecondary, overflow: TextOverflow.ellipsis),
+              filled: true,
+              fillColor: t.bgSurface,
+              constraints: const BoxConstraints(minHeight: AppSize.buttonHeight),
+              contentPadding: const EdgeInsets.symmetric(
+                  horizontal: AppSpace.s4, vertical: 18),
+              enabledBorder: border(
+                  errorText != null ? t.statusError : t.borderStrong,
+                  errorText != null ? 2 : 1),
+              focusedBorder:
+                  border(errorText != null ? t.statusError : t.borderFocus, 2),
+              disabledBorder: border(t.borderDefault, 1),
+            ),
           ),
         ),
         const SizedBox(height: AppSpace.s1_5),
@@ -158,8 +161,9 @@ class _VisibilityCard extends StatelessWidget {
     final toggle = enabled && !busy
         ? () {
             onChanged(!on);
-            SemanticsService.sendAnnouncement(
-                View.of(context),
+            // `sendAnnouncement` needs Flutter 3.35.
+            // ignore: deprecated_member_use
+            SemanticsService.announce(
                 on ? l.address_vis_after : l.address_vis_public,
                 Directionality.of(context));
           }
