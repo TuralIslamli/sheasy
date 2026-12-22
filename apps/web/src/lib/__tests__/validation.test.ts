@@ -1,4 +1,5 @@
 import {
+  hasContactInName,
   isValidName,
   validateBookingForm,
   isBookingFormValid,
@@ -35,6 +36,28 @@ describe('isValidName', () => {
   it('rejects too long', () => {
     expect(isValidName('a'.repeat(61))).toBe(false);
   });
+});
+
+describe('hasContactInName (PO 22.12, D-140)', () => {
+  it.each([
+    'Leyla https://salon.az',
+    'Leyla WWW.salon.az',
+    'leyla@salon',
+    'Leyla ＠salon', // full-width, NFKC like the server
+    'ｗｗｗ．salon',
+    'Leyla 0501234567',
+    'Leyla 1234567',
+    'Leyla １２３４５６７', // full-width digits
+  ])('finds a link, @ or phone number in %s', (name) => {
+    expect(hasContactInName(name)).toBe(true);
+  });
+
+  it.each(['Leyla', 'Ley\u200Bla', 'Leyla 123456', 'Leyla (salon) 2', 'Nərmin 🌸'])(
+    'finds nothing in %s',
+    (name) => {
+      expect(hasContactInName(name)).toBe(false);
+    },
+  );
 });
 
 describe('validateBookingForm', () => {

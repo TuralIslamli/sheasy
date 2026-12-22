@@ -13,6 +13,7 @@ import type { Locale } from '@/i18n/config';
 import { ApiError, createBooking } from '@/lib/api-client';
 import { newIdempotencyKey } from '@/lib/device';
 import { toE164 } from '@/lib/phone';
+import { hasContactInName } from '@/lib/validation';
 import { initials } from '@/lib/initials';
 import { LocaleSwitch } from '@/components/LocaleSwitch';
 import { Footer } from '@/components/Footer';
@@ -144,13 +145,13 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
       // New top-level screen; a fresh key for any future attempt.
       idempotencyKey.current = null;
     } catch (err) {
-      handleError(err);
+      handleError(err, values.name);
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleError = (err: unknown) => {
+  const handleError = (err: unknown, clientName: string) => {
     if (err instanceof ApiError) {
       switch (err.code) {
         case 'SLOT_UNAVAILABLE':
@@ -179,9 +180,14 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
         case 'VALIDATION_ERROR': {
           const fields: ServerFieldErrors = {};
           for (const f of validationFields(err.details)) {
-            // PO 22.12: `format` (a link or @ in the name, PR #200) has its own text.
+            // PO 22.12: `format` for a link, @ or phone number in the name has
+            // its own text; other `format` reasons (an invisible character,
+            // Zalgo) keep the general one.
             if (f.field === 'clientName')
-              fields.name = f.code === 'format' ? 'err_name_format' : 'err_name';
+              fields.name =
+                f.code === 'format' && hasContactInName(clientName)
+                  ? 'err_name_format'
+                  : 'err_name';
             if (f.field === 'clientPhone') fields.phone = 'err_phone';
           }
           if (fields.name || fields.phone) setServerFieldErrors(fields);
