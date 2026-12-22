@@ -91,6 +91,12 @@ class AppointmentRepository {
                 rs.getObject("ends_at", OffsetDateTime.class).toInstant())));
     }
 
+    /** Scheduled appointments with {@code startsAt > now}, counted up to {@code cap} (TECH-44). */
+    int countFuture(UUID businessId, Instant now, int cap) {
+        return jdbc.queryForObject("SELECT count(*) FROM (SELECT 1 FROM appointments WHERE business_id = ? "
+                + "AND status = 'scheduled' AND starts_at > ? LIMIT ?) f", Integer.class, businessId, Timestamp.from(now), cap);
+    }
+
     /** Non-cancelled appointments that overlap {@code [startsAt, endsAt)}, except {@code exceptId} (may be {@code null}). */
     List<Conflict> conflicts(UUID businessId, Instant startsAt, Instant endsAt, UUID exceptId) {
         return jdbc.query("SELECT id, starts_at, ends_at FROM appointments WHERE business_id = ? AND status <> 'cancelled' "
