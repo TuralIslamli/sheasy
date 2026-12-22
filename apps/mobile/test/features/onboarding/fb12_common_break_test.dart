@@ -210,6 +210,32 @@ void main() {
     await drain(tester);
   });
 
+  testWidgets('retry from the snackbar does not send a break that is now wrong',
+      (tester) async {
+    final fake = await pumpStep(tester, answer: (500, err('INTERNAL')));
+    await tap(tester, find.text('Saxla'));
+    await wheel(tester, 'Başlama', 0, hours: 4); // 14:00–19:00
+    expect(find.text(outside), findsOneWidget);
+    await tap(tester, find.text('Yenidən cəhd et'));
+    expect(fake.requests, hasLength(1));
+    await drain(tester);
+  });
+
+  testWidgets('360 × 640: «Saxla» and both break times are visible at rest; '
+      'an open hours wheel stays 12 pt above the bar', (tester) async {
+    await pumpStep(tester, size: const Size(360, 640));
+    final save = tester.getRect(find.widgetWithText(FilledButton, 'Saxla'));
+    expect(save.bottom, lessThan(640));
+    final barTop = save.top - AppSpace.s3;
+    expect(tester.getRect(find.text('13:00')).bottom, lessThan(barTop));
+    expect(tester.getRect(find.text('14:00')).bottom, lessThan(barTop));
+
+    await tap(tester, find.text('Bitmə').at(0));
+    expect(tester.getRect(find.byType(TimeWheel)).bottom,
+        lessThanOrEqualTo(barTop - AppSpace.s3));
+    await drain(tester);
+  });
+
   testWidgets('«Keç» sends nothing', (tester) async {
     var done = 0;
     final fake = await pumpStep(tester, onDone: () => done++);

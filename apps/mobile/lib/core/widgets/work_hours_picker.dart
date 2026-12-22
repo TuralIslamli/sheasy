@@ -151,6 +151,7 @@ class _WorkHoursPickerState extends State<WorkHoursPicker> {
     if (_open == _Field.breakStart || _open == _Field.breakEnd) _open = null;
     widget.onChanged(widget.value.copyWith(breakOn: !widget.value.breakOn));
   }
+
   void _toggleDay(int d) {
     final days = {...widget.value.weekdays};
     days.contains(d) ? days.remove(d) : days.add(d);
@@ -360,9 +361,14 @@ class _WorkHoursPickerState extends State<WorkHoursPicker> {
             !v.orderValid),
         if (!v.orderValid) error(l.err_hours_order),
         if (hoursWheel != null)
-          KeyedSubtree(key: _hoursWheelKey, child: wheel(hoursWheel)),
-        const SizedBox(height: AppSpace.s5),
-        // The bottom padding is the 12 pt kept above the bar when scrolled to.
+          Padding(
+            key: _hoursWheelKey,
+            padding: const EdgeInsets.only(bottom: AppSpace.s3),
+            child: wheel(hoursWheel),
+          ),
+        SizedBox(height: hoursWheel == null ? AppSpace.s5 : AppSpace.s2),
+        // The bottom padding (here and at the wheel) is the 12 pt kept above
+        // the bar when scrolled to.
         Padding(
           key: _cardKey,
           padding: const EdgeInsets.only(bottom: AppSpace.s3),
