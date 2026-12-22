@@ -5,6 +5,8 @@ import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/state_message.dart';
+import 'package:sheasy/features/appointment_form/presentation/client_picker.dart'
+    show FieldError;
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
 import 'package:sheasy/core/providers/launcher_provider.dart';
@@ -59,6 +61,9 @@ class _ScheduleConflictsSheetState
   ApiError? _failure;
   bool _loading = false;
 
+  /// Opening an appointment failed; a SnackBar would be drawn under the sheet.
+  String? _openError;
+
   Future<void> _reload() async {
     setState(() {
       _loading = true;
@@ -91,7 +96,7 @@ class _ScheduleConflictsSheetState
   /// so the appointment's own day is loaded first (same as UI-27 history).
   Future<void> _open(ScheduleConflict c) async {
     final l = AppLocalizations.of(context);
-    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _openError = null);
     final range = DateRange(c.localDate, c.localDate);
     // The range is autoDispose: hold it from the load until the sheet closes.
     final hold = ref.listenManual(appointmentsProvider(range), (_, __) {});
@@ -99,15 +104,18 @@ class _ScheduleConflictsSheetState
       final day = await ref.read(appointmentsProvider(range).future);
       final a = day.where((x) => x.id == c.appointmentId).firstOrNull;
       if (a == null) {
-        messenger.showSnackBar(SnackBar(content: Text(l.error_generic)));
+        if (!mounted) return;
+        setState(() => _openError = l.error_generic);
         await _reload();
         return;
       }
       if (!mounted) return;
       await showAppointmentDetail(context, appointment: a, range: range);
     } catch (e) {
-      messenger.showSnackBar(SnackBar(
-          content: Text(e is ApiError ? apiErrorText(l, e.messageKey) : l.error_generic)));
+      if (mounted) {
+        setState(() => _openError =
+            e is ApiError ? apiErrorText(l, e.messageKey) : l.error_generic);
+      }
       return;
     } finally {
       hold.close();
@@ -174,6 +182,12 @@ class _ScheduleConflictsSheetState
           ]),
         ),
       ),
+      if (_openError != null)
+        Padding(
+          padding: const EdgeInsets.fromLTRB(
+              AppSpace.screenX, 0, AppSpace.screenX, AppSpace.s3),
+          child: FieldError(_openError!),
+        ),
       Container(
         decoration:
             BoxDecoration(border: Border(top: BorderSide(color: t.borderDefault))),

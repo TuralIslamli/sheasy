@@ -262,6 +262,22 @@ void main() {
       expect(spy.ext.single.$2, LaunchMode.externalApplication);
     });
 
+    testWidgets('ACC-D1: launch failure → error visible in the sheet, gone after '
+        'a successful retry', (tester) async {
+      final spy = await open(tester);
+      final error = find.text('Xəta baş verdi. Yenidən cəhd edin');
+      for (final button in [call, message]) {
+        spy.ok = false;
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        expect(error.hitTestable(), findsOneWidget);
+        spy.ok = true;
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        expect(error, findsNothing);
+      }
+    });
+
     testWidgets('AC2: no phone → neither button in the detail', (tester) async {
       await open(tester, phone: null);
       expect(find.text('Aysel'), findsWidgets);
