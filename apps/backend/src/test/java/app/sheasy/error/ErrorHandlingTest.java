@@ -14,6 +14,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -47,6 +48,17 @@ class ErrorHandlingTest extends IntegrationTest {
                 {"name": "ok", "code": "abcdefgh", "count": 0}
                 """, 400);
         assertThat(fields(json)).containsEntry("code", "too_long").containsEntry("count", "min");
+    }
+
+    /** Body fields keep their names when a path parameter is constrained too (method validation, not @Valid alone). */
+    @Test
+    void bodyFieldsNextToConstrainedParameterKeepTheirNames() throws Exception {
+        MvcResult result = mvc.perform(post("/v1/test/validation/BAD").header(HttpHeaders.AUTHORIZATION, bearer())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"code\": \"a\", \"phoneNumber\": \"050\"}"))
+                .andExpect(status().isBadRequest()).andReturn();
+        JsonNode json = ErrorResponseContract.assertConforms(result.getResponse().getContentAsString());
+        assertThat(fields(json)).containsOnly(Map.entry("id", "pattern"), Map.entry("name", "required"),
+                Map.entry("code", "too_short"), Map.entry("phoneNumber", "pattern"));
     }
 
     @Test
@@ -138,9 +150,13 @@ class ErrorHandlingTest extends IntegrationTest {
         assertThat(body).contains("\"instant\":\"2026-12-01T06:30:00Z\"").contains("\"offset\":\"2026-12-01T06:30:00Z\"");
     }
 
+    /** Support-port-only codes are not in the public contract (specs/support-tools.md §2.4 rule 9, §6). */
+    private static final Set<String> SUPPORT_PORT_ONLY = Set.of("PHONE_MISMATCH", "NO_CONTACT_PHONE");
+
     @Test
     void errorCodesMatchSpecList() {
-        assertThat(Arrays.stream(ErrorCode.values()).map(Enum::name).collect(Collectors.toSet()))
+        assertThat(Arrays.stream(ErrorCode.values()).map(Enum::name).filter(code -> !SUPPORT_PORT_ONLY.contains(code))
+                .collect(Collectors.toSet()))
                 .isEqualTo(ErrorResponseContract.specCodes());
     }
 
