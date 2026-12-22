@@ -4,7 +4,7 @@
 
 Status: draft, awaiting choice of variant (Nigar → Tural) · Author: Aleksandra · 29.11.2026
 Task: UI-10 (Fidan) · Decisions: D-31, D-33, D-34, D-43, D-44, D-47, D-48, D-125
-Updated 22.12.2026 by Sergei: the client name is required and may contain any visible characters; server-error mapping on submit (Tural's decisions 22.12.2026, FB-15, web PR #199). See «Form validation and server errors».
+Updated 22.12.2026 by Sergei: the client name is required and may contain any visible characters; server-error mapping on submit (Tural's decisions 22.12.2026, FB-15, web PR #199); on this page a name with a link, @ or a phone number is rejected (D-140). See «Form validation and server errors».
 **Source: prototype `docs/design/prototypes/booking-page/variant-b.html` (recommended), alternative `variant-a.html`.** Not in Figma.
 This file is the screen spec that UI-10 calls `specs/web-pages/master-public-page.md`. That file is outside my write area. Nigar/Sergei should point it here or replace it.
 
@@ -57,7 +57,7 @@ Variant A uses the same components: numbered section headers (28 px circle, `acc
 
 ## Form validation and server errors (step 3)
 
-Source: Tural's decisions 22.12.2026 (client name required; client names may contain any visible characters), FB-15, web PR #199 (branch `fix/AUD-01-booking-page`). The local checks are hints; the server decides (OpenAPI `CreatePublicBookingRequest`).
+Source: Tural's decisions 22.12.2026 (client name required; client names may contain any visible characters), D-139, D-140, D-141, FB-15, web PR #199 (branch `fix/AUD-01-booking-page`). The local checks are hints; the server decides (OpenAPI `CreatePublicBookingRequest`).
 
 **Local checks**
 
@@ -71,18 +71,21 @@ Source: Tural's decisions 22.12.2026 (client name required; client names may con
 2. An error appears under a field when the client leaves it (blur) or after a tap on the CTA; not while the client types in a field for the first time. Errors are announced to screen readers (`role="alert"`, as built in PR #199).
 3. Values are never cleared by an error.
 
+**Name rule of this page (D-140).** The name reaches the master's push and the text of the WhatsApp reminder, so on this page the server also rejects a name with a link (`://` or `www.`, any case), with `@`, or with a phone number of 7 or more digits: `400 VALIDATION_ERROR {field: clientName, code: format}`. The check runs after NFKC (full-width «＠», «ｗｗｗ．» count). The exact digit check — digits in a row only, or also with spaces and hyphens between them — is decided when the code is merged (PR #200 has links and `@` so far). The page does not block these names locally: the CTA stays active and the server answer is shown under the field (rule 6). The master's app allows such names.
+
 **Server answers to `POST /v1/public/masters/{slug}/bookings`**
 
 | Answer | What the client sees | `Idempotency-Key` |
 |---|---|---|
 | `409 BOOKING_UNAVAILABLE` (the master switched booking off or is not ready) | Banner `errors.unavailable`; CTA disabled; no retry button | not used again |
-| `400 VALIDATION_ERROR`, `details.fields[].field` contains `clientName` and/or `clientPhone` | Error under that field: `clientName` → `err_name`, `clientPhone` → `err_phone`; values kept | new key for the next attempt |
+| `400 VALIDATION_ERROR`, `details.fields[].field` contains `clientName` and/or `clientPhone` | Error under that field: `clientName` → `err_name_format` or `err_name` (rule 6), `clientPhone` → `err_phone`; values kept | new key for the next attempt |
 | `400 VALIDATION_ERROR` without `clientName` / `clientPhone` in `details.fields` | Banner `errors.check_fields`; values kept | new key |
 | `400 PHONE_NOT_ALLOWED` | Error under the phone field `err_phone` | new key |
 | `409 SLOT_UNAVAILABLE`, `429 BOOKING_LIMIT_REACHED`, `400 CAPTCHA_INVALID`, network / 5xx | Unchanged: states `slottaken`, `limit`, `captchafail`, `network` (D-125 for an attempt without an answer) | as in D-125 |
 
 4. A server field error (rows 2 and 4) keeps the CTA disabled until the client edits that field; editing removes the error.
 5. `details.fields` is read as an array of `{field, code}`; anything else is treated as «no field» (row 3).
+6. `clientName` with `code: format` → `err_name_format` when the page finds a link, `@` or a phone number in the entered name (the same check after NFKC; PR #199 `hasContactInName` currently counts 7 or more digits in a row); any other `format` (an invisible character, stacked combining marks), `too_short`, `too_long` → `err_name`.
 
 ## Theme
 
@@ -107,6 +110,7 @@ All keys from UI-10 «Localization». New texts proposed here:
 | `not_found_hint` | Linki yoxlayın və ya ustadan yenisini istəyin | Проверьте ссылку или попросите у мастера новую | Check the link or ask the master for a new one |
 | `powered_by` | Online qeyd: Sheasy | Онлайн-запись: Sheasy | Online booking: Sheasy |
 | `err_name_required` (`form.err_name_required`, PR #199) | Adınızı yazın | Введите имя | Enter your name |
+| `err_name_format` (`form.err_name_format`, PR #199; PO text, PR #199 has «@ işarəsi» / «знака @» — FB-15 question 4) | Adda link, @ və ya telefon nömrəsi olmamalıdır | В имени не должно быть ссылки, @ или номера телефона | The name can't contain a link, @ or a phone number |
 | `errors.check_fields` (PR #199) | Məlumatları yoxlayın və yenidən göndərin | Проверьте данные и отправьте снова | Check your details and send again |
 
 ## Accessibility
