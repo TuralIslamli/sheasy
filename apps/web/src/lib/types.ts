@@ -10,6 +10,9 @@ export type Sector =
   | 'makeup'
   | 'barber'
   | 'tattoo'
+  | 'fitness'
+  | 'yoga'
+  | 'pilates'
   | 'other';
 
 export type Locale = 'az' | 'ru' | 'en';

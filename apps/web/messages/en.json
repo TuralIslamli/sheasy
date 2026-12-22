@@ -66,6 +66,9 @@
     "makeup": "Makeup",
     "barber": "Barber",
     "tattoo": "Tattoo",
+    "fitness": "Fitness",
+    "yoga": "Yoga",
+    "pilates": "Pilates",
     "other": "Other"
   }
 }
