@@ -54,7 +54,7 @@
   },
   "confirmation": {
     "confirmed": "Qeydiyyatınız təsdiqləndi",
-    "confirmed_sub": "Sizi gözləyirik, {name}!",
+    "confirmed_sub": "Sizi gözləyirik, <bdi>{name}</bdi>!",
     "conf_master": "Usta",
     "conf_service": "Xidmət",
     "conf_date": "Tarix",

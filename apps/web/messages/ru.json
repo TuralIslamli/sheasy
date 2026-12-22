@@ -54,7 +54,7 @@
   },
   "confirmation": {
     "confirmed": "Ваша запись подтверждена",
-    "confirmed_sub": "Ждём вас, {name}!",
+    "confirmed_sub": "Ждём вас, <bdi>{name}</bdi>!",
     "conf_master": "Мастер",
     "conf_service": "Услуга",
     "conf_date": "Дата",

@@ -54,7 +54,7 @@
   },
   "confirmation": {
     "confirmed": "Your booking is confirmed",
-    "confirmed_sub": "See you soon, {name}!",
+    "confirmed_sub": "See you soon, <bdi>{name}</bdi>!",
     "conf_master": "Master",
     "conf_service": "Service",
     "conf_date": "Date",

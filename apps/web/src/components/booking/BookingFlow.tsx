@@ -288,7 +288,9 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
               {initials(name)}
             </span>
             <span className="flex min-w-0 flex-col">
-              <h1 className="text-2xl font-bold">{name}</h1>
+              <h1 className="text-2xl font-bold">
+                <bdi>{name}</bdi>
+              </h1>
               <span className="text-sm text-secondary">
                 {master.sectors
                   .map((s) => t(`sectors.${s}`))
@@ -313,7 +315,9 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
               {initials(name)}
             </span>
             <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-sm font-semibold">{name}</span>
+              <span className="truncate text-sm font-semibold">
+                <bdi>{name}</bdi>
+              </span>
               <span className="text-xs text-secondary">
                 {t('steps.counter', { step })}
               </span>

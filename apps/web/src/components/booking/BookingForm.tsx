@@ -95,7 +95,7 @@ export function BookingForm({
       <div className="mt-2 flex items-center gap-3 rounded-lg bg-surface-raised py-2 pl-4 pr-2">
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-[15px] font-semibold">
-            {service.name} · {formatMoney(service.priceAmount)}
+            <bdi>{service.name}</bdi> · {formatMoney(service.priceAmount)}
           </span>
           {/* text-primary: secondary on surfaceRaised is 4.39:1 in light theme (below AA) */}
           <span className="text-[13px] text-primary">
@@ -130,6 +130,7 @@ export function BookingForm({
           <input
             type="text"
             autoComplete="name"
+            dir="auto"
             value={name}
             disabled={submitting}
             onChange={(e) => setName(e.target.value)}

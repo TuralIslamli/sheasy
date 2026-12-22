@@ -337,6 +337,56 @@ describe('BookingFlow', () => {
     },
   );
 
+  it('isolates master, service and client names with <bdi> on every step (TECH-43)', async () => {
+    const rtl: PublicMaster = {
+      ...master,
+      displayName: 'سارا 2',
+      services: [{ ...master.services[0], name: 'مانیکور 3' }],
+    };
+    fetchSlots.mockImplementation(slotsImpl);
+    createBooking.mockResolvedValue({
+      bookingId: 'b1',
+      status: 'confirmed',
+      master: { displayName: 'سارا 2', phoneNumber: '+994501234567' },
+      serviceName: 'مانیکور 3',
+      durationMinutes: 45,
+      priceAmount: '30.00',
+      currency: 'AZN',
+      startsAt: '2026-12-01T08:00:00Z',
+      endsAt: '2026-12-01T08:45:00Z',
+      localDate: '2026-12-01',
+      localTime: '12:00',
+      clientName: 'דנה',
+    });
+    const allIsolated = (text: string) => {
+      const els = screen.getAllByText(text, { selector: 'bdi' });
+      expect(els.length).toBeGreaterThan(0);
+      // No occurrence outside a <bdi>.
+      expect(screen.queryAllByText(text, { selector: ':not(bdi)' })).toHaveLength(0);
+    };
+    renderWithIntl(<BookingFlow master={rtl} />);
+    allIsolated('سارا 2');
+    allIsolated('مانیکور 3');
+
+    await userEvent.click(screen.getByRole('button', { name: /مانیکور 3/ }));
+    await userEvent.click(await screen.findByRole('option', { name: '12:00' }));
+    allIsolated('سارا 2');
+    allIsolated('مانیکور 3');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Davam et' }));
+    await screen.findByText('Məlumatlarınız');
+    allIsolated('مانیکور 3');
+    expect(screen.getByLabelText('Adınız')).toHaveAttribute('dir', 'auto');
+
+    await userEvent.type(screen.getByLabelText('Telefon nömrəsi'), '501234567');
+    await userEvent.click(screen.getByRole('checkbox'));
+    await userEvent.click(screen.getByRole('button', { name: 'Qeydiyyatı təsdiqlə' }));
+    await screen.findByText('Qeydiyyatınız təsdiqləndi');
+    allIsolated('سارا 2');
+    allIsolated('مانیکور 3');
+    allIsolated('דנה');
+  });
+
   it('browser Back from step 3 returns to step 2 with the service and slot kept', async () => {
     fetchSlots.mockImplementation(slotsImpl);
     renderWithIntl(<BookingFlow master={master} />);
