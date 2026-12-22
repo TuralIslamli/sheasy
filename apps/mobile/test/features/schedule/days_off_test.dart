@@ -115,6 +115,28 @@ void main() {
       await drain(tester);
     });
 
+    testWidgets('TECH-16: label limit and counter in code points, as the API',
+        (tester) async {
+      final api = ScheduleApi();
+      await pumpSchedule(tester, api);
+      await openAdd(tester);
+      await tester.tap(gridDay(31));
+      await settle(tester, 3);
+      // 58 × «ə» + 👍🏽 (1 grapheme, 2 code points) = exactly 60.
+      final atLimit = '${'ə' * 58}👍🏽';
+      await tester.enterText(find.byType(TextField), atLimit);
+      await tester.pump();
+      expect(find.text('60/60'), findsOneWidget);
+      // 59 × «ş» + 👩‍👩‍👧 (1 grapheme, 5 code points): the emoji is cut whole.
+      await tester.enterText(find.byType(TextField), '');
+      await tester.enterText(find.byType(TextField), '${'ş' * 59}👩‍👩‍👧');
+      await tester.pump();
+      expect(find.text('59/60'), findsOneWidget);
+      await tapText(tester, 'Saxla');
+      expect((api.lastBody('POST')! as Map)['label'], 'ş' * 59);
+      await drain(tester);
+    });
+
     testWidgets('AC3: range over a year → error, Saxla disabled, no request',
         (tester) async {
       // Ongoing since 20.11.2026: the start is locked, the end can go to today + 365.
