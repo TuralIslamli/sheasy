@@ -7,6 +7,7 @@ import 'package:sheasy/core/api/api_client.dart';
 import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/api/mock/mock_adapter.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
+import 'package:sheasy/core/providers/locale_provider.dart';
 import 'package:sheasy/core/storage/secure_cache.dart';
 import 'package:sheasy/core/storage/session_store.dart';
 import 'package:sheasy/core/time/baku_time.dart';
@@ -142,6 +143,15 @@ void main() {
     await _pumpApp(tester, _NoDiskCache(), keepStorage: true);
     expect(find.byType(SignInScreen), findsOneWidget);
     expect(find.byType(MainShell), findsNothing);
+    await _drain(tester);
+  });
+
+  testWidgets('audit №8: cold start without a language saved on the phone → '
+      'the account locale from /v1/me', (tester) async {
+    final container =
+        await _pumpApp(tester, _NoDiskCache(), me: onboardedMe.copyWith(locale: 'ru'));
+    expect(find.byType(MainShell), findsOneWidget);
+    expect(container.read(localeProvider).languageCode, 'ru');
     await _drain(tester);
   });
 

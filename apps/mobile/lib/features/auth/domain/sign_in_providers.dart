@@ -4,6 +4,7 @@ import 'package:sheasy/core/providers/plan_provider.dart';
 import 'package:sheasy/features/schedule/domain/working_hours_providers.dart';
 import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
+import 'package:sheasy/core/providers/locale_provider.dart';
 import 'package:sheasy/core/navigation/main_tab.dart';
 import 'package:sheasy/features/auth/data/auth_repository.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
@@ -120,6 +121,7 @@ final completeSignInProvider = Provider((ref) =>
       if (session.isNewUser) return true;
       try {
         final me = await ref.read(meProvider.future);
+        await ref.read(localeProvider.notifier).adoptAccountLocale(me.locale);
         return me.profile.onboardingCompletedAt == null;
       } catch (_) {
         return false; // signed in; Home reloads /me and shows its own error
