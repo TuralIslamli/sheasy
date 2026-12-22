@@ -2,11 +2,29 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
+import 'package:sheasy/features/schedule/data/days_off_repository.dart';
+import 'package:sheasy/features/schedule/domain/days_off_models.dart';
+import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
 import 'package:sheasy/features/schedule/presentation/days_off_section.dart';
 
 import '../../core/api/fake_backend.dart';
 import '../auth/auth_harness.dart';
 import 'schedule_harness.dart';
+
+/// M-19: every write fails with something that is not an `ApiError`.
+class _BrokenRepo extends DaysOffRepository {
+  _BrokenRepo(super.dio);
+  @override
+  Future<DayOff> create(DateTime start, DateTime end, String? label) async =>
+      throw const FormatException('unexpected body');
+  @override
+  Future<DayOff> update(String id, Map<String, Object?> changes) async =>
+      throw const FormatException('unexpected body');
+  @override
+  Future<void> delete(String id) async =>
+      throw const FormatException('unexpected body');
+}
 
 Future<void> openAdd(WidgetTester tester) async {
   await tester.ensureVisible(find.text('İstirahət günü əlavə et'));
@@ -14,6 +32,39 @@ Future<void> openAdd(WidgetTester tester) async {
 }
 
 void main() {
+  for (final action in ['create', 'edit', 'delete']) {
+    testWidgets('M-19: $action throws not an ApiError → error_generic, not locked',
+        (tester) async {
+      await pumpSchedule(
+          tester, ScheduleApi(daysOff: [dayOff('d2', '2026-12-31', '2026-12-31')]),
+          overrides: [
+            daysOffRepositoryProvider
+                .overrideWith((ref) => _BrokenRepo(ref.watch(apiClientProvider))),
+          ]);
+      action == 'create' ? await openAdd(tester) : await tapText(tester, '31 dekabr');
+      if (action == 'delete') {
+        await tapText(tester, 'Sil');
+        await tester.tap(
+            find.descendant(of: find.byType(Dialog), matching: find.text('Sil')));
+        await settle(tester, 10);
+      } else {
+        await tester.enterText(find.byType(TextField), 'Yeni il');
+        await tapText(tester, 'Saxla');
+        expect(find.text('Yeni il'), findsOneWidget); // kept
+      }
+      expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(saveEnabled(tester), isTrue);
+      expect(tester.widget<TextField>(find.byType(TextField)).readOnly, isFalse);
+      // The sheet can be closed again.
+      await tester.tap(find.byTooltip('Bağla').last);
+      await settle(tester, 6);
+      if (action != 'delete') await tapText(tester, 'Saxlama');
+      expect(find.byType(TextField), findsNothing);
+      await drain(tester);
+    });
+  }
+
   group('list', () {
     testWidgets('empty: text and hint, add button', (tester) async {
       await pumpSchedule(tester, ScheduleApi());
