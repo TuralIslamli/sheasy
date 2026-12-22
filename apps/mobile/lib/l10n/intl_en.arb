@@ -150,6 +150,7 @@
   "onb_name_placeholder": "E.g.: Aynur Mammadova",
   "onb_name_hint": "Clients will see you by this name",
   "err_name_invalid": "Name must be 2–60 letters",
+  "err_name_reserved": "This name can't be used. Choose another one",
   "onb_phone_label": "Your phone number",
   "onb_phone_hint": "Clients will call this number after booking",
   "err_phone_incomplete": "The number must have 9 digits",

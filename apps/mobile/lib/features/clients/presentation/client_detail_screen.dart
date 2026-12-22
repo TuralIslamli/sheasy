@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/api/api_models.dart' as api;
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
@@ -57,9 +58,9 @@ class ClientDetailScreen extends ConsumerWidget {
               loading: () => Center(
                   child: Semantics(
                       label: l.a11y_loading, child: const CircularProgressIndicator())),
-              error: (_, __) => Center(
+              error: (e, _) => Center(
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Text(l.error_generic,
+                  Text(e is ApiError ? apiErrorText(l, e.messageKey) : l.error_generic,
                       style: AppTextStyles.titleSm().copyWith(color: t.textPrimary)),
                   TextButton(
                       onPressed: () => ref.invalidate(clientProvider(clientId)),
@@ -240,8 +241,9 @@ class _HistoryRow extends ConsumerWidget {
     final range = DateRange(a.day, a.day);
     try {
       await ref.read(appointmentsProvider(range).future);
-    } catch (_) {
-      messenger.showSnackBar(SnackBar(content: Text(l.error_generic)));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(
+          content: Text(e is ApiError ? apiErrorText(l, e.messageKey) : l.error_generic)));
       return;
     }
     if (!context.mounted) return;

@@ -88,6 +88,17 @@ class MockAdapter implements HttpClientAdapter {
     },
     'PATCH /v1/me/profile': (o) {
       final b = Map<String, dynamic>.from(o.data as Map);
+      // TECH-17: a brand name, for manual QA.
+      if ('${b['displayName']}'.toLowerCase().contains('sheasy')) {
+        return (400, {
+          ..._error('VALIDATION_ERROR'),
+          'details': {
+            'fields': [
+              {'field': 'displayName', 'code': 'reserved'}
+            ]
+          },
+        }, null);
+      }
       final profile = _me['profile'] as Map<String, Object?>;
       for (final k in [
         'displayName',

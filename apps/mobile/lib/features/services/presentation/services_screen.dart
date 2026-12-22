@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
@@ -50,10 +51,10 @@ class ServicesScreen extends ConsumerWidget {
                     AppSpace.screenX, AppSpace.s2, AppSpace.screenX, AppSpace.s6),
                 child: services.when(
                   loading: () => const _Skeleton(),
-                  error: (_, __) => StateMessage(
+                  error: (e, _) => StateMessage(
                     error: true,
                     icon: LucideIcons.wifiOff,
-                    title: l.error_generic,
+                    title: e is ApiError ? apiErrorText(l, e.messageKey) : l.error_generic,
                     action: SecondaryButton(
                       label: l.retry,
                       icon: LucideIcons.refreshCw,
