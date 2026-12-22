@@ -74,6 +74,7 @@ flutter:
     - assets/images/
     - assets/icons/
     - assets/google_fonts/
+    - assets/legal/
 
   fonts:
     []

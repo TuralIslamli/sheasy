@@ -14,6 +14,7 @@ import 'package:sheasy/features/auth/presentation/email_code_screen.dart';
 import 'package:sheasy/features/auth/presentation/email_entry_screen.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
 import 'package:sheasy/features/auth/presentation/widgets/social_sign_in_button.dart';
+import 'package:sheasy/features/legal/legal_versions.dart';
 import 'package:sheasy/features/onboarding/presentation/sector_step.dart';
 
 import '../../core/api/fake_backend.dart';
@@ -22,6 +23,8 @@ import 'auth_harness.dart';
 
 const emailBtn = 'E-poçt ilə davam et';
 const sendBtn = 'Kodu göndər';
+const legalUpdated =
+    'Şərtlər yeniləndi. Yeni hesab yaratmaq üçün tətbiqi yeniləyin';
 
 bool emailButtonEnabled(WidgetTester t) =>
     t.widget<SocialSignInButton>(find.byType(SocialSignInButton)).onPressed != null;
@@ -87,6 +90,41 @@ void main() {
       expect(calls, 2);
       expect(find.text('İnternet bağlantısı yoxdur'), findsNothing);
       expect(emailButtonEnabled(tester), isTrue);
+      await drain(tester);
+    });
+
+    testWidgets('AC-V4: server versions = bundled → no banner', (tester) async {
+      await pumpAuth(tester, backend());
+      expect(find.text(legalUpdated), findsNothing);
+      expect(emailButtonEnabled(tester), isTrue);
+      await drain(tester);
+    });
+
+    testWidgets('AC-V2/AC-V1: server versions differ → banner, buttons enabled, '
+        'verify sends the bundled versions', (tester) async {
+      final fake = backend(
+          legal: (_) async => (
+                200,
+                {'termsVersion': '2027-01-01', 'privacyPolicyVersion': '2026-12-01'}
+              ),
+          verify: (_) async => (200, session(isNewUser: true)));
+      // The Sector step after sign-in needs a tall surface.
+      await pumpAuth(tester, fake,
+          secure: {SessionStore.lastEmailKey: 'aynur@salon.az'},
+          size: const Size(430, 1400));
+      expect(find.text(legalUpdated), findsOneWidget);
+      expect(emailButtonEnabled(tester), isTrue);
+
+      await openEmail(tester);
+      await tester.tap(find.text(sendBtn));
+      await settle(tester);
+      await typeCode(tester, '123456');
+      await settle(tester);
+      final body = fake.requests
+          .firstWhere((r) => r.path == '/v1/auth/email/verify')
+          .data as Map;
+      expect(body['acceptedTermsVersion'], kTermsVersion);
+      expect(body['acceptedPrivacyPolicyVersion'], kPrivacyPolicyVersion);
       await drain(tester);
     });
 
@@ -293,9 +331,9 @@ void main() {
       await drain(tester);
     });
 
-    testWidgets('LEGAL_VERSION_MISMATCH → Sign-in with err_legal_version; the '
-        'next attempt uses the same challenge and the versions from details',
-        (tester) async {
+    testWidgets('AC-V3: LEGAL_VERSION_MISMATCH → Sign-in with err_legal_version; '
+        'the next attempt uses the same challenge and the bundled versions, '
+        'not details (FB-02)', (tester) async {
       var first = true;
       final fake = await toCode(tester, verify: (_) async {
         if (first) {
@@ -305,8 +343,8 @@ void main() {
             {
               ...err('LEGAL_VERSION_MISMATCH'),
               'details': {
-                'termsVersion': '2026-12-15',
-                'privacyPolicyVersion': '2026-12-16',
+                'termsVersion': '2027-01-01',
+                'privacyPolicyVersion': '2027-01-01',
               },
             }
           );
@@ -317,8 +355,8 @@ void main() {
       await settle(tester);
 
       expect(find.byType(SignInScreen), findsOneWidget);
-      expect(find.text('Şərtlər yeniləndi. Zəhmət olmasa yenidən baxın'),
-          findsOneWidget);
+      expect(find.text(legalUpdated), findsOneWidget);
+      expect(emailButtonEnabled(tester), isTrue);
 
       await openEmail(tester);
       expect(find.byType(EmailCodeScreen), findsOneWidget);
@@ -326,12 +364,14 @@ void main() {
       await settle(tester);
 
       expect(fake.count('/v1/auth/email/start'), 1, reason: 'same challenge');
-      // After sign-in the app reloads its data, so pick the last verify.
-      final body = fake.requests
-          .lastWhere((r) => r.path == '/v1/auth/email/verify')
-          .data as Map;
-      expect(body['acceptedTermsVersion'], '2026-12-15');
-      expect(body['acceptedPrivacyPolicyVersion'], '2026-12-16');
+      final calls =
+          fake.requests.where((r) => r.path == '/v1/auth/email/verify');
+      expect(calls, hasLength(2));
+      for (final r in calls) {
+        final body = r.data as Map;
+        expect(body['acceptedTermsVersion'], kTermsVersion);
+        expect(body['acceptedPrivacyPolicyVersion'], kPrivacyPolicyVersion);
+      }
       expect(find.byType(SectorStep), findsOneWidget);
       await drain(tester);
     });

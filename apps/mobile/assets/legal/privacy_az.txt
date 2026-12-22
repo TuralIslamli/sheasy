@@ -1,0 +1,68 @@
+@version 2026-12-01
+@status draft
+Layihə. Bu mətn hələ hüquqşünas tərəfindən yoxlanılmayıb və ictimai buraxılışa qədər dəyişə bilər.
+## 1. Biz kimik
+Sheasy Azərbaycanda fərdi çalışan ustalar üçün mobil tətbiq və sheasy.az saytıdır: qeydlər, müştərilər, xidmətlər və ustanın online qeyd üçün ictimai səhifəsi.
+Sheasy-nin operatoru [hüquqi şəxsin adı], VÖEN [nömrə], ünvan [hüquqi ünvan] («Sheasy», «biz»).
+Fərdi məlumatlarla bağlı suallar üçün əlaqə: [dəstək e-poçtu].
+## 2. Bu siyasət kimə aiddir
+Ustalar — işlərini Sheasy tətbiqində aparan şəxslər.
+Müştərilər — məlumatlarını ustanın Sheasy-də qeyd etdiyi şəxslər və sheasy.az/<link> səhifəsi vasitəsilə ustaya qeyd olunan şəxslər.
+## 3. Ustaların məlumatları
+- E-poçt ünvanı. Siz ona göndərilən birdəfəlik kodla və ya Google, yaxud Apple ilə daxil olursunuz.
+- Google və ya Apple ilə daxil olduqda: e-poçt ünvanınız və həmin xidmətdəki hesab identifikatoru. Adınızı, şəklinizi və kontaktlarınızı onlardan götürmürük.
+- Apple ilə daxil olduqda: Apple tokeni — yalnız hesabı sildiyiniz zaman Sheasy-nin Apple-dakı icazəsini ləğv etmək üçün şifrələnmiş şəkildə saxlanılır.
+- Profil: müştərilərin gördüyü ad, əlaqə telefonu, ixtisaslar, ictimai link (sheasy.az/<link>), iş saatları, fasilələr və istirahət günləri (istirahət günlərinə yazdığınız şəxsi qeydlər daxil olmaqla).
+- İş məlumatları: xidmətlər, qiymətlər və müddətlər, qeydlər, müştəri siyahısı, qeydlərə yazılan qeyd-şərhlər.
+- Cihaz məlumatları: push bildiriş tokeni, cihazın platforması, tətbiqin dili.
+- Sənədlərin qəbulu: qəbul etdiyiniz İstifadə şərtlərinin və bu siyasətin versiyası və qəbul vaxtı.
+- Texniki məlumatlar: IP ünvanı və cihaz identifikatoru — sui-istifadədən qorunmaq üçün, yalnız geri qaytarılmayan heş şəklində saxlanılır.
+## 4. Müştərilərin məlumatları
+- Ustanın daxil etdiyi məlumatlar: ad, telefon nömrəsi, qeyd-şərhlər, qeydlərin tarixçəsi (xidmət, vaxt, qiymət, status).
+- Müştərinin online qeyd səhifəsində daxil etdiyi məlumatlar: ad, telefon nömrəsi, seçilmiş xidmət və vaxt, razılıq vaxtı, müştəriyə göstərilən bu siyasətin versiyası və dili.
+- Spam qeydlərdən qorunmaq üçün: telefon nömrəsi, IP ünvanı və brauzer identifikatoru geri qaytarılmayan heş şəklində.
+## 5. Məlumatlardan nə üçün istifadə edirik
+- Xidmətin işləməsi üçün: giriş, təqvim, müştəri siyahısı, ictimai qeyd səhifəsi, yeni qeydlər barədə bildirişlər. Əsas — usta ilə müqavilə (İstifadə şərtləri).
+- Online qeydi seçilmiş ustaya çatdırmaq üçün. Əsas — müştərinin qeyd səhifəsində verdiyi razılıq.
+- Xidməti və onun istifadəçilərini sui-istifadədən, spamdan və icazəsiz girişdən qorumaq üçün. Əsas — bizim qanuni marağımız.
+- Azərbaycan Respublikasının qanunvericiliyinin tələb etdiyi uçotu aparmaq üçün. Əsas — qanuni öhdəlik.
+- Məhsulu yaxşılaşdırmaq üçün fərdi məlumat olmadan hadisələri sayırıq (məsələn, «qeyd yaradıldı»). Onlarda ad, telefon, e-poçt və qeyd-şərh olmur.
+Biz fərdi məlumatları satmırıq, reklam göstərmirik, sizi başqa tətbiq və saytlarda izləmirik və müştərilərin məlumatlarından onlarla öz adımızdan əlaqə saxlamaq üçün istifadə etmirik.
+## 6. Ustanın və Sheasy-nin rolu
+Müştərilərin hansı məlumatlarını qeyd etməyi və onlardan necə istifadə etməyi usta özü həll edir. Bu məlumatları Sheasy ustanın tapşırığı ilə və yalnız xidmətin işləməsi üçün saxlayır və emal edir.
+Online qeyd səhifəsinin operatoru Sheasy-dir: müştərinin məlumatları seçilmiş ustaya ötürülür və Sheasy-də saxlanılır.
+Müştərilərin məlumatlarını qeyd etmək üçün qanuni əsasın olmasına və müştərilərə bu barədə məlumat verilməsinə usta cavabdehdir.
+## 7. Məlumatları kim alır
+- Usta: ona online qeyd olunan müştərilərin məlumatlarını alır.
+- Müştərilər: ustanın adını, xidmətlərini, qiymətlərini, boş vaxtlarını və qeyddən sonra ustanın əlaqə telefonunu görür.
+- Müqavilə əsasında bizim üçün işləyən xidmət təminatçıları: Avropa İttifaqında hostinq və verilənlər bazası ([hostinq təminatçısı]); giriş kodlarının e-poçtla göndərilməsi ([e-poçt təminatçısı], [region]); push bildirişlər üçün Google Firebase Cloud Messaging (bildirişlərdə heç vaxt qeyd-şərh olmur); onlarla daxil olmağı seçdiyiniz halda Google və Apple; Cloudflare Turnstile — qeyd səhifəsində «robot deyiləm» yoxlaması, yalnız lazım olduqda göstərilir; [xəta monitorinqi xidməti, istifadə olunarsa — fərdi məlumat olmadan].
+- Dövlət orqanları — yalnız Azərbaycan Respublikasının qanunvericiliyi tələb etdikdə.
+## 8. Məlumatlar harada saxlanılır
+Məlumatlar Avropa İttifaqındakı serverlərdə saxlanılır. Sheasy-dən istifadə etməklə siz bu məqsədlə məlumatların Azərbaycandan Avropa İttifaqına ötürülməsinə razılıq verirsiniz. [Hüquqşünas üçün: transsərhəd ötürmə tələblərini yoxlamaq.]
+Telefonunuzda müştəri və qeyd məlumatları şifrələnmiş şəkildə saxlanılır və hesabdan çıxdıqda silinir.
+## 9. Məlumatları nə qədər saxlayırıq
+- Hesab və onun bütün məlumatları (profil, xidmətlər, iş saatları, müştərilər, qeydlər, online qeydlər): hesabı silənədək. Silindikdə əsas bazadan dərhal silinir.
+- Bazanın şifrələnmiş ehtiyat nüsxələri: silindikdən sonra 30 günədək.
+- Server jurnalları (loglar): 30 günədək. Kodlar və tokenlər heç vaxt jurnala yazılmır; e-poçt və telefonlar yalnız maskalanmış şəkildə.
+- Giriş və təsdiq kodları: 10 dəqiqə, birdəfəlik.
+- Cihazda giriş sessiyası: tətbiqdən 30 gün istifadə edilmədikdə, hesabdan çıxdıqda və ya «Bütün cihazlardan çıx» seçildikdə bitir.
+- Online qeydin heşlənmiş IP ünvanı və brauzer identifikatoru: 90 gün, sonra silinir.
+- Online qeyddə müştərinin heşlənmiş telefonu: həmin qeyd mövcud olduğu müddətdə.
+- Təkrar qeyd sorğusunun texniki qeydi: 24 saatadək.
+- Silinmiş hesabın ictimai link mətni rezerv olaraq qalır və heç vaxt başqa şəxsə verilmir ki, heç kim sizi təqlid edə bilməsin. O, sizin heç bir məlumatınızla əlaqəli deyil.
+## 10. Təhlükəsizlik
+Məlumatlar yalnız şifrələnmiş bağlantı (HTTPS) ilə ötürülür. Serverlərə yalnız xidməti dəstəkləyən şəxslərin girişi var. Sui-istifadədən qorunma üçün identifikatorlar heşlənmiş şəkildə saxlanılır. Ehtiyat nüsxələr şifrələnir.
+Heç bir sistem tam qorunmuş deyil. Məlumat sızması sizin məlumatlarınıza toxunarsa, qanunun tələb etdiyi kimi sizə və səlahiyyətli orqana məlumat verəcəyik.
+## 11. Hüquqlarınız
+- Məlumatlarınıza baxmaq və düzəltmək: tətbiqdə (Ayarlar).
+- Hesabı və bütün məlumatları silmək: Ayarlar → Hesab → Hesabı sil. Silinmə e-poçtunuza göndərilən kodla (və ya Apple ilə daxil olursunuzsa, Apple ilə) təsdiqlənir, dərhal baş verir və geri qaytarılmır.
+- Haqqınızda saxladığımız məlumatlar barədə məlumat almaq və ya razılığı geri götürmək: [dəstək e-poçtu] ünvanına yazın.
+- Müştərilər: məlumatlarınıza baxmaq, düzəltmək və ya silmək üçün əvvəlcə ustaya müraciət edin. Bizə də [dəstək e-poçtu] ünvanına yaza bilərsiniz; sorğunu ustaya ötürəcəyik və ya 30 gün ərzində cavab verəcəyik.
+- [Fərdi məlumatlar üzrə səlahiyyətli dövlət orqanı]na şikayət edə bilərsiniz.
+Sorğulara 30 gün ərzində cavab veririk. Sorğunu icra etməzdən əvvəl onun hesab sahibindən gəldiyini yoxlayırıq (məsələn, hesabın e-poçtundan).
+## 12. Yaş
+Sheasy 18 yaşdan yuxarı ustalar üçün nəzərdə tutulub.
+## 13. Siyasətdə dəyişikliklər
+Siyasətin versiyası ekranın yuxarısındakı tarixdir. Siyasət dəyişdikdə yeni versiyanı dərc edir və qüvvəyə minməzdən əvvəl ustalara tətbiqdə bildiririk.
+## 14. Əlaqə
+[Hüquqi şəxsin adı], [hüquqi ünvan], [dəstək e-poçtu].
