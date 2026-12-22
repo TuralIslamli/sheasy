@@ -64,6 +64,8 @@
     "conf_date": "Tarix",
     "conf_time": "Vaxt",
     "conf_price": "Qiymət",
+    "booking_address": "Ünvan",
+    "booking_map": "Xəritədə aç",
     "master_phone": "Ustanın nömrəsi",
     "call": "Zəng et",
     "call_to_change": "Ləğv etmək və ya vaxtı dəyişmək üçün ustaya zəng edin"

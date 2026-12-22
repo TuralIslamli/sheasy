@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { Check, Info, Phone } from 'lucide-react';
 import type { PublicBookingConfirmation } from '@/lib/types';
 import type { Locale } from '@/i18n/config';
+import { AddressCard } from './MasterAddress';
 import { formatDuration, formatLongDate, formatMoney } from '@/lib/format';
 
 /** Confirmation screen. No cancel/reschedule control (D-44); shows the
@@ -58,6 +59,8 @@ export function Confirmation({ data }: { data: PublicBookingConfirmation }) {
           </div>
         ))}
       </dl>
+
+      <AddressCard address={data.master.address} />
 
       <div className="mt-3 rounded-lg border border-border-default bg-surface p-4 shadow-card">
         <span className="text-xs text-secondary">{t('master_phone')}</span>
