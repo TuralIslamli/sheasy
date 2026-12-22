@@ -11,3 +11,4 @@ Branch `chore/acceptance-22-12` from `origin/main` (ae6928a). One line per merge
 - #144 feat/FB-04-common-break — no conflicts (.arb auto-merged, valid, no duplicate keys).
 - #148 fix/UI-24-sheet-close-guard — conflict: lib/features/schedule/presentation/day_editor_sheet.dart (FB-04 rewrote the sheet body: shared TimePairSection, copy-to-days, wheel stays open; UI-24 wrapped the old body in GestureDetector). Resolved: FB-04 body kept as is, UI-24 `_dirty` + `canPop: !dirty` + swipe GestureDetector wrapped around it; `_dirty` also counts selected copy-to days (FB-04) as unsaved input — integration choice, see report. sheet_helpers maybePop and close-guard tests merged cleanly.
 - #147 feat/FB-03-sector-step — no conflicts (.arb auto-merged, valid, no duplicate keys; 13 mobile sector codes match backend Sector enum of FB-09).
+- #145 feat/FB-08-booking-page-polish — no conflicts (web only).

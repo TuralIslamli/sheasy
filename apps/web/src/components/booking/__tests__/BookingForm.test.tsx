@@ -96,4 +96,22 @@ describe('BookingForm', () => {
       'false',
     );
   });
+
+  it('disabled CTA says what is missing', async () => {
+    setup();
+    expect(
+      screen.getByText('Telefon nömrəsini yazın və razılığı qeyd edin'),
+    ).toBeInTheDocument();
+
+    await userEvent.type(screen.getByLabelText('Telefon nömrəsi'), '501234567');
+    expect(screen.getByText('Razılığı qeyd edin')).toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole('checkbox'));
+    expect(screen.queryByText('Razılığı qeyd edin')).not.toBeInTheDocument();
+  });
+
+  it('summary line uses text-primary (AA on surfaceRaised)', () => {
+    setup();
+    expect(screen.getByText(/12:00 · 45 dəq/)).toHaveClass('text-primary');
+  });
 });
