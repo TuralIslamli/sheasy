@@ -435,9 +435,46 @@ class PublicBookingQaApiTest extends BookingTestBase {
         return results;
     }
 
+    /** Idrak (QA) TECH-44: cancelled future and past rows do not count; a booking at the cap writes nothing. */
+    @Test
+    void futureCapCountsOnlyScheduledFutureAndRejectsWithoutWriting() throws Exception {
+        Master m = master();
+        UUID client = UUID.randomUUID();
+        jdbc.update("INSERT INTO clients (id, business_id, name) VALUES (?, ?, 'Seed')", client, m.business());
+        seed(m.business(), client, "scheduled", "2026-12-10T10:00", app.sheasy.appointments.AppointmentService.FUTURE_LIMIT - 1);
+        seed(m.business(), client, "cancelled", "2026-12-25T10:00", 20);
+        seed(m.business(), client, "scheduled", "2026-11-20T10:00", 20);
+
+        created(book(m, body(m, WEDNESDAY_10)));
+        int before = jdbc.queryForObject("SELECT count(*) FROM appointments WHERE business_id = ?", Integer.class, m.business());
+        limit(book(m, body(m, "2026-12-02T12:00")));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM appointments WHERE business_id = ?", Integer.class, m.business()))
+                .isEqualTo(before);
+    }
+
+    private void seed(UUID business, UUID client, String status, String bakuStart, int n) {
+        Timestamp from = Timestamp.from(baku(bakuStart));
+        jdbc.update("INSERT INTO appointments (id, business_id, client_id, service_name, duration_minutes, starts_at, ends_at, status, source) "
+                + "SELECT gen_random_uuid(), ?, ?, 'X', 5, ?::timestamptz + i * interval '10 minutes', "
+                + "?::timestamptz + i * interval '10 minutes' + interval '5 minutes', ?, 'manual' FROM generate_series(0, ? - 1) i",
+                business, client, from, from, status, n);
+    }
+
     private static void limit(MvcResult result) throws Exception {
         JsonNode json = error(result, 429, "BOOKING_LIMIT_REACHED");
         assertThat(json.has("details")).isFalse();
         assertThat(result.getResponse().getHeader(HttpHeaders.RETRY_AFTER)).isEqualTo("3600");
+    }
+
+    /** Idrak (QA) TECH-06: invisible characters in the public booking client name → 400 format, nothing booked. */
+    @Test
+    void invisibleCharactersInClientNameAreFormat() throws Exception {
+        Master m = master();
+        for (String name : List.of("Ay\u3164sel", "Ay\u200Bsel", "\u115FAysel", "Aysel\uFFA0", "Ay\u00ADsel", "Ay\u202Esel", "\u3164\u3164")) {
+            JsonNode json = error(book(m, body(m, "2026-12-02T10:00", name, phone())), 400, "VALIDATION_ERROR");
+            assertThat(json.path("details").path("fields").findValuesAsText("field")).as(name).containsExactly("clientName");
+            assertThat(json.path("details").path("fields").findValuesAsText("code")).as(name).containsExactly("format");
+        }
+        assertThat(count("SELECT count(*) FROM appointments WHERE business_id = ?", m.business())).isZero();
     }
 }

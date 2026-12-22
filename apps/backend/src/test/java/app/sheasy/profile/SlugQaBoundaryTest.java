@@ -13,6 +13,7 @@ import app.sheasy.support.ErrorResponseContract;
 import app.sheasy.support.IntegrationTest;
 import app.sheasy.support.SpecSchemaContract;
 import com.fasterxml.jackson.databind.JsonNode;
+import java.security.SecureRandom;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.OffsetDateTime;
@@ -24,6 +25,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.test.util.AopTestUtils;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -371,5 +374,29 @@ class SlugQaBoundaryTest extends IntegrationTest {
 
     static String unique(String prefix) {
         return prefix + "-" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
+    }
+
+    /** TECH-14: a random draw of {@code usta-sheasy} (a brand token) is skipped, the next draw is reserved instead. */
+    @Test
+    void aRandomSlugThatIsABrandTokenIsSkipped() {
+        Object target = AopTestUtils.getUltimateTargetObject(slugs);
+        SecureRandom original = (SecureRandom) ReflectionTestUtils.getField(target, "random");
+        String first = "sheasy";
+        SecureRandom scripted = new SecureRandom() {
+            int i;
+
+            @Override
+            public int nextInt(int bound) {
+                return i < first.length() ? "abcdefghijklmnopqrstuvwxyz0123456789".indexOf(first.charAt(i++)) : original.nextInt(bound);
+            }
+        };
+        ReflectionTestUtils.setField(target, "random", scripted);
+        try {
+            String slug = slugOf(master());
+            assertThat(slug).startsWith("usta-").isNotEqualTo("usta-sheasy");
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM business_slugs WHERE slug = 'usta-sheasy'", Integer.class)).isZero();
+        } finally {
+            ReflectionTestUtils.setField(target, "random", original);
+        }
     }
 }

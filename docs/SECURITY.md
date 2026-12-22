@@ -45,6 +45,7 @@ Source: `docs/security/R1-spec-review.md`. Recommended by Leyla; adoption into s
 - Apple refresh tokens are stored only encrypted (AES-256-GCM, `APPLE_TOKEN_ENC_KEY`) and used only for revocation on account deletion.
 - Refresh tokens: opaque 256-bit, stored as hashes, rotated on every refresh, reuse of a rotated token revokes all sessions (after a 30 s grace period for the immediately previous token) and sets `tokens_valid_after`; max 10 sessions per user.
 - Access tokens issued before `tokens_valid_after` are rejected; tokens of deleted users are rejected.
+- A refresh token whose session (family) started before `tokens_valid_after` is rejected (`401 INVALID_REFRESH_TOKEN`) and its family is dropped, without revoking the user's newer sessions (D-83). The start time is the family's score in `rt:user:{userId}` (ms); `tokens_valid_after` is read from the database on every refresh; the comparison is strict `<` in ms. So a failed Redis cleanup after «log out on all devices», a support revocation or an email change never leaves a working old refresh token.
 - Account deletion is confirmed by a code sent by email, or (Apple users on iOS) by a fresh Sign in with Apple whose `sub` matches the linked identity.
 - Email change is confirmed by a code to the **current** address and then a code to the **new** address; after the change all other sessions and devices are revoked and a notice goes to the old address. Without access to the current address — only through support with identity check (support runbook, `specs/release-1.md` §8.2).
 - Code verification is atomic (one Redis Lua script: lock check, comparison, attempt counter, single use, lock) — parallel requests cannot bypass the 3-attempt limit or use a code twice.
@@ -93,9 +94,21 @@ Source: `docs/security/R1-spec-review.md`. Recommended by Leyla; adoption into s
 Source: `docs/security/PROFILE-02-review.md`.
 
 - **Brand tokens (D-78, D-79, updated 2026-12-02, TECH-15).** The slug is split at `-` into words, and each word is normalized: `0→o`, `3→e`, `4→a`, `5→s`; `1` is tried both as `i` and as `l` (in the whole slug at once). A slug is reserved if `sheasy`, `birbank`, `kapitalbank` or `birpay` is **inside one word**, or if **two or more adjacent whole words joined together are exactly the token** (the token starts at the start of a word and ends at the end of a word), or if **two or more adjacent whole words joined together are the token with one extra character at the start or at the end** (length = token + 1, starts or ends with the token; D-79, Leyla's TECH-15 review). Blocked: `official-sheasy`, `sheasyaz`, `she-asy`, `sh-e-asy`, `kapital-bank`, `bir-bank`, `bi-rp-ay`, `she4sy`, `kap1talbank`, `kapital-banka`, `akapital-bank`, `ashe-asy`, `she-asya`, `kapital-bank1`. Allowed: `lash-easy`, `lash-easy-2`, `polish-easy`, `ayshe-asya`, `sabir-payizova`, `sabir-bank`, `sabir-pay`, `kebir-bank`. Not covered by the rule (accepted risk, D-79): a token with extra letters on both sides across words (`akapital-banka`), and a slug where one `1` reads as `i` and another as `l`. The tokens are a constant in code (`SlugService.BRAND_TOKENS`) and cannot be removed by configuration. The same check applies to slugs generated from the name (`Lash Easy` → `lash-easy`).
+- **Display name (TECH-17).** The master's `displayName` is shown on the public booking page, so the same brand-token rule applies to it: the name is folded with `TextFold` (AZ and RU letters to Latin), then NFKD with combining marks removed (`Shéasy`, fullwidth `Ｓｈｅａｓｙ`), split into words at every character other than `[a-z0-9]`, and checked with `SlugService.containsBrandToken` (the code the slug uses). A match → `400 VALIDATION_ERROR` `{field: displayName, code: reserved}`. Checked only when the name is set; names saved before TECH-17 are not changed. Not covered (accepted risk): look-alike letters of other scripts that `TextFold` and NFKD do not map (e.g. Cyrillic `ѕ`, Greek letters), and words such as «Support» or other banks' names without a token.
 - **Reserved list is configuration with a guard.** `SLUG_RESERVED` and `SLUG_RESERVED_PREFIXES` replace the whole default list. Entries are stripped and lower-cased at startup. Startup fails if the reserved list is empty or lacks `sheasy, birbank, kapitalbank, birpay, admin, api, support`, or if the prefix list is empty. New reserved words do not apply to slugs already taken, so they are added before the slug can be claimed.
 - **Slugs are never re-assigned, also in the database.** A `business_slugs` row is inserted with its `business_id`; trigger `business_slugs_guard_trg` forbids changing `slug` and allows `business_id` to change only to `NULL` (account deletion). Rows of deleted accounts stay and keep the slug taken. Pending (Low): forbid `DELETE` on `business_slugs` too.
 - **Slug of a deleted account is kept** to prevent link hijacking; the Privacy Policy states this.
+
+## Per-user request limit (TECH-09, 2026-12-22)
+
+- Every authenticated request counts in `rl:api:{userId}`: 300 per fixed 60 s window → `429 RATE_LIMITED` without details, with `Retry-After`. Counted before endpoint limits and body validation; requests without a valid token are not counted.
+- **Fail open, only this limit** (Leyla F-1): if Redis is unavailable the request is served, the metric `sheasy.ratelimit.api.fail_open` is incremented and a warning is logged (no user id or token). Every other limiter stays fail closed (`500`).
+- Large list export signal (TECH-44): items of `GET /v1/clients`, `/v1/clients/{id}/appointments`, `/v1/appointments` summed per user in `rl:export:{userId}` (60 min fixed window); at 10 000 one `WARN list_export_large` (user id only) and metric `sheasy.list.export.large`. Not a limit; Redis errors skip the count.
+- Future appointments cap (TECH-44, Leyla PROFILE-05 F-1): 2000 `scheduled` with `startsAt > now` per master → manual `422 APPOINTMENT_LIMIT`, online `429 BOOKING_LIMIT_REACHED` (limit `future`).
+- Follow-ups (not done):
+  - runbook for renaming or hiding a master by hand after an impersonation complaint (TECH-17 F-4);
+  - one-off check of existing `display_name` values against the brand rule before the beta (TECH-17 F-4);
+  - confusable letters across scripts (ICU `SpoofChecker`) for display names, after R1 (TECH-17 F-4).
 
 ## Days off and schedule conflicts (PROFILE-05 review, Leyla, 2026-12-02)
 
@@ -175,3 +188,8 @@ Updated 2026-11-29 for PROFILE-06 (email instead of the master's phone): Leyla's
   - The production email adapter accepts only an `https` URL in `stg`/`prod` (the API key travels in the `Authorization` header).
   - The mobile app runs one refresh at a time (single-flight). Presenting a `superseded` refresh token signs the user out on every device, so two parallel refreshes from the same app must not happen.
 - **No framework default credentials.** Spring Boot's in-memory user is disabled, so no "generated security password" is logged in any profile. Test: `DeployedProfileStartupTest`.
+
+## Accepted risks (22.12.2026)
+
+- **Email-change challenge after account deletion (TECH-28).** Deleting an account does not delete a live email-change challenge (`otp:ch:{id}`). It is keyed by the email hash, not the user. Accepted: TTL 600 s, the address inside is encrypted, `/v1/me/email/*` need a Bearer of an existing user (`JwtAuthenticationFilter` checks the user exists), and `confirm` also needs a live refresh token. Leyla, Rufat; revisit if a user index for challenges appears.
+- **Unbounded `conflicts()` (TECH-49).** Overlap check and public `busy()` load all overlapping rows; only the master can inflate them (allowOverlap, past rows). Low; fix after beta (LIMIT 20 + `maxItems`, `range_agg`).

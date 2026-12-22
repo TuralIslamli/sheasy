@@ -188,6 +188,33 @@ void main() {
     await drain(tester);
   });
 
+  testWidgets('new client with phone → client.phoneNumber in +994 format', (tester) async {
+    final fake = api();
+    await pumpForm(tester, fake);
+    await tester.enterText(find.byType(TextField).first, 'Aynur');
+    await settle(tester, 6);
+    await tap(tester, find.text('Yeni müştəri: «Aynur»'));
+    // New client card: name, phone, then price, notes.
+    await tester.enterText(find.byType(TextField).at(1), '501234567');
+    await settle(tester, 2);
+    await tap(tester, find.text('Manikür'));
+    await tap(tester, find.text('Saxla'));
+
+    final body = sent(fake, 'POST').single;
+    expect(body['client'], {'name': 'Aynur', 'phoneNumber': '+994501234567'});
+    await drain(tester);
+  });
+
+  testWidgets('empty new form → «Saxla» disabled (D-94)', (tester) async {
+    await pumpForm(tester, api());
+    final save = find.widgetWithText(FilledButton, 'Saxla');
+    expect(tester.widget<FilledButton>(save).onPressed, isNull);
+
+    await tap(tester, find.text('Manikür'));
+    expect(tester.widget<FilledButton>(save).onPressed, isNotNull);
+    await drain(tester);
+  });
+
   testWidgets('service prefills duration and price; both stay editable', (tester) async {
     final fake = api();
     await pumpForm(tester, fake);

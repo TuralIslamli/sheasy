@@ -172,6 +172,27 @@ class ClientBoundaryTest extends ClientsTestBase {
         assertThat(names(list("query", "a7b0c9"))).containsExactly("Aysel");
     }
 
+    /** TECH-50: iOS Smart Punctuation apostrophes in the query are folded like in names (D-81). */
+    @Test
+    void curlyApostrophesInTheQueryFindAStraightOne() throws Exception {
+        client(business, "O'Neil", null, Instant.now());
+
+        assertThat(names(list("query", "O\u2019Neil"))).containsExactly("O'Neil");
+        assertThat(names(list("query", "o\u2018neil"))).containsExactly("O'Neil");
+        assertThat(names(list("query", "O\u02BCNeil"))).containsExactly("O'Neil");
+    }
+
+    /** TECH-50 + rule 5 OR: folding the apostrophe keeps the digits path; either the name or the phone digits match. */
+    @Test
+    void aCurlyApostropheInAMixedQueryStillMatchesByNameOrByThePhoneDigits() throws Exception {
+        client(business, "D'Artagnan 2", "+994701112233", Instant.now());
+        client(business, "Aysel", "+994555667788", Instant.now());
+
+        assertThat(names(list("query", "d\u2019artagnan 2"))).containsExactly("D'Artagnan 2"); // 1 digit: name only
+        assertThat(names(list("query", "D\u2019Art 556"))).containsExactly("Aysel"); // phone digits win, name does not match
+        assertThat(names(list("query", "D\u2019Artagnan 111"))).containsExactly("D'Artagnan 2"); // name does not match, phone digits do
+    }
+
     // ───────────── PATCH ─────────────
 
     @Test
@@ -248,6 +269,31 @@ class ClientBoundaryTest extends ClientsTestBase {
         assertInvalid(list("query", "Ley\u0007"), "query");
         assertThat(ok(patchClient(id, "{\"notes\":\"line 1\\r\\nline 2\\tend\"}"), "Client").path("notes").asText())
                 .isEqualTo("line 1\r\nline 2\tend");
+    }
+
+    /** TECH-06: client names reject invisible characters like the master's name; notes keep U+200D (emoji sequences). */
+    @Test
+    void invisibleCharactersInNameAre400ButZwjEmojiInNotesIsKept() throws Exception {
+        UUID id = client(business, "Leyla", null, Instant.now());
+
+        assertInvalid(patchClient(id, "{\"name\":\"Ley\\u200Bla\"}"), "name");
+        assertInvalid(patchClient(id, "{\"name\":\"Ley\\u3164la\"}"), "name");
+        String family = "\uD83D\uDC69\u200D\uD83D\uDC67"; // 👩‍👧
+        assertThat(ok(patchClient(id, "{\"notes\":" + json(family) + "}"), "Client").path("notes").asText()).isEqualTo(family);
+        assertThat(jdbc.queryForObject("SELECT name FROM clients WHERE id = ?", String.class, id)).isEqualTo("Leyla");
+    }
+
+    /** Idrak (QA) TECH-06: PATCH client name with any invisible character → 400 with code format, name unchanged. */
+    @Test
+    void invisibleCharactersInClientNameAreFormat() throws Exception {
+        UUID id = client(business, "Leyla", null, Instant.now());
+        for (String name : List.of("Ay\u3164sel", "Ay\u200Bsel", "\u115FAysel", "Aysel\uFFA0", "Ay\u00ADsel", "Ay\u202Esel", "\u3164\u3164")) {
+            MvcResult result = patchClient(id, "{\"name\":" + json(name) + "}");
+            assertInvalid(result, "name");
+            assertThat(JSON.readTree(result.getResponse().getContentAsString()).path("details").path("fields")
+                    .findValuesAsText("code")).as(name).containsExactly("format");
+        }
+        assertThat(jdbc.queryForObject("SELECT name FROM clients WHERE id = ?", String.class, id)).isEqualTo("Leyla");
     }
 
     // ───────────── list ─────────────

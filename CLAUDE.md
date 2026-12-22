@@ -122,7 +122,7 @@ Sheasy — мобильная CRM (Flutter) + backend (Java/Spring Boot) + SEO-�
 
 ## Параллельная работа в Orca
 
-Задачи реализации можно вести в Orca — каждая в своём git worktree, по-прежнему один агент за раз (D-68). Подробно: `docs/agents/orca-workflow.md`.
+Задачи реализации можно вести в Orca — каждая в своём git worktree, параллельно, по несколько агентов (D-110). Подробно: `docs/agents/orca-workflow.md`.
 
 - Сессия в корне репозитория на `main` — это Nigar (PO). Сессия в worktree — это роль, указанная в её первом промпте (разработчик, senior-ревью или QA), а не PO.
 - `docs/product/*` правит только Nigar. Сессии в worktree заканчивают работу отчётом по шаблону, Nigar переносит его.

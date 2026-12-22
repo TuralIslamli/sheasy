@@ -132,6 +132,39 @@ class ProfileApiTest extends IntegrationTest {
         ok(patchProfile("{\"displayName\":\"" + "a".repeat(60) + "\"}"));
     }
 
+    // TECH-17: brand tokens of the slug rule in the public name.
+    @ParameterizedTest
+    @ValueSource(strings = {"Kapital Bank", "Sheasy Support", "Bir Bank", "BirPay", "Kapital Banka", "S.h.e.a.s.y", "Шеасы",
+            "Sheаsy Nails", "KAPİTAL BANK"})
+    void displayNameWithABrandTokenIsReservedAndNothingIsSaved(String name) throws Exception {
+        ok(patchProfile("{\"displayName\":\"Aynur\"}"));
+        MvcResult result = patchProfile("{\"displayName\":\"" + name + "\",\"bufferMinutes\":15}");
+        String body = result.getResponse().getContentAsString();
+        assertThat(result.getResponse().getStatus()).as(body).isEqualTo(400);
+        JsonNode json = ErrorResponseContract.assertConforms(body);
+        assertThat(json.path("code").asText()).isEqualTo("VALIDATION_ERROR");
+        assertThat(json.path("details").path("fields").toString()).isEqualTo("[{\"field\":\"displayName\",\"code\":\"reserved\"}]");
+        assertThat(body).doesNotContain(name);
+        JsonNode business = me().path("profile");
+        assertThat(business.path("displayName").asText()).isEqualTo("Aynur");
+        assertThat(business.path("bufferMinutes").asInt()).isNotEqualTo(15);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"Lash Easy", "Polish Easy", "Ayshe Asya", "Sabir Bank", "Kebir Bank", "Sabir Payizova", "Kapital"})
+    void namesThatOnlyLookLikeABrandAreAllowed(String name) throws Exception {
+        assertThat(ok(patchProfile("{\"displayName\":\"" + name + "\"}")).path("profile").path("displayName").asText()).isEqualTo(name);
+    }
+
+    @Test
+    void existingNameWithABrandTokenIsKeptAndOtherFieldsCanChange() throws Exception {
+        jdbc.update("UPDATE businesses SET display_name = 'Sheasy Support' WHERE id = ?", business);
+        JsonNode updated = ok(patchProfile("{\"bufferMinutes\":15}")).path("profile");
+        assertThat(updated.path("displayName").asText()).isEqualTo("Sheasy Support");
+        assertThat(updated.path("bufferMinutes").asInt()).isEqualTo(15);
+        assertInvalid(patchProfile("{\"displayName\":\"Sheasy Support\"}"), "displayName");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"+99450123456", "0501234567", "+9945012345678", "+994 50 123 45 67", "+99450123456a"})
     void invalidContactPhoneIsRejected(String phone) throws Exception {

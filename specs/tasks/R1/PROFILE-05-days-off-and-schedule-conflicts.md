@@ -1,6 +1,6 @@
 ## 🎫 TASK: [PROFILE-05] Implement days off (date exceptions) and schedule conflicts
 
-Owner: **Rufat** (senior) · Complexity: **M** · New 2026-11-29 (D-43)
+Owner: **Rufat** (senior) · Complexity: **M** · New 2026-11-29 (D-43) · Updated 2026-12-22 (TECH-16: PATCH `endDate < today`, `from ≤ today + 365`, exact error codes, OpenAPI 0.5.2)
 
 ### Context
 D-43: clients book future dates, so the master must be able to mark non-working dates — a single day or a range («Məzuniyyət») — and online slots must respect them. When the schedule changes, existing appointments are never cancelled automatically; the master sees which appointments now fall outside the schedule and decides (call, move, cancel). Rufat owns it because `ScheduleService.effectiveIntervals(date)` is the input of the slot engine (BOOKING-01).
@@ -22,13 +22,13 @@ D-43: clients book future dates, so the master must be able to mark non-working 
 3. `label`: trimmed, 0–60 chars, empty → `null`; > 60 → `400 VALIDATION_ERROR`. Visible only to the master; never logged; never in public endpoints.
 4. Overlap: no two ranges of one master share a date (inclusive). Adjacent ranges (`endDate + 1 = other.startDate`) are allowed. Overlap → `409 DAY_OFF_OVERLAP` `details.conflictingDayOffId`. For `PATCH` the edited range itself is excluded from the check.
 5. Technical cap (not commercial, D-45): ≤ 100 ranges with `endDate ≥ today` per master → the 101st → `422 DAY_OFF_LIMIT`.
-6. `PATCH` (`minProperties: 1`): resulting range must pass rule 2, except that a `startDate` already `< today` may stay if not changed (ongoing range); setting a new `startDate < today` → `reason=start_in_past`. `PATCH {}` → `400 VALIDATION_ERROR`.
+6. `PATCH` (`minProperties: 1`): resulting range must pass rule 2, except that a `startDate` already `< today` may stay if not changed (ongoing range); setting a new `startDate < today` → `reason=start_in_past`. `endDate` may be set before today as long as `endDate ≥ startDate` (an ongoing range ended early): `200`, the range then has `endDate < today`, so it disappears from `GET` and later `PATCH` / `DELETE` of it → `404 NOT_FOUND` (rule 7); the dates from `endDate + 1` on follow the weekly schedule again. The app ends a day off with `DELETE` (rule 8, UI-31); `PATCH` with a past `endDate` is not offered in the UI. `PATCH {}` → `400 VALIDATION_ERROR`.
 7. `GET` returns ranges with `endDate ≥ today`, sorted by `startDate` asc. Ranges with `endDate < today`, unknown ids and ids of another master → `404 NOT_FOUND` for `PATCH`/`DELETE`.
 8. `DELETE` of a future or ongoing range → `204`; from today on the weekly schedule applies again.
 9. All writes take the per-business lock (`SELECT … FROM businesses WHERE id=? FOR UPDATE`) so a concurrent online booking sees either the old or the new set of days off.
 10. Days off never change, cancel or move appointments (D-43), and never send push or messages (D-32).
 11. `effectiveIntervals(date)`: date inside any range → `[]`; else `weeklyIntervals(weekday(date))`.
-12. Schedule conflicts (release-1 §6.9.3): params `from` (default today, must be ≥ today), `to` (default today + 365, `to ≥ from`, `to − from ≤ 365`) → else `400 VALIDATION_ERROR`. Conflict = appointment with `status = scheduled`, `startsAt ≥ now`, local start date `D ∈ [from, to]`, and either `D` is inside a day off (`reason = day_off`) or `[startsAt, endsAt)` is not fully inside one interval of `effectiveIntervals(D)` (`reason = outside_working_hours`). Any source.
+12. Schedule conflicts (release-1 §6.9.3): params `from` (default today), `to` (default today + 365). Checked in this order, each → `400 VALIDATION_ERROR` with one `details.fields` entry: `from < today` → `{field: from, code: min}`; `from > today + 365` → `{field: from, code: max}` (Leyla F-2: same horizon as `to`, keeps the date arithmetic far from the maximum date); `to < from` → `{field: to, code: min}`; `to − from > 365` → `{field: to, code: max}`. Conflict = appointment with `status = scheduled`, `startsAt ≥ now`, local start date `D ∈ [from, to]`, and either `D` is inside a day off (`reason = day_off`) or `[startsAt, endsAt)` is not fully inside one interval of `effectiveIntervals(D)` (`reason = outside_working_hours`). Any source.
 13. Conflicts response: `from`, `to` (effective values), `total` (all conflicts), `items` = first 100 by `startsAt` asc; each item: `appointmentId, startsAt, endsAt, localDate, localTime, serviceName, source, client{id, name, phoneNumber}, reason`. Header `Cache-Control: no-store`.
 14. Cancelled, completed, no_show and past (`startsAt < now`) appointments are never conflicts.
 15. Manual appointment create/edit on a day off is not blocked and has no warning (APPT-01 unchanged).
@@ -58,7 +58,8 @@ Test vectors for conflicts (master: Mon–Fri 10:00–18:00 with break 13:00–1
 - [ ] When `endDate = today + 366`, then `reason = beyond_horizon`.
 - [ ] When `label` has 61 chars, then `400 VALIDATION_ERROR` field `label`; when `label = "   "`, then `201` with `label = null`.
 - [ ] When `startDate = "2026-13-01"`, then `400 VALIDATION_ERROR`.
-- [ ] When conflicts `from` = yesterday or `to − from = 366`, then `400 VALIDATION_ERROR`.
+- [ ] When conflicts `from` = yesterday, then `400 VALIDATION_ERROR {field: from, code: min}`; when `from` = today + 366, then `{field: from, code: max}`; when `from` = today + 365 and `to` is omitted, then `200` (default `to` = today + 365 = `from`); when `to < from`, then `{field: to, code: min}`; when `to − from = 366`, then `{field: to, code: max}`.
+- [ ] When an ongoing range (`startDate` = 3 days ago, `endDate` = today + 5) is patched with `{endDate: yesterday}`, then `200`; afterwards it is absent from `GET`, `PATCH`/`DELETE` of it → `404 NOT_FOUND`, and `effectiveIntervals(today)` returns the weekly intervals.
 
 **Core Logic**
 - [ ] When a day off 2026-12-20..2027-01-05 is created, then one `domain_events` row `day_off.created {days: 17}` with `entity_id` = day off id exists; `label` is not in `properties` (D-59).
@@ -87,7 +88,7 @@ Test vectors for conflicts (master: Mon–Fri 10:00–18:00 with break 13:00–1
 - [ ] Concurrency test: a day-off create and a booking for the same date run in parallel 20 times; in every run either the booking is rejected (`409 SLOT_UNAVAILABLE`) or it was committed before the day off (then it appears in conflicts) — never a booking committed inside a day off created earlier.
 
 **API Contract**
-- [ ] Responses validate against `DayOff`, `ScheduleConflictsResponse`, `ErrorResponse` (OpenAPI 0.4.0); conflicts response has `Cache-Control: no-store`.
+- [ ] Responses validate against `DayOff`, `ScheduleConflictsResponse`, `ErrorResponse` (`specs/api.openapi.yaml` 0.5.2); conflicts response has `Cache-Control: no-store`.
 
 ### 🔗 Endpoints in Scope
 | Method | Endpoint | Auth Required |

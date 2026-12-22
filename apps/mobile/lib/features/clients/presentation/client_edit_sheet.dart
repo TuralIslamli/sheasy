@@ -53,9 +53,9 @@ class _ClientEditSheetState extends ConsumerState<ClientEditSheet> {
 
   String get _nameText => _name.text.trim();
   String get _digits => phoneDigits(_phone.text);
+  bool get _nameValid => _nameText.length >= 2 && _nameText.length <= 60;
   bool get _canSave =>
-      _nameText.length >= 2 &&
-      _nameText.length <= 60 &&
+      _nameValid &&
       (_digits.isEmpty || _digits.length == 9) &&
       !_phoneTaken;
 
@@ -136,6 +136,7 @@ class _ClientEditSheetState extends ConsumerState<ClientEditSheet> {
                   label: l.client_name,
                   controller: _name,
                   readOnly: _busy,
+                  error: _nameValid ? null : l.err_name_invalid,
                   textCapitalization: TextCapitalization.words,
                   inputFormatters: [LengthLimitingTextInputFormatter(60)],
                   onChanged: (_) => setState(() {}),

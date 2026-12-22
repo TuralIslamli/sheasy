@@ -1,12 +1,12 @@
 ## 🎫 TASK: [UI-22] Mobile: onboarding steps «Adınız» and «İş saatları» (D-20)
 
-Owner: **Yuri** (junior), review **Ivan** · Complexity: **M** · Backlog: MOB-05 · Updated 2026-11-29 (D-43 API shape, D-56 sign-in without password + contact phone)
+Owner: **Yuri** (junior), review **Ivan** · Complexity: **M** · Backlog: MOB-05 · Updated 2026-11-29 (D-43 API shape, D-56 sign-in without password + contact phone), 2026-12-22 (DOC-03: 3 dots by D-91, keys of A-onboarding §7, phone errors)
 
 ### Context
 D-20: after the account is created (email code, Google or Apple — D-56) and the sector step, two skippable steps — name with contact phone, and working hours. Name and phone are needed for the public page (the client calls the master, D-44); hours are needed for online booking.
 
 ### Figma reference
-Not drawn. HTML prototype by Aleksandra `docs/design/prototypes/mobile-r1/` + `specs/screens/A-onboarding.md` (to be created). node ID = <TO_FILL_FROM_FIGMA_MCP>.
+Not drawn. HTML prototype by Aleksandra `docs/design/prototypes/mobile-r1/` + `specs/screens/A-onboarding.md` (source of layout, states and texts). node ID = <TO_FILL_FROM_FIGMA_MCP>.
 
 ### Screen states
 - Sector (existing): «Keç» / «Saxla və davam et» → `PATCH /v1/me/profile {sectors}` (skip sends nothing).
@@ -16,7 +16,7 @@ Not drawn. HTML prototype by Aleksandra `docs/design/prototypes/mobile-r1/` + `s
 - Light/dark.
 
 ### Components
-`OnboardingNameStep`, `WorkHoursPicker` (reused in UI-24), existing `StepIndicator` (email flow: email, code, sector, name, hours = 5 dots; Google / Apple: sector, name, hours = 3 dots; Welcome has no dots — Aleksandra confirms in the prototype).
+`OnboardingNameStep`, `WorkHoursPicker` (reused in UI-24), existing `StepIndicator`: **3 dots** — Sector → Name → Hours — for every sign-in method (email code, Google, Apple; D-91); email and code screens are not onboarding steps and have no dots; Welcome has no dots. Screen reader: `a11y_step` «Addım {n} / {total}» with `total = 3`.
 
 ### Business rules
 1. Order: (account created by UI-21) → Sector → Name + phone → Working hours → Welcome.
@@ -24,12 +24,14 @@ Not drawn. HTML prototype by Aleksandra `docs/design/prototypes/mobile-r1/` + `s
 3. Hours step sends `PUT /v1/me/working-hours` with each selected weekday as `{weekday, isWorking:true, start, end, breaks:[]}`; unselected weekdays are omitted (= non-working). Breaks and days off are set later in Settings → «İş qrafiki» (UI-24, UI-31).
 4. If the app is killed before Welcome, next start resumes at Sector (`onboardingCompletedAt == null`).
 5. Greeting uses first word of `displayName`.
-6. Phone is validated locally as `+994` + 9 digits; any operator code is accepted (landline allowed); no SMS verification (D-56).
+6. Phone is validated locally as `+994` + 9 digits; any operator code is accepted (landline allowed); no SMS verification (D-56). Fewer than 9 digits → «Davam et» disabled and `err_phone_incomplete`; a `400 VALIDATION_ERROR` on `contactPhone` from the server → `err_phone_invalid`. `err_phone_not_allowed` is **never** used here: it is only for a client phone of an online booking (release-1 §9 key notes).
 
 ### Data
 `PATCH /v1/me/profile`, `PUT /v1/me/working-hours`. Mock: `USE_MOCKS=true` returns `MeResponse` fixtures.
 
 ### Localization
+All keys and texts of these screens: `specs/screens/A-onboarding.md` §7, also listed in release-1 §9 (incl. `a11y_step`, `onb_sector_*`, `onb_name_sub`, `onb_name_label`, `onb_name_placeholder`, `err_name_invalid`, `err_phone_incomplete`, `err_phone_invalid`, `onb_continue`, `onb_days_label`, `onb_hours_label`, `onb_hours_start`, `onb_hours_end`, `err_no_days`, `onb_hours_later`, `onb_hours_save`, `welcome_named`, `welcome_body`, `welcome_cta`, `weekday_full_names`). Keys to drop from `.arb`: `reg_title_step4`, `reg_subtitle_step4`, `reg_subtitle_step4_badge`, `complete_registration_btn`, `skip_btn`. Main keys:
+
 | Key | AZ | RU | EN |
 |---|---|---|---|
 | `onb_name_title` | Adınız | Ваше имя | Your name |
@@ -47,7 +49,8 @@ Not drawn. HTML prototype by Aleksandra `docs/design/prototypes/mobile-r1/` + `s
 - [ ] When the name is skipped, then Welcome shows «Xoş gəlmisiniz!» and Home greets without a name.
 - [ ] When name «Aynur» and phone `50 123 45 67` are entered, then `PATCH /v1/me/profile` has `{displayName:"Aynur", contactPhone:"+994501234567"}`; when only the name is entered, the body has no `contactPhone`.
 - [ ] When the master came from Google with the name «Aynur Məmmədova», then «Adınız» is pre-filled with it and nothing is sent until «Davam et».
-- [ ] When `50 123 45` (8 digits) is entered, then «Davam et» is disabled.
+- [ ] When `50 123 45` (8 digits) is entered, then «Davam et» is disabled and `err_phone_incomplete` is shown; when the server answers `400 VALIDATION_ERROR` on `contactPhone`, then `err_phone_invalid` is shown under the field; `err_phone_not_allowed` never appears on this screen.
+- [ ] For an email-code sign-in and for a Google / Apple sign-in, the step indicator shows 3 dots (Sector = 1, Name = 2, Hours = 3); Welcome shows none.
 - [ ] When hours Mon–Fri 09:00–18:00 are saved, then `PUT` body has 5 days, each `{isWorking:true, start:"09:00", end:"18:00", breaks:[]}`.
 - [ ] When start ≥ end, then «Saxla» is disabled and `err_hours_order` is shown.
 - [ ] When the app restarts mid-onboarding, then it resumes at Sector.

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
@@ -42,12 +43,12 @@ class AccountEmailScreen extends ConsumerWidget {
       body: SafeArea(
         child: me.when(
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (_, __) => Padding(
+          error: (e, _) => Padding(
             padding: const EdgeInsets.all(AppSpace.screenX),
             child: StateMessage(
               icon: LucideIcons.wifiOff,
               error: true,
-              title: l.error_generic,
+              title: e is ApiError ? apiErrorText(l, e.messageKey) : l.error_generic,
               action: SecondaryButton(
                   label: l.retry,
                   icon: LucideIcons.refreshCw,

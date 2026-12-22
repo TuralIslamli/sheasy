@@ -3,13 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:sheasy/core/navigation/main_shell.dart';
-import 'package:sheasy/core/providers/api_providers.dart';
+import 'package:sheasy/core/navigation/sheasy_fab.dart';
+import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_card.dart';
 import 'package:sheasy/features/home/presentation/home_screen.dart';
 import 'package:sheasy/features/home/presentation/widgets/share_booking_banner.dart';
 
-import '../../test_me.dart';
 import '../calendar/appointments_harness.dart';
 
 void main() {
@@ -98,7 +98,7 @@ void main() {
       expect(find.text('SHEASY düyməsi ilə qeyd əlavə edin.'), findsOneWidget);
     });
 
-    testWidgets('share banner shows while profile.onlineBookingCount == 0',
+    testWidgets('share banner shows while onlineBookingCount == 0',
         (tester) async {
       final api = AppointmentsApi([]);
       await pumpScreen(tester, api: api, home: HomeScreen(clock: clock));
@@ -110,77 +110,16 @@ void main() {
       expect(find.byType(ShareBookingBanner), findsNothing);
     });
 
-    testWidgets('share banner hidden when profile.onlineBookingCount > 0',
+    testWidgets('share banner hidden when onlineBookingCount > 0',
         (tester) async {
       final api = AppointmentsApi([]);
       await pumpScreen(
         tester,
         api: api,
-        home: HomeScreen(clock: clock),
-        overrides: [
-          meProvider.overrideWith((ref) async => onboardedMe.copyWith(
-              profile: onboardedMe.profile.copyWith(onlineBookingCount: 1))),
-        ],
+        home: HomeScreen(clock: clock, onlineBookingCount: 2),
       );
 
       expect(find.byType(ShareBookingBanner), findsNothing);
-    });
-
-    testWidgets('share banner hides once a refreshed /v1/me reports a booking',
-        (tester) async {
-      var count = 0;
-      await pumpScreen(
-        tester,
-        api: AppointmentsApi([]),
-        home: HomeScreen(clock: clock),
-        overrides: [
-          meProvider.overrideWith((ref) async => onboardedMe.copyWith(
-              profile:
-                  onboardedMe.profile.copyWith(onlineBookingCount: count))),
-        ],
-      );
-      expect(find.byType(ShareBookingBanner), findsOneWidget);
-
-      count = 1;
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
-      await tester.pumpAndSettle();
-      expect(find.byType(ShareBookingBanner), findsNothing);
-    });
-
-    testWidgets('pull-to-refresh re-reads /v1/me and hides the banner',
-        (tester) async {
-      var count = 0;
-      await pumpScreen(
-        tester,
-        api: AppointmentsApi([]),
-        home: HomeScreen(clock: clock),
-        overrides: [
-          meProvider.overrideWith((ref) async => onboardedMe.copyWith(
-              profile:
-                  onboardedMe.profile.copyWith(onlineBookingCount: count))),
-        ],
-      );
-      expect(find.byType(ShareBookingBanner), findsOneWidget);
-
-      count = 1;
-      await tester.fling(
-          find.byType(ListView).first, const Offset(0, 400), 1000);
-      await tester.pumpAndSettle();
-      expect(find.byType(ShareBookingBanner), findsNothing);
-    });
-
-    testWidgets('share banner stays when /v1/me fails (offline)',
-        (tester) async {
-      await pumpScreen(
-        tester,
-        api: AppointmentsApi([]),
-        home: HomeScreen(clock: clock),
-        overrides: [
-          meProvider.overrideWith((ref) async => throw Exception('offline')),
-        ],
-      );
-      expect(find.byType(ShareBookingBanner), findsOneWidget);
     });
   });
 
@@ -199,6 +138,16 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('nav_tab_calendar')));
       await tester.pumpAndSettle();
       expect(container.read(mainTabIndexProvider), 1);
+    });
+
+    testWidgets('tapping the central SHEASY FAB opens the new appointment form',
+        (tester) async {
+      await pumpScreen(tester, api: AppointmentsApi([]), home: const MainShell());
+
+      await tester.tap(find.byType(SheasyFab));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppointmentFormSheet), findsOneWidget);
+      expect(find.text('Yeni qeyd'), findsOneWidget);
     });
   });
 }

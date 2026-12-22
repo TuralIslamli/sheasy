@@ -100,6 +100,10 @@ jobs:
       - run: dart run build_runner build --delete-conflicting-outputs
       - run: flutter build apk --release
       - run: flutter build apk --debug
+      # MOB-11: gradlew and gradle-wrapper.jar are not in git (Flutter generates them
+      # during the build), so the wrapper is validated after the build, not on checkout.
+      - name: Gradle wrapper checksum (official Gradle release)
+        uses: gradle/actions/wrapper-validation@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
       - name: Release manifest and app ids
         run: |
           aapt2=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2
@@ -107,6 +111,12 @@ jobs:
           dbg=build/app/outputs/flutter-apk/app-debug.apk
           "$aapt2" dump badging "$rel" | grep -q "^package: name='az.sheasy.app' "
           "$aapt2" dump badging "$rel" | grep -q "^application-label:'Sheasy'"
+          # MOB-11: Google Play requires targetSdk >= 36 from 31.08.2026.
+          target=$("$aapt2" dump badging "$rel" | sed -n "s/^targetSdkVersion:'\([0-9]*\)'.*/\1/p")
+          if [ -z "$target" ] || [ "$target" -lt 36 ]; then
+            echo "::error::targetSdkVersion is '${target:-missing}', Google Play requires >= 36 (android/app/build.gradle.kts, Flutter SDK)"; exit 1
+          fi
+          echo "targetSdkVersion=$target"
           "$aapt2" dump badging "$dbg" | grep -q "^package: name='az.sheasy.app.dev' "
           "$aapt2" dump badging "$dbg" | grep -q "^application-label:'Sheasy Dev'"
           perms=$("$aapt2" dump permissions "$rel"); echo "$perms"
@@ -123,9 +133,30 @@ jobs:
           if grep -q 'cleartextTrafficPermitted="true"' android/app/src/main/res/xml/network_security_config.xml; then
             echo "cleartext in the main network_security_config"; exit 1
           fi
+      # MOB-11 / UI-20 / F-11: Android variant of release-no-mocks. Linux runner,
+      # so it runs on every PR. Overwrites app-release.apk: keep it after the checks above.
+      - name: Android release build with USE_MOCKS=true
+        run: >
+          flutter build apk --release --target-platform android-arm64
+          --dart-define=USE_MOCKS=true
+          --split-debug-info=build/symbols
+      - name: No MockAdapter in Android release AOT
+        run: |
+          app=build/libapp.so
+          unzip -p build/app/outputs/flutter-apk/app-release.apk lib/arm64-v8a/libapp.so > "$app"
+          test -s "$app"
+          # Control: the symbols really describe our code.
+          grep -rqa AuthInterceptor build/symbols
+          if grep -qa MockAdapter "$app"; then echo "MockAdapter in libapp.so"; exit 1; fi
+          if grep -rqa MockAdapter build/symbols; then echo "MockAdapter in symbols"; exit 1; fi
+          # Mock test data must not ship either (Leyla, UI-21).
+          for s in mock-access mock-refresh 0000000000c1; do
+            if grep -qa "$s" "$app"; then echo "Mock data '$s' in libapp.so"; exit 1; fi
+          done
+          echo "OK: no MockAdapter in Android release build"
 
   # UI-20 / F-11: a release build made with USE_MOCKS=true must not contain the
-  # mock adapter. iOS only for now (Android: separate check, not yet added).
+  # mock adapter. iOS here; Android is checked in android-release (MOB-11).
   release-no-mocks:
     # macOS minutes cost 10x on a private repo (D-99): run on main and on manual dispatch only, not on every PR.
     if: github.event_name != 'pull_request'

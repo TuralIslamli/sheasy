@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
@@ -34,7 +35,10 @@ class ScheduleScreen extends ConsumerWidget {
             Expanded(
               child: async.when(
                 loading: () => _LoadingSkeleton(t: t, l: l),
-                error: (_, __) => _ErrorView(
+                error: (e, _) => _ErrorView(
+                  message: e is ApiError
+                      ? apiErrorText(l, e.messageKey)
+                      : l.error_generic,
                   t: t,
                   l: l,
                   onRetry: () => ref.invalidate(workingHoursProvider),
@@ -395,8 +399,10 @@ class _ErrorView extends StatelessWidget {
     required this.t,
     required this.l,
     required this.onRetry,
+    required this.message,
   });
 
+  final String message;
   final AppTokens t;
   final AppLocalizations l;
   final VoidCallback onRetry;
@@ -419,7 +425,7 @@ class _ErrorView extends StatelessWidget {
               child: Icon(LucideIcons.wifiOff, size: 28, color: t.statusError),
             ),
             const SizedBox(height: AppSpace.s4),
-            Text(l.error_generic,
+            Text(message,
                 textAlign: TextAlign.center,
                 style: AppTextStyles.titleSm().copyWith(color: t.textPrimary)),
             const SizedBox(height: AppSpace.s5),

@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/features/schedule/domain/working_hours_models.dart';
@@ -125,7 +126,10 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _serverError = AppLocalizations.of(context).error_generic;
+        final l = AppLocalizations.of(context);
+        _serverError = e is ApiError
+            ? apiErrorText(l, e.messageKey)
+            : l.error_generic;
       });
     }
   }

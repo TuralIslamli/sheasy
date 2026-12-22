@@ -3,9 +3,14 @@ package app.sheasy.clients.api;
 import app.sheasy.appointments.FieldErrors;
 import app.sheasy.appointments.api.AppointmentPageResponse;
 import app.sheasy.business.BusinessContext;
+import app.sheasy.clients.AppointmentView;
 import app.sheasy.clients.ClientService;
+import app.sheasy.clients.ClientView;
+import app.sheasy.clients.Paged;
 import app.sheasy.common.error.ErrorResponse;
 import app.sheasy.common.text.ControlCharacters;
+import app.sheasy.security.AuthenticatedUser;
+import app.sheasy.security.ListExportSignal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -17,6 +22,7 @@ import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.Size;
 import java.util.UUID;
 import org.springframework.http.MediaType;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -37,10 +43,12 @@ public class ClientsController {
 
     private final ClientService service;
     private final BusinessContext business;
+    private final ListExportSignal exportSignal;
 
-    public ClientsController(ClientService service, BusinessContext business) {
+    public ClientsController(ClientService service, BusinessContext business, ListExportSignal exportSignal) {
         this.service = service;
         this.business = business;
+        this.exportSignal = exportSignal;
     }
 
     @Operation(operationId = "listClients", summary = "List clients (auto-created from appointments), sorted by lastActivityAt desc",
@@ -49,7 +57,7 @@ public class ClientsController {
     @ApiResponse(responseCode = "400", description = "VALIDATION_ERROR", content = @Content(mediaType = JSON, schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "401", description = "UNAUTHORIZED", content = @Content(mediaType = JSON, schema = @Schema(implementation = ErrorResponse.class)))
     @GetMapping(path = "/v1/clients", produces = JSON)
-    public ClientPageResponse list(
+    public ClientPageResponse list(@Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user,
             @Parameter(description = "1–60 chars. Substring of name (case-insensitive); if it contains ≥ 3 digits, also substring of phone digits. Contains PII: never written to access logs (D-48).")
             @RequestParam(name = "query", required = false) @Size(min = 1, max = 60) String query,
             @Parameter(schema = @Schema(type = "integer", minimum = "0")) @RequestParam(name = "page", required = false) @Min(0) Integer page,
@@ -58,7 +66,9 @@ public class ClientsController {
         if (query != null && ControlCharacters.present(query)) {
             throw FieldErrors.invalid("query", "pattern"); // TECH-10: U+0000 in the search was a 500
         }
-        return ClientPageResponse.of(service.list(business.currentBusinessId(), query, page == null ? 0 : page, size));
+        Paged<ClientView> clients = service.list(business.currentBusinessId(), query, page == null ? 0 : page, size);
+        exportSignal.record(user.userId(), clients.items().size());
+        return ClientPageResponse.of(clients);
     }
 
     @Operation(operationId = "getClient", summary = "Get one client")
@@ -86,10 +96,13 @@ public class ClientsController {
     @ApiResponse(responseCode = "401", description = "UNAUTHORIZED", content = @Content(mediaType = JSON, schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "404", description = "NOT_FOUND", content = @Content(mediaType = JSON, schema = @Schema(implementation = ErrorResponse.class)))
     @GetMapping(path = "/v1/clients/{clientId}/appointments", produces = JSON)
-    public AppointmentPageResponse appointments(@PathVariable("clientId") UUID clientId,
+    public AppointmentPageResponse appointments(@Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user,
+            @PathVariable("clientId") UUID clientId,
             @Parameter(schema = @Schema(type = "integer", minimum = "0")) @RequestParam(name = "page", required = false) @Min(0) Integer page,
             @Parameter(schema = @Schema(type = "integer", minimum = "1", maximum = "100", defaultValue = "20"))
             @RequestParam(name = "size", required = false, defaultValue = "20") @Min(1) @Max(100) int size) {
-        return AppointmentPageResponse.of(service.appointments(business.currentBusinessId(), clientId, page == null ? 0 : page, size));
+        Paged<AppointmentView> appointments = service.appointments(business.currentBusinessId(), clientId, page == null ? 0 : page, size);
+        exportSignal.record(user.userId(), appointments.items().size());
+        return AppointmentPageResponse.of(appointments);
     }
 }

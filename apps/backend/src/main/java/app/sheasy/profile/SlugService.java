@@ -8,6 +8,7 @@ import app.sheasy.common.text.TextFold;
 import app.sheasy.event.DomainEventPublisher;
 import java.security.SecureRandom;
 import java.sql.Timestamp;
+import java.text.Normalizer;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -85,7 +86,8 @@ public class SlugService implements SlugAutoRegeneration {
     }
 
     /**
-     * Rule 4: reserves {@code usta-} + 6 SecureRandom {@code [a-z0-9]} for {@code businessId} ({@code source='random'}).
+     * Rule 4: reserves {@code usta-} + 6 SecureRandom {@code [a-z0-9]} for {@code businessId} ({@code source='random'}),
+     * skipping a reserved one (rule 2).
      * The caller inserts the business with this slug in the same transaction ({@code business_slugs_business_fk} is
      * deferred), so the slug row never exists without its owner (Leyla F-4).
      */
@@ -96,7 +98,8 @@ public class SlugService implements SlugAutoRegeneration {
             for (int i = 0; i < 6; i++) {
                 slug.append(ALPHABET.charAt(random.nextInt(ALPHABET.length())));
             }
-            if (insert(slug.toString(), businessId, "random")) {
+            // TECH-14: brand tokens too, e.g. usta-sheasy (~1 in 2 billion).
+            if (!isReserved(slug.toString()) && insert(slug.toString(), businessId, "random")) {
                 return slug.toString();
             }
         }
@@ -188,9 +191,50 @@ public class SlugService implements SlugAutoRegeneration {
         if (reserved.contains(slug) || reservedPrefixes.stream().anyMatch(slug::startsWith)) {
             return true;
         }
+        return containsBrandToken(slug);
+    }
+
+    /**
+     * D-78, D-79 for any text: the slug, and the master's {@code displayName} (TECH-17). The text is folded
+     * ({@link TextFold}) and split into words at every run of characters other than {@code [a-z0-9]}; for a slug that is
+     * exactly the split at {@code -}.
+     */
+    public static boolean containsBrandToken(String text) {
+        // TECH-06 (Leyla): Cyrillic is read both ways, so "Шеасы" (transliterated) and "Sheаsу" (look-alikes) are caught.
+        // Greek is not transliterated by TextFold, so its look-alikes apply in both readings ("ΒΙРbank" mixes the two).
+        return foldedHasBrandToken(latinLookAlikes(text, false)) || foldedHasBrandToken(latinLookAlikes(text, true));
+    }
+
+    /**
+     * Brand check only (TextFold stays a transliteration): Cyrillic and Greek letters that look like Latin ones. Greek ν and
+     * υ read as {@code y}: no brand token has {@code v} or {@code u}, and Sheasν / Sheasυ must be caught. Cyrillic Ӏ/ӏ
+     * (palochka) becomes {@code 1}, which the skeleton tries both as {@code i} and as {@code l}.
+     * shortcut: Latin small capitals (ꜱʜᴇᴀꜱʏ) and other scripts are not mapped, add them if one is seen in a real name.
+     */
+    private static final String LOOK_ALIKE_FROM =
+            "аеорсухіѕһјкмнтвАЕОРСУХІЅҺЈКМНТВӀӏαεορνυκιΑΕΟΡΝΥΚΒΗΙΤΖΜΧ";
+    private static final String LOOK_ALIKE_TO =
+            "aeopcyxishjkmhtbAEOPCYXISHJKMHTB11aeopyykiAEOPNYKBHITZMX";
+
+    private static String latinLookAlikes(String text, boolean cyrillic) {
+        StringBuilder latin = new StringBuilder(text.length());
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            int at = cyrillic || Character.UnicodeBlock.of(c) != Character.UnicodeBlock.CYRILLIC ? LOOK_ALIKE_FROM.indexOf(c) : -1;
+            latin.append(at >= 0 ? LOOK_ALIKE_TO.charAt(at) : c);
+        }
+        return latin.toString();
+    }
+
+    private static boolean foldedHasBrandToken(String text) {
         // Skeleton (Leyla F-1): look-alike digits as letters; 1 is tried both as i and as l.
-        String skeleton = slug.replace('0', 'o').replace('3', 'e').replace('4', 'a').replace('5', 's');
-        return hasBrandToken(skeleton.replace('1', 'i').split("-")) || hasBrandToken(skeleton.replace('1', 'l').split("-"));
+        // F-2: fold first (ş, ə…), then NFKD without marks (é → e, fullwidth Ｓ → s).
+        String plain = Normalizer.normalize(TextFold.fold(text), Normalizer.Form.NFKD).replaceAll("\\p{M}+", "")
+                .toLowerCase(Locale.ROOT);
+        String skeleton = plain.replace('0', 'o').replace('3', 'e').replace('4', 'a').replace('5', 's')
+                .replaceAll("^[^a-z0-9]+", "");
+        return hasBrandToken(skeleton.replace('1', 'i').split("[^a-z0-9]+"))
+                || hasBrandToken(skeleton.replace('1', 'l').split("[^a-z0-9]+"));
     }
 
     /**

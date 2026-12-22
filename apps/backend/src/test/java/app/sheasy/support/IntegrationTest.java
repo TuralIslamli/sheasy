@@ -45,8 +45,8 @@ public abstract class IntegrationTest extends InfraTest {
     /**
      * Inserts a business with a random slug and {@code owner} as its member with role {@code owner} (release-1 §6.18
      * rule 2). Joins a surrounding transaction or runs in its own: both slug foreign keys are checked at commit, as in
-     * account creation (the slug row is inserted with its {@code business_id} before the business row). The slug has 8 random characters, so it is not «still random»
-     * for PROFILE-02 rule 5 and setting a name does not regenerate it (PROFILE-02 tests create their own masters).
+     * account creation (the slug row is inserted with its {@code business_id} before the business row). The slug row has {@code source = 'random'}, so it is «still random»
+     * for PROFILE-02 rule 5 (decided by the source, Leyla F-7) and setting a valid name regenerates it.
      */
     protected UUID createBusiness(UUID owner) {
         UUID business = UUID.randomUUID();
