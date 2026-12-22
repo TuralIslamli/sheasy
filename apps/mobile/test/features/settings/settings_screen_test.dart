@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/features/services/presentation/services_screen.dart';
 import 'package:sheasy/features/settings/presentation/settings_screen.dart';
 
@@ -14,6 +15,40 @@ void main() {
     await settle(tester, 8);
     expect(find.byType(ServicesScreen), findsOneWidget);
     expect(fake.requests.single.path, '/v1/services');
+    await drain(tester);
+  });
+
+  testWidgets('TECH-69: rows with a value keep the chevron at the right edge',
+      (tester) async {
+    final fake = FakeBackend((o) async => (200, {'items': <Object>[]}));
+    await pumpAuth(tester, fake,
+        home: const Scaffold(body: SettingsScreen()),
+        size: const Size(390, 1600));
+    double chevron(String label) => tester
+        .getRect(find.descendant(
+            of: find.ancestor(of: find.text(label), matching: find.byType(InkWell)),
+            matching: find.byIcon(LucideIcons.chevronRight)))
+        .right;
+    final sample = chevron('Xidmətlər');
+    for (final label in ['Dil', 'Tema', 'E-poçt']) {
+      expect(chevron(label), sample, reason: label);
+    }
+    await drain(tester);
+  });
+
+  testWidgets('TECH-69: «Bütün cihazlardan çıx» has a devices icon',
+      (tester) async {
+    final fake = FakeBackend((o) async => (200, {'items': <Object>[]}));
+    await pumpAuth(tester, fake,
+        home: const Scaffold(body: SettingsScreen()),
+        size: const Size(390, 1600));
+    final row = find.ancestor(
+        of: find.text('Bütün cihazlardan çıx'), matching: find.byType(InkWell));
+    expect(
+        find.descendant(
+            of: row, matching: find.byIcon(LucideIcons.monitorSmartphone)),
+        findsOneWidget);
+    expect(find.byIcon(LucideIcons.phone), findsNothing);
     await drain(tester);
   });
 }

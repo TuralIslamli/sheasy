@@ -150,7 +150,7 @@ class SettingsScreen extends ConsumerWidget {
             label: l.settings_logout,
             onTap: () => _logout(context)),
         _Row(
-            icon: LucideIcons.phone,
+            icon: LucideIcons.monitorSmartphone,
             label: l.logout_all,
             onTap: () => _logout(context, all: true)),
         _Row(
@@ -234,8 +234,9 @@ class _Row extends StatelessWidget {
                       ]),
                 ),
                 if (value != null)
-                  Flexible(
+                  Expanded(
                     child: Text(value!,
+                        textAlign: TextAlign.end,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyles.bodySm()
