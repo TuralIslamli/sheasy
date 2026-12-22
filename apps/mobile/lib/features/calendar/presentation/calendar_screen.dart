@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/navigation/sheasy_fab.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
+import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_card.dart';
@@ -55,7 +56,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    final now = widget.clock ?? DateTime.now();
+    final now = toBaku(widget.clock ?? DateTime.now());
     _today = DateTime(now.year, now.month, now.day);
     _selectedDay = _today;
     _visibleMonth = DateTime(_today.year, _today.month);

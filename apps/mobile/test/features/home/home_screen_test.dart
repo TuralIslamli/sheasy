@@ -3,6 +3,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:sheasy/core/navigation/main_shell.dart';
+import 'package:sheasy/core/navigation/sheasy_fab.dart';
+import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_card.dart';
 import 'package:sheasy/features/home/presentation/home_screen.dart';
@@ -136,6 +138,16 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('nav_tab_calendar')));
       await tester.pumpAndSettle();
       expect(container.read(mainTabIndexProvider), 1);
+    });
+
+    testWidgets('tapping the central SHEASY FAB opens the new appointment form',
+        (tester) async {
+      await pumpScreen(tester, api: AppointmentsApi([]), home: const MainShell());
+
+      await tester.tap(find.byType(SheasyFab));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppointmentFormSheet), findsOneWidget);
+      expect(find.text('Yeni qeyd'), findsOneWidget);
     });
   });
 }
