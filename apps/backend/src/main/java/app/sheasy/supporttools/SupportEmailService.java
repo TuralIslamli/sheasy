@@ -61,7 +61,7 @@ public class SupportEmailService {
     /** Rule 1 (before any lookup): trim, lower case, the format of {@code users_email_ck}, ≤ 254 chars. */
     static String normalize(String newEmail) {
         String email = newEmail == null ? null : newEmail.trim().toLowerCase(Locale.ROOT);
-        if (email == null || email.isEmpty()) {
+        if (email == null) {
             throw invalidField("required");
         }
         if (email.length() > 254 || !NormalizedEmail.PATTERN.matcher(email).matches()) {

@@ -140,7 +140,9 @@ public class AccountDeletionService {
     Deletion delete(UUID userId, Runnable inTransaction) {
         List<UUID> businesses = tx.execute(status -> {
             // SUP-T8 again under the user row lock: a change-email (it locks the same row) committed after the early check.
-            jdbc.queryForList("SELECT 1 FROM users WHERE id = ? FOR UPDATE", userId);
+            // NO KEY UPDATE still waits for change-email's FOR UPDATE but not for FK checks (KEY SHARE) from inserts that
+            // lock the business first, so it cannot deadlock with appointment creation.
+            jdbc.queryForList("SELECT 1 FROM users WHERE id = ? FOR NO KEY UPDATE", userId);
             requireNoRecentEmailChange(userId);
             List<UUID> owned = jdbc.query("SELECT b.id FROM businesses b JOIN business_members m ON m.business_id = b.id "
                     + "WHERE m.user_id = ? AND m.role = 'owner' FOR UPDATE OF b", (rs, row) -> rs.getObject("id", UUID.class),

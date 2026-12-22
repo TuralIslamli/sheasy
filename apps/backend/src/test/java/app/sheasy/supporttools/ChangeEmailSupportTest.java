@@ -137,7 +137,6 @@ class ChangeEmailSupportTest extends SupportPortTestBase {
     }
 
     /** T3-V1 (QA): an empty or blank string is present, so it is {@code invalid}, not {@code required} (§3.3 rule 1). */
-    @org.junit.jupiter.api.Disabled("QA defect SUP-T3 D-1: blank newEmail answers code=required; enable with the fix")
     @ParameterizedTest
     @ValueSource(strings = {"", "   "})
     void blankNewEmailIsInvalidNotRequired(String newEmail) {
