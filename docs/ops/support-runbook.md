@@ -359,6 +359,32 @@ COMMIT;
 ```
 Результат: запись закрыта (`409 BOOKING_UNAVAILABLE`), имени на странице нет. Мастер может вернуть оба поля в приложении. Ссылка продолжает открываться. Надёжная блокировка — только SUP-T5.
 
+### 6.5a Блокировка страницы (SUP-T5)
+
+Работает после слияния SUP-T5 (#166). Страница, слоты и запись по текущей и старым ссылкам отвечают «не найдено» (404), как несуществующая ссылка; мастер снять блокировку не может, его приложение работает. Перед командой убедитесь, что slug состоит только из `a-z`, `0-9` и `-` (иначе не вставляйте его в SQL). Кто, когда и по какому обращению заблокировал — записать в журнал поддержки (§3): в базе хранится только время.
+
+1. Проверить, тот ли это бизнес:
+```sql
+\set slug 'slug-iz-obrasheniya'
+SELECT b.id, b.slug, b.display_name, b.blocked_at
+FROM business_slugs s JOIN businesses b ON b.id = s.business_id
+WHERE s.slug = lower(:'slug');
+```
+2. Заблокировать (ожидается `UPDATE 1`; `0` — slug не найден или уже заблокирован):
+```sql
+UPDATE businesses SET blocked_at = now(), updated_at = now()
+WHERE id = (SELECT business_id FROM business_slugs WHERE slug = lower(:'slug'))
+  AND blocked_at IS NULL
+RETURNING id, slug, blocked_at;
+```
+3. Снять блокировку:
+```sql
+UPDATE businesses SET blocked_at = NULL, updated_at = now()
+WHERE id = (SELECT business_id FROM business_slugs WHERE slug = lower(:'slug'))
+RETURNING id, slug, blocked_at;
+```
+Страница может ещё до 60 секунд показываться из кэша сайта; новую запись создать уже нельзя.
+
 ### 6.6 Убрать чужой телефон
 
 ```sql
