@@ -139,6 +139,9 @@ public class AccountDeletionService {
     /** Rules 4, 5, 8. */
     Deletion delete(UUID userId, Runnable inTransaction) {
         List<UUID> businesses = tx.execute(status -> {
+            // SUP-T8 again under the user row lock: a change-email (it locks the same row) committed after the early check.
+            jdbc.queryForList("SELECT 1 FROM users WHERE id = ? FOR UPDATE", userId);
+            requireNoRecentEmailChange(userId);
             List<UUID> owned = jdbc.query("SELECT b.id FROM businesses b JOIN business_members m ON m.business_id = b.id "
                     + "WHERE m.user_id = ? AND m.role = 'owner' FOR UPDATE OF b", (rs, row) -> rs.getObject("id", UUID.class),
                     userId);
