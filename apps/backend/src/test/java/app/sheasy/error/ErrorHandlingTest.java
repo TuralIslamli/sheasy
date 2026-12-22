@@ -50,6 +50,17 @@ class ErrorHandlingTest extends IntegrationTest {
         assertThat(fields(json)).containsEntry("code", "too_long").containsEntry("count", "min");
     }
 
+    /** Body fields keep their names when a path parameter is constrained too (method validation, not @Valid alone). */
+    @Test
+    void bodyFieldsNextToConstrainedParameterKeepTheirNames() throws Exception {
+        MvcResult result = mvc.perform(post("/v1/test/validation/BAD").header(HttpHeaders.AUTHORIZATION, bearer())
+                        .contentType(MediaType.APPLICATION_JSON).content("{\"code\": \"a\", \"phoneNumber\": \"050\"}"))
+                .andExpect(status().isBadRequest()).andReturn();
+        JsonNode json = ErrorResponseContract.assertConforms(result.getResponse().getContentAsString());
+        assertThat(fields(json)).containsOnly(Map.entry("id", "pattern"), Map.entry("name", "required"),
+                Map.entry("code", "too_short"), Map.entry("phoneNumber", "pattern"));
+    }
+
     @Test
     void unknownEnumValueIsEnum() throws Exception {
         JsonNode json = postValidation("""

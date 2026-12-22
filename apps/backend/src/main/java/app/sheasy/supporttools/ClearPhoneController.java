@@ -32,8 +32,7 @@ public class ClearPhoneController {
     public Object clearContactPhone(@PathVariable @Pattern(regexp = RevokeSessionsController.USER_ID) String userId,
                                     @RequestBody @NotNull ClearPhoneRequest body,
                                     @RequestAttribute(SupportCall.ATTRIBUTE) SupportCall call) {
-        // Checked here: the spec's field code is "invalid" (§3.4 rule 1), and a bean constraint on a record component
-        // would be reported under the parameter name "body".
+        // Checked here: the spec's field code is "invalid" (§3.4 rule 1); a bean @Pattern would be reported as "pattern".
         if (body.phone() == null) {
             throw invalidPhone("required");
         }
