@@ -64,9 +64,10 @@ class _SlugEditSheetState extends ConsumerState<_SlugEditSheet> {
         !slugState.saving;
 
     return PopScope(
-      canPop: _ctrl.text.trim() == widget.currentSlug,
+      canPop:
+          _ctrl.text.trim() == widget.currentSlug && !slugState.saving,
       onPopInvokedWithResult: (didPop, _) async {
-        if (didPop) return;
+        if (didPop || ref.read(slugAvailabilityProvider).saving) return;
         if (await confirmUnsaved(context) && context.mounted) {
           Navigator.of(context).pop();
         }

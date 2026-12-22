@@ -229,9 +229,9 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
     final maxDate = addDays(_today, 365);
 
     return PopScope(
-      canPop: !_dirty,
+      canPop: !_dirty && !_busy,
       onPopInvokedWithResult: (didPop, _) async {
-        if (didPop) return;
+        if (didPop || _busy) return;
         if (await confirmUnsaved(context) && context.mounted) {
           Navigator.of(context).pop();
         }

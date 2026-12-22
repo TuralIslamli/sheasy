@@ -88,8 +88,10 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
       await action();
       ref.invalidate(servicesProvider);
       if (mounted) Navigator.of(context).pop();
-    } on ApiError catch (e) {
+    } catch (error) {
       if (!mounted) return;
+      // The form cannot be left while saving: any failure must unlock it.
+      final e = error is ApiError ? error : const ApiError(ApiError.unknown);
       setState(() {
         _busy = false;
         _fieldErrors = e.fieldErrors;
@@ -145,9 +147,9 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
     final t = context.tokens;
     final editing = widget.service != null;
     return PopScope(
-      canPop: !_dirty,
+      canPop: !_dirty && !_busy,
       onPopInvokedWithResult: (didPop, _) async {
-        if (didPop) return;
+        if (didPop || _busy) return;
         if (await confirmUnsaved(context) && context.mounted) Navigator.of(context).pop();
       },
       child: Padding(

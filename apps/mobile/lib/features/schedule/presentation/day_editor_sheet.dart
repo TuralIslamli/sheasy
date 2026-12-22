@@ -146,9 +146,9 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
 
     final dirty = _dirty;
     return PopScope(
-      canPop: !dirty,
+      canPop: !dirty && !_busy,
       onPopInvokedWithResult: (didPop, _) async {
-        if (didPop) return;
+        if (didPop || _busy) return;
         final discard = await confirmUnsaved(context);
         if (discard && context.mounted) Navigator.of(context).pop();
       },
