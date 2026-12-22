@@ -62,24 +62,27 @@ class SessionStore {
     await _storage.write(key: accessTokenKey, value: tokens.accessToken);
   }
 
+  // `Future.wait` in the three clear methods: a key that cannot be deleted
+  // does not keep the others; the error is thrown after all of them.
+
   /// Keeps device id and last email (pre-fill on the next sign-in, D-56).
   Future<void> clearTokens() async {
     _session++;
-    await _storage.delete(key: accessTokenKey);
-    await _storage.delete(key: refreshTokenKey);
+    await Future.wait([
+      _storage.delete(key: accessTokenKey),
+      _storage.delete(key: refreshTokenKey),
+    ]);
   }
 
   /// Logout and logout-all (UI-30): tokens and device id go, the last email
   /// stays for pre-fill.
   Future<void> clearSession() async {
-    await clearTokens();
-    await _storage.delete(key: deviceIdKey);
+    await Future.wait([clearTokens(), _storage.delete(key: deviceIdKey)]);
   }
 
   /// Account deletion (UI-30): nothing of the account stays on the phone.
   Future<void> clearAll() async {
-    await clearSession();
-    await _storage.delete(key: lastEmailKey);
+    await Future.wait([clearSession(), _storage.delete(key: lastEmailKey)]);
   }
 
   Future<String?> deviceId() => _storage.read(key: deviceIdKey);
