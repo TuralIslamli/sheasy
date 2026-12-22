@@ -1,5 +1,6 @@
 'use client';
 
+import { Fragment, type ReactNode } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Check, Info, Phone } from 'lucide-react';
 import type { PublicBookingConfirmation } from '@/lib/types';
@@ -12,11 +13,15 @@ export function Confirmation({ data }: { data: PublicBookingConfirmation }) {
   const t = useTranslations('confirmation');
   const locale = useLocale() as Locale;
 
-  const rows: Array<[string, string]> = [
-    [t('conf_master'), data.master.displayName],
+  // <bdi>: names typed by the master may be RTL or start with digits (TECH-43).
+  const rows: Array<[string, ReactNode]> = [
+    [t('conf_master'), <bdi key="m">{data.master.displayName}</bdi>],
     [
       t('conf_service'),
-      `${data.serviceName} · ${formatDuration(data.durationMinutes, locale)}`,
+      <Fragment key="s">
+        <bdi>{data.serviceName}</bdi> ·{' '}
+        {formatDuration(data.durationMinutes, locale)}
+      </Fragment>,
     ],
     [t('conf_date'), formatLongDate(data.localDate, locale)],
     [t('conf_time'), data.localTime],
@@ -34,7 +39,10 @@ export function Confirmation({ data }: { data: PublicBookingConfirmation }) {
         <h1 className="mt-4 text-2xl font-bold">{t('confirmed')}</h1>
         {data.clientName && (
           <p className="mt-1 text-sm text-secondary">
-            {t('confirmed_sub', { name: data.clientName })}
+            {t.rich('confirmed_sub', {
+              name: data.clientName,
+              bdi: (chunks) => <bdi>{chunks}</bdi>,
+            })}
           </p>
         )}
       </div>

@@ -37,7 +37,9 @@ export async function fetchPublicMaster(slug: string): Promise<ProfileResult> {
     return { status: 'error' };
   }
 
-  if (res.status === 404) return { status: 'not_found' };
+  // 400 here can only mean a slug the backend refused, often before Spring
+  // (Tomcat / security firewall, e.g. `%`), with a non-JSON body (TECH-18).
+  if (res.status === 404 || res.status === 400) return { status: 'not_found' };
   if (res.status === 429) return { status: 'rate_limited' };
   if (!res.ok) return { status: 'error' };
 

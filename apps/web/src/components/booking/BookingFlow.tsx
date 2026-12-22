@@ -95,6 +95,12 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
   // Idempotency key is stable per (service, slot, phone) attempt; reused on
   // retry after a network error, regenerated on a fresh attempt.
   const idempotencyKey = useRef<string | null>(null);
+  // TECH-22: an earlier attempt for this slot ended without an answer
+  // (network / 5xx), so the booking may already exist on the server.
+  const unansweredAttempt = useRef(false);
+  // Body the current key was used with; a changed body needs a new key
+  // (same key + other body = 409 IDEMPOTENCY_CONFLICT). Memory only, never stored.
+  const keyedBody = useRef<string | null>(null);
 
   // Auto-dismiss the slot-taken toast after a few seconds.
   useEffect(() => {
@@ -154,6 +160,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
     setBanner(null);
     setSlotTakenToast(false);
     idempotencyKey.current = newIdempotencyKey();
+    unansweredAttempt.current = false;
     goTo(3);
   };
 
@@ -171,9 +178,11 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
     if (!service || !slot) return;
     const phone = toE164(values.national);
     if (!phone) return;
-    if (!idempotencyKey.current) {
+    const body = JSON.stringify([service.id, slot.startsAt, values.name.trim(), phone, locale]);
+    if (!idempotencyKey.current || keyedBody.current !== body) {
       idempotencyKey.current = newIdempotencyKey();
     }
+    keyedBody.current = body;
 
     setSubmitting(true);
     setBanner(null);
@@ -200,6 +209,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
       }
       // New top-level screen; a fresh key for any future attempt.
       idempotencyKey.current = null;
+      unansweredAttempt.current = false;
     } catch (err) {
       handleError(err);
     } finally {
@@ -208,9 +218,16 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
   };
 
   const handleError = (err: unknown) => {
+    const unanswered = !(err instanceof ApiError) || err.httpStatus >= 500;
     if (err instanceof ApiError) {
       switch (err.code) {
         case 'SLOT_UNAVAILABLE':
+          if (unansweredAttempt.current) {
+            // Likely the client's own booking (replay key expired, BOOKING-02
+            // QA): stay here and suggest calling the master, not re-booking.
+            setBanner('maybe_booked');
+            return;
+          }
           // Slot just taken: back to step 2 with a toast and a fresh fetch.
           setSlotTakenToast(true);
           setSlot(null);
@@ -221,11 +238,20 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
           return;
         case 'BOOKING_LIMIT_REACHED':
           setBanner('limit');
+          idempotencyKey.current = newIdempotencyKey();
           return;
         case 'CAPTCHA_INVALID':
           // Reset the widget, keep form values and the selected slot.
           setBanner('captcha_failed');
           setCaptchaResetToken((n) => n + 1);
+          idempotencyKey.current = newIdempotencyKey();
+          return;
+        case 'IDEMPOTENCY_CONFLICT':
+          // The body is unchanged (a changed body already got a new key), so
+          // the first request with this key is still running: keep the key,
+          // the retry gets its replay (BookingIdempotency.claim).
+          setBanner('network');
+          unansweredAttempt.current = true;
           return;
         case 'BOOKING_UNAVAILABLE':
         case 'BOOKING_REJECTED':
@@ -233,11 +259,15 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
         case 'PHONE_NOT_ALLOWED':
         default:
           setBanner('network');
-          idempotencyKey.current = newIdempotencyKey();
+          // 5xx: the server may have saved the booking, retry with the same
+          // key. A definite 4xx answer: the next attempt gets a new key.
+          if (unanswered) unansweredAttempt.current = true;
+          else idempotencyKey.current = newIdempotencyKey();
           return;
       }
     }
     // Network / 5xx: keep the same Idempotency-Key for retry.
+    unansweredAttempt.current = true;
     setBanner('network');
   };
 
@@ -274,7 +304,9 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
               {initials(name)}
             </span>
             <span className="flex min-w-0 flex-col">
-              <h1 className="text-2xl font-bold">{name}</h1>
+              <h1 className="text-2xl font-bold">
+                <bdi>{name}</bdi>
+              </h1>
               <span className="text-sm text-secondary">
                 {master.sectors
                   .map((s) => t(`sectors.${s}`))
@@ -299,7 +331,9 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
               {initials(name)}
             </span>
             <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-sm font-semibold">{name}</span>
+              <span className="truncate text-sm font-semibold">
+                <bdi>{name}</bdi>
+              </span>
               <span className="text-xs text-secondary">
                 {t('steps.counter', { step })}
               </span>

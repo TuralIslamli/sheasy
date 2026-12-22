@@ -15,7 +15,12 @@ import {
 import { TurnstileWidget } from './TurnstileWidget';
 import { ActionBar, ctaClass } from './ActionBar';
 
-export type SubmitBanner = 'limit' | 'captcha_failed' | 'network' | null;
+export type SubmitBanner =
+  | 'limit'
+  | 'captcha_failed'
+  | 'network'
+  | 'maybe_booked'
+  | null;
 
 interface Props {
   service: PublicService;
@@ -60,7 +65,8 @@ export function BookingForm({
   const values: BookingFormValues = { name, national, consent };
   const errors = validateBookingForm(values);
   const formValid = isBookingFormValid(values);
-  const ctaDisabled = submitting || !formValid || banner === 'limit';
+  const blocked = banner === 'limit' || banner === 'maybe_booked';
+  const ctaDisabled = submitting || !formValid || blocked;
   const showErrors = touched;
 
   const handleSubmit = () => {
@@ -73,7 +79,7 @@ export function BookingForm({
 
   // Disabled CTA says what is missing (FB-08).
   const hint =
-    submitting || banner === 'limit' || formValid
+    submitting || blocked || formValid
       ? undefined
       : errors.phone && errors.consent
         ? t('form.hint_phone_consent')
@@ -89,7 +95,7 @@ export function BookingForm({
       <div className="mt-2 flex items-center gap-3 rounded-lg bg-surface-raised py-2 pl-4 pr-2">
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-[15px] font-semibold">
-            {service.name} · {formatMoney(service.priceAmount)}
+            <bdi>{service.name}</bdi> · {formatMoney(service.priceAmount)}
           </span>
           {/* text-primary: secondary on surfaceRaised is 4.39:1 in light theme (below AA) */}
           <span className="text-[13px] text-primary">
@@ -124,6 +130,7 @@ export function BookingForm({
           <input
             type="text"
             autoComplete="name"
+            dir="auto"
             value={name}
             disabled={submitting}
             onChange={(e) => setName(e.target.value)}
@@ -265,6 +272,9 @@ export function BookingForm({
         )}
         {banner === 'limit' && (
           <Banner icon="alert" text={t('errors.limit_generic')} />
+        )}
+        {banner === 'maybe_booked' && (
+          <Banner icon="alert" text={t('errors.maybe_booked')} />
         )}
         {banner === 'network' && (
           <Banner icon="wifi" text={t('errors.error_generic')} />

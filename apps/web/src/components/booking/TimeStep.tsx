@@ -169,7 +169,9 @@ export function TimeStep({
       {/* selected service summary with Change */}
       <div className="mt-2 flex items-center gap-3 rounded-lg bg-surface-raised py-2 pl-4 pr-2">
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-[15px] font-semibold">{service.name}</span>
+          <span className="truncate text-[15px] font-semibold">
+            <bdi>{service.name}</bdi>
+          </span>
           {/* text-primary: secondary on surfaceRaised fails AA in light theme */}
           <span className="text-[13px] text-primary">
             {formatDuration(service.durationMinutes, locale)} ·{' '}
