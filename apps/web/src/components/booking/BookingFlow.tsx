@@ -160,9 +160,13 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
   const requestedStep = searchParams.get('step');
   const step = resolveStep(requestedStep, !!service, !!(slot && slotDate));
 
-  // Leaving or re-entering a step drops the form banner; the slot-taken toast
-  // is kept so it stays visible on step 2 after SLOT_UNAVAILABLE.
-  useEffect(() => setBanner(null), [step]);
+  // Leaving or re-entering a step drops the form banner and the server field
+  // errors (a reopened form starts clean); the slot-taken toast is kept so it
+  // stays visible on step 2 after SLOT_UNAVAILABLE.
+  useEffect(() => {
+    setBanner(null);
+    setServerFieldErrors({});
+  }, [step]);
 
   const goTo = (next: Step) => {
     const params = new URLSearchParams(searchParams.toString());
@@ -326,14 +330,18 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
           idempotencyKey.current = newIdempotencyKey();
           return;
         case 'PHONE_NOT_ALLOWED':
-          setServerFieldErrors({ phone: true });
+          setServerFieldErrors({ phone: 'err_phone' });
           idempotencyKey.current = newIdempotencyKey();
           return;
         case 'VALIDATION_ERROR': {
-          const fields = validationFields(err.details);
-          const name = fields.includes('clientName');
-          const phone = fields.includes('clientPhone');
-          if (name || phone) setServerFieldErrors({ name, phone });
+          const fields: ServerFieldErrors = {};
+          for (const f of validationFields(err.details)) {
+            // PO 22.12: `format` (a link or @ in the name, PR #200) has its own text.
+            if (f.field === 'clientName')
+              fields.name = f.code === 'format' ? 'err_name_format' : 'err_name';
+            if (f.field === 'clientPhone') fields.phone = 'err_phone';
+          }
+          if (fields.name || fields.phone) setServerFieldErrors(fields);
           else setBanner('check_fields');
           idempotencyKey.current = newIdempotencyKey();
           return;
@@ -494,11 +502,11 @@ function Progress({ step, className = '' }: { step: Step; className?: string }) 
   );
 }
 
-/** Field names from `details.fields` of a VALIDATION_ERROR. */
-function validationFields(details?: Record<string, unknown>): string[] {
+/** `{field, code}` entries from `details.fields` of a VALIDATION_ERROR. */
+function validationFields(
+  details?: Record<string, unknown>,
+): { field: string; code?: unknown }[] {
   const fields = details?.fields;
   if (!Array.isArray(fields)) return [];
-  return fields
-    .map((f) => (f as { field?: unknown })?.field)
-    .filter((f): f is string => typeof f === 'string');
+  return fields.filter((f) => typeof f?.field === 'string');
 }

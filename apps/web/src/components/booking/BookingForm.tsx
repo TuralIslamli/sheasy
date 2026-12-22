@@ -24,10 +24,10 @@ export type SubmitBanner =
   | 'check_fields'
   | null;
 
-/** Fields the server rejected (VALIDATION_ERROR / PHONE_NOT_ALLOWED). */
+/** Fields the server rejected (VALIDATION_ERROR / PHONE_NOT_ALLOWED): the text to show there. */
 export interface ServerFieldErrors {
-  name?: boolean;
-  phone?: boolean;
+  name?: 'err_name' | 'err_name_format';
+  phone?: 'err_phone';
 }
 
 interface Props {
@@ -84,11 +84,9 @@ export function BookingForm({
     banner === 'limit' || banner === 'maybe_booked' || banner === 'unavailable';
   const showErrors = touched;
   const nameError =
-    (showErrors || blurred.name ? errors.name : undefined) ??
-    (serverErr.name ? 'err_name' : undefined);
+    (showErrors || blurred.name ? errors.name : undefined) ?? serverErr.name;
   const phoneError =
-    (showErrors || blurred.phone ? errors.phone : undefined) ??
-    (serverErr.phone ? 'err_phone' : undefined);
+    (showErrors || blurred.phone ? errors.phone : undefined) ?? serverErr.phone;
   const ctaDisabled =
     submitting || !formValid || blocked || !!serverErr.name || !!serverErr.phone;
 
@@ -160,7 +158,7 @@ export function BookingForm({
             aria-required="true"
             onChange={(e) => {
               setName(e.target.value);
-              setServerErr((s) => ({ ...s, name: false }));
+              setServerErr((s) => ({ ...s, name: undefined }));
             }}
             onBlur={() => setBlurred((b) => ({ ...b, name: true }))}
             aria-label={t('form.name')}
@@ -206,7 +204,7 @@ export function BookingForm({
               aria-required="true"
               onChange={(e) => {
                 setNational(normalizeNationalDigits(e.target.value));
-                setServerErr((s) => ({ ...s, phone: false }));
+                setServerErr((s) => ({ ...s, phone: undefined }));
               }}
               onBlur={() => setBlurred((b) => ({ ...b, phone: true }))}
               aria-label={t('form.phone')}

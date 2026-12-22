@@ -40,6 +40,7 @@
     "retry": "Try again",
     "err_name": "Enter a valid name",
     "err_name_required": "Enter your name",
+    "err_name_format": "The name can't contain a link or @",
     "err_phone": "Enter a valid mobile number",
     "err_consent": "Confirm consent to continue",
     "hint_phone_consent": "Enter your phone number and tick the consent",
