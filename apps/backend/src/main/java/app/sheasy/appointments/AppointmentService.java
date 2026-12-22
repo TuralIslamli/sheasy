@@ -4,6 +4,7 @@ import app.sheasy.clients.AppointmentView;
 import app.sheasy.clients.ClientResolver;
 import app.sheasy.common.error.ApiException;
 import app.sheasy.common.error.ErrorCode;
+import app.sheasy.common.text.PersonName;
 import app.sheasy.common.text.TextFold;
 import app.sheasy.config.TimeConfig;
 import app.sheasy.event.DomainEventPublisher;
@@ -172,8 +173,9 @@ public class AppointmentService {
     public UUID createOnline(UUID businessId, ServiceView service, String clientName, String clientPhone, Instant startsAt,
                              Instant now) {
         UUID clientId = clients.findOrCreate(businessId, clientName, clientPhone);
-        String bookedName = TextFold.fold(repository.clientName(businessId, clientId).strip()).equals(TextFold.fold(clientName))
-                ? null : clientName;
+        // Names stored before TECH-48 may be in another form (NFD, two spaces, ’) than the entered one.
+        String storedName = PersonName.normalize(repository.clientName(businessId, clientId));
+        String bookedName = TextFold.fold(storedName).equals(TextFold.fold(clientName)) ? null : clientName;
         UUID id = UUID.randomUUID();
         repository.insert(businessId, id, clientId, service.id(), service.name(), service.durationMinutes(), service.priceAmount(),
                 startsAt, startsAt.plus(service.durationMinutes(), ChronoUnit.MINUTES), null, "online", bookedName, now);
