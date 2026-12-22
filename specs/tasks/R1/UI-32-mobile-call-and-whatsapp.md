@@ -12,7 +12,7 @@ Not in Figma. Appointment card: `docs/design/prototypes/mobile-r1/` (Home and Ca
 - Card (Home «Gözləyən qeydlər» list, Calendar week and month day lists): client with phone → «Zəng et» + «Mesaj» icon buttons; client without phone → no buttons, card layout as before.
 - Detail sheet: next to the existing «Zəng et» a «Mesaj» button (same size); without phone → neither.
 - Statuses: `scheduled` → «Mesaj» with reminder text; `completed`, `no_show`, `cancelled` → «Mesaj» without text.
-- Launch failure (no handler for `https` — practically never): toast `error_generic`.
+- Launch failure (no handler for `https` — practically never): `error_generic`. On a screen: toast. Inside a bottom sheet (appointment detail, schedule conflicts sheet): an error line inside the sheet, because a snackbar is drawn under the open sheet (ACC-D1, `b2ac51e`; `ContactActions.onResult`).
 - Light/dark (D-21).
 
 ### Components

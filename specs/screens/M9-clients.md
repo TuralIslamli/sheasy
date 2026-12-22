@@ -10,7 +10,7 @@ States: list · search «ley» · no results («Heç nə tapılmadı») · empty
 
 ## Client card
 
-App bar: back + edit icon (44). Centre: avatar lg, name `titleXl`, phone, «Zəng et» (`btn sm`, `tel:`) or «+ Nömrə əlavə et» when there is no phone. Three stat tiles: Vizit · Ümumi məbləğ · Növbəti qeyd. «Qeydlər» card + «Redaktə et». «Tarixçə»: rows date/time, service · price, status pill; tap → appointment detail. Edit sheet: Ad, Telefon (+994, optional), Qeydlər (counter /1000); `err_client_phone_exists` under the phone.
+App bar: back + edit icon (44). Centre: avatar lg, name `titleXl`, phone, «Zəng et» (`btn sm`, `tel:`) or «+ Nömrə əlavə et» when there is no phone. Three stat tiles: Vizit · Ümumi məbləğ · Növbəti qeyd. «Şərh» card (`client_notes`, D-179) + «Redaktə et». «Tarixçə»: rows date/time, service · price, status pill; tap → appointment detail. Edit sheet: Ad, Telefon (+994, optional), Şərh (`client_notes`, counter /1000); `err_client_phone_exists` under the phone.
 
 | Key (proposed) | AZ | RU | EN |
 |---|---|---|---|
@@ -21,7 +21,7 @@ App bar: back + edit icon (44). Centre: avatar lg, name `titleXl`, phone, «Zən
 | `client_add_phone` | Nömrə əlavə et | Добавить номер | Add number |
 | `client_history` | Tarixçə | История | History |
 | `client_edit_title` | Müştərini redaktə et | Редактировать клиента | Edit client |
-| `client_notes_empty` | Qeyd yoxdur | Заметок нет | No notes |
+| `client_notes_empty` | Şərh yoxdur (D-179: «Qeyd yoxdur» stays the empty state of the Calendar) | Заметок нет | No notes |
 
 ## Security note (Leyla, CLIENT-01 review, 2026-12-02)
 

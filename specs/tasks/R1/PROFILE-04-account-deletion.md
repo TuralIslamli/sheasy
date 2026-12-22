@@ -65,7 +65,7 @@ App Store and Google Play require in-app account deletion for apps with account 
 - [ ] The fresh Apple refresh token from the Apple variant is never written to the DB or Redis.
 
 **API Contract**
-- [ ] `204` has no body; `202` validates against `OtpChallengeResponse`; request bodies of both variants validate against `DeleteAccountRequest` (OpenAPI 0.5.0); errors validate against `ErrorResponse`.
+- [ ] `204` has no body; `202` validates against `OtpChallengeResponse`; request bodies of both variants validate against `DeleteAccountRequest` (OpenAPI 0.9.0, the current contract); errors validate against `ErrorResponse`.
 
 ### 🔗 Endpoints in Scope
 | Method | Endpoint | Auth Required |

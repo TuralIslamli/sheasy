@@ -9,7 +9,7 @@ Bottom sheet over the Calendar (radius `2xl`, max height = screen − 56). Opene
 - **Contact row (UI-32, D-60, D-102)**, `space.3` under the head: two buttons of the **same size** in one row, gap `space.2`, each `Expanded` (half of the width), `btn secondary sm` (min height 44, `radius.md`, `bg.surfaceRaised`, label `labelLg` `text.primary`, icon `size.icon.md`):
   - «Zəng et» — Lucide `phone`, `tel:+994…`;
   - «Mesaj» — Lucide `message-circle`, `https://wa.me/…` with the reminder text for `scheduled` only, without text for `completed`, `no_show`, `cancelled` (UI-32 rule 3; D-102). No WhatsApp logo and no WhatsApp green (trademark, Sheasy palette); blue / neutral, not green (P-7, D-26).
-  - Semantics: «Zəng et: {client}», «Mesaj: {client}». Launch failure → toast `error_generic`.
+  - Semantics: «Zəng et: {client}», «Mesaj: {client}». Launch failure → error line `error_generic` inside the sheet (ACC-D1).
   - Client without phone → no phone line and **no contact row** (no disabled buttons); pills move up.
   - Shown in every status, including cancelled.
 - Pills: status (Gözlənilir = accent, Tamamlandı = success, Ləğv edildi = error, Gəlmədi = warning) + «Online». Line «Online adı: {name}» when `bookedName` exists.

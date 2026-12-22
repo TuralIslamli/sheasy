@@ -202,7 +202,7 @@ The break block uses the parts of «Ümumi fasilə» in «İş qrafiki» (`specs
 
 1. Bar + progress (step 3, Back → Name) — §2.
 2. Title `onb_hours_title`, subtitle `onb_hours_hint` — §2.
-3. **«İş günləri»** `onb_days_label` (`labelSm`, upper-case, `text.secondary`), `space.2`: 7 toggle chips 44 × 44 «Be Ça Çə Ca Cü Şə Ba», spread over the width, `radius.full`; selected = `accent.fill` + `text.onAccent`, not selected = `bg.surface` + 1 pt `border.strong`. Default Be–Şə. If the row is narrower than 7 × 44 = 308 pt (320 pt screens), the chips wrap to a second line, gap 6; they never shrink below 44.
+3. **«İş günləri»** `onb_days_label` (`labelSm`, upper-case, `text.secondary`), `space.2`: 7 day chips 44 × 44 «Be Ça Çə Ca Cü Şə Ba» (each tap selects or deselects the day), spread over the width, `radius.full`; selected = `accent.fill` + `text.onAccent`, not selected = `bg.surface` + 1 pt `border.strong`. Default Be–Şə. If the row is narrower than 7 × 44 = 308 pt (320 pt screens), the chips wrap to a second line, gap 6; they never shrink below 44.
 4. `space.5` (20): **«Saatlar»** `onb_hours_label`, `space.2`: two select fields «Başlama» / «Bitmə» (`onb_hours_start` / `onb_hours_end`), min height 56, flex 1, dash between; caption + value `titleSm`. Default 10:00 – 19:00. Tap → time wheel (15-minute step, 00–23 h) under the pair; the active field has `border.focus`.
 5. `space.5`: **«Ümumi fasilə» card** — §5.2.
 6. `space.5`: info banner `onb_hours_later` (`status.infoSubtle`, info icon, `bodySm`).
@@ -268,7 +268,7 @@ Server `400 WORKING_HOURS_INVALID` with `reason` `break_outside_hours` / `break_
 
 - Break switch: one node, role switch, label «Ümumi fasilə», on / off. The plate is decorative.
 - Break fields are read with the block name: «Ümumi fasilə, başlama 13:00» — otherwise the screen has two «Başlama». Hours fields: «Saatlar, başlama 10:00».
-- Day chips: toggle with the full weekday name (`Bazar ertəsi` …).
+- Day chips: each chip is one semantics node, like the sector chip: `button: true`, `enabled: true`, `selected: true/false`, a tap action, label = the full weekday name in the app language (`weekday_full_names`: «Bazar ertəsi» … «Bazar»; RU «Понедельник» …; EN «Monday» …). No toggled (switch) state: iOS reads a `toggled` node as a switch and calls it unavailable without `enabled` (TECH-64 M-14, MAC-02). While the step is saving, the chips are disabled (`enabled: false`, no tap action).
 - Errors: icon + text + border, not colour only; announced once when they appear.
 - Focus order: days → hours → break switch → break fields → banner → «Saxla» → «Keç».
 

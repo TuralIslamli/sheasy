@@ -1,6 +1,6 @@
 ## 🎫 TASK: [FB-14] Вход: подсказка формата e-mail и причина, почему «Kodu göndər» неактивна
 
-Статус: черновик спеки для Nigar · Автор: Sergei · 22.12.2026
+Статус: реализовано в сборке приёмки (пакет 2, D-169) · Автор: Sergei · 22.12.2026; уточнено D-165, хвосты — TECH-64 M-12 (D-183); обновлено 23.12.2026 (DOC-04)
 Источник: замечание Tural №1 на приёмке 22.12.2026.
 Исполнители (предложение): mobile **Yuri** (ревью Ivan) · дизайн **Aleksandra** (правка состояния поля в A2) · QA **Idrak**.
 Сложность: mobile **S**, backend **нет**.
@@ -22,16 +22,16 @@ OpenAPI: без изменений (`POST /v1/auth/email/start`, release-1 §6.2
 
 ### Business Rules
 
-1. Под полем всегда есть строка-подсказка (`labelSm`, 2 строки максимум). Placeholder в пустом поле: `aynur@gmail.com` (`email_placeholder`).
+1. Под полем всегда есть строка-подсказка (`labelSm`). Она не обрезается и переносится на столько строк, сколько нужно (A2-sign-in §10; ограничение «2 строки» снято, D-165). Placeholder в пустом поле: `aynur@gmail.com` (`email_placeholder`).
 2. Локальная проверка = нормализация release-1 §6.2 rule 1 (trim, нижний регистр) + причины ниже. Проверки идут по порядку, показывается **первая** не пройденная:
 
    | # | Условие (после trim) | Ключ подсказки |
    |---|---|---|
    | 1 | пусто | `email_need_input` |
-   | 2 | есть символ вне `a–z A–Z 0–9 . _ % + - @` (пробел, `ə`, `ş`, кириллица…) | `email_bad_char` с этим символом (пробел — словом `email_char_space`) |
+   | 2 | есть символ вне `a–z A–Z 0–9 . _ % + - @` (пробел, `ə`, `ş`, кириллица…) | `email_bad_char` с этим символом (пробел — словом `email_char_space`); невидимый символ (категория `Cf`, `Cc`, `Mn`, `Me` или U+115F, U+1160, U+3164, U+FFA0, U+2800) → `email_bad_char_invisible` без самого символа (D-183, TECH-64 M-12) |
    | 3 | нет `@` | `email_need_at` |
    | 4 | больше одного `@` | `email_one_at` |
-   | 5 | пусто до `@` или длина до `@` > 64 | `email_need_name` |
+   | 5 | пусто до `@` → `email_need_name`; длина до `@` > 64 → `email_too_long` (D-165) | `email_need_name` / `email_too_long` |
    | 6 | после `@` нет точки, или после последней точки меньше 2 латинских букв | `email_need_domain` |
    | 7 | длина > 254 | `email_too_long` |
    | 8 | не совпадает с regex release-1 §6.2 rule 1 (например, `aynur@gmail..com`) | `err_email_invalid` |
@@ -63,6 +63,8 @@ OpenAPI: без изменений (`POST /v1/auth/email/start`, release-1 §6.2
 | `aynur@gmaıl.com` | `email_bad_char` «ı» |
 | `aynur@@gmail.com` | `email_one_at` |
 | `@gmail.com` | `email_need_name` |
+| 65 букв `a` + `@gmail.com` | `email_too_long` (D-165) |
+| `aynur` + U+200B + `@gmail.com` | `email_bad_char_invisible`, символа в подсказке нет (D-183) |
 | `aynur@gmail..com` | `err_email_invalid` |
 
 ### ⚠️ Discrepancies / Open Questions
@@ -87,6 +89,8 @@ OpenAPI: без изменений (`POST /v1/auth/email/start`, release-1 §6.2
 ### Definition of Done
 
 `flutter analyze` без ошибок; unit-тест функции причины по таблице Edge cases; widget-тесты нейтрального/ошибочного вида и тапа по неактивной кнопке; golden поля в трёх видах (нейтральный, ошибка, валидный), light + dark; AZ/RU/EN.
+
+Состояние 23.12.2026 (по коду кандидата 4, `b7e79de`): golden поля в трёх видах добавлен в TECH-64 M-12 (`f6ebbcc`) — `test/features/auth/email_hint_golden_test.dart`, 6 снимков: нейтральный, ошибка, верный адрес, светлая и тёмная тема. Эталонов в репозитории нет: их снимают на macOS (MAC-01). Golden-тесты в CI не запускаются.
 
 ### 🔗 Endpoints in Scope
 
@@ -118,4 +122,5 @@ UI-21 (экран входа) — в `main`.
 | `email_need_name` | @ işarəsindən əvvəl adı yazın | Введите имя перед @ | Enter the name before @ |
 | `email_need_domain` | @ işarəsindən sonra domeni yazın, məsələn: gmail.com | После @ введите домен, например: gmail.com | After @ enter the domain, e.g. gmail.com |
 | `email_too_long` | Ünvan çox uzundur | Адрес слишком длинный | The address is too long |
+| `email_bad_char_invisible` (новый, D-183; добавлен в TECH-64 M-12, `f6ebbcc`) | Ünvanda görünməyən simvol var. Silib yenidən yazın | В адресе есть невидимый символ. Сотрите и введите заново | The address has an invisible character. Delete it and type again |
 | `err_email_invalid` (без изменений) | E-poçt ünvanı düzgün deyil | Неверный адрес e-mail | The email address is not valid |
