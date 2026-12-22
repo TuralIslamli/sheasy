@@ -1248,7 +1248,7 @@ paths:
         - name: query
           in: query
           required: false
-          description: 1–60 chars. Substring of name (case-insensitive); if it contains ≥ 3 digits, also substring of phone digits. Contains PII — the query string of this endpoint is never written to access logs (D-48).
+          description: 1–60 chars. Substring of name, ignoring case and Azerbaijani letters (ə→e, ı/İ→i, ş→s, ç→c, ğ→g, ö→o, ü→u; D-70); if it contains ≥ 3 digits, also substring of phone digits. Contains PII — the query string of this endpoint is never written to access logs (D-48).
           schema:
             type: string
             minLength: 1

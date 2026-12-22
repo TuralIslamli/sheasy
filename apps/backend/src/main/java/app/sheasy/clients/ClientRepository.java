@@ -51,8 +51,9 @@ class ClientRepository {
         StringBuilder where = new StringBuilder("c.business_id = ?");
         List<Object> filter = new ArrayList<>(List.of(businessId));
         if (query != null) {
-            // Rule 5: name substring, case-insensitive; phone substring only when at least 3 digits remain after dropping one leading 0.
-            where.append(" AND (c.name ILIKE ? ESCAPE '\\'");
+            // Rule 5: name substring, case- and AZ-diacritics-insensitive (D-70, az_fold in V6); phone substring only when at
+            // least 3 digits remain after dropping one leading 0.
+            where.append(" AND (az_fold(c.name) LIKE az_fold(?) ESCAPE '\\'");
             filter.add("%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
             // D-71: a leading 0 is the national trunk prefix (055 111 22 33), the stored number has +994 instead.
             String digits = query.replaceAll("[^0-9]", "").replaceFirst("^0", "");
@@ -68,7 +69,7 @@ class ClientRepository {
         args.add(size);
         args.add((long) page * size);
         List<ClientView> items = jdbc.query(SELECT + "WHERE " + where
-                + " ORDER BY c.last_activity_at DESC, c.name, c.id LIMIT ? OFFSET ?", CLIENT, args.toArray());
+                + " ORDER BY c.last_activity_at DESC, c.name COLLATE az, c.id LIMIT ? OFFSET ?", CLIENT, args.toArray());
         return new Paged<>(items, page, size, total);
     }
 
