@@ -1,84 +1,113 @@
 # W1 — Public booking page `sheasy.az/<slug>`
 
-> **Решение D-53 (29.11.2026): реализуем вариант B** — `docs/design/prototypes/booking-page/variant-b.html` (3 шага, автопереход).
+Status: implemented (UI-10, FB-08, TECH-39) · Authors: Aleksandra (design), Fidan (update 22.12.2026)
+Tasks: UI-10, FB-08, TECH-39 · Decisions: D-31, D-33, D-34, D-43, D-44, D-47, D-48, D-53, D-108
+**Visual source:** prototype `docs/design/prototypes/booking-page-fb08/index.html` (screen «После», accepted by Tural for FB-08). Older prototypes `docs/design/prototypes/booking-page/variant-a.html` / `variant-b.html` are history only. Not in Figma.
+**Code:** `apps/web/src/components/booking/*`, `apps/web/src/components/LocaleSwitch.tsx`, `apps/web/src/lib/format.ts`.
+This file is the screen spec that UI-10 calls `specs/web-pages/master-public-page.md`.
 
-Status: draft, awaiting choice of variant (Nigar → Tural) · Author: Aleksandra · 29.11.2026
-Task: UI-10 (Fidan) · Decisions: D-31, D-33, D-34, D-43, D-44, D-47, D-48
-**Source: prototype `docs/design/prototypes/booking-page/variant-b.html` (recommended), alternative `variant-a.html`.** Not in Figma.
-This file is the screen spec that UI-10 calls `specs/web-pages/master-public-page.md`. That file is outside my write area. Nigar/Sergei should point it here or replace it.
+## Flow
 
-## Variants
+Three short steps (D-53, variant B) plus a confirmation screen:
 
-| | A — one page | B — 3 short steps, auto-advance (recommended) |
-|---|---|---|
-| Flow | Sections 1 Xidmət → 2 Vaxt → 3 Məlumatlarınız open one after another on one scroll. A completed section collapses to a summary row with «Dəyiş». Sticky panel: summary + CTA | Step 1 services, step 2 date + time, step 3 details. Tapping a service or a time moves to the next step. There are no «Next» buttons. «n/3» counter. Back arrow (and browser back) = previous step |
-| Taps (happy path) | service 1 + time 1 + name + phone + consent 1 + submit 1 = 6 | same 6 |
-| Strengths | Everything visible, nothing hidden | One decision per screen, big targets, keyboard never covers the slots, simpler error recovery (slot taken → back to step 2) |
-| Weaknesses | Long page on 390 px; keyboard and sticky bar compete; scroll jumps when sections expand | One extra screen transition |
+1. **Xidmət seçin** — tap a service card → step 2.
+2. **Vaxt seçin** — tap a day, tap a time. The time is only **highlighted**; the client moves on with the sticky button **«Davam et»** (D-108, no auto-advance). A mis-tap costs nothing: the client taps another time.
+3. **Məlumatlarınız** — name, phone, consent → «Qeydiyyatı təsdiqlə».
+4. **Confirmation.**
 
-Recommendation: **B**. Fresha's online booking is also sequential: service → date and time → review → confirmation. B keeps the ≤ 30 s goal (D-34) with less scrolling. Browser history per step means the system back gesture works as expected.
+Happy path: service 1 + day 0–1 + time 1 + «Davam et» 1 + name + phone + consent 1 + submit 1 = 7 taps (the first day with free time is selected automatically).
 
-## Layout (B)
+### Step in the URL and Back
 
-Frame 390 × 844, mobile-first; desktop: same column, max width 480, centred. Browser chrome is drawn only for context.
-- **Top bar** (min 56): wordmark «Sheasy» (Bricolage 800, 20 px, `text.accent`) — steps 2–3 replace it with back + avatar sm + master name; language switch AZ / RU / EN (3 × 44, selected = `accent.fill`).
-- **Master block** (step 1): initials avatar lg (`bg.accentSubtle`), `displayName` (`titleXl`), sectors joined «·» (`bodyMd` secondary). No photo, reviews or map (D-34).
-- **Step 1 «Xidmət seçin»**: one card per active service (min 64): name `titleSm`, «45 dəq · 30 ₼» `bodySm` secondary, chevron. Whole card = button.
-- **Step 2 «Vaxt seçin»**: selected service card with «Dəyiş». Month label. Date strip: 48 × 64 tiles, 30 days, horizontal scroll, first tile «Bu gün». Disabled dates (no slots for any reason: days off, breaks, non-working, full) = `text.tertiary` + strike-through, no reason shown (D-43). Default selection = first date with slots. Day title «1 dekabr, çərşənbə axşamı» then time chips grid 4 columns (chip 44 high, `labelLg`). If the device time zone ≠ Asia/Baku: pill «Bakı vaxtı ilə» next to the title.
-- **Step 3 «Məlumatlarınız»**: summary card (`surfaceRaised`): service · price, date · time · duration, «Dəyiş» → step 2. Fields «Adınız» (`autocomplete=name`) and «Telefon nömrəsi» with fixed «+994» prefix, mask `XX XXX-XX-XX`, `inputmode=tel`. Consent checkbox (not pre-ticked), text `consent` with link «Məxfilik siyasəti» (inline link, WCAG 2.5.8 exception). Turnstile slot 300 × 65 only when `captchaRequired=true`. Honeypot `website` off-screen (not drawn). Sticky CTA «Qeydiyyatı təsdiqlə» (56) above the browser bar.
-- **Confirmation**: success circle 72 (`status.successSubtle` / `status.success`; green = success, D-26), «Qeydiyyatınız təsdiqləndi» (`titleXl`), «Sizi gözləyirik, {name}!». Details card: Usta, Xidmət, Tarix, Vaxt, Qiymət. Card «Ustanın nömrəsi» with the phone (`titleMd`) + «Zəng et» (`tel:` link styled as button) + hint `call_to_change`. No cancel or reschedule control anywhere (D-44).
-- **Footer**: «Online qeyd: Sheasy» + «Məxfilik siyasəti» (44 high).
+- The step lives in the query string: `/<locale>/<slug>` = step 1, `?step=2`, `?step=3`. Moving forward pushes a history entry (`history.pushState`), so the browser Back button and the iOS swipe go to the previous step **without reloading the page** and without a server request (D-108).
+- Back from step 3 returns to step 2 with the service, day and highlighted time kept; Back from step 2 returns to step 1.
+- The back arrow in the header, «Dəyiş» on the service chip (step 2) and «Dəyiş» on the summary card (step 3) all do the same as browser Back.
+- The shown step is capped by what is selected: `?step=3` without a service and a time shows step 2 or step 1. Such a stale `?step=` is replaced (not pushed) on the next move, so Back never lands on a step that cannot be shown.
+- After `SLOT_UNAVAILABLE` on submit the page goes back to step 2 (history Back), clears the taken time and reloads the slots.
 
-Variant A uses the same components: numbered section headers (28 px circle, `accent.fill` with ✓ when done), the service list with a radio indicator, and a sticky panel «Manikür · 1 dek, 12:00 · 30 ₼» + CTA.
+### Language switch keeps progress (TECH-39)
 
-## States (all in the prototype, `?state=`)
+- AZ / RU / EN in the header switches the language on any step and keeps the client where they were: same step, same service, same day and highlighted time.
+- How: the switch keeps the query string (`/az/<slug>?step=2` → `/ru/<slug>?step=2`) and replaces the current history entry. The selection (service id, slot `startsAt` + `localTime`, date) is kept in `sessionStorage` under `sheasy:booking:<slug>` and restored before paint after the page remounts in the new language. A reload of the same tab restores it too.
+- Stored: no personal data — no name, no phone, no consent. Name and phone typed on step 3 are **not** kept across a language switch; the client types them again.
+- A stored time on a date before today (Baku) is ignored. A stored service that the master has removed is ignored (step 1). The entry is removed after a successful booking. If `sessionStorage` is unavailable (some private modes) the page works as before, only without keeping progress across a language switch.
+- History: each entry keeps the language it was shown in. Back after a switch shows the previous step in the language that step was last seen in.
+
+## Layout
+
+Frame 390 × 844, mobile-first; desktop: same column, max width 480, centred. Light theme by default, dark via `prefers-color-scheme: dark`, no toggle. Colours, type and spacing only from `packages/design-tokens`.
+
+- **Step 1 header** (min 56): wordmark «Sheasy» (`text.accent`) + language switch. Master block: initials avatar 64 (`bg.accentSubtle`), `displayName` (24 bold), sectors joined «·» (secondary). No photo, reviews or map (D-34). 3-segment progress bar (segment 1 filled).
+- **Steps 2–3 header**: sticky, compact (min 56): back arrow (44 × 44), initials avatar 36, master name, «Addım n / 3», language switch; 3-segment progress bar below (segments ≤ n filled, decorative, `aria-hidden`).
+- **Language switch**: three buttons AZ / RU / EN, each 44 × 44, selected = `accent.fill`; the choice is also saved in the `NEXT_LOCALE` cookie.
+- **Step 1 «Xidmət seçin»**: one card per active service, min 76 high: name, «45 dəq», price on the right, chevron. Whole card = button.
+- **Step 2 «Vaxt seçin»**:
+  - Selected service as a flat chip (`surfaceRaised`): name, «duration · price», «Dəyiş».
+  - Title row: «Vaxt seçin» + month range of the 30-day horizon («dekabr – yanvar 2027»); pill «Bakı vaxtı ilə» when the device time zone is not Asia/Baku.
+  - **Day ribbon**: 31 tiles (today + 30 days), each 60 × 76, horizontal scroll with snap. Tile: «Bu gün» / «Sabah» / short weekday, day number, green dot when the day has free time. A day without free time (day off, full, break — no reason shown, D-43) is dashed, `text.tertiary`, label «Bağlı», disabled. Selected day = `accent.fill`. Default selection: the restored day (TECH-39) or else the first day with free time. Slots load in 7-day windows; tapping a day outside the loaded range loads its window.
+  - Day title «22 dekabr, çərşənbə axşamı».
+  - **Times grouped** Səhər (before 12:00) / Gündüz (12:00–16:59) / Axşam (17:00 and later), Baku time. Each group: icon + name + «n vaxt», then one horizontal row of chips with snap and an edge fade. Chip 48 high, min 84 wide. Empty groups are hidden. Selected time = `accent.fill` + halo ring.
+  - **Sticky action bar** above the browser chrome: summary «27 dekabr, bazar · 11:00» + price, then the 56 px button «Davam et». Without a selected time the button is disabled and the hint «Yuxarıdan uyğun vaxtı seçin» is shown under it.
+- **Step 3 «Məlumatlarınız»**: summary chip (`surfaceRaised`): «service · price», «date · time · duration», «Dəyiş» → step 2. Fields «Adınız» (`autocomplete=name`) and «Telefon nömrəsi» with fixed «+994» prefix, mask `XX XXX-XX-XX`, `inputmode=tel`. Consent checkbox (not pre-ticked, D-48) with inline link «Məxfilik siyasəti». Turnstile 300 × 65 only when `captchaRequired=true`. Honeypot `website` off-screen. Sticky action bar: summary «date · time» + price, 56 px button «Qeydiyyatı təsdiqlə»; while the form is not valid the button is disabled and the hint «Telefon nömrəsini yazın və razılığı qeyd edin» is shown.
+- **Confirmation**: success circle 72 (`status.successSubtle` / `status.success`, D-26), «Qeydiyyatınız təsdiqləndi», «Sizi gözləyirik, {name}!». Details card: Usta, Xidmət, Tarix, Vaxt, Qiymət. Card «Ustanın nömrəsi» with the phone + «Zəng et» (`tel:` link styled as a button) + hint `call_to_change`. No cancel or reschedule control (D-44).
+- **Footer** (step 1 and confirmation): «Online qeyd: Sheasy» + «Məxfilik siyasəti» (44 high).
+- **Pressed state**: everything tappable scales to .97 with a raised background; the CTA uses `accent.fillPressed`.
+
+## Dates and times
+
+- All dates are Asia/Baku calendar dates; times are the `localTime` the API returns. No conversion through the device time zone.
+- AZ month and weekday names come from our own table in `apps/web/src/lib/format.ts`, not from `Intl` (Chrome and Android Chrome ship no `az` locale data and show «M12 22, Tue»). The strings are the same as full-ICU `az-AZ` (Node, Safari): «22 dekabr, çərşənbə axşamı», short weekdays «B., B.E., Ç.A., Ç., C.A., C., Ş.». RU and EN use `Intl`.
+- Money: «30 ₼», «70,50 ₼».
+
+## States
 
 | State | What the client sees |
 |---|---|
 | services (default) | Step 1 |
-| time | Step 2 with slots |
-| slotsloading | 12 skeleton chips |
-| dayempty | Card `no_slots_day` + button «Növbəti boş gün: {date}» (jumps to it) |
-| horizon | All dates disabled + card `no_slots_horizon` + «Başqa xidmət seçin» (a shorter service may still fit); no reason |
+| slots loading | Skeleton: three groups of 4 chips |
+| time | Step 2, first day with free time selected, «Davam et» disabled + hint |
+| time selected | Chip highlighted, summary in the action bar, «Davam et» enabled |
+| day empty | Card `no_slots_day` under the ribbon |
+| horizon empty | No ribbon; card `no_slots_horizon` + «Başqa xidmət seçin» (→ step 1); no reason |
+| slots error | Banner `error_generic` + «Yenidən cəhd et» |
 | tz | Pill `baku_time` |
-| slottaken | Toast `slot_taken` (top), grid refreshed without the taken time; B returns to step 2 |
-| formempty / invalid / form | CTA disabled until valid; inline errors `err_name`, `err_phone`, `err_consent`; checkbox border `status.error` |
+| slot taken | Toast `slot_taken` (top, 5 s), back to step 2, times reloaded, no time selected |
+| form invalid | CTA disabled + hint; inline errors `err_name`, `err_phone`, `err_consent` |
 | submitting | CTA spinner, inputs disabled |
-| captcha / captchafail | Turnstile slot; banner `captcha_failed`, form values kept |
-| limit | Banner `limit_generic` (one text for every limit, D-48), CTA disabled |
+| captcha / captcha failed | Turnstile; banner `captcha_failed`, form values kept |
+| limit | Banner `limit_generic` (one text for every limit, D-48) |
 | network | Banner `error_generic`, CTA label «Yenidən cəhd et» (same Idempotency-Key) |
 | confirmed | Confirmation |
 | unavailable | Master block + card `unavailable`, no form |
-| notfound | HTTP 404 page: wordmark, `not_found` + hint (new text below) |
+| not found | HTTP 404 page: wordmark, `not_found` + hint |
 
-## Theme
+## Texts (AZ / RU / EN)
 
-UI-10: web is light in R1. The prototype has both themes from the same tokens. Recommendation: light by default, dark only through `prefers-color-scheme: dark`, with no toggle on the page. Cost: low (tokens exist). Risk: none for contrast (both checked). Nigar decides; it is not a product question.
-
-## Texts
-
-All keys from UI-10 «Localization». New texts proposed here:
-
-| Key (proposed) | AZ | RU | EN |
+| Key | AZ | RU | EN |
 |---|---|---|---|
-| `step_details` | Məlumatlarınız | Ваши данные | Your details |
-| `change` | Dəyiş | Изменить | Change |
-| `today_short` | Bu gün | Сегодня | Today |
-| `next_free_day` | Növbəti boş gün: {date} | Ближайший свободный день: {date} | Next free day: {date} |
-| `choose_other_service` | Başqa xidmət seçin | Выберите другую услугу | Choose another service |
-| `retry` | Yenidən cəhd et | Повторить | Try again |
-| `confirmed_sub` | Sizi gözləyirik, {name}! | Ждём вас, {name}! | See you soon, {name}! |
-| `conf_master` / `conf_service` / `conf_date` / `conf_time` / `conf_price` | Usta / Xidmət / Tarix / Vaxt / Qiymət | Мастер / Услуга / Дата / Время / Цена | Master / Service / Date / Time / Price |
-| `master_phone` | Ustanın nömrəsi | Номер мастера | Master's number |
-| `call` | Zəng et | Позвонить | Call |
-| `not_found_hint` | Linki yoxlayın və ya ustadan yenisini istəyin | Проверьте ссылку или попросите у мастера новую | Check the link or ask the master for a new one |
-| `powered_by` | Online qeyd: Sheasy | Онлайн-запись: Sheasy | Online booking: Sheasy |
+| `steps.choose_service` | Xidmət seçin | Выберите услугу | Choose a service |
+| `steps.choose_time` | Vaxt seçin | Выберите время | Choose a time |
+| `steps.step_details` | Məlumatlarınız | Ваши данные | Your details |
+| `steps.counter` | Addım {step} / 3 | Шаг {step} / 3 | Step {step} / 3 |
+| `steps.change` | Dəyiş | Изменить | Change |
+| `steps.continue` | Davam et | Продолжить | Continue |
+| `steps.hint_pick_time` | Yuxarıdan uyğun vaxtı seçin | Выберите подходящее время выше | Pick a suitable time above |
+| `time.today_short` / `time.tomorrow` / `time.closed` | Bu gün / Sabah / Bağlı | see `messages/ru.json` | see `messages/en.json` |
+| `time.morning` / `afternoon` / `evening` | Səhər / Gündüz / Axşam | see `messages/ru.json` | see `messages/en.json` |
+| `time.slots_count` | {count} vaxt | see `messages/ru.json` | see `messages/en.json` |
+| `form.cta` | Qeydiyyatı təsdiqlə | see `messages/ru.json` | see `messages/en.json` |
+| `form.hint_phone_consent` | Telefon nömrəsini yazın və razılığı qeyd edin | see `messages/ru.json` | see `messages/en.json` |
+
+The full and current list of texts is `apps/web/messages/{az,ru,en}.json`; that file wins over this table.
 
 ## Accessibility
 
-Checked in headless Chromium (light + dark): touch targets ≥ 44 and text contrast AA, 0 failures. The date strip and time grid are `listbox`/`option` with `aria-selected`. Disabled dates carry the label «…, boş vaxt yoxdur». Focus moves to the step title after auto-advance (to implement). Errors are announced via `aria-live`. Lighthouse targets are in UI-10.
+- Touch targets ≥ 44 × 44 (language buttons, back arrow, «Dəyiş», day tiles 60 × 76, time chips 48 high, CTA 56). Text contrast WCAG AA in both themes.
+- Day ribbon and each time group are `listbox` / `option` with `aria-selected`; disabled days carry «…, Bu gün üçün boş vaxt yoxdur» in the label. The progress bar is decorative; «Addım n / 3» carries the text.
+- Errors and hints are announced via `aria-live`.
+- Known gap: focus is not moved to the step title after a step change yet.
+- Lighthouse targets (mobile): Performance ≥ 90, Accessibility ≥ 95, SEO ≥ 95.
 
-## 💡 Suggestions (not in UI-10, for Tural via Nigar)
+## 💡 Suggestions (not in scope, for Tural via Nigar)
 
 1. «Təqvimə əlavə et» (.ics download) on the confirmation. Low cost, no server change. Fewer no-shows.
-2. Group time chips by «Səhər / Günorta / Axşam» when a day has > 12 slots.
