@@ -33,7 +33,8 @@ jobs:
           cache: true
 
       - run: flutter --version
-      - run: flutter pub get
+      # MOB-08: CI resolves exactly what pubspec.lock says.
+      - run: flutter pub get --enforce-lockfile
       - run: flutter gen-l10n
       - name: Code generation (freezed, json_serializable)
         run: dart run build_runner build --delete-conflicting-outputs
@@ -75,8 +76,56 @@ jobs:
           files=$(find test -name '*_test.dart' ! -name '*_golden_test.dart')
           flutter test $files
 
+  # MOB-07: Android release APK on Linux (debug-signed, no secrets) and the
+  # manifest that actually ships: no backup, no READ_CONTACTS, right app ids.
+  android-release:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      # Gradle 8.14 can't run on the runner's default JDK 25
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.38.x
+          cache: true
+      - run: flutter pub get --enforce-lockfile
+      - run: flutter gen-l10n
+      - run: dart run build_runner build --delete-conflicting-outputs
+      - run: flutter build apk --release
+      - run: flutter build apk --debug
+      - name: Release manifest and app ids
+        run: |
+          aapt2=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)aapt2
+          rel=build/app/outputs/flutter-apk/app-release.apk
+          dbg=build/app/outputs/flutter-apk/app-debug.apk
+          "$aapt2" dump badging "$rel" | grep -q "^package: name='az.sheasy.app' "
+          "$aapt2" dump badging "$rel" | grep -q "^application-label:'Sheasy'"
+          "$aapt2" dump badging "$dbg" | grep -q "^package: name='az.sheasy.app.dev' "
+          "$aapt2" dump badging "$dbg" | grep -q "^application-label:'Sheasy Dev'"
+          perms=$("$aapt2" dump permissions "$rel"); echo "$perms"
+          # Allowlist: a new permission from a plugin must be added here on purpose (Leyla, MOB-07; FB-06 AC-S1: no READ_CONTACTS)
+          actual=$(echo "$perms" | sed -n "s/^uses-permission: name='\(.*\)'.*/\1/p" | sort)
+          expected=$(printf '%s\n' android.permission.INTERNET az.sheasy.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION | sort)
+          if [ "$actual" != "$expected" ]; then echo "Unexpected permissions:"; diff <(echo "$expected") <(echo "$actual"); exit 1; fi
+          manifest=$("$aapt2" dump xmltree --file AndroidManifest.xml "$rel")
+          echo "$manifest" | grep -q 'allowBackup(0x[0-9a-f]*)=false'
+          echo "$manifest" | grep -q 'dataExtractionRules'
+          echo "$manifest" | grep -q 'networkSecurityConfig'
+          if echo "$manifest" | grep -q 'usesCleartextTraffic.*=true'; then echo "usesCleartextTraffic in release"; exit 1; fi
+          # Cleartext is allowed only by the debug source set.
+          if grep -q 'cleartextTrafficPermitted="true"' android/app/src/main/res/xml/network_security_config.xml; then
+            echo "cleartext in the main network_security_config"; exit 1
+          fi
+
   # UI-20 / F-11: a release build made with USE_MOCKS=true must not contain the
-  # mock adapter. iOS only: the repo has no Android platform project yet.
+  # mock adapter. iOS only for now (Android: separate check, not yet added).
   release-no-mocks:
     # macOS minutes cost 10x on a private repo (D-99): run on main and on manual dispatch only, not on every PR.
     if: github.event_name != 'pull_request'
@@ -91,7 +140,7 @@ jobs:
           channel: stable
           flutter-version: 3.38.x
           cache: true
-      - run: flutter pub get
+      - run: flutter pub get --enforce-lockfile
       - run: flutter gen-l10n
       - run: dart run build_runner build --delete-conflicting-outputs
       - name: iOS release build with USE_MOCKS=true
