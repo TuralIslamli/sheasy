@@ -168,6 +168,21 @@ class ClearPhoneSupportTest extends SupportPortTestBase {
                 .contains("support_action action=clear_phone actor=tural ticket=2027-001 userId=" + user + " outcome=ok");
     }
 
+    /** QA (Idrak): a repeated confirm (a second paste of the same command) changes nothing and says why. */
+    @Test
+    void secondConfirmIsNoContactPhone() {
+        UUID user = masterWithPhone();
+        assertThat(support(path(user), body(PHONE, true)).status()).isEqualTo(200);
+        Object updatedAt = row(user).get("updated_at");
+
+        Http again = support(path(user), body(PHONE, true));
+
+        assertThat(again.status()).isEqualTo(409);
+        assertThat(again.code()).isEqualTo("NO_CONTACT_PHONE");
+        assertThat(row(user)).containsEntry("contact_phone", null).containsEntry("updated_at", updatedAt);
+        assertThat(outcomes(user)).containsExactly("ok", "NO_CONTACT_PHONE");
+    }
+
     private Http publicMaster(String slug) {
         return raw(apiPort, "GET", "/v1/public/masters/" + slug, Map.of("Host", "127.0.0.1:" + apiPort), null);
     }
