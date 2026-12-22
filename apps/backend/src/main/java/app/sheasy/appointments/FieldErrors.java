@@ -8,7 +8,7 @@ import java.util.List;
 import java.util.Map;
 import org.springframework.http.HttpStatus;
 
-/** Collects {@code {field, code}} entries of a {@code 400 VALIDATION_ERROR} (codes: required, too_short, too_long, pattern, min, max, enum, format). */
+/** Collects {@code {field, code}} entries of a {@code 400 VALIDATION_ERROR} (codes: required, too_short, too_long, pattern, min, max, enum, format, range_too_large). */
 public final class FieldErrors {
 
     private final List<Map<String, String>> fields = new ArrayList<>();

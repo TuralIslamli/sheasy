@@ -60,7 +60,7 @@ class OnlineBookingWriter {
 
     /**
      * @throws ApiException {@code 409 BOOKING_UNAVAILABLE}, {@code 404 SERVICE_NOT_FOUND}, {@code 409 SLOT_UNAVAILABLE}
-     * @throws BookingLimitReached L1, L2, L3, L5, L7
+     * @throws BookingLimitReached L1, L2, L3, L5, L7, future (TECH-44)
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public PublicBookingConfirmation create(UUID businessId, NewBooking booking, String phoneHash, String ipHash,
@@ -79,7 +79,8 @@ class OnlineBookingWriter {
         }
         OnlineBookingRepository.Counts counts = repository.counts(businessId, phoneHash, deviceHash, ipHash, now);
         String limit = counts.l1() >= L1 ? "L1" : counts.l2() >= L2 ? "L2" : counts.l3() >= L3 ? "L3"
-                : counts.l5() >= L5 ? "L5" : counts.l7() >= L7 ? "L7" : null;
+                : counts.l5() >= L5 ? "L5" : counts.l7() >= L7 ? "L7"
+                : appointments.futureLimitReached(businessId, now) ? "future" : null;
         if (limit != null) {
             throw new BookingLimitReached(limit);
         }
