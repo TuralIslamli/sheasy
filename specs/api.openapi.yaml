@@ -1,9 +1,9 @@
 openapi: 3.0.3
 info:
   title: Sheasy API
-  version: 0.7.0
+  version: 0.8.0
   description: |
-    Source-of-truth API contract for Sheasy. Version 0.7.0 = Release 1 (R1) scope, see `specs/release-1.md`. 0.6.0 (FB-09): sectors `fitness`, `yoga`, `pilates`. 0.7.0 (FB-05, D-107): `Service.publicVisible`; public booking uses only services with `isActive` and `publicVisible`.
+    Source-of-truth API contract for Sheasy. Version 0.8.0 = Release 1 (R1) scope, see `specs/release-1.md`. 0.6.0 (FB-09): sectors `fitness`, `yoga`, `pilates`. 0.7.0 (FB-05, D-107): `Service.publicVisible`; public booking uses only services with `isActive` and `publicVisible`. 0.8.0 (BOOK-03, D-95): `MasterProfile.onlineBookingCount`.
 
     Conventions:
     - All paths are prefixed with `/v1`. Base URL: `https://{API_DOMAIN}/v1` (see server variables). Domains (D-47): `{API_DOMAIN}` default `api.sheasy.az`, `{WEB_DOMAIN}` default `sheasy.az`; both are configuration (`API_DOMAIN`, `WEB_DOMAIN`), never hard-coded. `sheasy.com` redirects (308) to `sheasy.az`; there is no API on `sheasy.com`.
@@ -68,6 +68,11 @@ info:
     Changes vs 0.5.x (2026-12-22, FB-09, decision of Tural 22.12.2026):
     - `Sector` gained `fitness`, `yoga`, `pilates` (before `other`); `sectors` of `MasterProfile` and `UpdateProfileRequest` now `maxItems: 13`
       (was 10), i.e. every sector may be selected. Additive: clients built on 0.5.x must tolerate the new enum values in responses.
+
+    Changes vs 0.7.0 (2026-12-18, BOOK-03, D-95; additive, clients generated from 0.7.0 stay valid):
+    - `MasterProfile.onlineBookingCount` (required, integer ≥ 0): number of the business's appointments with `source = online`, any status
+      (cancelled included). Mobile hides the Home banner «Online qeyd linkinizi paylaşın» (D-54) when the value is > 0. Returned wherever
+      `MeResponse` is returned (`GET/PATCH /v1/me`, `PATCH /v1/me/profile`, `POST /v1/me/email/confirm`).
 servers:
   - url: https://{apiDomain}
     description: Environment API host. Paths already include `/v1`. Production `api.sheasy.az`; staging host is set in R1-06 (e.g. `api-stg.sheasy.az`); local `localhost:8080` uses `http`.
@@ -1941,7 +1946,7 @@ components:
     MasterProfile:
       type: object
       description: The master's business (D-59 — stored as `businesses`; the API keeps the one-master shape).
-      required: [displayName, contactPhone, sectors, slug, slugCustomized, publicUrl, timezone, bookingEnabled, bufferMinutes, onboardingCompletedAt]
+      required: [displayName, contactPhone, sectors, slug, slugCustomized, publicUrl, timezone, bookingEnabled, bufferMinutes, onboardingCompletedAt, onlineBookingCount]
       properties:
         displayName:
           type: string
@@ -1983,6 +1988,12 @@ components:
           type: string
           format: date-time
           nullable: true
+        onlineBookingCount:
+          type: integer
+          minimum: 0
+          description: |
+            Appointments of the business with `source = online`, any status (cancelled included; a deleted appointment is not counted).
+            Mobile hides the Home banner «Online qeyd linkinizi paylaşın» when > 0 (D-95). Computed, not stored.
     MeResponse:
       type: object
       required: [id, email, emailIsPrivateRelay, signInMethods, locale, subscriptionTier, createdAt, profile, bookingReadiness]

@@ -81,7 +81,8 @@ public class ProfileService {
     private MeView view(UUID userId, UUID businessId) {
         MeView.Account account = repository.findAccount(userId);
         MeView.Business business = repository.findBusiness(businessId);
-        return new MeView(account, repository.findSignInMethods(userId), business, missing(businessId, business));
+        return new MeView(account, repository.findSignInMethods(userId), business, missing(businessId, business),
+                repository.countOnlineBookings(businessId));
     }
 
     /** Fixed order: display_name, contact_phone, services, working_hours, booking_disabled (rule 8). */

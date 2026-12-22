@@ -450,6 +450,33 @@ class ProfileApiTest extends IntegrationTest {
         assertThat(jdbc.queryForObject("SELECT buffer_minutes FROM businesses WHERE id = ?", Integer.class, business)).isZero();
     }
 
+    // ───────────── BOOK-03: onlineBookingCount (D-95) ─────────────
+
+    void addAppointment(UUID businessId, String source, String status) {
+        UUID client = UUID.randomUUID();
+        jdbc.update("INSERT INTO clients (id, business_id, name) VALUES (?, ?, 'Leyla')", client, businessId);
+        jdbc.update("INSERT INTO appointments (id, business_id, client_id, service_name, duration_minutes, price_amount, starts_at, "
+                        + "ends_at, status, source) VALUES (?, ?, ?, 'Manikür', 60, 0, now(), now() + interval '60 minutes', ?, ?)",
+                UUID.randomUUID(), businessId, client, status, source);
+    }
+
+    @Test
+    void onlineBookingCountIsZeroForANewMaster() throws Exception {
+        assertThat(me().path("profile").path("onlineBookingCount").asLong()).isZero();
+    }
+
+    @Test
+    void onlineBookingCountCountsOnlyOwnOnlineAppointmentsOfAnyStatus() throws Exception {
+        UUID otherBusiness = createBusiness(createUser());
+        addAppointment(business, "manual", "scheduled");
+        addAppointment(business, "online", "scheduled");
+        addAppointment(business, "online", "cancelled");
+        addAppointment(otherBusiness, "online", "scheduled");
+
+        assertThat(me().path("profile").path("onlineBookingCount").asLong()).isEqualTo(2);
+        assertThat(ok(patchProfile("{\"bufferMinutes\":5}")).path("profile").path("onlineBookingCount").asLong()).isEqualTo(2);
+    }
+
     // ───────────── Security ─────────────
 
     @Test

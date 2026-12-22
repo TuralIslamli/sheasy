@@ -241,7 +241,7 @@ Indexes:
 - `(business_id, starts_at)` — calendar range and overlap checks.
 - `(business_id, starts_at) WHERE status <> 'cancelled'` — slot calculation and schedule conflicts.
 - `(client_id, starts_at DESC)` — client history.
-- `(business_id, created_at) WHERE source = 'online'` — daily limit L5.
+- `(business_id, created_at) WHERE source = 'online'` — daily limit L5; also serves `MasterProfile.onlineBookingCount` (count of `source = 'online'` rows of the business, any status; computed, not stored — BOOK-03, D-95).
 
 No DB exclusion constraint on overlap: manual appointments may overlap by design (`allowOverlap`). Online bookings are protected by the per-business lock + re-check.
 

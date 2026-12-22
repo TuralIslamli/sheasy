@@ -51,6 +51,7 @@ class MasterProfile with _$MasterProfile {
     required bool bookingEnabled,
     required int bufferMinutes,
     DateTime? onboardingCompletedAt,
+    @Default(0) int onlineBookingCount,
   }) = _MasterProfile;
 
   factory MasterProfile.fromJson(Map<String, dynamic> json) =>
