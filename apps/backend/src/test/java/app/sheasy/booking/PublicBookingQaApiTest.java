@@ -488,4 +488,20 @@ class PublicBookingQaApiTest extends BookingTestBase {
         }
         assertThat(count("SELECT count(*) FROM appointments WHERE business_id = ?", m.business())).isZero();
     }
+
+    /** Idrak (QA) AUD-02: the free client-name rule on the public page, at its edges. */
+    @Test
+    void anyVisibleClientNameIsBookedAndBadOnesAreNot() throws Exception {
+        Master m = master();
+        int hour = 10;
+        for (String name : List.of("Aysel 2", "Leyla (salon)", "\uD83D\uDC69\u200D\uD83D\uDC67",
+                "a".repeat(59) + "\uD83C\uDF38", "\uD83C\uDF38".repeat(60))) {
+            assertThat(created(book(m, body(m, "2026-12-02T" + hour++ + ":00", name, phone()))).path("clientName").asText()).isEqualTo(name);
+        }
+        for (String name : List.of("", "   ", "A", "\uD83C\uDF38", "\uD83C\uDF38".repeat(61), "Ay\u0007sel", "Ay\u2066sel")) {
+            JsonNode json = error(book(m, body(m, "2026-12-03T10:00", name, phone())), 400, "VALIDATION_ERROR");
+            assertThat(json.path("details").path("fields").findValuesAsText("field")).as(name).containsExactly("clientName");
+        }
+        assertThat(count("SELECT count(*) FROM appointments WHERE business_id = ?", m.business())).isEqualTo(5);
+    }
 }
