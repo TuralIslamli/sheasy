@@ -197,7 +197,7 @@ void main() {
     expect(
         tester
             .widget<FilledButton>(
-                find.widgetWithText(FilledButton, 'Saxla və davam et'))
+                find.widgetWithText(FilledButton, 'Ən azı birini seçin'))
             .onPressed,
         isNull,
         reason: 'no sector pre-selected');

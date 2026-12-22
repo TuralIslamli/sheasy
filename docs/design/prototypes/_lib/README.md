@@ -1,6 +1,6 @@
 # _lib — shared code for the R1 prototypes
 
-Used by `schedule/`, `booking-page/`, `mobile-r1/`. Same idea as `analytics/build.py`: every colour, size, radius and font comes from `packages/design-tokens/tokens.json` as CSS variables. Prototypes cannot drift from the tokens.
+Used by `schedule/`, `booking-page/`, `mobile-r1/`, `onboarding-sector/` (FB-03), `booking-page-fb08/` (FB-08). Same idea as `analytics/build.py`: every colour, size, radius and font comes from `packages/design-tokens/tokens.json` as CSS variables. Prototypes cannot drift from the tokens.
 
 | File | Purpose |
 |---|---|
