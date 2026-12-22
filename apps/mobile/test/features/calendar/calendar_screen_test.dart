@@ -10,6 +10,7 @@ import 'package:sheasy/features/calendar/presentation/widgets/calendar_empty_sta
 import 'package:sheasy/features/calendar/presentation/widgets/day_cell.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/day_summary.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/online_badge.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/status_tabs.dart';
 
 import 'appointments_harness.dart';
 
@@ -210,5 +211,45 @@ void main() {
         .hitTestable());
     expect(today.dayNumber, 27);
     expect(today.isSelected, isTrue);
+  });
+
+  testWidgets('«Gözlənilir» tab shows the count without a day total',
+      (tester) async {
+    final api = AppointmentsApi([
+      appt(
+          id: 'c',
+          startsAt: '2026-04-23T05:00:00Z',
+          endsAt: '2026-04-23T06:00:00Z',
+          status: 'completed',
+          priceAmount: '60.50'),
+      appt(
+          id: 's1',
+          startsAt: '2026-04-23T07:00:00Z',
+          endsAt: '2026-04-23T08:00:00Z',
+          priceAmount: '30.25'),
+      appt(
+          id: 's2',
+          startsAt: '2026-04-23T11:00:00Z',
+          endsAt: '2026-04-23T12:00:00Z',
+          priceAmount: '20.10'),
+    ]);
+    await pumpScreen(tester, api: api, home: CalendarScreen(clock: clock));
+
+    String meta() => tester
+        .widget<Text>(find.descendant(
+            of: find.byType(DaySummary), matching: find.textContaining('qeyd')))
+        .textSpan!
+        .toPlainText();
+
+    // «Hamısı»: every non-cancelled is counted, only the completed is money.
+    expect(meta(), endsWith('3 qeyd · 60,50\u00a0₼'));
+
+    await tester.tap(find.descendant(
+        of: find.byType(StatusTabs), matching: find.text('Gözlənilir')));
+    await tester.pumpAndSettle();
+
+    // «Gözlənilir»: the count stays, the total and its separator go.
+    expect(meta(), endsWith('2 qeyd'));
+    expect(meta(), isNot(contains('₼')));
   });
 }

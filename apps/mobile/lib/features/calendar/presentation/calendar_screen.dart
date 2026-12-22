@@ -249,8 +249,11 @@ class _CalendarBody extends StatelessWidget {
         .toList()
       ..sort((a, b) => a.startsAt.compareTo(b.startsAt));
 
-    // Day total: completed only, as on Home (audit №4/№7).
-    final sumLabel = sumMoney(earnedAmounts(dayAppointments));
+    // Day total: completed only, as on Home (audit №4/№7). The «Gözlənilir»
+    // tab lists no completed ones, so it shows no total instead of «0 ₼».
+    final sumLabel = filter == CalendarFilter.scheduled
+        ? null
+        : sumMoney(earnedAmounts(dayAppointments));
 
     return ListView(
       padding: const EdgeInsets.fromLTRB(20, 40, 20, 112),
