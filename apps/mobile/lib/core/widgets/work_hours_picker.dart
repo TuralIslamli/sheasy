@@ -408,7 +408,9 @@ class _DayChip extends StatelessWidget {
     final t = context.tokens;
     return Semantics(
       button: true,
-      toggled: selected,
+      // Not `toggled`: that is a switch, and the state must be «selected».
+      enabled: onTap != null,
+      selected: selected,
       label: semanticLabel,
       excludeSemantics: true,
       onTap: onTap,
