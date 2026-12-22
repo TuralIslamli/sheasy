@@ -55,12 +55,13 @@ class SessionNotifier extends StateNotifier<SessionStatus> {
   void signedIn() => state = SessionStatus.active;
 }
 
-/// True after a request failed without any response; false after any response.
+/// True after a request could not connect; false after any response. A timeout
+/// waiting for the answer changes nothing.
 final offlineProvider = StateProvider<bool>((ref) => false);
 
 /// Call in `build`: runs [reload] when the server answers again after
-/// [offlineProvider] was on. Reload only what failed: a reload that fails
-/// without a response turns the flag on again.
+/// [offlineProvider] was on. Reload only what failed: a reload that cannot
+/// connect turns the flag on again.
 void onBackOnline(WidgetRef ref, void Function() reload) =>
     ref.listen(offlineProvider, (was, offline) {
       if (was == true && !offline) reload();
