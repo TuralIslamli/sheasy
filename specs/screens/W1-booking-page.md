@@ -1,7 +1,8 @@
 # W1 — Public booking page `sheasy.az/<slug>`
 
 Status: implemented (UI-10, FB-08, TECH-39) · Authors: Aleksandra (design), Fidan (update 22.12.2026)
-Tasks: UI-10, FB-08, TECH-39 · Decisions: D-31, D-33, D-34, D-43, D-44, D-47, D-48, D-53, D-107, D-108
+Tasks: UI-10, FB-08, TECH-39, FB-15 · Decisions: D-31, D-33, D-34, D-43, D-44, D-47, D-48, D-53, D-107, D-108, D-125, D-139, D-140, D-141
+Updated 22.12.2026 by Sergei: the client name is required and may contain any visible characters; server-error mapping on submit (Tural's decisions 22.12.2026, FB-15, web PR #199); on this page a name with a link, `@` or a phone number is rejected (D-140). See «Form validation and server errors (step 3)».
 **Visual source:** prototype `docs/design/prototypes/booking-page-fb08/index.html` (screen «После», accepted by Tural for FB-08). Older prototypes `docs/design/prototypes/booking-page/variant-a.html` / `variant-b.html` are history only. Not in Figma.
 **Code:** `apps/web/src/components/booking/*`, `apps/web/src/components/LocaleSwitch.tsx`, `apps/web/src/lib/format.ts`.
 This file is the screen spec that UI-10 calls `specs/web-pages/master-public-page.md`.
@@ -72,7 +73,10 @@ Frame 390 × 844, mobile-first; desktop: same column, max width 480, centred. Li
 | slots error | Banner `error_generic` + «Yenidən cəhd et» |
 | tz | Pill `baku_time` |
 | slot taken | Toast `slot_taken` (top, 5 s), back to step 2, times reloaded, no time selected |
-| form invalid | CTA disabled + hint; inline errors `err_name`, `err_phone`, `err_consent` |
+| form invalid | CTA «Qeydiyyatı təsdiqlə» disabled + hint until the name (trimmed, 2–60 Unicode code points, any visible characters), the phone and the consent are valid. An inline error appears when the client leaves a field (or after a tap on the CTA): `err_name_required` (empty name), `err_name`, `err_phone`, `err_consent`; field and checkbox border `status.error`. Details: «Form validation and server errors (step 3)» |
+| field error (server) | `400 VALIDATION_ERROR` naming `clientName` / `clientPhone`, or `400 PHONE_NOT_ALLOWED`: error under that field, values kept, CTA disabled until the field is edited |
+| check fields | `400 VALIDATION_ERROR` naming no form field: banner `errors.check_fields`, values kept |
+| unavailable on submit | `409 BOOKING_UNAVAILABLE` on submit: banner `errors.unavailable`, CTA disabled, no retry |
 | submitting | CTA spinner, inputs disabled |
 | captcha / captcha failed | Turnstile; banner `captcha_failed`, form values kept |
 | limit | Banner `limit_generic` (one text for every limit, D-48) |
@@ -80,6 +84,42 @@ Frame 390 × 844, mobile-first; desktop: same column, max width 480, centred. Li
 | confirmed | Confirmation |
 | unavailable | Master block + card `unavailable`, no form |
 | not found | HTTP 404 page: wordmark, `not_found` + hint |
+
+## Form validation and server errors (step 3)
+
+Source: Tural's decisions 22.12.2026 (client name required; client names may contain any visible characters), D-139, D-140, D-141, FB-15, web PR #199 (branch `fix/AUD-01-booking-page`). The local checks are hints; the server decides (OpenAPI `CreatePublicBookingRequest`, release-1 §6.11 rule 9b and 9c).
+
+**Local checks**
+
+| Field | Valid when | Error under the field |
+|---|---|---|
+| «Adınız» (required: `required`, `aria-required="true"`) | after trim, 2–60 Unicode code points (an emoji = 1 code point, `Array.from(name.trim()).length`); any visible characters: letters, digits, brackets, emoji | empty → `err_name_required`; otherwise → `err_name` |
+| «Telefon nömrəsi» (required) | 9 digits after `+994`, mobile prefix (UI-10) | `err_phone` |
+| Consent checkbox | ticked | `err_consent` |
+
+1. The CTA «Qeydiyyatı təsdiqlə» is active only when all three are valid (and no server field error is pending, rule 4).
+2. An error appears under a field when the client leaves it (blur) or after a tap on the CTA; not while the client types in a field for the first time. Errors are announced to screen readers (`role="alert"`, as built in PR #199).
+3. Values are never cleared by an error.
+
+**Name rule of this page (D-140).** The name reaches the master's push and the text of the WhatsApp reminder, so on this page the server also rejects a name with a link (`://` or `www.`, any case), with `@`, or with a phone number: `400 VALIDATION_ERROR {field: clientName, code: format}`. A phone number is 7 or more decimal digits with only spaces or dashes between them: `\p{Nd}(?:[\s\p{Pd}]*\p{Nd}){6,}`. The check runs after NFKC (full-width «＠», «ｗｗｗ．», «７» count) and only when the name passed the base rule. Dots, brackets, colons and letters break the digit sequence:
+- rejected: «Leyla 050 123 45 67», «Leyla 050-123-45-67», «(050) 123-45-67» (the part `123-45-67` has 7 digits), «Aysel 1234567»;
+- allowed: «Leyla 15.30-16.00», «Aysel 12 34 56», «Leyla (3-cü mərtəbə) 2».
+
+The page does not block these names locally: the CTA stays active and the server answer is shown under the field (rule 6). The master's app allows such names.
+
+**Server answers to `POST /v1/public/masters/{slug}/bookings`**
+
+| Answer | What the client sees | `Idempotency-Key` |
+|---|---|---|
+| `409 BOOKING_UNAVAILABLE` (the master switched booking off or is not ready) | Banner `errors.unavailable`; CTA disabled; no retry button | not used again |
+| `400 VALIDATION_ERROR`, `details.fields[].field` contains `clientName` and/or `clientPhone` | Error under that field: `clientName` → `err_name_format` or `err_name` (rule 6), `clientPhone` → `err_phone`; values kept | new key for the next attempt |
+| `400 VALIDATION_ERROR` without `clientName` / `clientPhone` in `details.fields` | Banner `errors.check_fields`; values kept | new key |
+| `400 PHONE_NOT_ALLOWED` | Error under the phone field `err_phone` | new key |
+| `409 SLOT_UNAVAILABLE`, `429 BOOKING_LIMIT_REACHED`, `400 CAPTCHA_INVALID`, network / 5xx | Unchanged: states «slot taken», «limit», «captcha failed», «network» (D-125 for an attempt without an answer) | as in D-125 |
+
+4. A server field error (rows 2 and 4) keeps the CTA disabled until the client edits that field; editing removes the error.
+5. `details.fields` is read as an array of `{field, code}`; anything else is treated as «no field» (row 3).
+6. `clientName` with `code: format` → `err_name_format` when the page finds a link, `@` or a phone number in the entered name: the same check as the server, after NFKC, `/:\/\/|www\.|@|\p{Nd}(?:[\s\p{Pd}]*\p{Nd}){6,}/iu` (PR #199 `hasContactInName`). Any other `format` (an invisible character, stacked combining marks), `too_short`, `too_long` → `err_name`.
 
 ## Texts (AZ / RU / EN)
 
@@ -97,6 +137,11 @@ Frame 390 × 844, mobile-first; desktop: same column, max width 480, centred. Li
 | `time.slots_count` | {count} vaxt | see `messages/ru.json` | see `messages/en.json` |
 | `form.cta` | Qeydiyyatı təsdiqlə | see `messages/ru.json` | see `messages/en.json` |
 | `form.hint_phone_consent` | Telefon nömrəsini yazın və razılığı qeyd edin | see `messages/ru.json` | see `messages/en.json` |
+| `form.err_name_required` | Adınızı yazın | Введите имя | Enter your name |
+| `form.err_name` | Adınızı düzgün daxil edin | Введите имя корректно | Enter a valid name |
+| `form.err_name_format` | Adda link, @ işarəsi və ya telefon nömrəsi olmamalıdır | В имени не должно быть ссылки, знака @ или номера телефона | The name can't contain a link, @ or a phone number |
+| `errors.check_fields` | Məlumatları yoxlayın və yenidən göndərin | Проверьте данные и отправьте снова | Check your details and send again |
+| `errors.unavailable` | Usta hazırda online qeyd qəbul etmir | Мастер сейчас не принимает онлайн-записи | The master is not accepting online bookings right now |
 
 The full and current list of texts is `apps/web/messages/{az,ru,en}.json`; that file wins over this table.
 

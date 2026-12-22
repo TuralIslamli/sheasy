@@ -18,8 +18,8 @@ class PublicPiiToStringTest {
 
     @Test
     void publicProfileHidesTheName() {
-        assertThat(new PublicProfile("aynur", "Aynur Nails", List.of(Sector.manicure), 0, true, "+994557771234").toString())
-                .doesNotContain("Aynur Nails");
+        assertThat(new PublicProfile("aynur", "Aynur Nails", List.of(Sector.manicure), 0, true, "+994557771234",
+                "Nizami küç. 5", true).toString()).doesNotContain("Aynur Nails", "Nizami");
     }
 
     @Test
@@ -30,12 +30,12 @@ class PublicPiiToStringTest {
                 new CreatePublicBookingRequest(id, OffsetDateTime.parse("2026-12-02T10:00:00+04:00"), "Zülfiyyə Marker",
                         "+994509137246", true, AppLocale.az, null, "token-marker"),
                 new NewBooking(id, at, "Zülfiyyə Marker", "+994509137246", AppLocale.az, null, "token-marker"),
-                new PublicBookingConfirmation(id, "confirmed", new PublicBookingConfirmation.Master("Aynur Nails", "+994557771234"),
+                new PublicBookingConfirmation(id, "confirmed", new PublicBookingConfirmation.Master("Aynur Nails", "+994557771234", "Nizami küç. 5"),
                         "Manikür", 60, "20.00", "AZN", at, at, LocalDate.parse("2026-12-02"), "10:00", "Zülfiyyə Marker"),
-                new PublicBookingConfirmation.Master("Aynur Nails", "+994557771234"));
+                new PublicBookingConfirmation.Master("Aynur Nails", "+994557771234", "Nizami küç. 5"));
         for (Object value : values) {
             assertThat(value.toString()).endsWith("[***]")
-                    .doesNotContain("Zülfiyyə", "9137246", "token-marker", "Aynur", "7771234");
+                    .doesNotContain("Zülfiyyə", "9137246", "token-marker", "Aynur", "7771234", "Nizami");
         }
     }
 }

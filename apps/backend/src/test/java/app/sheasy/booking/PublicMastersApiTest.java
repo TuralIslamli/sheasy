@@ -63,7 +63,7 @@ class PublicMastersApiTest extends IntegrationTest {
 
         JsonNode json = master(result);
         assertThat(json.fieldNames()).toIterable().containsExactlyInAnyOrder("slug", "displayName", "sectors", "timezone",
-                "bookingAvailable", "captchaRequired", "services");
+                "bookingAvailable", "captchaRequired", "services", "address");
         assertThat(json.path("slug").asText()).isEqualTo(m.slug);
         assertThat(json.path("displayName").asText()).isEqualTo("Aynur Nails");
         assertThat(json.path("sectors").toString()).isEqualTo("[\"manicure\"]");
