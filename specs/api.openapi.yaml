@@ -1263,7 +1263,7 @@ paths:
         - name: query
           in: query
           required: false
-          description: "1–60 UTF-16 code units (an emoji counts as 2). Substring of name (case-insensitive, the whole query); OR, if it contains ≥ 3 digits after dropping one leading `0`, substring of phone digits — a query with letters and digits matches by either (`Aysel 551` finds every client whose phone contains `551`). Contains PII — the query string of this endpoint is never written to access logs (D-48)."
+          description: "1–60 UTF-16 code units (an emoji counts as 2). NFC-normalized. Fewer than 3 digits (after dropping one leading `0`): substring of name (case-insensitive, the whole query). ≥ 3 digits and no letter: substring of name OR substring of phone digits. ≥ 3 digits and a letter: both must match (D-128) — the name part (query without digits, `+`, `(`, `)`, trimmed of spaces and hyphens) is a substring of name AND the digits are a substring of the phone (`Aysel 551` finds «Aysel Quliyeva» +994551212121, not «Aysel» +994709998877). Contains PII — the query string of this endpoint is never written to access logs (D-48)."
           schema:
             type: string
             minLength: 1
