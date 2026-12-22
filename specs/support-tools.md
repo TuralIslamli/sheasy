@@ -1,6 +1,6 @@
 # Support tools: SUP-T1, SUP-T2, SUP-T3, SUP-T4, SUP-T6, SUP-T9
 
-**Version:** 1.1 · 22.12.2026 · Sergei (analyst). 1.1: Leyla review (port guard filter, Host check, duplicate keys, input regex, double entry of the new email, global limits, no LIKE, SSRF, AUTH-02 unlink).
+**Version:** 1.2 · 22.12.2026 · Sergei (analyst). 1.2: Render Shell/SSH checked by Qabil (S2 closed), Hobby vs Pro for S1. 1.1: Leyla review (port guard filter, Host check, duplicate keys, input regex, double entry of the new email, global limits, no LIKE, SSRF, AUTH-02 unlink).
 **Status:** draft, needs review by Rufat (backend senior), Leyla (security) and Qabil (devops, §2 hosting checks).
 **Goal:** remove hand-written SQL in production from support before the first masters. Support is run by Tural with one engineer (`docs/ops/support-runbook.md` §2, assumption A1).
 **Sources:** `docs/ops/support-runbook.md` v1.1 (branch `feat/SUP-T7-T8-email-change-guard`, PR #169) §2, §3, §5, §6.1–§6.6, §8; `specs/release-1.md` §6.4, §6.6, §6.7, §6.15, §6.20, §8, §8.1, §8.2; `docs/SECURITY.md`; `docs/infra/deploy-plan.md`; code on `main` (22.12.2026) and on PR #169: `SessionService`, `LogoutAllService`, `EmailChangeService`, `AccountDeletionService`, `PublicGetLimit`, `PiiMasker`, `PiiHasher`, `docker/backend/Dockerfile`, `V5__email_change_log.sql`.
@@ -57,8 +57,10 @@ SUP-T5 (business block flag) and SUP-T7/T8 (email change log, deletion lock — 
 Reasons: no internet exposure, no new credential or secret, second factor inherited from Render, no second JVM, zero extra cost, smallest code. Whoever can open Render Shell can already read `DB_URL` from the environment, so the support port grants no privilege that the person does not already have; it only makes the action safe (validated, transactional, audited) instead of raw SQL.
 
 Accepted limits:
-1. The actor is **declared** (`--actor`), checked against an allowlist; Render Shell does not tell the backend who opened it. With two people that is acceptable. ⚠️ Assumption (needs confirmation) S1.
-2. Render Shell / SSH must be available on the prod instance type. ⚠️ Assumption S2: available on paid instance types (prod backend is paid anyway, D-37) — **not verified**, Qabil checks when Render is created. If not available, fallback is option A with Cloudflare Access in front (question to Tural, §10).
+1. The actor is **declared** (`--actor`), checked against an allowlist; Render Shell does not tell the backend who opened it. Commands typed inside Shell are **not** logged by Render, so `support_actions` (+ the `support_action` log line) is the only record of **what** was done. ⚠️ S1 (open, Tural's money decision):
+   - **Hobby workspace (1 member):** only Tural has a Render login; `SUPPORT_ACTORS = tural`, `--actor` is always `tural`; the engineer helps without his own access (Tural runs the command). No extra cost.
+   - **Pro workspace ($25/month flat, Qabil checked 22.12.2026 on render.com; plans since 23.04.2026: Hobby / Pro / Scale / Enterprise):** unlimited members, **mandatory 2FA** for the workspace, audit log of logins and `StartShellEvent` / `EndShellEvent` (kept ≥ 90 days) — shows **who** opened Shell and when. Then `SUPPORT_ACTORS = tural,<engineer>` with personal logins (S8).
+2. **Render Shell / SSH — Verified by Qabil (22.12.2026, S2 closed):** available only on a **paid** web service instance (Starter and up); the prod backend is paid anyway (D-37). The **Free** instance (dev) has no Shell: on dev the script is tested locally in Docker (`docker exec` into the backend container). For **SSH** the image must have a home directory with `~/.ssh` for the runtime user and nothing else listening on port 22 (SUP-T0 Dockerfile change: today the user `app` is created with `--no-create-home`). The fallback (option A with Cloudflare Access) is no longer needed.
 
 ### 2.4 Runtime contract (all commands)
 
@@ -70,7 +72,7 @@ Accepted limits:
    - `X-Forwarded-For` and `CF-Connecting-IP` are ignored on the support port.
 3. **Own security chain, no JWT.** A separate `SecurityFilterChain` with `securityMatcher` = requests whose local port is `SUPPORT_PORT` (ordered before the API chain): no JWT filter, no CORS, no session, CSRF off (no browser client, Host check above), all other requests of this port denied. The API chain on 8080 never matches `/internal/support/**` (the guard filter has already answered `404`). The master's JWT, `X-Internal-Key` and any `Authorization` header are ignored on the support port.
 4. **Headers (required on every request):**
-   - `X-Support-Actor`: lower-case name from `SUPPORT_ACTORS` (comma list, env, required in `prod`/`stg`; startup fails if empty there). Pattern `^[a-z][a-z0-9_-]{1,31}$`. ⚠️ S1: values `tural` and the engineer's first name.
+   - `X-Support-Actor`: lower-case name from `SUPPORT_ACTORS` (comma list, env, required in `prod`/`stg`; startup fails if empty there). Pattern `^[a-z][a-z0-9_-]{1,31}$`. ⚠️ S1: `tural` on Hobby; `tural,<engineer>` only with personal logins on Pro (§2.3).
    - `X-Support-Ticket`: number of the support journal row (runbook §3), pattern `^[0-9]{4}-[0-9]{3,5}$` (e.g. `2027-007`).
    - Missing or invalid → `400 VALIDATION_ERROR`, `details.fields[] = {field: actor|ticket, code: required|invalid|not_allowed}`; nothing is executed; no audit row (§5.3 rule 4).
 5. **Body.** JSON only, `Content-Type: application/json`, ≤ 256 KB (same limit as the API). PII (email, phone) is accepted **only in the body**, never in the path or query. Duplicate keys are rejected: Jackson `JsonParser.Feature.STRICT_DUPLICATE_DETECTION` is enabled **globally** (whole API, not only the support port; for the API it only turns an ambiguous body into `400`) → `{"confirm": false, "confirm": true}` → `400 VALIDATION_ERROR`.
@@ -315,8 +317,8 @@ The support endpoints are **not** part of the public contract and are not added 
 
 ## 7. Discrepancies / open points
 
-1. ⚠️ **Runbook §2 says the engineer may be Rufat or Qabil and Tural may run SQL himself (A1).** With option E the actor list = people with Render access. Recommendation: `SUPPORT_ACTORS = tural,<engineer>`; every Render workspace member has 2FA on. Needs confirmation (S1).
-2. ⚠️ **Render Shell / SSH on the prod instance type — not verified** (S2). If unavailable, option A with Cloudflare Access in front (Tural's Cloudflare account; free-plan limits **not verified**) is the fallback; that changes §2.4 rules 1–3 only.
+1. ⚠️ **Runbook §2 says the engineer may be Rufat or Qabil and Tural may run SQL himself (A1).** With option E the actor list = people with Render access. Hobby allows 1 member, so today only Tural can open Shell; a personal login for the engineer requires Pro ($25/month). Recommendation: start on Hobby with `SUPPORT_ACTORS = tural`; move to Pro when a second person must act alone. Tural decides (S1, money).
+2. **Render Shell / SSH — closed (S2, Qabil 22.12.2026):** paid instance (Starter+) only; dev on Free has no Shell → local Docker tests; SSH needs `~/.ssh` in the image and port 22 free.
 3. **Notice to the "previous" address in scenario B.** In B/D the previous address is the thief's. It gets `email_changed_*` with the master's address masked (`m***@domain`). The thief already knows that address (he changed it from there), and all his sessions are revoked at the same moment. Recommendation: send it anyway (one rule for all scenarios, and in C it is the master's real old mailbox). ⚠️ Assumption S4.
 4. **Runbook §6.3 sets `email_verified_at = now()`** for a support change; kept (support verified the mailbox by correspondence).
 5. **Runbook §6.4 also deletes `slugchk:{userId}`**; `AccountDeletionService.cleanRedis` does not. It is a rate-limit key with its own TTL; harmless. Not added (keeps SUP-T4 = the in-app deletion).
@@ -346,7 +348,7 @@ Order: SUP-T0 → (SUP-T9, SUP-T1, SUP-T2, SUP-T6 in parallel) → SUP-T3 → SU
 ### Context
 Foundation for all support commands: a port reachable only from inside the backend container, actor/ticket checks, rate limit, audit writer.
 ### Scope
-§2.4 rules 1–12, §2.5; `SupportPortGuardFilter` (HIGHEST_PRECEDENCE) and the separate `SecurityFilterChain`; global `STRICT_DUPLICATE_DETECTION`; `SUPPORT_*` config; Dockerfile comment «curl is used only by HEALTHCHECK» changed to «curl: HEALTHCHECK and /app/sheasy-support»; `support_actions` writer interface (table from SUP-T9 — do SUP-T9 first or in the same branch); `PHONE_MISMATCH`, `NO_CONTACT_PHONE` in `ErrorCode`; Dockerfile copies the script; `infra/.env.example`, `docs/ops/runbook.md` §1.2 updated.
+§2.4 rules 1–12, §2.5; `SupportPortGuardFilter` (HIGHEST_PRECEDENCE) and the separate `SecurityFilterChain`; global `STRICT_DUPLICATE_DETECTION`; `SUPPORT_*` config; Dockerfile comment «curl is used only by HEALTHCHECK» changed to «curl: HEALTHCHECK and /app/sheasy-support»; runtime user `app` gets a home directory with `~/.ssh` (mode `0700`) for Render SSH, nothing listens on port 22 in the image; on dev (Render Free, no Shell) the script is tested locally via `docker exec`; `support_actions` writer interface (table from SUP-T9 — do SUP-T9 first or in the same branch); `PHONE_MISMATCH`, `NO_CONTACT_PHONE` in `ErrorCode`; Dockerfile copies the script; `infra/.env.example`, `docs/ops/runbook.md` §1.2 updated.
 ### Business Rules
 §2.4 rules 1–12, §2.5 rules 1–5.
 ### ✅ Acceptance Criteria
@@ -500,14 +502,14 @@ After SUP-T0…T4 are merged: runbook §6.1–§6.4, §6.6 → commands; SQL mov
 
 | № | Assumption | Who confirms |
 |---|---|---|
-| S1 | Actor is declared and checked against `SUPPORT_ACTORS = tural,<engineer>`; Render 2FA is the second factor | Nigar, Leyla |
-| S2 | Render Shell or SSH is available on the prod backend instance type — **not verified** | Qabil (check), Tural if it costs money |
+| S1 | Actor is declared and checked against `SUPPORT_ACTORS`. Hobby (1 member): `tural` only, engineer without own access. Pro ($25/month: unlimited members, mandatory 2FA, Shell audit log ≥ 90 days): `tural,<engineer>` with personal logins | **Tural (money, open)** |
+| S2 | ~~Render Shell/SSH availability~~ — **Verified** by Qabil 22.12.2026: paid instance (Starter+) only; not on Free (dev → local Docker); SSH needs `~/.ssh`, port 22 free | closed |
 | S3 | `support_actions` kept 2 years | lawyer via Q-56, Tural |
 | S4 | In B/D the thief's address also receives `email_changed_*` | Nigar |
 | S5 | Extra column `outcome` in `support_actions` | Nigar |
 | S6 | Rate limits 60/hour per actor, 100/hour for all, 5 deletions/24 h for all; search ≤ 10 results; masked window ≤ 48 h | Nigar, Leyla |
 | S7 | Preview by default, `--confirm` to execute, for all changing commands | Nigar |
-| S8 | Render access only through **personal** logins (one per person in `SUPPORT_ACTORS`) with 2FA; no shared Render account or shared password | Tural, Qabil |
+| S8 | Render access only through **personal** logins (one per person in `SUPPORT_ACTORS`) with 2FA; no shared Render account or shared password. With two people this means Pro (S1) | Tural, Qabil |
 
 Rules to carry into other documents (after this spec is accepted):
 - **SSRF** (into `docs/SECURITY.md`): the backend never makes an outbound request to a URL taken from user input (master, client or support). Outbound hosts are fixed in configuration (email provider, FCM, Apple, Google, Turnstile). Reason: a request to `127.0.0.1:8081` from inside the backend would bypass the support port guard.
@@ -516,7 +518,7 @@ Rules to carry into other documents (after this spec is accepted):
 ## 11. Out of Scope
 
 - SUP-T5 (business block flag), SUP-T7/T8 (PR #169).
-- Admin UI, web panel, per-person credentials, TOTP (option A) unless S2 fails.
+- Admin UI, web panel, per-person credentials, TOTP (option A).
 - Unlinking Google / Apple identities; Apple token revocation itself (AUTH-02).
 - Impersonation stop-gap (runbook §6.5) — stays SQL.
 - Reading `support_actions` through a command; exports; reports.
