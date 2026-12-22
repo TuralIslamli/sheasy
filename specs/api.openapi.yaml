@@ -69,6 +69,10 @@ info:
     - `POST /v1/auth/refresh`: a pair replaced inside the 30 s grace is kept as `superseded`; presenting it is reuse (F-05).
     - `DELETE /v1/me` accepts either `{challengeId, code}` or `{appleIdentityToken, authorizationCode, rawNonce}` (F-07); new `400 REAUTH_FAILED`.
     - Code checks are atomic (F-02); limits are configuration (F-04). Behaviour of the codes and limits is otherwise unchanged.
+
+    Changes vs 0.5.0 (2026-12-22, support runbook SUP-T8; additive):
+    - `POST /v1/me/deletion-code` and `DELETE /v1/me`: new `409 DELETE_LOCKED_RECENT_EMAIL_CHANGE` with `details.lockedUntil` (UTC date-time) —
+      account deletion is refused for 7 days after a change of the account email (release-1 §6.15 rule 1b).
 servers:
   - url: https://{apiDomain}
     description: Environment API host. Paths already include `/v1`. Production `api.sheasy.az`; staging host is set in R1-06 (e.g. `api-stg.sheasy.az`); local `localhost:8080` uses `http`.
@@ -434,6 +438,8 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/DeleteLockedRecentEmailChange"
         "429":
           description: OTP_ATTEMPTS_EXCEEDED (code variant) | RATE_LIMITED (Apple variant, `SOCIAL_IP_15MIN` bucket)
           headers:
@@ -474,6 +480,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/DeleteLockedRecentEmailChange"
         "429":
           description: OTP_RESEND_TOO_EARLY | OTP_SEND_LIMIT | RATE_LIMITED
           headers:
@@ -1649,6 +1657,21 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
+    DeleteLockedRecentEmailChange:
+      description: |
+        DELETE_LOCKED_RECENT_EMAIL_CHANGE — the account email was changed less than 7 days ago; deletion is refused until
+        `details.lockedUntil` (UTC, RFC 3339 date-time; = last change + 7 days). Nothing is sent or deleted, a challenge is not consumed
+        (release-1 §6.15 rule 1b, SUP-T8).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            code: DELETE_LOCKED_RECENT_EMAIL_CHANGE
+            message: Account deletion is locked after a recent email change
+            details:
+              lockedUntil: "2026-12-29T08:15:00Z"
+            traceId: 4bf92f3577b34da6a3ce929d0e0e4736
   schemas:
     # ── common ──
     Locale:
@@ -1696,6 +1719,7 @@ components:
             Stable machine code. Full list: VALIDATION_ERROR, UNAUTHORIZED, NOT_FOUND, RATE_LIMITED, INTERNAL_ERROR,
             PHONE_NOT_ALLOWED, OTP_INVALID, OTP_EXPIRED, OTP_ATTEMPTS_EXCEEDED, OTP_RESEND_TOO_EARLY, OTP_SEND_LIMIT, EMAIL_SEND_FAILED,
             SOCIAL_TOKEN_INVALID, SOCIAL_EMAIL_UNVERIFIED, EMAIL_SIGN_IN_REQUIRED, PROVIDER_UNAVAILABLE, EMAIL_TAKEN, REAUTH_FAILED,
+            DELETE_LOCKED_RECENT_EMAIL_CHANGE,
             INVALID_REFRESH_TOKEN, LEGAL_VERSION_MISMATCH,
             SLUG_INVALID, SLUG_RESERVED, SLUG_TAKEN, SLUG_CHANGE_LIMIT, WORKING_HOURS_INVALID, DAY_OFF_INVALID, DAY_OFF_OVERLAP, DAY_OFF_LIMIT,
             SERVICE_NAME_EXISTS, SERVICE_NOT_FOUND, CLIENT_NOT_FOUND, CLIENT_PHONE_EXISTS,

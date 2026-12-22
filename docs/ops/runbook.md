@@ -47,10 +47,6 @@
 | `EMAIL_PROVIDER` | нет | провайдер писем с кодом входа | строка `[a-z][a-z0-9-]*`. В `prod` значение `stub` запрещено (D-66). Провайдер ещё не выбран — до выбора `prod` не стартует |
 | `EMAIL_PROVIDER_API_KEY` | **да** | ключ API почтового провайдера | из аккаунта провайдера; обязателен, если `EMAIL_PROVIDER` ≠ `stub` |
 | `SUPPORT_EMAIL` | нет | адрес поддержки в письмах/ответах | например `support@sheasy.az` |
-| `GOOGLE_CLIENT_IDS` | нет | OAuth client id Google | из Google Cloud Console. Обязателен уже сейчас, хотя вход через Google (AUTH-02) ещё не в коде **[по коду]** |
-| `APPLE_BUNDLE_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID` | нет | Sign in with Apple | из Apple Developer (D-64; аккаунта нет, D-109). Обязательны уже сейчас, в коде пока не используются |
-| `APPLE_PRIVATE_KEY` | **да** | ключ `.p8` Sign in with Apple | из Apple Developer |
-| `APPLE_TOKEN_ENC_KEY` | **да** | AES-256-GCM шифрование Apple refresh token в `auth_identities.apple_refresh_token_enc` | по спеке AUTH-02 п. 7a: base64 ровно 32 байт — `openssl rand -base64 32`. В коде проверки формата ещё нет **[по коду]** |
 | `TERMS_VERSION`, `PRIVACY_POLICY_VERSION` | нет | версии опубликованных текстов | дата `YYYY-MM-DD` версии (Q-56). Меняется одним деплоем вместе с текстом на сайте (Leyla BOOKING-02 F-6) |
 
 Необязательные (есть значения по умолчанию в `application.yml`) **[по коду]**:
@@ -67,6 +63,8 @@
 | `SLUG_RESERVED`, `SLUG_RESERVED_PREFIXES` | список в `application.yml` | значение **заменяет** весь список; без брендовых токенов старт падает |
 | `BOOKING_CAPTCHA_ENABLED` | `false` | `true` только вместе с `TURNSTILE_SECRET_KEY` |
 | `TURNSTILE_SECRET_KEY` | пусто | **секрет**; из Cloudflare Turnstile; обязателен при `BOOKING_CAPTCHA_ENABLED=true` |
+| `GOOGLE_CLIENT_IDS` | пусто | OAuth client id из Google Cloud Console. Пока не обязателен: вход через Google (AUTH-02) ещё не в коде. Станет обязательным вместе с AUTH-02 |
+| `APPLE_BUNDLE_ID`, `APPLE_TEAM_ID`, `APPLE_KEY_ID`, `APPLE_PRIVATE_KEY` (**секрет**, ключ `.p8`), `APPLE_TOKEN_ENC_KEY` (**секрет**, AES-256-GCM, `openssl rand -base64 32`, ровно 32 байта по спеке AUTH-02 п. 7a) | пусто | Sign in with Apple, из Apple Developer (D-64). Пока не обязательны: AUTH-02 ещё не в коде, аккаунта Apple нет (D-109). Станут обязательными вместе с AUTH-02 |
 | `SERVER_PORT` | `8080` (в Dockerfile) | платформа должна слать трафик на этот порт (на Render — `PORT=8080`) |
 
 **Не читаются кодом:** `SMS_PROVIDER`, `SMS_DAILY_CAP` — остаток до перехода на вход по e-mail (D-56); из `infra/.env.example` и `deploy-plan.md` убраны. В облако не заводим.

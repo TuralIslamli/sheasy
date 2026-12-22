@@ -2,6 +2,7 @@ package app.sheasy.auth;
 
 import app.sheasy.auth.email.EmailSender;
 import app.sheasy.auth.email.EmailTemplates;
+import app.sheasy.common.crypto.PiiHasher;
 import app.sheasy.common.error.ApiException;
 import app.sheasy.common.error.ErrorCode;
 import app.sheasy.common.logging.PiiMasker;
@@ -44,13 +45,14 @@ public class EmailChangeService {
     private final SessionService sessions;
     private final DeviceService devices;
     private final EmailSender sender;
+    private final PiiHasher hasher;
     private final JdbcTemplate jdbc;
     private final TransactionTemplate tx;
     private final Clock clock;
     private final String supportEmail;
 
     public EmailChangeService(EmailCodeService codes, AuthRateLimitService rateLimits, AuthLimits limits,
-                              SessionService sessions, DeviceService devices, EmailSender sender, JdbcTemplate jdbc,
+                              SessionService sessions, DeviceService devices, EmailSender sender, PiiHasher hasher, JdbcTemplate jdbc,
                               TransactionTemplate tx, Clock clock, @Value("${sheasy.support-email}") String supportEmail) {
         this.codes = codes;
         this.rateLimits = rateLimits;
@@ -58,6 +60,7 @@ public class EmailChangeService {
         this.sessions = sessions;
         this.devices = devices;
         this.sender = sender;
+        this.hasher = hasher;
         this.jdbc = jdbc;
         this.tx = tx;
         this.clock = clock;
@@ -140,7 +143,7 @@ public class EmailChangeService {
         return tokens;
     }
 
-    /** Rule 12, one transaction. */
+    /** Rule 12, one transaction; SUP-T7: the change is logged (HMAC of both addresses) in the same transaction. */
     private Account apply(UUID userId, String newEmail, UUID deviceId) {
         List<Account> rows = jdbc.query("SELECT email, locale FROM users WHERE id = ? FOR UPDATE",
                 (rs, row) -> new Account(rs.getString("email"), AppLocale.valueOf(rs.getString("locale"))), userId);
@@ -150,6 +153,8 @@ public class EmailChangeService {
         OffsetDateTime now = OffsetDateTime.ofInstant(clock.instant(), ZoneOffset.UTC);
         jdbc.update("UPDATE users SET email = ?, email_verified_at = ?, email_is_private_relay = ?, tokens_valid_after = ?, "
                 + "updated_at = ? WHERE id = ?", newEmail, now, newEmail.endsWith(RELAY_SUFFIX), now, now, userId);
+        jdbc.update("INSERT INTO email_change_log (id, user_id, changed_at, old_email_hash, new_email_hash) VALUES (?, ?, ?, ?, ?)",
+                UUID.randomUUID(), userId, now, hasher.hash(rows.get(0).email()), hasher.hash(newEmail));
         devices.deleteAllExcept(userId, deviceId);
         return rows.get(0);
     }
