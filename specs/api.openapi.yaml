@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Sheasy API
-  version: 0.5.1
+  version: 0.5.2
   description: |
     Source-of-truth API contract for Sheasy. Version 0.5.x = Release 1 (R1) scope, see `specs/release-1.md`.
 
@@ -52,6 +52,15 @@ info:
     - `MeResponse`: `phoneNumber` removed; `email`, `emailIsPrivateRelay`, `signInMethods` added. `MasterProfile.contactPhone` (not verified) and
       `UpdateProfileRequest.contactPhone`; readiness item `contact_phone` (D-56, D-44).
     - `PHONE_NOT_ALLOWED` now applies only to the client phone of an online booking.
+
+    Changes vs 0.5.1 (2026-12-22, documentation of decided and built behaviour; no schema shape changes, no new error codes):
+    - Person names (D-123, TECH-47): `NewClientInput.name`, `UpdateClientRequest.name`, `CreatePublicBookingRequest.clientName` follow the same
+      rule as `displayName` — NFC, invisible characters → `400 VALIDATION_ERROR {code: format}`, length in code points.
+    - `GET /v1/clients` `query`: length counted in UTF-16 code units; letters-and-digits queries use OR (TECH-11).
+    - `PATCH /v1/appointments/{appointmentId}`: `404` also `CLIENT_NOT_FOUND`, `SERVICE_NOT_FOUND` (Leyla F-2, DOC-02).
+    - `PUT /v1/me/working-hours` `200`: breaks sorted by `start` (DOC-01).
+    - `GET /v1/me/schedule-conflicts`: `from ≤ today + 365` and the exact `details.fields` codes (TECH-16).
+    - `PATCH /v1/me/days-off/{dayOffId}`: `endDate < today` is allowed (ends the range early) (TECH-16).
 
     Changes vs 0.5.0 (2026-12-22, TECH-17 and TECH-09; additive, no schema shape changes):
     - `PATCH /v1/me/profile`: `displayName` with a brand token (the slug rule of PROFILE-02 / D-78, D-79 applied to the folded name)
@@ -814,7 +823,7 @@ paths:
               $ref: "#/components/schemas/WorkingHours"
       responses:
         "200":
-          description: Saved; returns normalized schedule (7 weekdays, intervals sorted)
+          description: Saved; returns the normalized schedule — always 7 entries sorted by weekday 1–7, non-working days as `{isWorking:false, start:null, end:null, breaks:[]}`, breaks of each day sorted by `start`
           content:
             application/json:
               schema:
@@ -902,6 +911,8 @@ paths:
       operationId: updateDayOff
       description: |
         Same rules as create for the resulting range, except that a `startDate` already in the past may stay unchanged (ongoing vacation).
+        `endDate` may be set before today (still ≥ `startDate`): the range ends early, disappears from `GET /v1/me/days-off`, and later
+        `PATCH` / `DELETE` of it → 404. `DELETE` is the usual way to end a day off now.
         Ended ranges (`endDate < today`), unknown ids and ids of another master → 404 NOT_FOUND.
       requestBody:
         required: true
@@ -956,14 +967,14 @@ paths:
         - name: from
           in: query
           required: false
-          description: Local date, default today; must be ≥ today.
+          description: "Local date, default today; `today ≤ from ≤ today + 365`. `from < today` → `400 VALIDATION_ERROR {field: from, code: min}`; `from > today + 365` → `{field: from, code: max}`."
           schema:
             type: string
             format: date
         - name: to
           in: query
           required: false
-          description: Local date inclusive, default today + 365; `to ≥ from`, `to − from ≤ 365`.
+          description: "Local date inclusive, default today + 365; `to ≥ from` (else `{field: to, code: min}`), `to − from ≤ 365` (else `{field: to, code: max}`)."
           schema:
             type: string
             format: date
@@ -1195,7 +1206,11 @@ paths:
         "401":
           $ref: "#/components/responses/Unauthorized"
         "404":
-          $ref: "#/components/responses/NotFound"
+          description: NOT_FOUND (appointment) | CLIENT_NOT_FOUND (`clientId` unknown or of another master) | SERVICE_NOT_FOUND (`serviceId` unknown, deleted or of another master)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "409":
           description: APPOINTMENT_NOT_EDITABLE | APPOINTMENT_OVERLAP
           content:
@@ -1248,7 +1263,7 @@ paths:
         - name: query
           in: query
           required: false
-          description: 1–60 chars. Substring of name (case-insensitive); if it contains ≥ 3 digits, also substring of phone digits. Contains PII — the query string of this endpoint is never written to access logs (D-48).
+          description: "1–60 UTF-16 code units (an emoji counts as 2). Substring of name (case-insensitive, the whole query); OR, if it contains ≥ 3 digits after dropping one leading `0`, substring of phone digits — a query with letters and digits matches by either (`Aysel 551` finds every client whose phone contains `551`). Contains PII — the query string of this endpoint is never written to access logs (D-48)."
           schema:
             type: string
             minLength: 1
@@ -2385,6 +2400,7 @@ components:
           type: string
           minLength: 2
           maxLength: 60
+          description: "Person-name rule (release-1 §6.11 rule 9, D-123): NFC first, whitespace collapsed and trimmed, apostrophes U+2018/U+2019/U+02BC → '; an invisible character (Unicode Cf, e.g. U+200B–U+200D, U+2060, U+FEFF, and the Hangul fillers U+115F, U+1160, U+3164, U+FFA0) → 400 VALIDATION_ERROR {code: format}; 2–60 code points (too_short / too_long); letters, spaces, - ' . with a letter first (pattern)."
         phoneNumber:
           allOf:
             - $ref: "#/components/schemas/PhoneNumber"
@@ -2525,6 +2541,7 @@ components:
           type: string
           minLength: 2
           maxLength: 60
+          description: "Person-name rule (release-1 §6.11 rule 9, D-123): NFC first, whitespace collapsed and trimmed, apostrophes U+2018/U+2019/U+02BC → '; an invisible character (Unicode Cf, e.g. U+200B–U+200D, U+2060, U+FEFF, and the Hangul fillers U+115F, U+1160, U+3164, U+FFA0) → 400 VALIDATION_ERROR {code: format}; 2–60 code points (too_short / too_long); letters, spaces, - ' . with a letter first (pattern)."
         phoneNumber:
           allOf:
             - $ref: "#/components/schemas/PhoneNumber"
@@ -2681,6 +2698,7 @@ components:
           type: string
           minLength: 2
           maxLength: 60
+          description: "Person-name rule (release-1 §6.11 rule 9, D-123): NFC first, whitespace collapsed and trimmed, apostrophes U+2018/U+2019/U+02BC → '; an invisible character (Unicode Cf, e.g. U+200B–U+200D, U+2060, U+FEFF, and the Hangul fillers U+115F, U+1160, U+3164, U+FFA0) → 400 VALIDATION_ERROR {code: format}; 2–60 code points (too_short / too_long); letters, spaces, - ' . with a letter first (pattern)."
         clientPhone:
           $ref: "#/components/schemas/PhoneNumber"
         consentAccepted:

@@ -14,7 +14,7 @@ The calendar is the core of R1: the master creates, edits and cancels appointmen
 3. `POST /{id}/status {status:"completed"}`.
 
 ### Business Rules
-1. Exactly one of `clientId` / `client` → else `400 VALIDATION_ERROR`. `clientId` of another master → `404 CLIENT_NOT_FOUND`. `client` → find-or-create (CLIENT-01); `client.phoneNumber` any `+994` + 9 digits, optional.
+1. Exactly one of `clientId` / `client` → else `400 VALIDATION_ERROR`. `clientId` of another master → `404 CLIENT_NOT_FOUND`. `client` → find-or-create (CLIENT-01); `client.name` follows the person-name rule of release-1 §6.11 rule 9 (D-123; errors on field `client.name`, invisible character → `code: format`); `client.phoneNumber` any `+994` + 9 digits, optional.
 2. `serviceId` (active or inactive, not deleted, own) → defaults `serviceName`, `durationMinutes`, `priceAmount` from service; explicit values override. Unknown/deleted/foreign → `404 SERVICE_NOT_FOUND`. Without `serviceId`: `serviceName` and `durationMinutes` required (`400 VALIDATION_ERROR`), `priceAmount` default `"0.00"`.
 3. `durationMinutes` 5–720, multiple of 5; `priceAmount` per Money pattern 0–10000; `notes` 0–500.
 4. `startsAt` on a 5-minute boundary (seconds = 0) and within now − 365 d … now + 365 d → else `400 VALIDATION_ERROR`. `endsAt = startsAt + durationMinutes`.
