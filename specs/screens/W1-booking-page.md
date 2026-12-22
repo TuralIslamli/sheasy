@@ -85,12 +85,12 @@ Frame 390 × 844, mobile-first; desktop: same column, max width 480, centred. Li
 | confirmed | Confirmation; with an address — card «Ünvan»; without — no card and no gap |
 | address open to everyone | Step 1: address row and «Xəritədə aç» under the master block |
 | no address, or only after booking | Step 1 without the row and without a gap; the client is not told that a hidden address exists |
-| unavailable | Master block (with the address, if it is open to everyone) + card `unavailable`, no form |
+| unavailable | Master block without the address (the server returns `null`, also with «Hamı görsün» on) + card `unavailable`, no form |
 | not found | HTTP 404 page: wordmark, `not_found` + hint |
 
 ## Master address (FB-11)
 
-Source: prototype `docs/design/prototypes/booking-page-fb08/index.html?screen=address`, screenshots `docs/design/prototypes/booking-page-fb08/screenshots/address_<state>[_light].png`. Rules: `specs/tasks/FB-11-master-address.md`. The server decides who gets the address (D-138): `PublicMaster.address` is filled only when the master chose «Hamı görsün»; `PublicBookingConfirmation.master.address` is filled whenever the master has an address. The page shows what it gets and adds no logic of its own.
+Source: prototype `docs/design/prototypes/booking-page-fb08/index.html?screen=address`, screenshots `docs/design/prototypes/booking-page-fb08/screenshots/address_<state>[_light].png`. Rules: `specs/tasks/FB-11-master-address.md`. The server decides who gets the address (D-138): `PublicMaster.address` is filled only when the master chose «Hamı görsün» **and** accepts online bookings (`bookingAvailable = true`); while booking is off, the page of the master («unavailable») has no address; `PublicBookingConfirmation.master.address` is filled whenever the master has an address. The page shows what it gets and adds no logic of its own.
 
 **Step 1 (`PublicMaster.address ≠ null`).** A full-width row 12 px under the block «avatar + name + sectors», before the progress bar; not inside the column next to the avatar, where a long address would get only 240 px at 360 px. `map-pin` icon 20 (`text.secondary`, decorative, aligned to the first line), gap 8, then the address (`bodyMd`, `text.primary`) and under it the link `booking_map` (`labelMd`, `text.accent`, underlined, 44 high). The address wraps without a limit and is never cut. Steps 2–3 (compact header) have no address.
 
@@ -152,8 +152,16 @@ The page does not block these names locally: the CTA stays active and the server
 
 ## Texts (AZ / RU / EN)
 
+All texts of the page. `sector` names: the same as in the app (`specs/screens/M11-settings.md` → Texts). Plural forms use the ICU syntax. «FB-15» and «FB-11» rows are not in the message files of this branch yet.
+
 | Key | AZ | RU | EN |
 |---|---|---|---|
+| `common.wordmark` | Sheasy | Sheasy | Sheasy |
+| `common.powered_by` | Online qeyd: Sheasy | Онлайн-запись: Sheasy | Online booking: Sheasy |
+| `common.privacy_policy` | Məxfilik siyasəti | Политика конфиденциальности | Privacy Policy |
+| `common.baku_time` | Bakı vaxtı ilə | По бакинскому времени | Baku time |
+| `common.back` | Geri | Назад | Back |
+| `common.language` | Dil | Язык | Language |
 | `steps.choose_service` | Xidmət seçin | Выберите услугу | Choose a service |
 | `steps.choose_time` | Vaxt seçin | Выберите время | Choose a time |
 | `steps.step_details` | Məlumatlarınız | Ваши данные | Your details |
@@ -161,20 +169,55 @@ The page does not block these names locally: the CTA stays active and the server
 | `steps.change` | Dəyiş | Изменить | Change |
 | `steps.continue` | Davam et | Продолжить | Continue |
 | `steps.hint_pick_time` | Yuxarıdan uyğun vaxtı seçin | Выберите подходящее время выше | Pick a suitable time above |
-| `time.today_short` / `time.tomorrow` / `time.closed` | Bu gün / Sabah / Bağlı | see `messages/ru.json` | see `messages/en.json` |
-| `time.morning` / `afternoon` / `evening` | Səhər / Gündüz / Axşam | see `messages/ru.json` | see `messages/en.json` |
-| `time.slots_count` | {count} vaxt | see `messages/ru.json` | see `messages/en.json` |
-| `form.cta` | Qeydiyyatı təsdiqlə | see `messages/ru.json` | see `messages/en.json` |
-| `form.hint_phone_consent` | Telefon nömrəsini yazın və razılığı qeyd edin | see `messages/ru.json` | see `messages/en.json` |
-| `form.err_name_required` | Adınızı yazın | Введите имя | Enter your name |
+| `time.today_short` | Bu gün | Сегодня | Today |
+| `time.no_slots_day` | Bu gün üçün boş vaxt yoxdur | На этот день свободного времени нет | No free time on this day |
+| `time.no_slots_horizon` | Yaxın 30 gündə boş vaxt yoxdur | В ближайшие 30 дней свободного времени нет | No free time in the next 30 days |
+| `time.next_free_day` | Növbəti boş gün: {date} | Ближайший свободный день: {date} | Next free day: {date} |
+| `time.choose_other_service` | Başqa xidmət seçin | Выберите другую услугу | Choose another service |
+| `time.slot_taken` | Bu vaxt artıq tutulub. Başqa vaxt seçin | Это время уже занято. Выберите другое | This time is already taken. Choose another |
+| `time.tomorrow` | Sabah | Завтра | Tomorrow |
+| `time.closed` | Bağlı | Закрыто | Closed |
+| `time.morning` | Səhər | Утро | Morning |
+| `time.afternoon` | Gündüz | День | Afternoon |
+| `time.evening` | Axşam | Вечер | Evening |
+| `time.slots_count` | {count} vaxt | {count, plural, one {# слот} few {# слота} other {# слотов}} | {count, plural, one {# time} other {# times}} |
+| `form.name` | Adınız | Ваше имя | Your name |
+| `form.phone` | Telefon nömrəsi | Номер телефона | Phone number |
+| `form.phone_placeholder` | 50 123-45-67 | 50 123-45-67 | 50 123-45-67 |
+| `form.consent` | Adımın və telefon nömrəmin qeydiyyat üçün ustaya ötürülməsinə və Sheasy tərəfindən Avropa İttifaqındakı serverlərdə saxlanmasına razıyam | Я согласен(на) на передачу моего имени и телефона мастеру для записи и их хранение Sheasy на серверах в Европейском союзе | I agree that my name and phone number are shared with the master for this booking and stored by Sheasy on servers in the European Union |
+| `form.consent_link` | Məxfilik siyasəti | Политика конфиденциальности | Privacy Policy |
+| `form.cta` | Qeydiyyatı təsdiqlə | Подтвердить запись | Confirm booking |
+| `form.retry` | Yenidən cəhd et | Повторить | Try again |
 | `form.err_name` | Adınızı düzgün daxil edin | Введите имя корректно | Enter a valid name |
-| `form.err_name_format` | Adda link, @ işarəsi və ya telefon nömrəsi olmamalıdır | В имени не должно быть ссылки, знака @ или номера телефона | The name can't contain a link, @ or a phone number |
+| `form.err_phone` | Mobil nömrəni düzgün daxil edin | Введите корректный мобильный номер | Enter a valid mobile number |
+| `form.err_consent` | Davam etmək üçün razılığı təsdiqləyin | Подтвердите согласие, чтобы продолжить | Confirm consent to continue |
+| `form.hint_phone_consent` | Telefon nömrəsini yazın və razılığı qeyd edin | Введите номер телефона и отметьте согласие | Enter your phone number and tick the consent |
+| `form.hint_phone` | Telefon nömrəsini yazın | Введите номер телефона | Enter your phone number |
+| `form.hint_consent` | Razılığı qeyd edin | Отметьте согласие | Tick the consent |
+| `form.err_name_required` (FB-15) | Adınızı yazın | Введите имя | Enter your name |
+| `form.err_name_format` (FB-15) | Adda link, @ işarəsi və ya telefon nömrəsi olmamalıdır | В имени не должно быть ссылки, знака @ или номера телефона | The name can't contain a link, @ or a phone number |
+| `errors.limit_generic` | Qeyd limiti keçilib. Əlavə qeyd üçün ustaya özünüz bildiyiniz yolla yazın | Превышен лимит записей. Для новой записи свяжитесь с мастером привычным способом | Booking limit reached. To book more, contact the master the way you usually do |
+| `errors.maybe_booked` | Bu vaxt artıq tutulub. Ola bilsin, qeydiniz artıq alınıb — dəqiqləşdirmək üçün ustaya özünüz bildiyiniz yolla yazın | Это время уже занято. Возможно, ваша запись уже прошла — чтобы уточнить, свяжитесь с мастером привычным способом | This time is already taken. Your booking may have gone through — to check, contact the master the way you usually do |
+| `errors.captcha_failed` | Yoxlama alınmadı. Yenidən cəhd edin | Проверка не пройдена. Попробуйте снова | Verification failed. Try again |
+| `errors.error_generic` | Xəta baş verdi. Yenidən cəhd edin | Произошла ошибка. Попробуйте снова | Something went wrong. Try again |
+| `errors.unavailable` | Usta hazırda online qeyd qəbul etmir | Мастер сейчас не принимает онлайн-записи | The master is not accepting online bookings right now |
+| `errors.check_fields` (FB-15) | Məlumatları yoxlayın və yenidən göndərin | Проверьте данные и отправьте снова | Check your details and send again |
+| `confirmation.confirmed` | Qeydiyyatınız təsdiqləndi | Ваша запись подтверждена | Your booking is confirmed |
+| `confirmation.confirmed_sub` | Sizi gözləyirik, <bdi>{name}</bdi>! | Ждём вас, <bdi>{name}</bdi>! | See you soon, <bdi>{name}</bdi>! |
+| `confirmation.conf_master` | Usta | Мастер | Master |
+| `confirmation.conf_service` | Xidmət | Услуга | Service |
+| `confirmation.conf_date` | Tarix | Дата | Date |
+| `confirmation.conf_time` | Vaxt | Время | Time |
+| `confirmation.conf_price` | Qiymət | Цена | Price |
+| `confirmation.master_phone` | Ustanın nömrəsi | Номер мастера | Master's number |
+| `confirmation.call` | Zəng et | Позвонить | Call |
+| `confirmation.call_to_change` | Ləğv etmək və ya vaxtı dəyişmək üçün ustaya zəng edin | Чтобы отменить или перенести, позвоните мастеру | To cancel or reschedule, call the master |
 | `booking_address` (FB-11, confirmation) | Ünvan | Адрес | Address |
 | `booking_map` (FB-11, step 1 and confirmation) | Xəritədə aç | Открыть на карте | Open in maps |
-| `errors.check_fields` | Məlumatları yoxlayın və yenidən göndərin | Проверьте данные и отправьте снова | Check your details and send again |
-| `errors.unavailable` | Usta hazırda online qeyd qəbul etmir | Мастер сейчас не принимает онлайн-записи | The master is not accepting online bookings right now |
+| `notFound.not_found` | Səhifə tapılmadı | Страница не найдена | Page not found |
+| `notFound.not_found_hint` | Linki yoxlayın və ya ustadan yenisini istəyin | Проверьте ссылку или попросите у мастера новую | Check the link or ask the master for a new one |
 
-The full and current list of texts is `apps/web/messages/{az,ru,en}.json`; that file wins over this table.
+If this table and `apps/web/messages/{az,ru,en}.json` differ for an implemented text, the message files win.
 
 ## Accessibility
 
