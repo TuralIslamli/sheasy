@@ -186,6 +186,35 @@ class FindAccountSupportTest extends SupportPortTestBase {
         assertThat(found.path("linkedProviders").get(0).asText()).isEqualTo("google");
     }
 
+    /**
+     * QA (Idrak): scenario B/D of §3.1 rule 1 — the address now belongs to another account (re-registered by the master
+     * after the thief moved the old account away). Both are listed, current owner and previous owner; audit without user.
+     */
+    @Test
+    void addressNowOwnedByAnotherAccountListsBothOwners() {
+        UUID stolen = createUser();
+        UUID fresh = createUser();
+        String address = "usta" + unique() + "@gmail.com";
+        setEmail(stolen, "thief" + unique() + "@mail.ru");
+        logChange(stolen, address, "thief@mail.ru", now().minus(Duration.ofDays(2)));
+        setEmail(fresh, address);
+        jdbc.update("UPDATE users SET created_at = ? WHERE id = ?", Timestamp.from(now().minus(Duration.ofDays(1))), fresh);
+        jdbc.update("UPDATE users SET created_at = ? WHERE id = ?", Timestamp.from(now().minus(Duration.ofDays(400))), stolen);
+        jdbc.update("DELETE FROM support_actions");
+
+        Http response = byEmail(address);
+
+        assertThat(response.status()).isEqualTo(200);
+        assertThat(userIds(response)).containsExactly(stolen.toString(), fresh.toString());
+        assertThat(response.json().path("results").get(0).path("matchedBy").asText()).isEqualTo("previous_email");
+        assertThat(response.json().path("results").get(0).path("emailMasked").asText()).isEqualTo("t***@mail.ru");
+        assertThat(response.json().path("results").get(1).path("matchedBy").asText()).isEqualTo("current_email");
+        assertThat(response.json().path("results").get(1).path("emailChangedAt").isNull()).isTrue();
+        assertThat(response.json().path("truncated").asBoolean()).isFalse();
+        assertThat(jdbc.queryForMap("SELECT action, user_id, outcome FROM support_actions"))
+                .containsEntry("action", "find_email").containsEntry("user_id", null).containsEntry("outcome", "ok");
+    }
+
     /** T1-C3. */
     @Test
     void historicalSlugFindsTheAccountWithItsCurrentSlug() {
