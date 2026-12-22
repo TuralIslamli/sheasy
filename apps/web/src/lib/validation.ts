@@ -5,8 +5,9 @@ import { isValidNational } from './phone';
 // Name (Tural, 22.12): required, any visible characters (digits, brackets,
 // emoji), 2–60 after trim. The server is authoritative.
 export function isValidName(name: string): boolean {
-  const trimmed = name.trim();
-  return trimmed.length >= 2 && trimmed.length <= 60;
+  // Code points, like the server: an emoji counts as one character.
+  const length = Array.from(name.trim()).length;
+  return length >= 2 && length <= 60;
 }
 
 export interface BookingFormValues {

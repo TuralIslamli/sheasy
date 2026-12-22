@@ -21,6 +21,12 @@ describe('isValidName', () => {
     expect(isValidName('Nərmin 🌸')).toBe(true);
   });
 
+  it('counts length in code points (emoji = 1)', () => {
+    expect(isValidName('a'.repeat(59) + '🌸')).toBe(true); // 60 code points
+    expect(isValidName('a'.repeat(60) + '🌸')).toBe(false); // 61
+    expect(isValidName('🌸🌸')).toBe(true);
+  });
+
   it('checks length after trim', () => {
     expect(isValidName('  A  ')).toBe(false);
     expect(isValidName('  Al  ')).toBe(true);
