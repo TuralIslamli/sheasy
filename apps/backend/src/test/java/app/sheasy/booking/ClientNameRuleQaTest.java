@@ -35,7 +35,10 @@ class ClientNameRuleQaTest extends BookingTestBase {
                 same("ə".repeat(60), OK), same("ə".repeat(61), "too_long"), same("🌸".repeat(60), OK), same("🌸".repeat(61), "too_long"),
                 // PO 22.12: links only on the public page
                 Arguments.of("http://x.az", OK, "format"), Arguments.of("WWW.x.az", OK, "format"), Arguments.of("a@b.az", OK, "format"),
-                Arguments.of("http：／／x.az", OK, "format"), Arguments.of("ｗｗｗ．x.az", OK, "format"), Arguments.of("a＠b.az", OK, "format"));
+                Arguments.of("http：／／x.az", OK, "format"), Arguments.of("ｗｗｗ．x.az", OK, "format"), Arguments.of("a＠b.az", OK, "format"),
+                // D-140: 7 or more digits in a row only in the master's app
+                same("Aysel 123456", OK), same("Aysel 123 4567", OK), Arguments.of("Aysel 1234567", OK, "format"),
+                Arguments.of("Aysel 0501234567", OK, "format"), Arguments.of("Aysel １２３４５６７", OK, "format"));
     }
 
     @ParameterizedTest

@@ -65,7 +65,8 @@ info:
     - `GET /v1/clients` `query`: names are compared ignoring case and Azerbaijani letters (D-70, TECH-07); a query with ≥ 3 digits and a letter must
       match both name and phone (D-128, TECH-48; replaces the OR of 0.5.2).
     - Client names (`NewClientInput.name`, `UpdateClientRequest.name`, `CreatePublicBookingRequest.clientName`): NFC first, then any visible characters
-      (Tural 22.12, AUD-02; replaces the letters-only rule of 0.5.2); links and `@` are refused only in public booking.
+      (Tural 22.12, AUD-02; replaces the letters-only rule of 0.5.2); links, `@` and 7 or more digits in a row (D-140)
+      are refused only in public booking.
     - Price of a completed appointment: `PATCH /v1/appointments/{appointmentId}` with `priceAmount` only, and optional `ChangeStatusRequest.priceAmount`
       with `status: completed` (AUD-02).
 
@@ -2794,7 +2795,7 @@ components:
           type: string
           minLength: 2
           maxLength: 60
-          description: "Client-name rule (Tural 22.12, AUD-02; a client name is the master's own note): NFC first (D-123), whitespace collapsed and trimmed, apostrophes U+2018/U+2019/U+02BC → '; any visible characters are allowed (letters, digits, brackets, punctuation, emoji), e.g. «Aysel 2», «Leyla (salon)», «Nərmin 🌸»; 400 VALIDATION_ERROR {code: format} for an invisible character (Unicode Cf, e.g. U+200B, U+200C, U+2060, U+FEFF, and the Hangul fillers U+115F, U+1160, U+3164, U+FFA0; U+200D only between emoji parts, e.g. 👩‍👧), five combining marks in a row after NFC, a lone surrogate, or a non-empty name without any visible character (only combining marks, variation selectors or U+2800); at least 2 visible characters (letters, digits, punctuation, symbols and emoji; U+2800 does not count), else too_short (also an empty or whitespace-only name); at most 60 code points of any kind, else too_long. Control characters → 400 VALIDATION_ERROR (all request strings, TECH-10). Public booking only (PO 22.12: the name reaches the master's push and the WhatsApp reminder): a name containing `://`, `www.` (any case) or `@`, also in full-width forms (checked after NFKC), → 400 VALIDATION_ERROR {code: format}."
+          description: "Client-name rule (Tural 22.12, AUD-02; a client name is the master's own note): NFC first (D-123), whitespace collapsed and trimmed, apostrophes U+2018/U+2019/U+02BC → '; any visible characters are allowed (letters, digits, brackets, punctuation, emoji), e.g. «Aysel 2», «Leyla (salon)», «Nərmin 🌸»; 400 VALIDATION_ERROR {code: format} for an invisible character (Unicode Cf, e.g. U+200B, U+200C, U+2060, U+FEFF, and the Hangul fillers U+115F, U+1160, U+3164, U+FFA0; U+200D only between emoji parts, e.g. 👩‍👧), five combining marks in a row after NFC, a lone surrogate, or a non-empty name without any visible character (only combining marks, variation selectors or U+2800); at least 2 visible characters (letters, digits, punctuation, symbols and emoji; U+2800 does not count), else too_short (also an empty or whitespace-only name); at most 60 code points of any kind, else too_long. Control characters → 400 VALIDATION_ERROR (all request strings, TECH-10). Public booking only (PO 22.12: the name reaches the master's push and the WhatsApp reminder): a name containing `://`, `www.` (any case), `@` or 7 or more decimal digits in a row (D-140), also in full-width forms (checked after NFKC), → 400 VALIDATION_ERROR {code: format}. Known limit: digits separated by a space or another character are not counted as one sequence (`Aysel 123 4567` is accepted)."
         clientPhone:
           $ref: "#/components/schemas/PhoneNumber"
         consentAccepted:

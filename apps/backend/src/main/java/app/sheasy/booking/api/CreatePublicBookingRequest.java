@@ -26,8 +26,9 @@ public record CreatePublicBookingRequest(
         @Schema(maxLength = 2048, description = "Cloudflare Turnstile response token. Never logged.") String captchaToken) {
 
     private static final Pattern PHONE = Pattern.compile("^\\+994[0-9]{9}$");
-    // PO 22.12: the name reaches the master's push and the WhatsApp reminder: no links or addresses (NFKC: ＠, ｗｗｗ．).
-    private static final Pattern LINK = Pattern.compile("://|www\\.|@", Pattern.CASE_INSENSITIVE);
+    // PO 22.12: the name reaches the master's push and the WhatsApp reminder: no links, addresses or phone numbers (D-140; NFKC: ＠, ｗｗｗ．, ７).
+    // shortcut: digits split by a space or another character are not counted as one number, join them first if this is abused
+    private static final Pattern LINK_OR_PHONE = Pattern.compile("://|www\\.|@|\\p{Nd}{7}", Pattern.CASE_INSENSITIVE);
 
     /**
      * @throws ApiException {@code 400 VALIDATION_ERROR} (all invalid fields), then {@code 400 PHONE_NOT_ALLOWED}, then
@@ -50,7 +51,7 @@ public record CreatePublicBookingRequest(
         } else {
             name = PersonName.normalize(clientName);
             String violation = PersonName.clientViolation(name);
-            if (violation == null && LINK.matcher(Normalizer.normalize(name, Normalizer.Form.NFKC)).find()) {
+            if (violation == null && LINK_OR_PHONE.matcher(Normalizer.normalize(name, Normalizer.Form.NFKC)).find()) {
                 violation = "format";
             }
             if (violation != null) {
