@@ -233,4 +233,15 @@ class SupportScriptTest {
         assertThat(run("", Map.of(), "find-slug", "us\"ta", "--actor", "tural", "--ticket", "2027-001").exit()).isEqualTo(2);
         assertThat(sent()).isFalse();
     }
+
+    /** SUP-T1: find-masked lower-cases its inputs and builds the body of §3.1. */
+    @Test
+    void findMaskedSendsTheWindow() throws Exception {
+        Run run = run("N\nMail.RU\n2027-01-01T10:00Z\n2027-01-02T10:00:00Z\n", Map.of(), "find-masked", "--actor",
+                "tural", "--ticket", "2027-001");
+
+        assertThat(run.exit()).isZero();
+        assertThat(body()).isEqualTo("{\"mode\":\"masked\",\"firstChar\":\"n\",\"domain\":\"mail.ru\","
+                + "\"changedFrom\":\"2027-01-01T10:00Z\",\"changedTo\":\"2027-01-02T10:00:00Z\"}");
+    }
 }
