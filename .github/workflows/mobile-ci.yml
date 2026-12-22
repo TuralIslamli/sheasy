@@ -110,7 +110,10 @@ jobs:
           "$aapt2" dump badging "$dbg" | grep -q "^package: name='az.sheasy.app.dev' "
           "$aapt2" dump badging "$dbg" | grep -q "^application-label:'Sheasy Dev'"
           perms=$("$aapt2" dump permissions "$rel"); echo "$perms"
-          if echo "$perms" | grep -q 'READ_CONTACTS'; then echo "READ_CONTACTS in release (FB-06 AC-S1)"; exit 1; fi
+          # Allowlist: a new permission from a plugin must be added here on purpose (Leyla, MOB-07; FB-06 AC-S1: no READ_CONTACTS)
+          actual=$(echo "$perms" | sed -n "s/^uses-permission: name='\(.*\)'.*/\1/p" | sort)
+          expected=$(printf '%s\n' android.permission.INTERNET az.sheasy.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION | sort)
+          if [ "$actual" != "$expected" ]; then echo "Unexpected permissions:"; diff <(echo "$expected") <(echo "$actual"); exit 1; fi
           manifest=$("$aapt2" dump xmltree --file AndroidManifest.xml "$rel")
           echo "$manifest" | grep -q 'allowBackup(0x[0-9a-f]*)=false'
           echo "$manifest" | grep -q 'dataExtractionRules'
