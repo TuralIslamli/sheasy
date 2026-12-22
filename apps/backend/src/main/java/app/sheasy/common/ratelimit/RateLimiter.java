@@ -9,7 +9,8 @@ import org.springframework.data.redis.core.script.RedisScript;
 import org.springframework.stereotype.Component;
 
 /**
- * Fixed-window counters in Redis (INCRBY + PEXPIRE on the first hit, one atomic script).
+ * Fixed-window counters in Redis (INCRBY + PEXPIRE when the key has no TTL, one atomic script).
+ * Not on {@code count == amount}: a key holding 0 (an earlier {@code amount = 0}) would restart its window (TECH-51).
  * <p>
  * Keys must not contain raw PII: build them from {@code PiiHasher} values (data-models §10).
  * If Redis is unavailable the call fails and the request ends with {@code 500} (fail closed).
@@ -20,9 +21,6 @@ public class RateLimiter {
     @SuppressWarnings("rawtypes")
     private static final RedisScript<List> INCREMENT = new DefaultRedisScript<>("""
             local count = redis.call('INCRBY', KEYS[1], ARGV[2])
-            if count == tonumber(ARGV[2]) then
-              redis.call('PEXPIRE', KEYS[1], ARGV[1])
-            end
             local ttl = redis.call('PTTL', KEYS[1])
             if ttl < 0 then
               redis.call('PEXPIRE', KEYS[1], ARGV[1])

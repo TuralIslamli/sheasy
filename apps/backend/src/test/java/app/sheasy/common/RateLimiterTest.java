@@ -9,7 +9,9 @@ import app.sheasy.support.ErrorResponseContract;
 import app.sheasy.support.IntegrationTest;
 import java.time.Duration;
 import org.junit.jupiter.api.Test;
+import java.util.concurrent.TimeUnit;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.http.HttpHeaders;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -17,6 +19,9 @@ class RateLimiterTest extends IntegrationTest {
 
     @Autowired
     RateLimiter rateLimiter;
+
+    @Autowired
+    StringRedisTemplate redis;
 
     @Test
     void callAfterLimitIsRateLimitedWithRetryAfter() throws Exception {
@@ -52,5 +57,16 @@ class RateLimiterTest extends IntegrationTest {
         rateLimiter.hit(a, 1, Duration.ofSeconds(60));
         assertThat(rateLimiter.hit(a, 1, Duration.ofSeconds(60)).allowed()).isFalse();
         assertThat(rateLimiter.hit(b, 1, Duration.ofSeconds(60)).allowed()).isTrue();
+    }
+
+    /** TECH-51: a key that holds 0 (a hit of amount 0) keeps its window; the next hit must not restart it. */
+    @Test
+    void aKeyHoldingZeroKeepsItsWindow() {
+        String key = "test:" + uniqueKey();
+        rateLimiter.hit(key, 0, 10, Duration.ofSeconds(60));
+        RateLimiter.Decision next = rateLimiter.hit(key, 5, 10, Duration.ofHours(1));
+
+        assertThat(next.count()).isEqualTo(5);
+        assertThat(redis.getExpire(key, TimeUnit.MILLISECONDS)).isBetween(1L, 60_000L);
     }
 }
