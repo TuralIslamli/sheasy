@@ -132,6 +132,25 @@ class SupportScriptTest {
         assertThat(run.exit()).isEqualTo(3);
     }
 
+    /** Leyla #177: SUPPORT_PORT must be a number, so it cannot change the URL (host, path, userinfo). */
+    @ParameterizedTest
+    @ValueSource(strings = {"8081@evil.example", "evil.example", "8081/x", "123456", "-1", " 8081"})
+    void nonNumericSupportPortExitsTwoAndSendsNothing(String port) throws Exception {
+        Run run = run("", Map.of("SUPPORT_PORT", port), "revoke-sessions", "--actor", "tural", "--ticket", "2027-001",
+                "--user", USER);
+
+        assertThat(run.exit()).isEqualTo(2);
+        assertThat(sent()).isFalse();
+    }
+
+    /** Leyla #177: curl gets -q first, so ~/.curlrc (e.g. a proxy or an extra header) is never read. */
+    @Test
+    void curlIgnoresConfigFiles() throws Exception {
+        run("", Map.of(), "revoke-sessions", "--actor", "tural", "--ticket", "2027-001", "--user", USER);
+
+        assertThat(args()).startsWith("-q\n");
+    }
+
     /** S-SEC-1d. */
     @ParameterizedTest
     @ValueSource(strings = {"a\"b@example.az", "a\\b@example.az", "a b@example.az", "a\u0001b@example.az", "a\tb@example.az",

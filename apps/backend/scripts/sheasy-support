@@ -9,13 +9,20 @@
 #   commands: find-email | find-slug <slug> | find-phone | find-masked | revoke-sessions | change-email
 #             | clear-phone | delete-account
 #
+# curl runs with -q first: ~/.curlrc, CURL_HOME and XDG config are never read.
+#
 # Exit codes: 0 HTTP 2xx, 1 error response (HTTP >= 400), 2 usage error (nothing sent), 3 backend not reachable.
 
 set -u
 shopt -s lastpipe
 export LC_ALL=C
 
-readonly BASE="http://127.0.0.1:${SUPPORT_PORT:-8081}/internal/support/v1"
+readonly PORT=${SUPPORT_PORT:-8081}
+if ! [[ $PORT =~ ^[0-9]{1,5}$ ]]; then
+  echo "SUPPORT_PORT must be a port number" >&2
+  exit 2
+fi
+readonly BASE="http://127.0.0.1:${PORT}/internal/support/v1"
 readonly ACTOR_RE='^[a-z][a-z0-9_-]{1,31}$'
 readonly TICKET_RE='^[0-9]{4}-[0-9]{3,5}$'
 readonly USER_RE='^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$'
@@ -64,7 +71,7 @@ ask_phone() {
 # send <path>: JSON body on stdin. Prints the response, then OK or ERROR <code>.
 send() {
   local out status body code
-  out=$(curl -sS --noproxy '*' --max-time 30 -X POST -o - -w '\n%{http_code}' \
+  out=$(curl -q -sS --noproxy '*' --max-time 30 -X POST -o - -w '\n%{http_code}' \
     -H 'Content-Type: application/json' -H "X-Support-Actor: ${actor}" -H "X-Support-Ticket: ${ticket}" \
     --data-binary @- "${BASE}$1")
   if [ $? -ne 0 ]; then

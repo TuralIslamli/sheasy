@@ -14,12 +14,14 @@ RUN ./mvnw -B -q -DskipTests package \
 
 FROM eclipse-temurin:21-jre
 # curl: HEALTHCHECK and /app/sheasy-support
-# Home with ~/.ssh (0700) for Render SSH (specs/support-tools.md §2.3); nothing in the image listens on port 22.
+# Home owned by root (0755), only ~/.ssh (0700) owned by app, for Render SSH (specs/support-tools.md §2.3);
+# nothing in the image listens on port 22.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends curl \
  && rm -rf /var/lib/apt/lists/* \
  && groupadd --system --gid 10001 app \
- && useradd --system --uid 10001 --gid app --create-home --home-dir /home/app --shell /usr/sbin/nologin app \
+ && useradd --system --uid 10001 --gid app --no-create-home --home-dir /home/app --shell /usr/sbin/nologin app \
+ && install -d -m 0755 -o root -g root /home/app \
  && install -d -m 0700 -o app -g app /home/app/.ssh
 WORKDIR /app
 COPY --from=build --chown=app:app /src/app.jar /app/app.jar

@@ -59,8 +59,7 @@ public class SupportRequestInterceptor implements HandlerInterceptor, WebMvcConf
 
     @Override
     public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) {
-        if (!(handler instanceof HandlerMethod method)
-                || !method.getBeanType().getPackageName().equals(SupportRequestInterceptor.class.getPackageName())) {
+        if (!(handler instanceof HandlerMethod method) || !isSupportHandler(method.getBeanType())) {
             return true;
         }
         if (!supportPort.matches(request.getLocalPort())) {
@@ -100,6 +99,13 @@ public class SupportRequestInterceptor implements HandlerInterceptor, WebMvcConf
                 && response.getStatus() == HttpStatus.BAD_REQUEST.value()) {
             log.warn("support_rejected reason={}", "body");
         }
+    }
+
+    /** This package and its subpackages (not a sibling such as {@code supporttoolsx}). */
+    static boolean isSupportHandler(Class<?> beanType) {
+        String own = SupportRequestInterceptor.class.getPackageName();
+        String name = beanType.getPackageName();
+        return name.equals(own) || name.startsWith(own + ".");
     }
 
     private void limit(String key, int limit) {
