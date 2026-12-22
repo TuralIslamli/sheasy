@@ -1,10 +1,13 @@
-import { act, screen, waitFor } from '@testing-library/react';
+import { act, render, screen, waitFor } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
 import userEvent from '@testing-library/user-event';
 import { renderWithIntl } from '@/test-utils/render';
 import { BookingFlow, resolveStep } from '../BookingFlow';
 import { todayInBaku } from '../dates';
 import { ApiError } from '@/lib/api-client';
 import type { PublicMaster } from '@/lib/types';
+import az from '../../../../messages/az.json';
+import ru from '../../../../messages/ru.json';
 
 // Mirrors the App Router: useSearchParams follows pushState/replaceState and
 // back/forward (jsdom fires no event on push/replace, so we emit one).
@@ -1076,6 +1079,134 @@ describe('BookingFlow', () => {
         'aria-invalid',
         'false',
       );
+    });
+  });
+
+  describe('a rejection after a language switch keeps the page language (CAND-W1)', () => {
+    const texts = { az, ru };
+    type Lang = keyof typeof texts;
+    const services = [
+      { ...master.services[0] },
+      { ...master.services[0], id: 's2', name: 'Pedikür' },
+    ];
+    const view = (l: Lang) =>
+      render(
+        <NextIntlClientProvider locale={l} messages={texts[l]}>
+          <BookingFlow master={{ ...master, services }} />
+        </NextIntlClientProvider>,
+      );
+    // What LocaleSwitch does: router.replace keeps `?step=`, drops the custom
+    // history state, and the [locale] segment remounts the page.
+    const switchTo = (l: Lang, from: ReturnType<typeof view>) => {
+      from.unmount();
+      window.history.replaceState(null, '', `/${l}/aynur-nails${window.location.search}`);
+      return view(l);
+    };
+    const button = (name: string) => screen.findByRole('button', { name });
+    const settle = () => act(() => new Promise((r) => setTimeout(r, 50)));
+
+    async function toForm(l: Lang) {
+      window.history.pushState(null, '', `/${l}/aynur-nails`);
+      const v = view(l);
+      await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
+      await userEvent.click(await screen.findByRole('option', { name: '12:00' }));
+      await userEvent.click(await button(texts[l].steps.continue));
+      await screen.findByText(texts[l].steps.step_details);
+      return v;
+    }
+    async function submit(l: Lang) {
+      const m = texts[l].form;
+      await userEvent.type(screen.getByLabelText(m.name), 'Leyla');
+      await userEvent.type(screen.getByLabelText(m.phone), '501234567');
+      await userEvent.click(screen.getByRole('checkbox'));
+      await userEvent.click(await button(m.cta));
+    }
+
+    beforeEach(() => fetchSlots.mockImplementation(slotsImpl));
+
+    it.each([
+      ['az', 'ru'],
+      ['ru', 'az'],
+    ] as const)('%s → %s, time taken: message, language and form stay', async (from, to) => {
+      createBooking.mockRejectedValue(new ApiError(409, 'SLOT_UNAVAILABLE'));
+      switchTo(to, await toForm(from));
+      await submit(to);
+
+      expect(await screen.findByText(texts[to].time.slot_taken)).toBeInTheDocument();
+      await settle();
+      expect(window.location.pathname).toBe(`/${to}/aynur-nails`);
+      expect(window.location.search).toBe('?step=2');
+      await userEvent.click(await screen.findByRole('option', { name: '12:15' }));
+      await userEvent.click(await button(texts[to].steps.continue));
+      expect(await screen.findByLabelText(texts[to].form.name)).toHaveValue('Leyla');
+
+      // Rejected again: the entry behind is in this language now, so go back to it.
+      const len = window.history.length;
+      await userEvent.click(await button(texts[to].form.cta));
+      await screen.findByText(texts[to].steps.choose_time);
+      await settle();
+      expect(window.location.pathname).toBe(`/${to}/aynur-nails`);
+      expect(window.history.length).toBe(len);
+      expect(createBooking).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([
+      ['az', 'ru'],
+      ['ru', 'az'],
+    ] as const)('%s → %s, service gone on submit: message, language and list', async (from, to) => {
+      createBooking.mockRejectedValue(new ApiError(404, 'SERVICE_NOT_FOUND'));
+      fetchMaster.mockResolvedValue({ ...master, services });
+      switchTo(to, await toForm(from));
+      await submit(to);
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        texts[to].errors.service_unavailable,
+      );
+      await settle();
+      expect(window.location.pathname).toBe(`/${to}/aynur-nails`);
+      expect(window.location.search).toBe('?step=1');
+      expect(screen.queryByRole('button', { name: /Manikür/ })).not.toBeInTheDocument();
+      expect(fetchMaster).toHaveBeenCalledTimes(1);
+      await userEvent.click(screen.getByRole('button', { name: /Pedikür/ }));
+      await userEvent.click(await screen.findByRole('option', { name: '12:00' }));
+      await userEvent.click(await button(texts[to].steps.continue));
+      expect(await screen.findByLabelText(texts[to].form.name)).toHaveValue('Leyla');
+    });
+
+    it('service gone on step 2 after a switch there', async () => {
+      window.history.pushState(null, '', '/az/aynur-nails');
+      const v = view('az');
+      await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
+      await screen.findByRole('option', { name: '12:00' });
+      fetchSlots.mockRejectedValue(new ApiError(404, 'SERVICE_NOT_FOUND'));
+      fetchMaster.mockResolvedValue({ ...master, services });
+      switchTo('ru', v);
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        ru.errors.service_unavailable,
+      );
+      await settle();
+      expect(window.location.pathname).toBe('/ru/aynur-nails');
+      expect(screen.queryByRole('button', { name: /Manikür/ })).not.toBeInTheDocument();
+    });
+
+    it('service gone on submit after a switch on step 2: step 1 behind is in the old language', async () => {
+      window.history.pushState(null, '', '/az/aynur-nails');
+      const v = view('az');
+      await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
+      await screen.findByRole('option', { name: '12:00' });
+      switchTo('ru', v);
+      await userEvent.click(await screen.findByRole('option', { name: '12:00' }));
+      await userEvent.click(await button(ru.steps.continue));
+      createBooking.mockRejectedValue(new ApiError(404, 'SERVICE_NOT_FOUND'));
+      fetchMaster.mockResolvedValue({ ...master, services });
+      await submit('ru');
+
+      expect(await screen.findByRole('alert')).toHaveTextContent(
+        ru.errors.service_unavailable,
+      );
+      await settle();
+      expect(window.location.pathname).toBe('/ru/aynur-nails');
     });
   });
 });
