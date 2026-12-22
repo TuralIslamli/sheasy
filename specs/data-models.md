@@ -85,7 +85,7 @@ The workspace (D-59). In R1 = one master's business. Row is also the **per-busin
 | Column | Type | Null | Default | Notes |
 |---|---|---|---|---|
 | `id` | uuid | no | | PK (= `business_id` used everywhere) |
-| `display_name` | varchar(60) | yes | | public name; `CHECK (display_name IS NULL OR char_length(display_name) >= 2)` |
+| `display_name` | varchar(60) | yes | | public name; `CHECK (display_name IS NULL OR char_length(display_name) >= 2)`; no brand token when set via API (release-1 §6.5 rule 1, TECH-17; rows saved before are not checked) |
 | `contact_phone` | varchar(13) | yes | | phone shown to clients after booking (D-44, D-56); not verified; `CHECK (contact_phone IS NULL OR contact_phone ~ '^\+994[0-9]{9}$')` |
 | `sectors` | varchar(16)[] | no | `'{}'` | values ⊂ {`manicure, hair_cut, hair_color, eyelash, cosmetology, massage, makeup, barber, tattoo, other`}, max 10, unique |
 | `slug` | varchar(30) | no | | current slug; FK → `business_slugs.slug` (deferrable) |
@@ -356,6 +356,7 @@ Catalog R1 (`schema_version = 1`):
 | `rl:public:get:internal` | counter for requests with a valid `X-Internal-Key` (600 / min) | 60 s |
 | `rl:public:post:{ipHash}:h` / `:d` | counters (L4) | 3600 s / 86400 s |
 | `rl:devices:{userId}` | counter for `POST /v1/devices`, 30 / hour per user (TECH-23), fixed window | 3600 s |
+| `rl:api:{userId}` | counter of all authenticated requests of the user, 300 / min (TECH-09, release-1 §6.4 rule 9), fixed window | 60 s |
 | `jwks:{google\|apple}` | cached provider JWKS | per provider `Cache-Control`, max 86400 s |
 
 `emailHash`, `ipHash` = HMAC-SHA256 with `HMAC_SECRET` (no raw PII in Redis keys or values). Redis must not have persistent dumps outside the provider (D-48).
