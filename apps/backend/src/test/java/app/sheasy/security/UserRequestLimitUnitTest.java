@@ -13,11 +13,14 @@ import static org.mockito.Mockito.verify;
 import app.sheasy.common.error.ErrorCode;
 import app.sheasy.common.ratelimit.RateLimitExceededException;
 import app.sheasy.common.ratelimit.RateLimiter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.authentication.AnonymousAuthenticationToken;
@@ -29,7 +32,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 class UserRequestLimitUnitTest {
 
     private final RateLimiter rateLimiter = mock(RateLimiter.class);
-    private final UserRequestLimit limit = new UserRequestLimit(rateLimiter);
+    private final UserRequestLimit limit = new UserRequestLimit(rateLimiter,
+            new StaticListableBeanFactory().getBeanProvider(MeterRegistry.class));
 
     @AfterEach
     void clear() {
@@ -65,5 +69,14 @@ class UserRequestLimitUnitTest {
         doThrow(new RateLimitExceededException(ErrorCode.RATE_LIMITED, 30)).when(rateLimiter)
                 .enforce(anyString(), anyInt(), any(Duration.class));
         assertThatThrownBy(this::handle).isInstanceOf(RateLimitExceededException.class);
+    }
+
+    @Test
+    void redisFailureLetsTheRequestThroughAndIsCounted() {
+        SecurityContextHolder.getContext().setAuthentication(
+                UsernamePasswordAuthenticationToken.authenticated(new AuthenticatedUser(UUID.randomUUID()), null, List.of()));
+        doThrow(new RedisConnectionFailureException("x")).when(rateLimiter).enforce(anyString(), anyInt(), any(Duration.class));
+        assertThat(handle()).isTrue();
+        assertThat(limit.registry().counter(UserRequestLimit.FAIL_OPEN).count()).isEqualTo(1.0);
     }
 }
