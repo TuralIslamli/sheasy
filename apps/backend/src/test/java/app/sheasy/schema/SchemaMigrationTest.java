@@ -160,6 +160,8 @@ class SchemaMigrationTest extends IntegrationTest {
                 Arguments.of("UPDATE businesses SET contact_phone = '0501234567' WHERE id = :business", "businesses_contact_phone_ck"),
                 Arguments.of("UPDATE businesses SET sectors = '{manicure,manicure}' WHERE id = :business", "businesses_sectors_ck"),
                 Arguments.of("UPDATE businesses SET sectors = '{unknown}' WHERE id = :business", "businesses_sectors_ck"),
+                Arguments.of("UPDATE businesses SET sectors = '{yoga,yoga}' WHERE id = :business", "businesses_sectors_ck"),
+                Arguments.of("UPDATE businesses SET sectors = '{trainer}' WHERE id = :business", "businesses_sectors_ck"),
                 Arguments.of("UPDATE businesses SET timezone = 'Europe/Moscow' WHERE id = :business", "businesses_timezone_ck"),
                 Arguments.of("UPDATE businesses SET buffer_minutes = 7 WHERE id = :business", "businesses_buffer_minutes_ck"),
                 Arguments.of("UPDATE businesses SET display_name = 'A' WHERE id = :business", "businesses_display_name_ck"),
@@ -229,6 +231,17 @@ class SchemaMigrationTest extends IntegrationTest {
         }));
         assertThat(error).isInstanceOf(DataIntegrityViolationException.class);
         assertThat(violatedConstraint(error)).isEqualTo(constraint);
+    }
+
+    /** FB-09 (V3): all 13 sectors, including fitness, yoga, pilates, fit the CHECK. */
+    @Test
+    void acceptsAllThirteenSectors() {
+        tx.executeWithoutResult(status -> {
+            Fixture fixture = fixture();
+            assertThat(jdbc.update(fixture.bind("UPDATE businesses SET sectors = '{manicure,hair_cut,hair_color,eyelash,cosmetology,"
+                    + "massage,makeup,barber,tattoo,fitness,yoga,pilates,other}' WHERE id = :business"))).isEqualTo(1);
+            status.setRollbackOnly();
+        });
     }
 
     /** CLIENT-01 review F-3: the composite FK (business_id, client_id) rejects a client of another business in the database. */

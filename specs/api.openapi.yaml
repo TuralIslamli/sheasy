@@ -1,9 +1,9 @@
 openapi: 3.0.3
 info:
   title: Sheasy API
-  version: 0.5.0
+  version: 0.6.0
   description: |
-    Source-of-truth API contract for Sheasy. Version 0.5.0 = Release 1 (R1) scope, see `specs/release-1.md`.
+    Source-of-truth API contract for Sheasy. Version 0.6.0 = Release 1 (R1) scope, see `specs/release-1.md`.
 
     Conventions:
     - All paths are prefixed with `/v1`. Base URL: `https://{API_DOMAIN}/v1` (see server variables). Domains (D-47): `{API_DOMAIN}` default `api.sheasy.az`, `{WEB_DOMAIN}` default `sheasy.az`; both are configuration (`API_DOMAIN`, `WEB_DOMAIN`), never hard-coded. `sheasy.com` redirects (308) to `sheasy.az`; there is no API on `sheasy.com`.
@@ -60,6 +60,10 @@ info:
     - `POST /v1/auth/refresh`: a pair replaced inside the 30 s grace is kept as `superseded`; presenting it is reuse (F-05).
     - `DELETE /v1/me` accepts either `{challengeId, code}` or `{appleIdentityToken, authorizationCode, rawNonce}` (F-07); new `400 REAUTH_FAILED`.
     - Code checks are atomic (F-02); limits are configuration (F-04). Behaviour of the codes and limits is otherwise unchanged.
+
+    Changes vs 0.5.x (2026-12-22, FB-09, decision of Tural 22.12.2026):
+    - `Sector` gained `fitness`, `yoga`, `pilates` (before `other`); `sectors` of `MasterProfile` and `UpdateProfileRequest` now `maxItems: 13`
+      (was 10), i.e. every sector may be selected. Additive: clients built on 0.5.x must tolerate the new enum values in responses.
 servers:
   - url: https://{apiDomain}
     description: Environment API host. Paths already include `/v1`. Production `api.sheasy.az`; staging host is set in R1-06 (e.g. `api-stg.sheasy.az`); local `localhost:8080` uses `http`.
@@ -1665,7 +1669,7 @@ components:
       example: "2026-12-20"
     Sector:
       type: string
-      enum: [manicure, hair_cut, hair_color, eyelash, cosmetology, massage, makeup, barber, tattoo, other]
+      enum: [manicure, hair_cut, hair_color, eyelash, cosmetology, massage, makeup, barber, tattoo, fitness, yoga, pilates, other]
     AppointmentStatus:
       type: string
       enum: [scheduled, completed, cancelled, no_show]
@@ -1933,7 +1937,7 @@ components:
           description: Not verified (D-56). Shown to clients on the booking confirmation; required for booking readiness.
         sectors:
           type: array
-          maxItems: 10
+          maxItems: 13
           uniqueItems: true
           items:
             $ref: "#/components/schemas/Sector"
@@ -2014,7 +2018,7 @@ components:
           description: "`^\\+994[0-9]{9}$` (any +994 number, not verified); null or empty clears."
         sectors:
           type: array
-          maxItems: 10
+          maxItems: 13
           uniqueItems: true
           items:
             $ref: "#/components/schemas/Sector"
