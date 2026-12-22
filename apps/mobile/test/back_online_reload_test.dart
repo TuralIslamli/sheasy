@@ -15,15 +15,23 @@ import 'core/api/fake_backend.dart';
 import 'features/auth/auth_harness.dart';
 import 'features/online_booking/online_booking_harness.dart';
 
-/// Serves [ok] except the paths in [down] (server answers 500) and counts GETs.
+/// Serves [ok] except the paths in [down] (500, or no answer when [offline]) and counts GETs.
 class _Api {
-  _Api(this.ok, this.down);
+  _Api(this.ok, this.down, {this.offline = false});
 
   final Object Function(String path) ok;
   final Set<String> down;
 
-  late final fake = FakeBackend((o) async =>
-      down.contains(o.uri.path) ? (500, err('INTERNAL')) : (200, ok(o.uri.path)));
+  /// The [down] paths get no answer at all instead of the 500.
+  final bool offline;
+
+  late final fake = FakeBackend((o) async {
+    if (!down.contains(o.uri.path)) return (200, ok(o.uri.path));
+    if (offline) {
+      throw DioException.connectionError(requestOptions: o, reason: 'offline');
+    }
+    return (500, err('INTERNAL'));
+  });
 
   int gets(String path) => fake.requests
       .where((RequestOptions r) => r.method == 'GET' && r.uri.path == path)
@@ -92,43 +100,45 @@ Object _clientBody(String path) => path == _history
       };
 
 void main() {
-  for (final (name, down, loaded) in [
-    ('client and history', [_client, _history], <String>[]),
-    ('history only', [_history], [_client]),
-  ]) {
-    testWidgets('client card: $name', (t) async {
-      final api = _Api(_clientBody, {...down});
-      await pumpAuth(t, api.fake, home: const ClientDetailScreen(clientId: 'c1'));
-      await _check(t, api, ClientDetailScreen, failed: down, loaded: loaded);
+  for (final (kind, offline) in [('500', false), ('no answer', true)]) {
+    for (final (name, down, loaded) in [
+      ('client and history', [_client, _history], <String>[]),
+      ('history only', [_history], [_client]),
+    ]) {
+      testWidgets('client card: $name ($kind)', (t) async {
+        final api = _Api(_clientBody, {...down}, offline: offline);
+        await pumpAuth(t, api.fake, home: const ClientDetailScreen(clientId: 'c1'));
+        await _check(t, api, ClientDetailScreen, failed: down, loaded: loaded);
+      });
+    }
+
+    for (final (name, down, loaded) in [
+      ('working hours', [_hours], <String>[]),
+      ('days off and conflicts', [_daysOff, _conflicts], [_hours]),
+    ]) {
+      testWidgets('«İş qrafiki»: $name ($kind)', (t) async {
+        final api = _Api(_schedule, {...down}, offline: offline);
+        await pumpAuth(t, api.fake,
+            home: const ScheduleScreen(), size: const Size(390, 1600));
+        await _check(t, api, ScheduleScreen, failed: down, loaded: loaded);
+      });
+    }
+
+    testWidgets('«Online qeyd»: profile ($kind)', (t) async {
+      final api = _Api((_) => meJson(readyMe), {'/v1/me'}, offline: offline);
+      await pumpAuth(t, api.fake, home: const OnlineBookingScreen());
+      await _check(t, api, OnlineBookingScreen, failed: ['/v1/me']);
+    });
+
+    testWidgets('account e-mail: /v1/me ($kind)', (t) async {
+      final api = _Api((_) => meJson(readyMe), {'/v1/me'}, offline: offline);
+      await pumpAuth(t, api.fake, home: const AccountEmailScreen(), overrides: [
+        meProvider.overrideWith((ref) async {
+          final r = await ref.watch(apiClientProvider).get<Map<String, dynamic>>('/v1/me');
+          return MeResponse.fromJson(r.data!);
+        }),
+      ]);
+      await _check(t, api, AccountEmailScreen, failed: ['/v1/me']);
     });
   }
-
-  for (final (name, down, loaded) in [
-    ('working hours', [_hours], <String>[]),
-    ('days off and conflicts', [_daysOff, _conflicts], [_hours]),
-  ]) {
-    testWidgets('«İş qrafiki»: $name', (t) async {
-      final api = _Api(_schedule, {...down});
-      await pumpAuth(t, api.fake,
-          home: const ScheduleScreen(), size: const Size(390, 1600));
-      await _check(t, api, ScheduleScreen, failed: down, loaded: loaded);
-    });
-  }
-
-  testWidgets('«Online qeyd»: profile', (t) async {
-    final api = _Api((_) => meJson(readyMe), {'/v1/me'});
-    await pumpAuth(t, api.fake, home: const OnlineBookingScreen());
-    await _check(t, api, OnlineBookingScreen, failed: ['/v1/me']);
-  });
-
-  testWidgets('account e-mail: /v1/me', (t) async {
-    final api = _Api((_) => meJson(readyMe), {'/v1/me'});
-    await pumpAuth(t, api.fake, home: const AccountEmailScreen(), overrides: [
-      meProvider.overrideWith((ref) async {
-        final r = await ref.watch(apiClientProvider).get<Map<String, dynamic>>('/v1/me');
-        return MeResponse.fromJson(r.data!);
-      }),
-    ]);
-    await _check(t, api, AccountEmailScreen, failed: ['/v1/me']);
-  });
 }
