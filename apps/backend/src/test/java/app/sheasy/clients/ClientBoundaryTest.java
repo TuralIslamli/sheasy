@@ -160,16 +160,23 @@ class ClientBoundaryTest extends ClientsTestBase {
         assertThat(names(list("query", "121"))).containsExactly("Leyla");
     }
 
-    /** Rule 5 is an OR: letters go to the name, digits to the phone; either match is enough. */
+    /** Rule 5, D-128: a query of letters and digits needs both the name and the phone digits. */
     @Test
-    void aQueryOfLettersAndDigitsMatchesByNameOrByThePhoneDigits() throws Exception {
+    void aQueryOfLettersAndDigitsMatchesByNameAndByThePhoneDigits() throws Exception {
         client(business, "Leyla", "+994551112233", Instant.now());
         client(business, "Aysel", "+994709998877", Instant.now());
+        client(business, "Aysel Quliyeva", "+994551212121", Instant.now());
+        client(business, "Anna-Maria", "+994504445566", Instant.now());
 
-        assertThat(names(list("query", "Leyla 551"))).containsExactly("Leyla");
-        assertThat(names(list("query", "Aysel 551"))).containsExactly("Leyla"); // phone digits win, name does not match
-        assertThat(names(list("query", "ley55"))).isEmpty(); // 2 digits: name only, and «ley55» is not in a name
-        assertThat(names(list("query", "a7b0c9"))).containsExactly("Aysel");
+        assertThat(names(list("query", "Aysel 551"))).containsExactly("Aysel Quliyeva");
+        assertThat(names(list("query", "551 aysel"))).containsExactly("Aysel Quliyeva");
+        assertThat(names(list("query", "Aysel (055) 121-21"))).containsExactly("Aysel Quliyeva");
+        assertThat(names(list("query", "Anna-Maria 050 444"))).containsExactly("Anna-Maria");
+        assertThat(names(list("query", "Leyla 999"))).isEmpty();
+        assertThat(names(list("query", "Aysel 055"))).isEmpty(); // 2 digits: the whole query is matched against the name
+        assertThat(names(list("query", "ley55"))).isEmpty();
+        assertThat(names(list("query", "a7b0c9"))).isEmpty(); // name part «abc»
+        assertThat(names(list("query", "ys709"))).containsExactly("Aysel");
     }
 
     // ───────────── PATCH ─────────────
@@ -203,6 +210,15 @@ class ClientBoundaryTest extends ClientsTestBase {
         assertThat(created).isNotEqualTo(leyla);
         assertThat(storedPhone(created)).isEqualTo(phone);
         assertThat(storedPhone(leyla)).isNull();
+    }
+
+    @Test
+    void aDecomposedNameIsStoredInNfc() throws Exception {
+        UUID id = client(business, "Leyla", null, Instant.now());
+
+        assertThat(ok(patchClient(id, "{\"name\":" + json("Ce\u0301mile") + "}"), "Client").path("name").asText())
+                .isEqualTo("C\u00E9mile");
+        assertThat(jdbc.queryForObject("SELECT name FROM clients WHERE id = ?", String.class, id)).isEqualTo("C\u00E9mile");
     }
 
     @Test

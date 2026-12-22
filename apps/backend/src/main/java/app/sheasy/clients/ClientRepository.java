@@ -7,6 +7,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
@@ -40,6 +41,9 @@ class ClientRepository {
             rs.getString("status"), rs.getString("source"), rs.getString("booked_name"), rs.getString("notes"),
             rs.getObject("created_at", OffsetDateTime.class).toInstant(), rs.getObject("updated_at", OffsetDateTime.class).toInstant());
 
+    private static final Pattern LETTER = Pattern.compile("\\p{L}");
+    private static final Pattern NOT_NAME = Pattern.compile("[0-9+()]");
+
     private final JdbcTemplate jdbc;
 
     ClientRepository(JdbcTemplate jdbc) {
@@ -52,15 +56,22 @@ class ClientRepository {
         List<Object> filter = new ArrayList<>(List.of(businessId));
         if (query != null) {
             // Rule 5: name substring, case-insensitive; phone substring only when at least 3 digits remain after dropping one leading 0.
-            where.append(" AND (c.name ILIKE ? ESCAPE '\\'");
-            filter.add("%" + query.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%");
             // D-71: a leading 0 is the national trunk prefix (055 111 22 33), the stored number has +994 instead.
             String digits = query.replaceAll("[^0-9]", "").replaceFirst("^0", "");
-            if (digits.length() >= 3) {
-                where.append(" OR c.phone_number LIKE ?");
+            if (digits.length() < 3) {
+                where.append(" AND c.name ILIKE ? ESCAPE '\\'");
+                filter.add(like(query));
+            } else if (LETTER.matcher(query).find()) {
+                // D-128: letters and digits must both match. The name part is the query without digits and phone punctuation.
+                where.append(" AND c.name ILIKE ? ESCAPE '\\' AND c.phone_number LIKE ?");
+                filter.add(like(NOT_NAME.matcher(query).replaceAll(" ").replaceAll("\\s+", " ")
+                        .replaceAll("^[ -]+|[ -]+$", "")));
+                filter.add("%" + digits + "%");
+            } else {
+                where.append(" AND (c.name ILIKE ? ESCAPE '\\' OR c.phone_number LIKE ?)");
+                filter.add(like(query));
                 filter.add("%" + digits + "%");
             }
-            where.append(")");
         }
         int total = jdbc.queryForObject("SELECT count(*) FROM clients c WHERE " + where, Integer.class, filter.toArray());
         List<Object> args = new ArrayList<>(List.of(Timestamp.from(now)));
@@ -110,6 +121,10 @@ class ClientRepository {
                 + "WHERE a.business_id = ? AND a.client_id = ? ORDER BY a.starts_at DESC, a.id LIMIT ? OFFSET ?", APPOINTMENT,
                 businessId, clientId, size, (long) page * size);
         return new Paged<>(items, page, size, total);
+    }
+
+    private static String like(String part) {
+        return "%" + part.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_") + "%";
     }
 
     private static Instant instant(OffsetDateTime value) {
