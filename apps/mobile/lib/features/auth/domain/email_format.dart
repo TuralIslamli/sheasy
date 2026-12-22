@@ -45,3 +45,11 @@ enum EmailIssueKind {
   if (!_email.hasMatch(e)) return issue(EmailIssueKind.invalid);
   return null;
 }
+
+/// A character that would leave the quotes of the hint looking empty, or
+/// reorder its words (TECH-64 M-12). Spaces are handled by the caller.
+bool isInvisibleChar(String char) => _invisible.hasMatch(char);
+
+final _invisible = RegExp(
+    r'[\p{Cf}\p{Cc}\p{Mn}\p{Me}\u115F\u1160\u3164\uFFA0\u2800]',
+    unicode: true);

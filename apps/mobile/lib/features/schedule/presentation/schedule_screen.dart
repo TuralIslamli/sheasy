@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
@@ -25,6 +26,20 @@ class ScheduleScreen extends ConsumerWidget {
     final l = AppLocalizations.of(context);
     final t = context.tokens;
     final async = ref.watch(workingHoursProvider);
+    onBackOnline(ref, () {
+      // Failed and not already loading: the Calendar tab shares [daysOffProvider].
+      bool failed(ProviderBase<AsyncValue<Object?>> p) {
+        if (!ref.exists(p)) return false;
+        final v = ref.read(p);
+        return v.hasError && !v.isLoading;
+      }
+
+      if (failed(workingHoursProvider)) ref.invalidate(workingHoursProvider);
+      if (failed(daysOffProvider)) ref.invalidate(daysOffProvider);
+      if (failed(scheduleConflictsProvider)) {
+        ref.invalidate(scheduleConflictsProvider);
+      }
+    });
 
     return Scaffold(
       backgroundColor: t.bgScreen,
@@ -231,6 +246,7 @@ class _CommonBreakRow extends ConsumerWidget {
           enabled: hasDays,
           label: '${l.wh_common_break}: $sub${hasDays ? '. ${l.a11y_edit_day}' : ''}',
           excludeSemantics: true,
+          onTap: hasDays ? () => _open(context, ref) : null,
           child: InkWell(
             onTap: hasDays ? () => _open(context, ref) : null,
             child: Container(

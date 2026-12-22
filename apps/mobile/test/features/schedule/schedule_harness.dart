@@ -174,6 +174,7 @@ Future<void> pumpSchedule(
   WidgetTester tester,
   ScheduleApi api, {
   List<Uri>? launched,
+  Future<bool> Function(Uri)? launch,
   bool dark = true,
 }) =>
     pumpAuth(
@@ -185,10 +186,11 @@ Future<void> pumpSchedule(
       overrides: [
         bakuTodayProvider.overrideWithValue(testToday),
         secureCacheProvider.overrideWithValue(NoCache()),
-        telLauncherProvider.overrideWithValue((u) async {
-          launched?.add(u);
-          return true;
-        }),
+        telLauncherProvider.overrideWithValue(launch ??
+            (u) async {
+              launched?.add(u);
+              return true;
+            }),
       ],
     );
 

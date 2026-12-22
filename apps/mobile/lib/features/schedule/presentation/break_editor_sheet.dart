@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/unsaved_dialog.dart';
 import 'package:sheasy/features/schedule/domain/working_hours_models.dart';
 import 'package:sheasy/features/schedule/presentation/sheet_helpers.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
@@ -19,6 +20,8 @@ Future<WorkBreak?> showBreakEditorSheet(
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: context.tokens.bgSurface,
+      // A drag closes a sheet past PopScope; ✕, the barrier and Back ask first.
+      enableDrag: false,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (_) => BreakEditorSheet(
@@ -49,6 +52,12 @@ class _BreakEditorSheetState extends State<BreakEditorSheet> {
   late TimeOfDayMinutes _end;
   _Picker? _open;
 
+  /// Times shown when the sheet opened (D-156).
+  late final int _openedStart;
+  late final int _openedEnd;
+
+  bool get _dirty => _start.value != _openedStart || _end.value != _openedEnd;
+
   @override
   void initState() {
     super.initState();
@@ -61,6 +70,8 @@ class _BreakEditorSheetState extends State<BreakEditorSheet> {
       _start = mid;
       _end = TimeOfDayMinutes.fromMinutes(mid.value + 60);
     }
+    _openedStart = _start.value;
+    _openedEnd = _end.value;
   }
 
   bool get _orderValid => _start < _end;
@@ -85,13 +96,20 @@ class _BreakEditorSheetState extends State<BreakEditorSheet> {
     final l = AppLocalizations.of(context);
     final t = context.tokens;
 
-    return Padding(
+    return PopScope(
+      canPop: !_dirty,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (await confirmUnsaved(context) && context.mounted) {
+          Navigator.of(context).pop();
+        }
+      },
+      child: Padding(
       padding:
           EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          SheetGrabBar(t: t),
           SheetHeader(title: l.wh_break, t: t),
           Flexible(
             child: SingleChildScrollView(
@@ -140,6 +158,7 @@ class _BreakEditorSheetState extends State<BreakEditorSheet> {
             t: t,
           ),
         ],
+      ),
       ),
     );
   }
@@ -243,8 +262,10 @@ class _TimeCell extends StatelessWidget {
     return Expanded(
       child: Semantics(
         button: true,
+        enabled: true,
         label: '$caption $value',
         excludeSemantics: true,
+        onTap: onTap,
         child: InkWell(
           borderRadius: BorderRadius.circular(AppRadius.lg),
           onTap: onTap,

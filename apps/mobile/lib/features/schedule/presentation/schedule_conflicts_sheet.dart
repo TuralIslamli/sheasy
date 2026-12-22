@@ -61,8 +61,12 @@ class _ScheduleConflictsSheetState
   ApiError? _failure;
   bool _loading = false;
 
-  /// Opening an appointment failed; a SnackBar would be drawn under the sheet.
+  /// Opening an appointment or calling failed; a SnackBar would be drawn under
+  /// the sheet.
   String? _openError;
+
+  /// The tapped appointment is not there any more.
+  bool _missing = false;
 
   Future<void> _reload() async {
     setState(() {
@@ -76,7 +80,16 @@ class _ScheduleConflictsSheetState
       if (!mounted) return;
       if (next.total == 0) {
         // Nothing left to show: close instead of an empty sheet.
+        final messenger = ScaffoldMessenger.of(context);
+        final closed = AppLocalizations.of(context).conflicts_none_left;
         Navigator.of(context).pop();
+        // D-180: say why the sheet closed after a row could not be opened.
+        if (_missing) {
+          // Not queued behind «Saxlanıldı» of the save that opened the sheet.
+          messenger
+            ..removeCurrentSnackBar()
+            ..showSnackBar(SnackBar(content: Text(closed)));
+        }
         return;
       }
       setState(() {
@@ -96,7 +109,10 @@ class _ScheduleConflictsSheetState
   /// so the appointment's own day is loaded first (same as UI-27 history).
   Future<void> _open(ScheduleConflict c) async {
     final l = AppLocalizations.of(context);
-    setState(() => _openError = null);
+    setState(() {
+      _openError = null;
+      _missing = false;
+    });
     final range = DateRange(c.localDate, c.localDate);
     // The range is autoDispose: hold it from the load until the sheet closes.
     final hold = ref.listenManual(appointmentsProvider(range), (_, __) {});
@@ -106,6 +122,7 @@ class _ScheduleConflictsSheetState
       if (a == null) {
         if (!mounted) return;
         setState(() => _openError = l.error_generic);
+        _missing = true;
         await _reload();
         return;
       }
@@ -121,6 +138,17 @@ class _ScheduleConflictsSheetState
       hold.close();
     }
     if (mounted) await _reload();
+  }
+
+  Future<void> _call(String phone) async {
+    final l = AppLocalizations.of(context);
+    setState(() => _openError = null);
+    var opened = false;
+    try {
+      opened =
+          await ref.read(telLauncherProvider)(Uri(scheme: 'tel', path: phone));
+    } catch (_) {}
+    if (!opened && mounted) setState(() => _openError = l.error_generic);
   }
 
   @override
@@ -158,8 +186,7 @@ class _ScheduleConflictsSheetState
                   onOpen: () => _open(_data.items[i]),
                   onCall: _data.items[i].clientPhone == null
                       ? null
-                      : () => ref.read(telLauncherProvider)(
-                          Uri(scheme: 'tel', path: _data.items[i].clientPhone)),
+                      : () => _call(_data.items[i].clientPhone!),
                 ),
               if (_data.hidden > 0)
                 Padding(

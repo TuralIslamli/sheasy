@@ -1,5 +1,9 @@
 import 'dart:async';
 
+import 'package:sheasy/core/storage/session_store.dart';
+import 'package:sheasy/features/settings/domain/account_providers.dart';
+import 'package:sheasy/features/settings/data/account_repository.dart';
+import 'package:flutter/services.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -46,6 +50,61 @@ class _BrokenCache extends SpyCache {
 
 Map<String, Object> _challenge(String id) =>
     {'challengeId': id, 'expiresInSeconds': 600, 'resendAvailableInSeconds': 60};
+
+/// M-8: [broken] step fails with something that is not an `ApiError`.
+class _BrokenRepo extends AccountRepository {
+  _BrokenRepo(super.dio, this.broken);
+  final String broken;
+
+  void _check(String step) {
+    if (step == broken) throw const FormatException('unexpected body');
+  }
+
+  @override
+  Future<OtpChallengeResponse> startEmailChange(String newEmail, String locale) {
+    _check('start');
+    return super.startEmailChange(newEmail, locale);
+  }
+
+  @override
+  Future<OtpChallengeResponse> verifyCurrent(String challengeId, String code) {
+    _check('verify');
+    return super.verifyCurrent(challengeId, code);
+  }
+
+  @override
+  Future<OtpChallengeResponse> resendNew(String challengeId) {
+    _check('resend');
+    return super.resendNew(challengeId);
+  }
+
+  @override
+  Future<({MeResponse me, AuthTokensResponse tokens})> confirmEmailChange({
+    required String challengeId,
+    required String code,
+    required String refreshToken,
+    String? deviceId,
+  }) {
+    _check('confirm');
+    return super.confirmEmailChange(
+        challengeId: challengeId,
+        code: code,
+        refreshToken: refreshToken,
+        deviceId: deviceId);
+  }
+}
+
+class _BrokenStore extends SessionStore {
+  @override
+  Future<void> replaceTokens(AuthTokensResponse tokens, {int? ifSession}) async =>
+      throw PlatformException(code: 'keystore');
+}
+
+class _NoLastEmailStore extends SessionStore {
+  @override
+  Future<void> saveLastEmail(String email) async =>
+      throw PlatformException(code: 'keystore');
+}
 
 /// In-memory account endpoints. Code `123456` is right, anything else is
 /// `OTP_INVALID` with 2 attempts left.
@@ -120,7 +179,9 @@ class AccountApi {
 }
 
 Future<SpyCache> pumpAccount(WidgetTester tester, AccountApi api,
-    {Widget home = const Scaffold(body: SettingsScreen()), SpyCache? disk}) async {
+    {Widget home = const Scaffold(body: SettingsScreen()),
+    SpyCache? disk,
+    List<Override> overrides = const []}) async {
   final cache = disk ?? SpyCache();
   await pumpAuth(tester, api.fake,
       home: home,
@@ -128,6 +189,7 @@ Future<SpyCache> pumpAccount(WidgetTester tester, AccountApi api,
       size: const Size(390, 1600),
       overrides: [
         secureCacheProvider.overrideWithValue(cache),
+        ...overrides,
         // The real provider (server-driven), not the fixed test override.
         meProvider.overrideWith((ref) async {
           final r = await ref.watch(apiClientProvider).get<Map<String, dynamic>>('/v1/me');
@@ -539,6 +601,64 @@ void main() {
       expect(find.byType(AccountEmailScreen), findsOneWidget);
       expect(find.text('yeni@salon.az'), findsOneWidget);
       expect(find.text(_l.email_changed_toast), findsOneWidget);
+      await drain(tester);
+    });
+
+    for (final step in ['start', 'verify', 'resend', 'confirm', 'storage']) {
+      testWidgets('M-8: «$step» throws → error_generic, values kept, not busy',
+          (tester) async {
+        await pumpAccount(tester, AccountApi(),
+            home: const AccountEmailScreen(),
+            overrides: [
+              accountRepositoryProvider.overrideWith(
+                  (ref) => _BrokenRepo(ref.watch(apiClientProvider), step)),
+              if (step == 'storage')
+                sessionStoreProvider.overrideWithValue(_BrokenStore()),
+            ]);
+        await tapText(tester, 'E-poçtu dəyiş');
+        await submitNew(tester, 'yeni@salon.az');
+        if (step != 'start') await enterCode(tester, '123456');
+        if (step == 'resend') {
+          await tester.pump(const Duration(seconds: 61));
+          await tapText(tester, 'Kodu yenidən göndər');
+        }
+        if (step == 'confirm' || step == 'storage') await enterCode(tester, '123456');
+
+        expect(find.text(_l.error_generic), findsOneWidget);
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+        if (step == 'start') {
+          final f = tester.widget<TextField>(find.byType(TextField));
+          expect(f.controller!.text, 'yeni@salon.az');
+          expect(f.readOnly, isFalse);
+          expect(
+              tester
+                  .widget<FilledButton>(find.byType(FilledButton))
+                  .onPressed,
+              isNotNull);
+        } else {
+          expect(tester.widget<Pinput>(find.byType(Pinput)).enabled, isTrue);
+          expect(tester.widget<Pinput>(find.byType(Pinput)).controller!.text,
+              step == 'resend' ? '' : '123456');
+        }
+        await drain(tester);
+      });
+    }
+
+    testWidgets('M-8: only the last e-mail is not saved → the change is a success',
+        (tester) async {
+      await pumpAccount(tester, AccountApi(),
+          home: const AccountEmailScreen(),
+          overrides: [
+            sessionStoreProvider.overrideWithValue(_NoLastEmailStore()),
+          ]);
+      await tapText(tester, 'E-poçtu dəyiş');
+      await submitNew(tester, 'yeni@salon.az');
+      await enterCode(tester, '123456');
+      await enterCode(tester, '123456');
+      expect(find.text(_l.email_changed_toast), findsOneWidget);
+      expect(find.text(_l.error_generic), findsNothing);
+      expect(find.byType(Pinput), findsNothing);
+      expect(find.text('yeni@salon.az'), findsOneWidget);
       await drain(tester);
     });
 

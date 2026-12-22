@@ -204,6 +204,7 @@ class _WorkHoursPickerState extends State<WorkHoursPicker> {
       return Expanded(
         child: Semantics(
           button: true,
+          enabled: widget.enabled,
           // The block name tells the two «Başlama» apart.
           label: '$block, ${caption.toLowerCase()} ${WorkHours.hhmm(minutes)}',
           excludeSemantics: true,
