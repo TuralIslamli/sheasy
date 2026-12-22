@@ -191,6 +191,20 @@ class AppointmentsCustomServiceTest extends AppointmentsTestBase {
         assertThat(services()).isEqualTo(1);
     }
 
+    /** AUD-03: FB-05 matches by az_fold (TECH-07 V6 index), so «Manikur» is the existing «Manikür» — one service, no 500. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Manikur", "MANIKUR", "Şeker coğ"})
+    void latinTypedAzerbaijaniLettersLinkTheExistingService(String sent) throws Exception {
+        UUID manikur = service(business, "Manikür", 60, "30.00");
+        UUID seker = service(business, "Şəkər Çöğ", 60, "30.00");
+
+        JsonNode created = appointment(create(custom(sent, 60, null, slot(Duration.ofDays(3)))), 201);
+
+        assertThat(created.path("serviceId").asText()).isEqualTo((sent.startsWith("M") ? manikur : seker).toString());
+        assertThat(services()).isEqualTo(2);
+        assertThat(serviceCreatedEvents()).isZero();
+    }
+
     @Test
     void editingAnAppointmentToACustomServiceSavesNoService() throws Exception {
         UUID existing = service(business, "Pedikür", 60, "45.00");
