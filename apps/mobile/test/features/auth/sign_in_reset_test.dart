@@ -50,6 +50,8 @@ void main() {
 
     await c.read(completeSignInProvider)('b@sheasy.az',
         AuthSessionResponse.fromJson({...tokens('acc-b', 'ref-b'), 'isNewUser': true}));
+    // Until B's week is in, «İş qrafiki» shows loading, not A's rows.
+    expect(c.read(workingHoursProvider), isA<AsyncLoading<Object?>>());
     await c.read(workingHoursProvider.future);
 
     final gets = fake.requests.where((r) => r.path == '/v1/me/working-hours').toList();
