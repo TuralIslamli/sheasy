@@ -170,10 +170,12 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
                       subtitle:
                           _day.isWorking ? null : l.wh_off_sub,
                       value: _day.isWorking,
-                      onChanged: (v) => setState(() {
-                        _day = _day.copyWith(isWorking: v);
-                        if (!v) _copyTo.clear();
-                      }),
+                      onChanged: _busy
+                          ? null
+                          : (v) => setState(() {
+                                _day = _day.copyWith(isWorking: v);
+                                if (!v) _copyTo.clear();
+                              }),
                       t: t,
                     ),
                     if (!_day.isWorking) ...[
@@ -195,9 +197,9 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
                         errorText: _day.hoursOrderValid
                             ? null
                             : l.err_hours_order,
-                        onToggleStart: () => setState(() => _open =
+                        onToggleStart: _busy ? null : () => setState(() => _open =
                             _open == TimePickerField.start ? null : TimePickerField.start),
-                        onToggleEnd: () => setState(() =>
+                        onToggleEnd: _busy ? null : () => setState(() =>
                             _open =
                                 _open == TimePickerField.end ? null : TimePickerField.end),
                         t: t,
@@ -285,17 +287,21 @@ class _SwitchRow extends StatelessWidget {
   final String label;
   final String? subtitle;
   final bool value;
-  final ValueChanged<bool> onChanged;
+  final ValueChanged<bool>? onChanged;
   final AppTokens t;
 
   @override
   Widget build(BuildContext context) {
+    final change = onChanged;
+    final tap = change == null ? null : () => change(!value);
     return Semantics(
+      enabled: tap != null,
       toggled: value,
       label: label,
       excludeSemantics: true,
+      onTap: tap,
       child: InkWell(
-        onTap: () => onChanged(!value),
+        onTap: tap,
         child: ConstrainedBox(
           constraints:
               const BoxConstraints(minHeight: AppSize.touchTargetMin),
@@ -354,8 +360,9 @@ class TimePairSection extends StatelessWidget {
   final TimePickerField? openPicker;
   final bool hasError;
   final String? errorText;
-  final VoidCallback onToggleStart;
-  final VoidCallback onToggleEnd;
+  /// Null while saving.
+  final VoidCallback? onToggleStart;
+  final VoidCallback? onToggleEnd;
   final AppTokens t;
 
   @override
@@ -424,7 +431,7 @@ class _TimeCell extends StatelessWidget {
   final String value;
   final bool active;
   final bool hasError;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final AppTokens t;
 
   @override
@@ -437,8 +444,10 @@ class _TimeCell extends StatelessWidget {
     return Expanded(
       child: Semantics(
         button: true,
+        enabled: onTap != null,
         label: '$caption $value',
         excludeSemantics: true,
+        onTap: onTap,
         child: InkWell(
           borderRadius: BorderRadius.circular(AppRadius.lg),
           onTap: onTap,

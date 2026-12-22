@@ -262,8 +262,10 @@ class _TimeCell extends StatelessWidget {
     return Expanded(
       child: Semantics(
         button: true,
+        enabled: true,
         label: '$caption $value',
         excludeSemantics: true,
+        onTap: onTap,
         child: InkWell(
           borderRadius: BorderRadius.circular(AppRadius.lg),
           onTap: onTap,

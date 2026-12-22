@@ -46,8 +46,10 @@ class ConflictListItem extends StatelessWidget {
         Expanded(
           child: Semantics(
             button: true,
+            enabled: true,
             label: '$date, $time, ${c.clientName}, ${c.serviceName}, $reason',
             excludeSemantics: true,
+            onTap: onOpen,
             child: InkWell(
               borderRadius: BorderRadius.circular(AppRadius.md),
               onTap: onOpen,

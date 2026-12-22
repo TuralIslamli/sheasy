@@ -154,11 +154,11 @@ class _CommonBreakSheetState extends State<CommonBreakSheet> {
                     openPicker: _open,
                     hasError: !_orderOk,
                     errorText: _orderOk ? null : l.err_hours_order,
-                    onToggleStart: () => setState(() => _open =
+                    onToggleStart: _busy ? null : () => setState(() => _open =
                         _open == TimePickerField.start
                             ? null
                             : TimePickerField.start),
-                    onToggleEnd: () => setState(() => _open =
+                    onToggleEnd: _busy ? null : () => setState(() => _open =
                         _open == TimePickerField.end
                             ? null
                             : TimePickerField.end),

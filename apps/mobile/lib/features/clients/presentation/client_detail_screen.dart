@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/api/api_models.dart' as api;
+import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/time/baku_time.dart';
@@ -18,6 +19,9 @@ import 'package:sheasy/features/clients/presentation/widgets/client_avatar.dart'
 import 'package:sheasy/features/services/domain/service_format.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
+/// Failed and not already loading again (a tab may have asked first).
+bool _failed(AsyncValue<Object?> v) => v.hasError && !v.isLoading;
+
 /// M10 client card: contact, three stats, notes, appointment history.
 class ClientDetailScreen extends ConsumerWidget {
   const ClientDetailScreen({super.key, required this.clientId});
@@ -29,6 +33,12 @@ class ClientDetailScreen extends ConsumerWidget {
     final l = AppLocalizations.of(context);
     final t = context.tokens;
     final client = ref.watch(clientProvider(clientId));
+    onBackOnline(ref, () {
+      final card = clientProvider(clientId);
+      if (ref.exists(card) && _failed(ref.read(card))) ref.invalidate(card);
+      final visits = clientHistoryProvider(clientId);
+      if (ref.exists(visits) && _failed(ref.read(visits))) ref.invalidate(visits);
+    });
 
     return Scaffold(
       backgroundColor: t.bgScreen,

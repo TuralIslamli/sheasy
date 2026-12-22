@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
@@ -23,6 +24,12 @@ class OnlineBookingScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(profileNotifierProvider);
+    onBackOnline(ref, () {
+      final s = ref.read(profileNotifierProvider);
+      if (s.errorCode != null && !s.isLoading) {
+        ref.read(profileNotifierProvider.notifier).refresh();
+      }
+    });
 
     return Scaffold(
       backgroundColor: context.tokens.bgScreen,

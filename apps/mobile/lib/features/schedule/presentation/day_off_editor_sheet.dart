@@ -263,7 +263,7 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
               if (!_editing) ...[
                 _Segmented(
                   rangeMode: _rangeMode,
-                  onChanged: _busy ? (_) {} : _setMode,
+                  onChanged: _busy ? null : _setMode,
                 ),
                 const SizedBox(height: AppSpace.s4),
               ],
@@ -282,7 +282,7 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
                 end: _end,
                 minDate: _today,
                 maxDate: maxDate,
-                onTap: _busy ? (_) {} : _onTap,
+                onTap: _busy ? null : _onTap,
               ),
               if (_startLocked) ...[
                 const SizedBox(height: AppSpace.s2),
@@ -344,7 +344,7 @@ class _Segmented extends StatelessWidget {
   const _Segmented({required this.rangeMode, required this.onChanged});
 
   final bool rangeMode;
-  final ValueChanged<bool> onChanged;
+  final ValueChanged<bool>? onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -352,15 +352,19 @@ class _Segmented extends StatelessWidget {
     final t = context.tokens;
     Widget seg(String label, bool range) {
       final selected = rangeMode == range;
+      final change = onChanged;
+      final tap = change == null ? null : () => change(range);
       return Expanded(
         child: Semantics(
           button: true,
+          enabled: tap != null,
           selected: selected,
           excludeSemantics: true,
           label: label,
+          onTap: tap,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: () => onChanged(range),
+            onTap: tap,
             child: Container(
               height: AppSize.touchTargetMin - 8,
               alignment: Alignment.center,
