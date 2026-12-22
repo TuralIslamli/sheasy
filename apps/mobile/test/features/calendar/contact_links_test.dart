@@ -63,6 +63,57 @@ void main() {
           'Hi Aysel! A reminder of your appointment: 5 December, Saturday at 14:30, Manikür. See you!');
     });
 
+    test('TECH-54: ordinary names keep the greeting', () {
+      for (final name in [
+        'Aysel 2',
+        'Leyla (qonşu)',
+        'Ayşə-Nur',
+        'Əli',
+        'Aysel 🌸',
+        'Aysel 123456',
+        'Dr. Leyla',
+      ]) {
+        expect(ReminderText.looksLikeContact(name), isFalse, reason: name);
+      }
+    });
+
+    test('TECH-54: names that look like a link or number are left out', () {
+      for (final name in [
+        'win.az',
+        't.me/x',
+        'a@b',
+        'A.Məmmədova',
+        'Aysel 055 123 45 67',
+        '0551234567',
+        '+994-55-123-45-67',
+        '055–123–45–67',
+        '٠٥٥١٢٣٤',
+      ]) {
+        expect(ReminderText.looksLikeContact(name), isTrue, reason: name);
+      }
+    });
+
+    test('TECH-54: greeting without the name, the rest unchanged', () {
+      for (final (locale, named, plain) in [
+        ('az', 'Salam, Aysel!', 'Salam!'),
+        ('ru', 'Здравствуйте, Aysel!', 'Здравствуйте!'),
+        ('en', 'Hi Aysel!', 'Hi!'),
+      ]) {
+        for (final master in ['Aynur', null]) {
+          final withName = build(locale, master: master);
+          expect(withName, startsWith('$named '));
+          expect(
+              ReminderText.build(
+                  locale: locale,
+                  clientName: 'win.az',
+                  serviceName: 'Manikür',
+                  startsAt: utc,
+                  masterName: master),
+              withName.replaceFirst(named, plain));
+        }
+      }
+    });
+
     test('time is Baku time for any input zone, also across midnight', () {
       expect(build('az', at: DateTime.parse('2026-12-05T14:30:00+04:00')),
           build('az'));
