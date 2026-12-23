@@ -32,6 +32,7 @@ class EmailChangeScreen extends ConsumerStatefulWidget {
 class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
   final _email = TextEditingController();
   final _pin = TextEditingController();
+  final _codeFocus = FocusNode();
   _Step _step = _Step.newEmail;
   String _newEmail = '';
   String? _challengeId;
@@ -48,6 +49,7 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
   void dispose() {
     _email.dispose();
     _pin.dispose();
+    _codeFocus.dispose();
     super.dispose();
   }
 
@@ -57,11 +59,19 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
     return apiErrorText(l, e.messageKey);
   }
 
+  /// After the frame: a disabled field cannot take the focus.
+  void _focusCode() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _codeFocus.requestFocus();
+      });
+
   void _fail(ApiError e) {
     final l = AppLocalizations.of(context);
     final left = e.details?['attemptsLeft'];
     final wrongCode = e.code == 'OTP_INVALID';
-    if (wrongCode) _pin.clear();
+    if (wrongCode) {
+      _pin.clear();
+      _focusCode();
+    }
     setState(() {
       _busy = false;
       _pinError = wrongCode;
@@ -80,6 +90,7 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
 
   void _toCode(_Step step, String challengeId, int resendIn) {
     _pin.clear();
+    _focusCode();
     setState(() {
       _busy = false;
       _pinError = false;
@@ -308,6 +319,7 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
                 Center(
                   child: CodeField(
                     controller: _pin,
+                    focusNode: _codeFocus,
                     enabled: !_busy,
                     error: _pinError,
                     onChanged: (_) => setState(() {

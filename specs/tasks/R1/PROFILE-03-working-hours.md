@@ -59,7 +59,7 @@ Working hours define when clients can book online (D-31) and are set in onboardi
 - [ ] Schedule is read/written only for the caller's business (test with two masters).
 
 **API Contract**
-- [ ] Requests and responses validate against `WorkingHours` / `WorkingDay` / `WorkingBreak` in `specs/api.openapi.yaml` 0.9.0 (the current contract; these schemas are unchanged since 0.5.2).
+- [ ] Requests and responses validate against `WorkingHours` / `WorkingDay` / `WorkingBreak` in `specs/api.openapi.yaml` 0.9.1 (the current contract; these schemas are unchanged since 0.5.2).
 
 ### 🔗 Endpoints in Scope
 | Method | Endpoint | Auth Required |

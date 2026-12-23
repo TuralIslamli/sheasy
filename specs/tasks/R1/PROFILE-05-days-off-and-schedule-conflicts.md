@@ -88,7 +88,7 @@ Test vectors for conflicts (master: Mon–Fri 10:00–18:00 with break 13:00–1
 - [ ] Concurrency test: a day-off create and a booking for the same date run in parallel 20 times; in every run either the booking is rejected (`409 SLOT_UNAVAILABLE`) or it was committed before the day off (then it appears in conflicts) — never a booking committed inside a day off created earlier.
 
 **API Contract**
-- [ ] Responses validate against `DayOff`, `ScheduleConflictsResponse`, `ErrorResponse` (`specs/api.openapi.yaml` 0.9.0, the current contract; since 0.9.0 `POST` / `PATCH /v1/me/days-off` also delete the special days of the range, FB-10); conflicts response has `Cache-Control: no-store`.
+- [ ] Responses validate against `DayOff`, `ScheduleConflictsResponse`, `ErrorResponse` (`specs/api.openapi.yaml` 0.9.1, the current contract; since 0.9.0 `POST` / `PATCH /v1/me/days-off` also delete the special days of the range, FB-10); conflicts response has `Cache-Control: no-store`.
 
 ### 🔗 Endpoints in Scope
 | Method | Endpoint | Auth Required |

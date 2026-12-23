@@ -17,6 +17,7 @@ import 'package:sheasy/features/clients/presentation/clients_screen.dart';
 
 import '../../core/api/fake_backend.dart';
 import '../../core/widgets/unsaved_close.dart';
+import '../../core/widgets/visual_check.dart';
 import '../auth/auth_harness.dart';
 import '../calendar/appointments_harness.dart' show appt;
 
@@ -123,10 +124,12 @@ Future<void> pumpClients(WidgetTester tester, ClientsApi api) =>
 Future<void> pumpDetail(WidgetTester tester, ClientsApi api,
     {List<Uri>? launched,
     Future<bool> Function(Uri)? launch,
-    String id = 'c1'}) async {
+    String id = 'c1',
+    bool dark = true}) async {
   await pumpAuth(
     tester,
     api.fake,
+    dark: dark,
     size: const Size(390, 1200),
     home: ClientDetailScreen(clientId: id),
     overrides: [
@@ -511,6 +514,20 @@ void main() {
       await tester.pump(const Duration(milliseconds: 350));
       await settle(tester, 4);
       expect(api.gets('/v1/clients').last.queryParameters['query'], sent);
+      await drain(tester);
+    });
+  }
+
+  for (final dark in [true, false]) {
+    testWidgets('TECH-77: history status pills, dark: $dark', (tester) async {
+      await pumpDetail(
+          tester,
+          dark: dark,
+          ClientsApi([leyla], history: [
+            for (final s in statusLabels.keys)
+              appt(id: s, startsAt: '2026-11-26T12:00:00Z', endsAt: '2026-11-26T13:00:00Z', status: s),
+          ]));
+      expectStatusPills(tester, dark: dark);
       await drain(tester);
     });
   }

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import 'package:sheasy/core/navigation/main_shell.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
@@ -9,7 +10,9 @@ import 'package:sheasy/features/calendar/presentation/widgets/appointment_card.d
 import 'package:sheasy/features/home/presentation/home_screen.dart';
 import 'package:sheasy/features/home/presentation/widgets/share_booking_banner.dart';
 import 'package:sheasy/features/home/presentation/widgets/today_summary_card.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
 
+import '../../core/widgets/visual_check.dart';
 import '../../test_me.dart';
 import '../calendar/appointments_harness.dart';
 
@@ -106,6 +109,98 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(ShareBookingBanner), findsNothing);
     });
+
+    for (final dark in [true, false]) {
+      testWidgets('TECH-77: share banner colours and contrast, dark: $dark',
+          (tester) async {
+        await pumpScreen(tester,
+            api: AppointmentsApi([]), home: HomeScreen(clock: clock), dark: dark);
+        final l = lookupAppLocalizations(const Locale('az'));
+        final banner = find.byType(ShareBookingBanner);
+        final bg = (tester
+                .widget<Container>(
+                    find.descendant(of: banner, matching: find.byType(Container)).first)
+                .decoration! as BoxDecoration)
+            .color!;
+        expect(bg, Color(dark ? 0x4D1C398E : 0xFFDBEAFE));
+        final screen = Color(dark ? 0xFF030712 : 0xFFFFFFFF);
+        for (final s in [l.home_share_title, l.home_share_body, l.later]) {
+          final color = textColor(tester, find.text(s));
+          expect(color, Color(dark ? 0xFFF3F4F6 : 0xFF111827), reason: s);
+          expect(contrast(color, bg, screen), greaterThanOrEqualTo(4.5), reason: s);
+        }
+        // The button is as it was.
+        final cta = find.text(l.home_share_cta);
+        expect(boxColor(tester, cta), const Color(0xFF155DFC));
+        expect(textColor(tester, cta), const Color(0xFFFFFFFF));
+      });
+    }
+
+    for (final dark in [true, false]) {
+      testWidgets('TECH-77 item 9: tile and empty day icons, dark: $dark',
+          (tester) async {
+        await pumpScreen(tester,
+            api: AppointmentsApi([]), home: HomeScreen(clock: clock), dark: dark);
+        final accent = Color(dark ? 0xFF51A2FF : 0xFF1A56DB);
+        final accentBg = Color(dark ? 0x4D1C398E : 0xFFDBEAFE);
+        expectIconCircle(tester, find.byIcon(LucideIcons.calendarCheck), accent, accentBg,
+            dark: dark, size: 40, iconSize: 20);
+        expectIconCircle(
+            tester,
+            find.byIcon(LucideIcons.wallet),
+            Color(dark ? 0xFF10B981 : 0xFF047857),
+            Color(dark ? 0x33004F3B : 0xFFD1FAE5),
+            dark: dark,
+            size: 40,
+            iconSize: 20);
+        expectIconCircle(tester, find.byIcon(LucideIcons.calendar), accent, accentBg,
+            dark: dark, size: 64, iconSize: 28);
+      });
+    }
+
+    for (final locale in AppLocalizations.supportedLocales) {
+      for (final width in [320.0, 393.0]) {
+        for (final ready in [true, false]) {
+          testWidgets('TECH-77 item 11: banner buttons, $locale, $width, ready: $ready',
+              (tester) async {
+            await pumpScreen(tester,
+                api: AppointmentsApi([]),
+                locale: locale,
+                size: Size(width, 1200),
+                // The side padding of Home.
+                home: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 20),
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    child: ShareBookingBanner(ready: ready, onLater: () {}, onShare: () {}),
+                  ),
+                ));
+            await loadInter(tester);
+            final l = lookupAppLocalizations(locale);
+            Finder button(String text) =>
+                find.ancestor(of: find.text(text), matching: find.byType(GestureDetector)).first;
+            final cta = button(ready ? l.home_share_cta : l.home_activate_cta);
+            final later = button(l.later);
+            expect(tester.getSize(cta).height, 44);
+            expect(tester.getSize(later).height, 44);
+            expect(tester.getTopLeft(later).dy, tester.getTopLeft(cta).dy);
+            expect(tester.getTopLeft(later).dx, tester.getTopRight(cta).dx + 8);
+
+            tester.platformDispatcher.textScaleFactorTestValue = 2;
+            addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+            await tester.pumpAndSettle();
+            expect(tester.takeException(), isNull);
+            final banner = find.byType(ShareBookingBanner);
+            expectNotCut(tester, banner);
+            for (final b in [cta, later]) {
+              expect(tester.getSize(b).height, greaterThan(44));
+              expect(tester.getTopRight(b).dx,
+                  lessThanOrEqualTo(tester.getTopRight(banner).dx - 16));
+            }
+          });
+        }
+      }
+    }
 
     testWidgets('share banner hidden when profile.onlineBookingCount > 0',
         (tester) async {

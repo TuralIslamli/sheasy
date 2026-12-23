@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
@@ -60,6 +61,14 @@ class _SlugEditSheetState extends ConsumerState<_SlugEditSheet> {
     final slugState = ref.watch(slugAvailabilityProvider);
     final notifier = ref.read(slugAvailabilityProvider.notifier);
 
+    onBackOnline(ref, () {
+      // Only a failed check: `idle` with an error.
+      final s = ref.read(slugAvailabilityProvider);
+      if (s.status == SlugCheckStatus.idle && s.saveError != null) {
+        notifier.onValueChanged(_ctrl.text);
+      }
+    });
+
     final canSave = slugState.status == SlugCheckStatus.available &&
         !slugState.saving;
 
@@ -89,13 +98,14 @@ class _SlugEditSheetState extends ConsumerState<_SlugEditSheet> {
             Padding(
               padding: const EdgeInsets.only(
                   left: AppSpace.s5, right: AppSpace.s3, top: AppSpace.s2),
-              child: SizedBox(
-                height: 52,
+              child: ConstrainedBox(
+                // Grows with large text.
+                constraints: const BoxConstraints(minHeight: 52),
                 child: Row(children: [
                   Expanded(
                     child: Text(
                       l10n.ob_slug_edit_title,
-                      style: AppTextStyles.titleSm().copyWith(color: t.textPrimary),
+                      style: AppTextStyles.titleLg().copyWith(color: t.textPrimary),
                     ),
                   ),
                   IconButton(

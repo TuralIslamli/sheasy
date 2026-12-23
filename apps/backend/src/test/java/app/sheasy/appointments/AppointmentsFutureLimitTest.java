@@ -59,6 +59,8 @@ class AppointmentsFutureLimitTest extends AppointmentsTestBase {
                 + "AND starts_at > now() LIMIT 1", String.class, business);
 
         error(edit(past, "{\"startsAt\":\"" + free(3) + "\"}"), 422, "APPOINTMENT_LIMIT");
+        error(edit(past, "{\"startsAt\":\"" + free(3) + "\",\"client\":{\"name\":\"Kamran\"}}"), 422, "APPOINTMENT_LIMIT");
+        assertThat(count("SELECT count(*) FROM clients WHERE business_id = ? AND name = 'Kamran'", business)).isZero(); // TECH-56
         appointment(edit(past, "{\"startsAt\":\"" + slot(Duration.ofDays(-3)) + "\"}"), 200);
         appointment(edit(someFuture, "{\"startsAt\":\"" + free(4) + "\",\"notes\":\"ok\"}"), 200);
     }

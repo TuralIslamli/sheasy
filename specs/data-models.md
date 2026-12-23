@@ -2,7 +2,7 @@
 
 Status: R1 (Release 1), draft for review · Updated 2026-12-22 by Sergei (FB-10 special hours on a date: §6.4 `special_days`, §6.5 `special_day_breaks` (D-152); FB-11 `businesses.address` / `address_visibility`; earlier the same day SUP-DOC: §11b `support_actions`; DOC-02: composite FKs `appointments → clients / services` and `UNIQUE (business_id, id)` as built in APPT-01); earlier 2026-11-29 (security review F-01…F-14: Redis keys §14, Apple token format §2; D-56 email / Google / Apple sign-in, D-59 business workspace, entitlements, events; earlier: D-43 schedule, D-45 no limits, D-46 deletion, D-48 security)
 Database: PostgreSQL 16 (ADR-0002), migrations with Flyway. Ephemeral state: Redis (ADR-0004).
-Scope: `specs/release-1.md` and the acceptance follow-ups `specs/tasks/FB-10…FB-15`. API contract: `specs/api.openapi.yaml` 0.9.0.
+Scope: `specs/release-1.md` and the acceptance follow-ups `specs/tasks/FB-10…FB-15`. API contract: `specs/api.openapi.yaml` 0.9.1.
 Migration: `apps/backend/src/main/resources/db/migration/V1__baseline.sql` is merged but has not been applied to any shared database; it is rewritten to this document by task PROFILE-06 (§14 lists every change). Since FB-05 (2026-12-18) `V1` is applied on the stakeholder's test machine, so every later schema change is a new migration: `V2__services_public_visible.sql` (§7).
 
 ## Conventions

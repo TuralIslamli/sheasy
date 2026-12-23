@@ -65,13 +65,13 @@ class DaySummary extends StatelessWidget {
                         padding:
                             const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                         decoration: BoxDecoration(
-                          color: AppColors.todayPillBg,
+                          color: context.tokens.bgAccentSubtle,
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: Text(
                           '●',
                           style: AppTextStyles.pillBadge()
-                              .copyWith(color: AppColors.badgeBlueText),
+                              .copyWith(color: context.tokens.textAccent),
                         ),
                       ),
                   ],
@@ -79,8 +79,7 @@ class DaySummary extends StatelessWidget {
                 const SizedBox(height: 2),
                 _MetaLine(
                   date: labels.dayMonth(selectedDay),
-                  count: count,
-                  countUnit: l10n.cal_count_unit,
+                  count: l10n.cal_count_unit(count),
                   sumLabel: sumLabel,
                 ),
               ],
@@ -139,14 +138,12 @@ class _DayOffPill extends StatelessWidget {
 
 class _MetaLine extends StatelessWidget {
   final String date;
-  final int count;
-  final String countUnit;
+  final String count;
   final String? sumLabel;
 
   const _MetaLine({
     required this.date,
     required this.count,
-    required this.countUnit,
     this.sumLabel,
   });
 
@@ -166,7 +163,7 @@ class _MetaLine extends StatelessWidget {
       TextSpan(
         children: [
           TextSpan(text: '$date · ', style: muted),
-          TextSpan(text: '$count $countUnit', style: medium),
+          TextSpan(text: count, style: medium),
           if (sumLabel != null) ...[
             TextSpan(text: ' · ', style: muted),
             TextSpan(text: sumLabel, style: emphasis),

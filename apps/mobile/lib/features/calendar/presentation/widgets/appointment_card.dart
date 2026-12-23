@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
+import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_status.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/contact_actions.dart';
@@ -120,12 +121,13 @@ class _Avatar extends StatelessWidget {
       alignment: Alignment.center,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: context.buttonBg,
+        color: context.tokens.bgSurfaceRaised,
         border: Border.all(color: context.surfaceBorder),
       ),
       child: Text(
         initials,
-        style: AppTextStyles.statValue().copyWith(color: context.textSecondary),
+        style: AppTextStyles.statValue()
+            .copyWith(color: context.tokens.textPrimary),
       ),
     );
   }
@@ -177,37 +179,37 @@ class _Badges extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
     return Wrap(
       spacing: 6,
       runSpacing: 6,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         _Pill(
-          bg: AppColors.badgeBlueBg,
+          bg: t.statusInfoSubtle,
           child: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(LucideIcons.clock,
-                  size: 10, color: AppColors.badgeBlueText),
+              Icon(LucideIcons.clock, size: 10, color: t.textAccent),
               const SizedBox(width: 4),
               Text(
                 time,
                 style: AppTextStyles.pillBadge()
-                    .copyWith(color: AppColors.badgeBlueText),
+                    .copyWith(color: t.textAccent),
               ),
             ],
           ),
         ),
         _Pill(
-          bg: AppColors.durationBadgeBg,
+          bg: t.bgSurfaceRaised,
           child: Text(
             duration,
             style: AppTextStyles.pillBadgeRegular()
-                .copyWith(color: context.textSecondary),
+                .copyWith(color: t.textPrimary),
           ),
         ),
         _Pill(
-          bg: visual.color.withValues(alpha: 0.18),
+          bg: visual.bg,
           child: Text(
             visual.label,
             style: AppTextStyles.pillBadge().copyWith(color: visual.color),

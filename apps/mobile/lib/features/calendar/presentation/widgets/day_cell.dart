@@ -40,11 +40,14 @@ class DayCell extends StatelessWidget {
     if (isSelected) {
       numberColor = AppColors.white;
     } else if (isFailed) {
-      numberColor = context.tokens.textTertiary;
+      // 0.85: paler than a loaded weekend, still 4.5:1 in both themes.
+      numberColor = isWeekend
+          ? context.tokens.statusError.withValues(alpha: 0.85)
+          : context.tokens.textSecondary;
     } else if (isDayOff) {
       numberColor = context.tokens.textSecondary;
     } else if (isWeekend) {
-      numberColor = AppColors.weekendText;
+      numberColor = context.tokens.statusError;
     } else {
       numberColor = context.textPrimary;
     }

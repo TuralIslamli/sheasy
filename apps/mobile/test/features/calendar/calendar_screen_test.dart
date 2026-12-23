@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/features/calendar/presentation/calendar_screen.dart';
@@ -177,6 +178,62 @@ void main() {
         findsOneWidget);
     expect(find.descendant(of: form, matching: find.text(day(23))),
         findsNothing);
+  });
+
+  testWidgets('month arrow selects the 1st, or today in the current month '
+      '(CAL-01, D-207)', (tester) async {
+    final api = AppointmentsApi([
+      ...todayItems(),
+      appt(
+          id: 'm',
+          startsAt: '2026-05-01T06:00:00Z',
+          endsAt: '2026-05-01T07:00:00Z',
+          clientName: 'Nigar'),
+    ]);
+    await pumpScreen(tester,
+        api: api,
+        size: const Size(390, 1400),
+        home: CalendarScreen(clock: clock));
+    Future<void> tapIcon(IconData icon) async {
+      await tester.tap(find.byIcon(icon));
+      await tester.pumpAndSettle();
+    }
+
+    DaySummary summary() => tester.widget<DaySummary>(find.byType(DaySummary));
+
+    await tapIcon(LucideIcons.chevronDown); // month view, today selected
+    await tapIcon(LucideIcons.chevronRight); // May
+    expect(summary().selectedDay, DateTime(2026, 5, 1));
+    expect(summary().count, 1);
+    expect(find.text('Nigar'), findsOneWidget);
+    expect(find.text('Könül Rəhimova'), findsNothing);
+
+    await tapIcon(LucideIcons.chevronRight); // June: really empty
+    expect(summary().selectedDay, DateTime(2026, 6, 1));
+    expect(find.byType(CalendarEmptyState), findsOneWidget);
+
+    await tapIcon(LucideIcons.chevronLeft);
+    await tapIcon(LucideIcons.chevronLeft); // the current month
+    expect(summary().selectedDay, DateTime(2026, 4, 23));
+    expect(summary().count, 2);
+    expect(find.text('Könül Rəhimova'), findsOneWidget);
+
+    await tapIcon(LucideIcons.chevronLeft); // March
+    expect(summary().selectedDay, DateTime(2026, 3, 1));
+    await tester.tap(
+        find.descendant(of: find.byType(DaySummary), matching: find.text('Qeyd')));
+    await tester.pumpAndSettle();
+    expect(
+        tester
+            .widget<AppointmentFormSheet>(find.byType(AppointmentFormSheet))
+            .day,
+        DateTime(2026, 3, 1));
+    Navigator.of(tester.element(find.byType(AppointmentFormSheet))).pop();
+    await tester.pumpAndSettle();
+
+    await tapIcon(LucideIcons.chevronUp); // the week of 1 March
+    final q = api.lastListRequest!.uri.queryParameters;
+    expect((q['from'], q['to']), ('2026-02-23', '2026-03-01'));
   });
 
   testWidgets('«Bu gün» moves to the new Baku day on app resume (audit №3)',

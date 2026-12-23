@@ -6,9 +6,11 @@ import 'package:sheasy/features/settings/data/account_repository.dart';
 import 'package:flutter/services.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:pinput/pinput.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/api/api_models.dart';
@@ -20,11 +22,13 @@ import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
 import 'package:sheasy/features/profile/presentation/profile_edit_screen.dart';
 import 'package:sheasy/features/settings/presentation/account_email_screen.dart';
+import 'package:sheasy/features/settings/presentation/delete_account_screen.dart';
 import 'package:sheasy/features/settings/presentation/email_change_screen.dart';
 import 'package:sheasy/features/settings/presentation/settings_screen.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 import '../../core/api/fake_backend.dart';
+import '../../core/widgets/visual_check.dart';
 import '../../test_me.dart';
 import '../auth/auth_harness.dart';
 import '../online_booking/online_booking_harness.dart' show meJson;
@@ -125,6 +129,9 @@ class AccountApi {
 
   /// Holds logout, logout-all and DELETE /v1/me and the e-mail `confirm` until completed.
   Completer<void>? hold;
+
+  /// The same for the other e-mail change calls.
+  Completer<void>? holdCodes;
   String newEmail = '';
 
   /// Non-null → the answer of the e-mail `confirm`.
@@ -161,13 +168,16 @@ class AccountApi {
         await hold?.future;
         return code(204, <String, Object>{});
       case 'POST /v1/me/email/change':
+        await holdCodes?.future;
         if (body['newEmail'] == takenEmail) return (409, err('EMAIL_TAKEN'));
         newEmail = body['newEmail']! as String;
         return (202, _challenge('c1'));
       case 'POST /v1/me/email/verify-current':
+        await holdCodes?.future;
         if (takenOnVerify) return (409, err('EMAIL_TAKEN'));
         return code(202, _challenge('c2'));
       case 'POST /v1/me/email/resend-new':
+        await holdCodes?.future;
         return (202, _challenge('c3'));
       case 'POST /v1/me/email/confirm':
         await hold?.future;
@@ -191,11 +201,15 @@ class AccountApi {
 Future<SpyCache> pumpAccount(WidgetTester tester, AccountApi api,
     {Widget home = const Scaffold(body: SettingsScreen()),
     SpyCache? disk,
+    bool dark = true,
+    Locale locale = const Locale('az'),
     List<Override> overrides = const []}) async {
   final cache = disk ?? SpyCache();
   await pumpAuth(tester, api.fake,
       home: home,
       secure: _session,
+      dark: dark,
+      locale: locale,
       size: const Size(390, 1600),
       overrides: [
         secureCacheProvider.overrideWithValue(cache),
@@ -584,6 +598,69 @@ void main() {
       await tapText(tester, 'Kodu yenidən göndər');
       expect(api.last('POST', '/v1/me/email/resend-new').data, {'challengeId': 'c2'});
       await drain(tester);
+    });
+
+    group('the code field gets the focus back (TECH-76)', () {
+      /// [act] sends a request; the field is disabled until the answer.
+      Future<void> expectFocusBack(WidgetTester tester, AccountApi api,
+          Future<void> Function() act) async {
+        bool focused() => tester
+            .widget<EditableText>(find.byType(EditableText))
+            .focusNode
+            .hasFocus;
+        final hold = api.hold = api.holdCodes = Completer<void>();
+        await act();
+        expect(tester.widget<Pinput>(find.byType(Pinput)).enabled, isFalse);
+        expect(focused(), isFalse);
+        hold.complete();
+        await settle(tester);
+        expect(focused(), isTrue);
+        expect(tester.testTextInput.isVisible, isTrue);
+      }
+
+      Future<AccountApi> openCode(WidgetTester tester, {bool second = false}) async {
+        final api = AccountApi();
+        await openChange(tester, api);
+        await submitNew(tester, 'yeni@salon.az');
+        if (second) await enterCode(tester, '123456');
+        return api;
+      }
+
+      testWidgets('the second step', (tester) async {
+        final api = await openCode(tester);
+        await expectFocusBack(tester, api, () => enterCode(tester, '123456'));
+        expect(find.text(_l.email_change_code_new('yeni@salon.az')), findsOneWidget);
+        await drain(tester);
+      });
+
+      for (final second in [false, true]) {
+        final step = second ? 'new' : 'current';
+        testWidgets('a wrong code from the $step e-mail', (tester) async {
+          final api = await openCode(tester, second: second);
+          await expectFocusBack(tester, api, () => enterCode(tester, '111111'));
+          expect(find.text(_l.err_otp_attempts_left(2)), findsOneWidget);
+          await drain(tester);
+        });
+
+        testWidgets('resend to the $step e-mail', (tester) async {
+          final api = await openCode(tester, second: second);
+          await tester.pump(const Duration(seconds: 61));
+          await expectFocusBack(
+              tester, api, () => tapText(tester, 'Kodu yenidən göndər'));
+          await drain(tester);
+        });
+      }
+
+      testWidgets('a wrong code of the account deletion', (tester) async {
+        final api = AccountApi();
+        await pumpAccount(tester, api, home: const DeleteAccountScreen());
+        await tapText(tester, 'Kodu göndər');
+        await enterCode(tester, '111111');
+        await expectFocusBack(
+            tester, api, () => tapText(tester, 'Hesabı həmişəlik sil'));
+        expect(find.text(_l.err_otp_attempts_left(2)), findsOneWidget);
+        await drain(tester);
+      });
     });
 
     testWidgets('AC: confirm sends the stored tokens; new pair is stored first',
@@ -1010,6 +1087,95 @@ void main() {
             reason: how);
         expect(find.byType(ProfileEditScreen), findsNothing, reason: how);
       }
+      await drain(tester);
+    });
+  });
+
+  group('TECH-77', () {
+    for (final dark in [true, false]) {
+      testWidgets('both sign-out questions have the common look, dark: $dark',
+          (tester) async {
+        await pumpAccount(tester, AccountApi(), dark: dark);
+        for (final row in ['Çıxış', 'Bütün cihazlardan çıx']) {
+          await tapText(tester, row);
+          expectConfirmDialog(tester);
+          await tapInDialog(tester, 'Geri');
+        }
+        await drain(tester);
+      });
+    }
+
+    /// Settings of a master with [email]; the drawn address.
+    Future<RenderParagraph> emailRow(WidgetTester tester, String email,
+        {double width = 393, double scale = 1, String locale = 'az'}) async {
+      final api = AccountApi()..me['email'] = email;
+      await pumpAccount(tester, api, locale: Locale(locale));
+      tester.view.physicalSize = Size(width, 1600);
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await settle(tester, 2);
+      await loadInter(tester);
+      return tester.renderObject(find.descendant(
+          of: find.text(email), matching: find.byType(RichText)));
+    }
+
+    int lines(RenderParagraph p) =>
+        (p.size.height / p.getMaxIntrinsicHeight(double.infinity)).round();
+
+    const relay = 'abcdefgh12@privaterelay.appleid.com'; // 35 characters
+    const long = 'konul.rehimova.salon.baku@example-inbox.az'; // over 40
+    for (final locale in ['az', 'ru', 'en']) {
+      testWidgets('e-mail under its label, whole, one line at 393: $locale',
+          (tester) async {
+        for (final email in ['audit-2312-4@salon.az', relay]) {
+          final p = await emailRow(tester, email, locale: locale);
+          expect(p.didExceedMaxLines, isFalse, reason: email);
+          expect(lines(p), 1, reason: email);
+          final label = lookupAppLocalizations(Locale(locale)).settings_email;
+          expect(tester.getTopLeft(find.text(email)).dy,
+              tester.getBottomLeft(find.text(label)).dy);
+          expect(tester.getTopLeft(find.text(email)).dx,
+              tester.getTopLeft(find.text(label)).dx);
+          final row = find.ancestor(of: find.text(email), matching: find.byType(InkWell));
+          expect(tester.getSize(row.first).height, 56);
+          await drain(tester);
+        }
+      });
+    }
+
+    for (final (width, scale) in [(360.0, 1.0), (393.0, 1.3)]) {
+      testWidgets('a long e-mail is whole in two lines: $width, ×$scale', (tester) async {
+        final p = await emailRow(tester, long, width: width, scale: scale);
+        expect(p.didExceedMaxLines, isFalse);
+        expect(lines(p), 2);
+        await drain(tester);
+      });
+    }
+
+    testWidgets('a very long e-mail ends with «…», is read whole; the arrows '
+        'stay in one line', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final email = '${'a' * 60}@${'b' * 60}.az';
+      final p = await emailRow(tester, email);
+      expect(p.didExceedMaxLines, isTrue);
+      expect(lines(p), 2);
+      expect(find.bySemanticsLabel(RegExp(email)), findsOneWidget);
+      final arrows = find.byIcon(LucideIcons.chevronRight);
+      expect({
+        for (var i = 0; i < arrows.evaluate().length; i++) tester.getCenter(arrows.at(i)).dx
+      }, hasLength(1));
+      semantics.dispose();
+      await drain(tester);
+    });
+
+    testWidgets('no data yet → only the label', (tester) async {
+      await pumpAccount(tester, AccountApi(), overrides: [
+        currentMeProvider.overrideWithValue(null),
+      ]);
+      final row = find.ancestor(
+          of: find.text(_l.settings_email), matching: find.byType(InkWell)).first;
+      expect(find.descendant(of: row, matching: find.byType(Text)), findsOneWidget);
+      expect(tester.getSize(row).height, 56);
       await drain(tester);
     });
   });

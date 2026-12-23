@@ -6,6 +6,7 @@ import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/confirm_dialog.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/core/widgets/unsaved_dialog.dart';
 import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
@@ -134,9 +135,11 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
   }
 
   Future<void> _confirmDelete() async {
+    final l = AppLocalizations.of(context);
     final ok = await showDialog<bool>(
       context: context,
-      builder: (_) => const _DeleteDialog(),
+      builder: (_) =>
+          ConfirmDialog(title: l.service_delete_confirm, confirm: l.delete),
     );
     if (ok == true && mounted) {
       await _run(() => ref.read(servicesRepositoryProvider).delete(widget.service!.id));
@@ -333,63 +336,6 @@ class _Chip extends StatelessWidget {
               style: AppTextStyles.labelLg()
                   .copyWith(color: selected ? t.textOnAccent : t.textPrimary)),
         ),
-      ),
-    );
-  }
-}
-
-/// `service_delete_confirm` with «Sil» (destructive) and «Geri».
-class _DeleteDialog extends StatelessWidget {
-  const _DeleteDialog();
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    final t = context.tokens;
-    return Dialog(
-      backgroundColor: t.bgSurface,
-      insetPadding: const EdgeInsets.symmetric(horizontal: AppSpace.s6),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: t.borderDefault),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-            AppSpace.s5, AppSpace.s6, AppSpace.s5, AppSpace.s4),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(l.service_delete_confirm,
-              style: AppTextStyles.titleSm().copyWith(color: t.textPrimary)),
-          const SizedBox(height: AppSpace.s5),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(AppSize.buttonHeight),
-                backgroundColor: AppStatusFill.error,
-                foregroundColor: AppStatusFill.onFill,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppRadius.lg)),
-              ),
-              onPressed: () => Navigator.of(context).pop(true),
-              child: Text(l.delete, style: AppTextStyles.buttonTitle()),
-            ),
-          ),
-          const SizedBox(height: AppSpace.s2),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(AppSize.buttonHeight),
-                backgroundColor: t.bgSurfaceRaised,
-                foregroundColor: t.textPrimary,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppRadius.lg)),
-              ),
-              onPressed: () => Navigator.of(context).pop(false),
-              child: Text(l.back, style: AppTextStyles.buttonTitle()),
-            ),
-          ),
-        ]),
       ),
     );
   }

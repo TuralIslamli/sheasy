@@ -5,10 +5,12 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
 import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/api/mock/mock_adapter.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/features/online_booking/data/online_booking_repository.dart';
 import 'package:sheasy/features/online_booking/presentation/online_booking_screen.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
@@ -183,6 +185,42 @@ void main() {
       await drain(t);
     });
   }
+
+  testWidgets('back online → a check that failed runs again by itself, once; '
+      'a finished one does not (TECH-76)', (t) async {
+    var offline = true;
+    final fake = await open(t, (s) async {
+      if (offline) {
+        throw DioException.connectionError(
+            requestOptions: RequestOptions(), reason: 'offline');
+      }
+      return (200, _answer(s));
+    });
+    final flag = ProviderScope.containerOf(t.element(find.byType(TextField)))
+        .read(offlineProvider.notifier);
+    int asked() => fake.requests
+        .where((r) => r.uri.queryParameters['slug'] == 'yeni-link')
+        .length;
+    Future<void> comeBack() async {
+      flag.state = true;
+      await t.pump();
+      flag.state = false;
+      await settle(t);
+    }
+
+    await type(t, 'yeni-link');
+    expect(find.text('İnternet bağlantısı yoxdur'), findsOneWidget);
+    expect((asked(), canSave(t)), (1, false));
+
+    offline = false;
+    await comeBack();
+    expect(find.text('İnternet bağlantısı yoxdur'), findsNothing);
+    expect((asked(), canSave(t)), (2, true));
+
+    await comeBack();
+    expect(asked(), 2);
+    await drain(t);
+  });
 
   testWidgets('a late answer about the old text does not unlock the new one',
       (t) async {

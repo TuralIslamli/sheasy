@@ -172,6 +172,7 @@ class _WeekdayRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
     return Row(
       children: List.generate(7, (i) {
         return Expanded(
@@ -179,7 +180,7 @@ class _WeekdayRow extends StatelessWidget {
             child: Text(
               labels[i],
               style: AppTextStyles.calendarWeekday().copyWith(
-                color: i >= 5 ? AppColors.weekendText : AppColors.weekdayLabel,
+                color: i >= 5 ? t.statusError : t.textSecondary,
               ),
             ),
           ),
