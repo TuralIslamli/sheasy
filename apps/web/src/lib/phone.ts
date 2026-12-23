@@ -40,6 +40,15 @@ export function maskNational(value: string): string {
 }
 
 /**
+ * The 9 national digits when the text is one complete number (spaces, dashes,
+ * brackets, dots and the direction marks iOS adds do not count), else null.
+ */
+export function completeNational(text: string): string | null {
+  const s = text.replace(/[\s\-\u2010\u2011().\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '');
+  return /^(?:(?:\+|00)?9940?|0)?([1-9]\d{8})$/.exec(s)?.[1] ?? null;
+}
+
+/**
  * One edit of the masked phone field: the digits after it and where the cursor
  * goes. As in the app (`AzPhoneInputFormatter`): the cursor stays at the edit, a
  * number goes in whole or not at all, a full number takes no more digits.

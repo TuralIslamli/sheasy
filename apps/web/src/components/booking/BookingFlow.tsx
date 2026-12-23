@@ -29,7 +29,7 @@ import {
 } from './BookingForm';
 import { Confirmation } from './Confirmation';
 import { UnavailablePage } from './UnavailablePage';
-import { todayInBaku } from './dates';
+import { isBookableDate } from './dates';
 
 // useLayoutEffect warns during SSR in React 18; it only matters in the browser.
 const useClientLayoutEffect =
@@ -118,11 +118,16 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
       const s = master.services.find((x) => x.id === saved?.serviceId);
       if (s) {
         setService(s);
-        if (saved.slot?.startsAt && saved.slotDate >= todayInBaku()) {
+        const slotOk =
+          typeof saved.slot?.startsAt === 'string' &&
+          typeof saved.slot.localTime === 'string' &&
+          isBookableDate(saved.slotDate);
+        if (slotOk) {
           setSlot(saved.slot);
           setSlotDate(saved.slotDate);
         }
-        if (saved.day >= todayInBaku()) setDay(saved.day);
+        if (isBookableDate(saved.day)) setDay(saved.day);
+        else if (slotOk) setDay(saved.slotDate);
       }
     } catch {
       // storage unavailable or corrupt: start from step 1

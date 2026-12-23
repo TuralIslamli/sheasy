@@ -9,6 +9,10 @@ import { formatLongDate } from '@/lib/format';
 import type { PublicMaster } from '@/lib/types';
 import az from '../../../../messages/az.json';
 import ru from '../../../../messages/ru.json';
+import en from '../../../../messages/en.json';
+
+const texts = { az, ru, en };
+type Lang = keyof typeof texts;
 
 // TECH-136, rules 2, 3, 4, 6 and 8.
 jest.mock('next/navigation', () => {
@@ -58,7 +62,7 @@ const master: PublicMaster = {
 };
 const today = todayInBaku();
 const date = (n: number) => addDays(today, n);
-const label = (n: number, l: 'az' | 'ru' = 'az') => formatLongDate(date(n), l);
+const label = (n: number, l: Lang = 'az') => formatLongDate(date(n), l);
 
 /** Free times («HH:mm») per day number; one entry per date, as in the API. */
 let free: Record<number, string[]>;
@@ -82,16 +86,16 @@ beforeEach(() => {
   window.history.pushState({}, '', '/az/aynur-nails');
 });
 
-const view = (l: 'az' | 'ru' = 'az') =>
+const view = (l: Lang = 'az') =>
   render(
-    <NextIntlClientProvider locale={l} messages={{ az, ru }[l]}>
+    <NextIntlClientProvider locale={l} messages={texts[l]}>
       <BookingFlow master={master} />
     </NextIntlClientProvider>,
   );
-const ribbon = (l: 'az' | 'ru' = 'az') =>
-  screen.getByRole('listbox', { name: { az, ru }[l].steps.choose_time });
+const ribbon = (l: Lang = 'az') =>
+  screen.getByRole('listbox', { name: texts[l].steps.choose_time });
 const tile = (n: number) => ribbon().children[n] as HTMLButtonElement;
-const chosen = (l: 'az' | 'ru' = 'az') =>
+const chosen = (l: Lang = 'az') =>
   within(ribbon(l)).getByRole('option', { selected: true }).getAttribute('aria-label');
 
 async function toForm(day: number, time: string) {
@@ -126,8 +130,8 @@ describe('the chosen day survives', () => {
     expect(screen.getByRole('button', { name: 'Davam et' })).toBeDisabled();
   });
 
-  it('it was the last time of the day: says so and offers the next free day', async () => {
-    free = { 0: ['12:00'], 10: ['10:00'], 25: ['09:00'] };
+  it('it was the last time of the day: says so and offers the nearest free day', async () => {
+    free = { 10: ['10:00'], 25: ['09:00'] };
     createBooking.mockImplementation(async () => {
       free[10] = [];
       throw new ApiError(409, 'SLOT_UNAVAILABLE');
@@ -135,7 +139,7 @@ describe('the chosen day survives', () => {
     view();
     await toForm(10, '10:00');
     await send();
-    const next = await screen.findByRole('button', { name: `Növbəti boş gün: ${label(25)}` });
+    const next = await screen.findByRole('button', { name: `Ən yaxın boş gün: ${label(25)}` });
     expect(screen.getByText('Bu tarix üçün boş vaxt yoxdur')).toBeInTheDocument();
     expect(chosen()).toContain(label(10));
 
@@ -188,16 +192,135 @@ describe('the chosen day survives', () => {
   });
 });
 
+describe('a damaged saved choice is dropped (Leyla L-1)', () => {
+  const slot = { startsAt: 'x', localTime: '10:00' };
+  const bad: [string, unknown][] = [
+    ['garbage text', 'zzz'],
+    ['garbage that starts like a date', `${date(3)}zzz`],
+    ['no such calendar day', `${today.slice(0, 8)}99`],
+    ['a past date', date(-1)],
+    ['a date beyond the window', date(31)],
+    ['a number', 99999999],
+    ['an object', { a: 1 }],
+    ['an array', [date(3)]],
+  ];
+  const open = async (saved: object) => {
+    free = { 0: ['12:00'], 3: ['10:00'] };
+    sessionStorage.setItem('sheasy:booking:aynur-nails', JSON.stringify({ serviceId: 's1', ...saved }));
+    window.history.replaceState({}, '', '/az/aynur-nails?step=3');
+    view();
+    expect(await screen.findByRole('option', { name: '12:00' })).toBeInTheDocument();
+    expect(chosen()).toBe(label(0));
+    expect(screen.getByRole('button', { name: 'Davam et' })).toBeDisabled();
+    expect(fetchSlots).toHaveBeenCalledTimes(1);
+  };
+
+  it.each(bad)('day: %s', (_l, day) => open({ day }));
+  it.each(bad)('slot date: %s', (_l, slotDate) => open({ slot, slotDate }));
+  it('a slot of a wrong type', () => open({ slot: { startsAt: 'x', localTime: {} }, slotDate: date(3) }));
+
+  it('a damaged day with a valid time: the day of that time', async () => {
+    free = { 0: ['12:00'], 12: ['10:00'] };
+    sessionStorage.setItem(
+      'sheasy:booking:aynur-nails',
+      JSON.stringify({
+        serviceId: 's1',
+        day: 'zzz',
+        slot: { startsAt: `${date(12)}T10:00`, localTime: '10:00' },
+        slotDate: date(12),
+      }),
+    );
+    window.history.replaceState({}, '', '/az/aynur-nails?step=2');
+    view();
+    expect(await screen.findByRole('option', { name: '10:00' })).toHaveAttribute('aria-selected', 'true');
+    expect(chosen()).toBe(label(12));
+    expect(screen.getByRole('button', { name: 'Davam et' })).toBeEnabled();
+  });
+
+  it('the last day of the window is kept', async () => {
+    free = { 0: ['12:00'], 30: ['09:00'] };
+    sessionStorage.setItem('sheasy:booking:aynur-nails', JSON.stringify({ serviceId: 's1', day: date(30) }));
+    window.history.replaceState({}, '', '/az/aynur-nails?step=2');
+    view();
+    expect(await screen.findByRole('option', { name: '09:00' })).toBeInTheDocument();
+    expect(chosen()).toBe(label(30));
+  });
+});
+
 describe('a day without free time', () => {
+  const scrollToSecondWeek = () => {
+    const size = { scrollWidth: 2140, clientWidth: 393, scrollLeft: 300 };
+    for (const [k, value] of Object.entries(size)) {
+      Object.defineProperty(ribbon(), k, { value, configurable: true });
+    }
+    fireEvent.scroll(ribbon());
+  };
+  const openDay = (n: number, l: Lang = 'az') => {
+    sessionStorage.setItem('sheasy:booking:aynur-nails', JSON.stringify({ serviceId: 's1', day: date(n) }));
+    window.history.replaceState({}, '', '/az/aynur-nails?step=2');
+    view(l);
+  };
+  const offer = (n: number) => `Ən yaxın boş gün: ${label(n)}`;
+
+  // [chosen, free days, offered, requests of up to 7 days]
+  it.each([
+    [10, [9, 25], 9, 3],
+    [10, [8, 12], 12, 3],
+    [10, [11], 11, 2],
+    [10, [25], 25, 5],
+    [28, [3], 3, 5],
+  ])('chosen %i, free %j → the nearest is %i', async (chosenDay, days, nearest, requests) => {
+    free = Object.fromEntries(days.map((d) => [d, ['12:00']]));
+    openDay(chosenDay);
+    expect(await screen.findByRole('button', { name: offer(nearest) })).toBeInTheDocument();
+    expect(chosen()).toContain(label(chosenDay));
+    await act(() => new Promise((r) => setTimeout(r, 30)));
+    expect(fetchSlots).toHaveBeenCalledTimes(requests);
+  });
+
   it('nothing later: offers the last free day before it', async () => {
     free = { 0: ['12:00'], 2: ['13:00'] };
-    view();
-    await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
-    await screen.findByRole('option', { name: '12:00' });
-    await userEvent.click(tile(20));
-    expect(
-      await screen.findByRole('button', { name: `Növbəti boş gün: ${label(2)}` }),
-    ).toBeInTheDocument();
+    openDay(20);
+    expect(await screen.findByRole('button', { name: offer(2) })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['az', 'Ən yaxın boş gün: '],
+    ['ru', 'Ближайший свободный день: '],
+    ['en', 'Nearest free day: '],
+  ] as const)('%s: the date is on its own line, the name is one phrase', async (l, text) => {
+    free = { 11: ['12:00'] };
+    openDay(10, l);
+    const button = await screen.findByRole('button', { name: text + label(11, l) });
+    const day = within(button).getByText(label(11, l));
+    expect(day).toHaveClass('block');
+    expect(button.firstChild).toHaveTextContent(text.trim());
+    expect(button.lastChild).toBe(day);
+  });
+
+  it('waits for the days in between before it offers one', async () => {
+    free = { 9: ['12:00'], 12: ['12:00'] };
+    const answer = fetchSlots.getMockImplementation()!;
+    let release = () => {};
+    const gate = new Promise<void>((r) => (release = r));
+    fetchSlots.mockImplementation(async (...a: string[]) => {
+      if (a[2] <= date(9) && a[3] >= date(9)) await gate;
+      return answer(...a);
+    });
+    openDay(10);
+    expect(await screen.findByText('Bu tarix üçün boş vaxt yoxdur')).toBeInTheDocument();
+    await waitFor(() => expect(fetchSlots).toHaveBeenCalledTimes(3));
+    // The 12th is known to be free, the 9th is not known yet.
+    expect(screen.queryByRole('button', { name: /Ən yaxın/ })).not.toBeInTheDocument();
+    release();
+    expect(await screen.findByRole('button', { name: offer(9) })).toBeInTheDocument();
+  });
+
+  it('nothing free in the window: only the text', async () => {
+    free = {};
+    openDay(10);
+    expect(await screen.findByText(az.time.no_slots_horizon)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Ən yaxın/ })).not.toBeInTheDocument();
   });
 
   it('«Bağlı» on the selected tile is readable in both themes', async () => {
@@ -232,15 +355,30 @@ describe('a day without free time', () => {
     expect(fetchSlots).toHaveBeenCalledTimes(1);
     expect(within(tile(9)).queryByText('Bağlı')).not.toBeInTheDocument();
 
-    const size = { scrollWidth: 2140, clientWidth: 393, scrollLeft: 300 };
-    for (const [k, value] of Object.entries(size)) {
-      Object.defineProperty(ribbon(), k, { value, configurable: true });
-    }
-    fireEvent.scroll(ribbon());
+    scrollToSecondWeek();
     expect(await within(tile(9)).findByText('Bağlı')).toBeInTheDocument();
     expect(within(tile(8)).queryByText('Bağlı')).not.toBeInTheDocument();
     expect(fetchSlots).toHaveBeenCalledTimes(2);
     expect(chosen()).toBe(label(0));
+  });
+
+  it('the next week fails: an error with a retry, the loaded times stay usable', async () => {
+    free = { 0: ['12:00'] };
+    view();
+    await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
+    await screen.findByRole('option', { name: '12:00' });
+    fetchSlots.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    scrollToSecondWeek();
+    expect(await screen.findByText(az.errors.error_generic)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('option', { name: '12:00' }));
+    expect(chosen()).toBe(label(0));
+    expect(screen.getByRole('button', { name: 'Davam et' })).toBeEnabled();
+    expect(fetchSlots).toHaveBeenCalledTimes(2); // no request loop
+
+    await userEvent.click(screen.getByRole('button', { name: az.form.retry }));
+    expect(await within(tile(9)).findByText('Bağlı')).toBeInTheDocument();
+    expect(screen.queryByText(az.errors.error_generic)).not.toBeInTheDocument();
+    expect(screen.getByRole('option', { name: '12:00' })).toHaveAttribute('aria-selected', 'true');
   });
 });
 

@@ -20,7 +20,7 @@
     "today_short": "Bu gün",
     "no_slots_day": "Bu tarix üçün boş vaxt yoxdur",
     "no_slots_horizon": "Yaxın 30 gündə boş vaxt yoxdur",
-    "next_free_day": "Növbəti boş gün: {date}",
+    "next_free_day": "Ən yaxın boş gün: <day>{date}</day>",
     "choose_other_service": "Başqa xidmət seçin",
     "slot_taken": "Bu vaxt artıq tutulub. Başqa vaxt seçin",
     "tomorrow": "Sabah",
