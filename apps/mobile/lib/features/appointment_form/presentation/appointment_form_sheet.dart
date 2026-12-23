@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
@@ -8,6 +7,7 @@ import 'package:sheasy/core/navigation/main_tab.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/time/baku_time.dart';
+import 'package:sheasy/core/widgets/code_point_length_formatter.dart';
 import 'package:sheasy/core/widgets/confirm_dialog.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
@@ -447,14 +447,15 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                   readOnly: _busy,
                   hint: l.service_name_hint,
                   textCapitalization: TextCapitalization.sentences,
-                  inputFormatters: [LengthLimitingTextInputFormatter(60)],
+                  inputFormatters: const [CodePointLengthFormatter(60)],
                   onChanged: (_) => setState(() => _clearField('serviceName')),
                 ),
               ],
               if (_fieldErrors.containsKey('serviceId'))
                 FieldError(l.err_service_gone)
-              else if ((_showErrors && !_serviceOk) ||
-                  _fieldErrors.containsKey('serviceName'))
+              else if (_fieldErrors.containsKey('serviceName'))
+                FieldError(l.err_service_name)
+              else if (_showErrors && !_serviceOk)
                 FieldError(l.err_appt_service),
               const SizedBox(height: AppSpace.s5),
               Row(children: [

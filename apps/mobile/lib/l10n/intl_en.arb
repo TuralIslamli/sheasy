@@ -337,6 +337,7 @@
   "err_appt_not_started": "The appointment hasn't started yet",
   "err_service_gone": "This service was deleted. Choose another one",
   "err_client_gone": "This client was deleted. Choose another one",
+  "err_service_name": "Name must be 1–60 characters. One emoji can count as several",
   "err_client_name": "Name must be 2–60 characters",
   "err_name_chars": "The name has an invisible character. Delete it and type again",
   "err_price_required": "Enter a price",
