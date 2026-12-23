@@ -32,6 +32,11 @@ Color boxColor(WidgetTester t, Finder text) => (t
         .decoration! as BoxDecoration)
     .color!;
 
+/// The visible plate of the message at the bottom of the screen.
+Rect messageBox(WidgetTester t) => t.getRect(find
+    .descendant(of: find.byType(SnackBar), matching: find.byType(Material))
+    .first);
+
 /// Real Inter glyphs instead of the square test font.
 Future<void> loadInter(WidgetTester t) async {
   await t.runAsync(GoogleFonts.pendingFonts);
@@ -43,9 +48,23 @@ void expectNotCut(WidgetTester t, Finder root) {
   final texts = find.descendant(of: root, matching: find.byType(RichText));
   for (final p in t.renderObjectList<RenderParagraph>(texts)) {
     expect(p.didExceedMaxLines, isFalse, reason: p.text.toPlainText());
-    expect(p.size.height, greaterThanOrEqualTo(p.getMaxIntrinsicHeight(p.size.width)),
+    // The width of a line that just fits is rounded down.
+    expect(p.size.height,
+        greaterThanOrEqualTo(p.getMaxIntrinsicHeight(p.size.width + 0.01)),
         reason: p.text.toPlainText());
   }
+}
+
+/// [part] of the one [text] is drawn on one line. Needs [loadInter]: the square
+/// test font is wider than any phone.
+void expectOneLine(WidgetTester t, Finder text, String part) {
+  final p = t.renderObject<RenderParagraph>(
+      find.descendant(of: text, matching: find.byType(RichText)));
+  final start = p.text.toPlainText().indexOf(part);
+  expect(start, isNonNegative, reason: part);
+  final boxes = p.getBoxesForSelection(
+      TextSelection(baseOffset: start, extentOffset: start + part.length));
+  expect({for (final b in boxes) b.top.round()}, hasLength(1), reason: part);
 }
 
 /// The whole [text] is one painted line inside [within], after any scaling

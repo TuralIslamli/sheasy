@@ -856,7 +856,9 @@ sequenceDiagram
 | `onb_name_placeholder` | Məs.: Aynur Məmmədova | Напр.: Айнур Мамедова | E.g.: Aynur Mammadova |
 | `onb_name_hint` | Müştərilər sizi bu adla görəcək | Клиенты увидят вас под этим именем | Clients will see you by this name |
 | `err_name_invalid` | Ad 2–60 hərfdən ibarət olmalıdır | Имя: от 2 до 60 букв | Name must be 2–60 letters |
-| `err_phone_incomplete` | Nömrə 9 rəqəmdən ibarət olmalıdır | Номер должен состоять из 9 цифр | The number must have 9 digits |
+| `err_phone_incomplete` (text changed by TECH-107) | Nömrə tam deyil. Nümunə: 50 123-45-67 | Номер неполный. Пример: 50 123-45-67 | The number is incomplete. Example: 50 123-45-67 |
+| `phone_format_hint` (TECH-107) | 9 rəqəm yazın. Nümunə: 50 123-45-67 | Введите 9 цифр. Пример: 50 123-45-67 | Enter 9 digits. Example: 50 123-45-67 |
+| `onb_name_or_phone` (TECH-107) | Adınızı və ya nömrənizi yazın, ya da «Keç» düyməsinə basın | Введите имя или номер либо нажмите «Пропустить» | Enter your name or number, or tap “Skip” |
 | `err_phone_invalid` | Bu nömrəni yadda saxlamaq olmur. Yoxlayıb yenidən cəhd edin | Не удаётся сохранить этот номер. Проверьте и попробуйте снова | This number can't be saved. Check it and try again |
 | `onb_continue` | Davam et | Продолжить | Continue |
 | `onb_hours_title` | İş saatları | Рабочие часы | Working hours |

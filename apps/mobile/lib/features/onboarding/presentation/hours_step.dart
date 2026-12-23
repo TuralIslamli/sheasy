@@ -27,8 +27,8 @@ class _HoursStepState extends ConsumerState<HoursStep> {
   BreakError? _breakError;
 
   Future<void> _save() async {
-    // The snackbar's retry can come after an edit.
-    if (!_hours.isValid) return;
+    // The snackbar's retry can come after an edit or the button.
+    if (_saving || !_hours.isValid) return;
     setState(() {
       _saving = true;
       _breakError = null;

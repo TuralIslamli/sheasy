@@ -51,19 +51,6 @@ class AppColors {
     colors: [blueGradientStart, cyan600],
   );
 
-  static const fabGradient = LinearGradient(
-    begin: Alignment(-0.6, -1.0),
-    end: Alignment(0.6, 1.0),
-    colors: [blue300, blue500, blue700],
-    stops: [0.077, 0.458, 0.923],
-  );
-
-  static const proFabGradient = LinearGradient(
-    begin: Alignment(-0.6, -1.0),
-    end: Alignment(0.6, 1.0),
-    colors: [Color(0xFFFBBF24), Color(0xFFF59E0B), Color(0xFFD97706)],
-  );
-
   // Status colours (tokens.md §1). Dark uses the bright brand set; light the
   // darker AA-passing set. `warning` = no_show.
   static const darkStatusWarning = Color(0xFFF59E0B);

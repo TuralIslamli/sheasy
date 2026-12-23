@@ -22,22 +22,42 @@ final calendarFocusDayProvider = StateProvider<DateTime?>((ref) => null);
 /// they show with [AppointmentsNotifier.refreshQuietly] (TECH-88).
 final appointmentsTickProvider = StateProvider<int>((ref) => 0);
 
-/// Inclusive local (Asia/Baku) calendar-day range requested from the API.
+/// Inclusive local (Asia/Baku) calendar-day range requested from the API; with
+/// a [status], only its appointments.
 class DateRange {
   final DateTime from;
   final DateTime to;
-  const DateRange(this.from, this.to);
+  final AppointmentStatus? status;
+  const DateRange(this.from, this.to, {this.status});
 
   @override
   bool operator ==(Object other) =>
-      other is DateRange && other.from == from && other.to == to;
+      other is DateRange &&
+      other.from == from &&
+      other.to == to &&
+      other.status == status;
 
   @override
-  int get hashCode => Object.hash(from, to);
+  int get hashCode => Object.hash(from, to, status);
 
   @override
-  String toString() => 'DateRange($from, $to)';
+  String toString() => 'DateRange($from, $to, $status)';
 }
+
+/// How far back «Bağlanmamış qeydlər» looks (D-145).
+const unclosedDays = 30;
+
+/// Only `scheduled`: a month of everything once a minute would be too much.
+DateRange unclosedRange(DateTime today) => DateRange(
+    DateTime(today.year, today.month, today.day - unclosedDays), today,
+    status: AppointmentStatus.scheduled);
+
+/// Ended by [now] but still scheduled, the newest first.
+List<Appointment> unclosedOf(Iterable<Appointment> items, DateTime now) => items
+    .where((a) =>
+        a.status == AppointmentStatus.scheduled && !a.endsAt.isAfter(now))
+    .toList()
+  ..sort((a, b) => b.startsAt.compareTo(a.startsAt));
 
 /// Money counts only what was actually earned: `completed` (Tural, audit
 /// №7). Used by the Home «Məbləğ» tile and the Calendar day total alike.
@@ -97,7 +117,7 @@ class AppointmentsNotifier
     bool isOld() => number < _taken || run != repo.cacheRun;
     _running++;
     try {
-      final items = await repo.list(arg.from, arg.to);
+      final items = await repo.list(arg.from, arg.to, status: arg.status);
       if (isOld()) return null;
       _taken = number;
       return items;
@@ -115,7 +135,8 @@ class AppointmentsNotifier
     ref.onDispose(() => live = false); // also on a rebuild
     // Instant display from the encrypted cache, then revalidate from the API.
     // On a rebuild (invalidate) the previous value is fresher than the cache.
-    if (!state.hasValue) {
+    // The cache holds whole days, not those of one status.
+    if (!state.hasValue && arg.status == null) {
       final started = _started;
       final run = _repo.cacheRun;
       final cached = await _repo.cached(arg.from, arg.to);
@@ -157,10 +178,12 @@ class AppointmentsNotifier
   /// otherwise reloads the range (business rule 3) and returns the error for
   /// the caller to show. `INVALID_STATUS_TRANSITION` means another device
   /// changed the appointment, so every screen reloads.
-  Future<ApiError?> changeStatus(String id, AppointmentStatus status) async {
+  Future<ApiError?> changeStatus(String id, AppointmentStatus status,
+      {String? priceAmount}) async {
     final run = _repo.cacheRun;
     try {
-      _apply(await _repo.changeStatus(id, status), run);
+      _apply(
+          await _repo.changeStatus(id, status, priceAmount: priceAmount), run);
       return null;
     } catch (error) {
       final e = error is ApiError ? error : const ApiError(ApiError.unknown);

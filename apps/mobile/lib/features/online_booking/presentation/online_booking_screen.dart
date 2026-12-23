@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -8,6 +10,7 @@ import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/features/clients/domain/client_format.dart';
 import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
 import 'package:sheasy/features/online_booking/presentation/widgets/buffer_picker.dart';
@@ -57,9 +60,59 @@ class OnlineBookingScreen extends ConsumerWidget {
                     ref.read(profileNotifierProvider.notifier).refresh();
                   },
                 )
-              : _Body(state: state),
+              : _SlowRequest(
+                  busy: ref.read(profileNotifierProvider.notifier).busy,
+                  builder: (slow) => _Body(state: state, slow: slow),
+                ),
     );
   }
+}
+
+/// Tells [builder] once [busy] has lasted 300 ms: a fast answer changes
+/// nothing on the screen.
+class _SlowRequest extends StatefulWidget {
+  const _SlowRequest({required this.busy, required this.builder});
+
+  final bool busy;
+  final Widget Function(bool slow) builder;
+
+  @override
+  State<_SlowRequest> createState() => _SlowRequestState();
+}
+
+class _SlowRequestState extends State<_SlowRequest> {
+  Timer? _timer;
+  bool _slow = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _update();
+  }
+
+  @override
+  void didUpdateWidget(_SlowRequest old) {
+    super.didUpdateWidget(old);
+    if (old.busy != widget.busy) _update();
+  }
+
+  void _update() {
+    _timer?.cancel();
+    _slow = false;
+    if (widget.busy) {
+      _timer = Timer(const Duration(milliseconds: 300),
+          () => setState(() => _slow = true));
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(_slow);
 }
 
 // ---------------------------------------------------------------------------
@@ -67,9 +120,12 @@ class OnlineBookingScreen extends ConsumerWidget {
 // ---------------------------------------------------------------------------
 
 class _Body extends ConsumerWidget {
-  const _Body({required this.state});
+  const _Body({required this.state, required this.slow});
 
   final ProfileState state;
+
+  /// A profile request has been running for a while (TECH-102 rule 8).
+  final bool slow;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -77,7 +133,28 @@ class _Body extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final notifier = ref.read(profileNotifierProvider.notifier);
     final profile = me.profile;
-    final isReady = me.bookingReadiness.ready;
+    // TECH-102: the switch is its own thing, not a step (`ready` mixes them).
+    final missing = [
+      for (final key in me.bookingReadiness.missing)
+        if (key != 'booking_disabled') key
+    ];
+    final enabled = profile.bookingEnabled;
+    Widget fade(Widget child) => AnimatedOpacity(
+          opacity: slow ? 0.5 : 1,
+          duration: const Duration(milliseconds: 150),
+          child: child,
+        );
+    final switchRow = fade(_SwitchRow(
+      label: l10n.ob_booking_enabled,
+      caption: missing.isEmpty
+          ? (enabled ? null : l10n.ob_booking_off_sub)
+          : (enabled
+              ? l10n.ob_booking_wait_sub
+              : l10n.ob_booking_off_missing_sub),
+      value: enabled,
+      onChanged:
+          slow ? null : (v) => _save(context, ref, bookingEnabled: v),
+    ));
 
     return RefreshIndicator(
       onRefresh: () => notifier.refresh(),
@@ -90,8 +167,8 @@ class _Body extends ConsumerWidget {
             const SizedBox(height: AppSpace.s5),
           ],
 
-          if (isReady) ...[
-            // --- READY STATE ---
+          if (missing.isEmpty) ...[
+            // --- NO STEPS LEFT ---
             ShareLinkCard(
               publicUrl: profile.publicUrl,
               onCopy: () => _copyLink(context, profile.publicUrl, l10n),
@@ -120,18 +197,15 @@ class _Body extends ConsumerWidget {
             const SizedBox(height: AppSpace.s5),
 
             // Booking enabled switch
-            _SwitchRow(
-              label: l10n.ob_booking_enabled,
-              value: profile.bookingEnabled,
-              onChanged: (v) => _save(context, ref, bookingEnabled: v),
-            ),
+            switchRow,
             const SizedBox(height: AppSpace.s5),
 
             // Buffer picker
-            BufferPicker(
+            fade(BufferPicker(
               value: profile.bufferMinutes,
+              enabled: !slow,
               onChanged: (v) => _save(context, ref, bufferMinutes: v),
-            ),
+            )),
             const SizedBox(height: AppSpace.s5),
 
             // Working hours shortcut
@@ -140,16 +214,17 @@ class _Body extends ConsumerWidget {
               onTap: () => _navigateToSchedule(context),
             ),
           ] else ...[
-            // --- NOT READY STATE ---
+            // --- STEPS LEFT ---
             ReadinessChecklist(
               // Only asked for when «services» is missing; unknown = false.
-              servicesHidden:
-                  me.bookingReadiness.missing.contains('services') &&
+              servicesHidden: missing.contains('services') &&
                       (ref.watch(servicesProvider).valueOrNull ?? const [])
                           .any((s) => s.isActive),
-              missing: me.bookingReadiness.missing,
+              missing: missing,
               onItem: (key) => _handleChecklistItem(context, ref, key),
             ),
+            const SizedBox(height: AppSpace.s5),
+            switchRow,
           ],
         ],
       ),
@@ -164,11 +239,8 @@ class _Body extends ConsumerWidget {
       await ref.read(profileNotifierProvider.notifier).updateBookingSettings(
           bookingEnabled: bookingEnabled, bufferMinutes: bufferMinutes);
     } catch (e) {
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(
-            content: Text(
-                e is ApiError ? apiErrorText(l, e.messageKey) : l.error_generic)));
+      showMessage(messenger,
+          e is ApiError ? apiErrorText(l, e.messageKey) : l.error_generic);
     }
   }
 
@@ -180,12 +252,8 @@ class _Body extends ConsumerWidget {
       BuildContext context, String url, AppLocalizations l10n) async {
     await Clipboard.setData(ClipboardData(text: url));
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(l10n.ob_copied),
-          duration: const Duration(seconds: 2),
-        ),
-      );
+      showMessage(ScaffoldMessenger.of(context), l10n.ob_copied,
+          duration: const Duration(seconds: 2));
     }
   }
 
@@ -231,9 +299,6 @@ class _Body extends ConsumerWidget {
                 ref.read(profileNotifierProvider.notifier).refresh());
       case 'working_hours':
         _navigateToSchedule(context);
-      case 'booking_disabled':
-        // scroll to the switch — for now toggle it
-        _save(context, ref, bookingEnabled: true);
     }
   }
 }
@@ -247,30 +312,54 @@ class _SwitchRow extends StatelessWidget {
     required this.label,
     required this.value,
     required this.onChanged,
+    this.caption,
   });
 
   final String label;
+  final String? caption;
   final bool value;
-  final ValueChanged<bool> onChanged;
+  final ValueChanged<bool>? onChanged;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            label,
-            style: AppTextStyles.labelLg().copyWith(color: t.textPrimary),
+    final onChanged = this.onChanged;
+    // One node for a screen reader; the whole row is the tap target.
+    return MergeSemantics(
+      child: InkWell(
+        onTap: onChanged == null ? null : () => onChanged(!value),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: AppTextStyles.labelLg()
+                          .copyWith(color: t.textPrimary),
+                    ),
+                    if (caption case final caption?) ...[
+                      const SizedBox(height: AppSpace.s1),
+                      Text(
+                        caption,
+                        style: AppTextStyles.labelSm()
+                            .copyWith(color: t.textSecondary),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpace.s3),
+              ExcludeFocus(
+                child: Switch(value: value, onChanged: onChanged),
+              ),
+            ],
           ),
         ),
-        Switch(
-          value: value,
-          onChanged: onChanged,
-          activeThumbColor: t.textOnAccent,
-          activeTrackColor: t.accentFill,
-        ),
-      ],
+      ),
     );
   }
 }

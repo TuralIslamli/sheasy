@@ -11,8 +11,8 @@
 | Группа | Что внутри | Откуда |
 |---|---|---|
 | `color.brand` | `blue600 #1A56DB`, `blue500 #3B82F6`, `blue400 #51A2FF`, `blue100 #DBEAFE`, `white`, `whiteA25` | BRAND_GUIDELINES + `AppColors` [наблюдение]; `whiteA25` — разделитель на градиенте [решение A] |
-| `color.dark` | `bg.screen #030712`, `bg.surface #101828`, `bg.surfaceRaised #1E2939`, `bg.accentSubtle`, `bg.overlay`; `border.default #1E2939`, `border.strong #364153`, `border.focus`; `text.primary #F3F4F6`, `text.secondary #99A1AF`, `text.tertiary #6A7282`, `text.onAccent`, `text.accent #51A2FF`; `accent.fill #1A56DB`; `status.*`; `chart.*` | Figma = `AppColors` (D-26) [наблюдение]; `status.error #FF6467` и `chart.*` [решение A] |
-| `color.light` | `bg.screen/surface #FFFFFF`, `bg.surfaceRaised #F3F4F6`, `border.default #E5E7EB`, `border.strong #D1D5DB`, `text.primary #111827`, `text.secondary #6B7280`, `text.tertiary #9CA3AF`, `text.accent #1A56DB`; `status.*` (тёмные оттенки); `chart.*` | `AppColors.light*` [наблюдение]; светлых макетов нет (Q-20); статусы и `border.strong` [решение A] |
+| `color.dark` | `bg.screen #030712`, `bg.surface #101828`, `bg.surfaceRaised #1E2939`, `bg.accentSubtle`, `bg.overlay`; `border.default #1E2939`, `border.strong #364153`, `border.focus`; `text.primary #F3F4F6`, `text.secondary #99A1AF`, `text.tertiary #6A7282`, `text.onAccent`, `text.onAccentDisabled #FFFFFF99`, `text.accent #51A2FF`; `accent.fill #1A56DB`, `accent.fillDisabled #1A56DB61`; `status.*`; `chart.*` | Figma = `AppColors` (D-26) [наблюдение]; `status.error #FF6467` и `chart.*` [решение A]; пара неактивной кнопки — нынешний вид `PrimaryButton` (TECH-117) [наблюдение] |
+| `color.light` | `bg.screen/surface #FFFFFF`, `bg.surfaceRaised #F3F4F6`, `border.default #E5E7EB`, `border.strong #D1D5DB`, `text.primary #111827`, `text.secondary #6B7280`, `text.tertiary #9CA3AF`, `text.onAccentDisabled #566174`, `text.accent #1A56DB`; `accent.fillDisabled #E5E7EB`; `status.*` (тёмные оттенки); `chart.*` | `AppColors.light*` [наблюдение]; светлых макетов нет (Q-20); статусы и `border.strong` [решение A]; пара неактивной кнопки — TECH-117 [решение A] |
 | `color.statusFill` | Заливки с белым текстом: `success #047857`, `error #DC2626` | [решение A]: белый на `#10B981` = 2.54:1 |
 | `gradient.brand` | `#1A56DB → #3B82F6`, 135° — **единственный** акцентный градиент | D-26 |
 | `font.family` | `ui`: Inter (+ SF Pro Text, Roboto, system-ui); `wordmark`: Bricolage Grotesque | D-27 |
@@ -20,7 +20,8 @@
 | `font.style` | 15 стилей: `wordmark`, `amountLg`, `titleXl`, `titleLg`, `titleMd`, `titleSm`, `labelLg`, `labelMd`, `bodyMd`, `bodySm`, `labelSmStrong`, `labelSm`, `caption`, `micro`, `navLabel` | `text_styles.dart` [наблюдение]; `titleXl` 24/32 — новый (заголовок вкладки, как «Analitika» в Figma) [решение A] |
 | `spacing` | Шкала 0, 2, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48 + семантика: `screenX 20`, `screenTop 32`, `cardPadding 16`, `cardPaddingLg 20`, `sectionGap 24`, `itemGap 12`, `scrollBottomInset 112` | Частотность `EdgeInsets`/`SizedBox` в коде [наблюдение] |
 | `radius` | `xs 4`, `sm 8`, `md 12`, `lg 16` (карточки, поля, кнопки), `xl 20`, `2xl 24` (bottom sheet), `3xl 28`, `full 999` | Частотность `circular()` в коде [наблюдение] |
-| `shadow` | `card` и `cardRaised` (dark/light), `elevated`, `fab` (свечение бренда + контактная тень) | Код [наблюдение]; светлые тени [решение A] |
+| `shadow` | `card` и `cardRaised` (dark/light), `elevated`, `fab` (старая «+», заменяет группа `fab`) | Код [наблюдение]; светлые тени [решение A] |
+| `fab` | Центральная кнопка «+» «Linza» (FB-16): `size`, `motion`, `ring` и `shadow` (light/dark), `gloss`, `free`, `pro` (предварительно) | Выбор Tural 23.12.2026; спека `specs/screens/C-bottom-bar-fab.md`. `pro` [решение A] |
 | `size` | `touchTargetMin 44`, иконки 16/20/22/26, `fab 56`, `navBarHeight 72`, `buttonHeight 56`, `buttonHeightSm 36`, `segmentedHeight 44`, аватары 36/48/64, `borderWidth 1`, `focusRingWidth 2` | Код [наблюдение]; 44 — HIG (Material рекомендует 48) |
 
 ### Правила использования (то, что не видно из одних значений)
@@ -34,6 +35,7 @@
 7. **График.** `chart.bar` ≥ 3:1 к фону карточки в обеих темах (WCAG 1.4.11). `chart.barDimmed` (не выбранные столбцы, пока один выбран) — ниже 3:1 сознательно: значение выбранного столбца всегда есть текстом, и по HIG приглушение — вспомогательный приём.
 8. **Touch target ≥ 44** — это область нажатия, а не размер визуала. Иконка 20 px получает padding до 44×44.
 9. **Bricolage Grotesque 800** — только вордмарк «Sheasy». В UI — только Inter. Шрифт кладём в `assets/fonts`, а не грузим через `google_fonts` из сети.
+10. **Неактивная главная кнопка** — `accent.fillDisabled` + `text.onAccentDisabled`, только вместе (TECH-117). На неё нажимают, чтобы узнать причину, поэтому надпись не ниже 4.5:1. `text.tertiary` для этой надписи не использовать.
 
 ## 2. Контраст (WCAG 2.x AA)
 
@@ -67,6 +69,8 @@
 | dark | status.error / bg.surfaceRaised | `#FF6467` | `#1E2939` | 5.08 | ✅ | ✅ |
 | dark | status.info / bg.surfaceRaised | `#51A2FF` | `#1E2939` | 5.56 | ✅ | ✅ |
 | dark | text.onAccent / accent.fill | `#FFFFFF` | `#1A56DB` | 6.18 | ✅ | ✅ |
+| dark | text.onAccentDisabled / accent.fillDisabled (on screen) | `#FFFFFF99` | `#0C255E` | 6.11 | ✅ | ✅ |
+| dark | text.onAccentDisabled / accent.fillDisabled (on surface) | `#FFFFFF99` | `#14306C` | 5.52 | ✅ | ✅ |
 | dark | text.accent / bg.accentSubtle (on surface) | `#51A2FF` | `#142247` | 5.90 | ✅ | ✅ |
 | dark | chart.bar / bg.surface | `#3B82F6` | `#101828` | 4.83 | — | ✅ |
 | dark | chart.barSelected / bg.surface | `#51A2FF` | `#101828` | 6.73 | — | ✅ |
@@ -98,6 +102,8 @@
 | light | status.error / bg.surfaceRaised | `#B91C1C` | `#F3F4F6` | 5.88 | ✅ | ✅ |
 | light | status.info / bg.surfaceRaised | `#1A56DB` | `#F3F4F6` | 5.62 | ✅ | ✅ |
 | light | text.onAccent / accent.fill | `#FFFFFF` | `#1A56DB` | 6.18 | ✅ | ✅ |
+| light | text.onAccentDisabled / accent.fillDisabled (on screen) | `#566174` | `#E5E7EB` | 5.05 | ✅ | ✅ |
+| light | text.onAccentDisabled / accent.fillDisabled (on surface) | `#566174` | `#E5E7EB` | 5.05 | ✅ | ✅ |
 | light | text.accent / bg.accentSubtle (on surface) | `#1A56DB` | `#DBEAFE` | 5.07 | ✅ | ✅ |
 | light | chart.bar / bg.surface | `#3B82F6` | `#FFFFFF` | 3.68 | — | ✅ |
 | light | chart.barSelected / bg.surface | `#1A56DB` | `#FFFFFF` | 6.18 | — | ✅ |
@@ -143,9 +149,9 @@
 | T-06 | `app_theme.dart` input dark | fill `#1F2937`, border `#374151` | fill `bg.surfaceRaised #1E2939`, border `border.strong #364153` | R-17 |
 | T-07 | `app_theme.dart` `light.colorScheme.surface` | `#F9FAFB` | `bg.surface #FFFFFF` | Совпадение с `AppColors.lightSurface`. Нужно решение: в light поля белые с рамкой (как сейчас) или серые `surfaceRaised`. В токенах — `surfaceRaised` [решение A], можно вернуть белые |
 | T-08 | `colors.dart` `weeklyGradient` | `#2B7FFF → #0092B8` | `gradient.brand` | D-26 |
-| T-09 | `colors.dart` `fabGradient` | 3 стопа `#60A5FA / #3B82F6 / #1D4ED8` | `gradient.brand` | D-26 |
+| T-09 | `colors.dart` `fabGradient` | 3 стопа `#60A5FA / #3B82F6 / #1D4ED8` | группа `fab` | FB-16, выбор Tural 23.12.2026 |
 | T-10 | `auth_gradients.dart` `blue / purple / green` | `#155DFC→#00B8DB`, `#7F22FE→#615FFF`, `#00BC7D→#00D5BE` | `gradient.brand` для всех шагов. Финальный «успех» — `statusFill.success` или бренд | D-26, контраст (белый на зелёном 1.9–2.5:1) |
-| T-11 | `colors.dart` `proFabGradient` (amber) | есть | нет токена | D-25: Pro отложен; Q-08 открыт |
+| T-11 | `colors.dart` `proFabGradient` (amber) | есть | `fab.pro` (предварительно) | FB-16. D-25: Pro отложен; Q-08 открыт |
 | T-12 | `colors.dart` `calendarSelectedBg` | `#155DFC` | `accent.fill #1A56DB` | Один синий бренда |
 | T-13 | `colors.dart` `weekdayLabel` | `#6A7282` | `text.secondary #99A1AF` | 3.67:1 на карточке, не AA |
 | T-14 | `colors.dart` `blueLight` как текст на градиенте (`weekly_stats_card`) | `#DBEAFE` | `text.onAccent #FFFFFF` | 3.01:1 на конце градиента |

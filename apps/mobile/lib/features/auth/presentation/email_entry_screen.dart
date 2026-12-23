@@ -74,12 +74,14 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
   /// «Send» or a tap on the disabled button with a bad address (FB-14 rule 4).
   void _showReason() {
     _focus.requestFocus();
-    HapticFeedback.selectionClick();
     setState(() => _touched = true);
   }
 
   void _onSubmitted(String _) {
-    if (!_valid) return _showReason();
+    if (!_valid) {
+      HapticFeedback.selectionClick();
+      return _showReason();
+    }
     setState(() => _touched = true);
     if (_canSend) _send();
   }
@@ -87,8 +89,8 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
   String _reason(AppLocalizations l) {
     final issue = emailIssue(_controller.text);
     return switch (issue?.kind) {
-      null => l.email_example,
-      EmailIssueKind.empty => l.email_need_input,
+      null => l.email_example(exampleEmail),
+      EmailIssueKind.empty => l.email_need_input(exampleEmail),
       EmailIssueKind.badChar => issue!.char!.trim().isEmpty
           ? l.email_bad_char(l.email_char_space)
           : isInvisibleChar(issue.char!)
@@ -100,10 +102,12 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
       EmailIssueKind.noDomain => l.email_need_domain,
       EmailIssueKind.tooLong => l.email_too_long,
       EmailIssueKind.invalid => l.err_email_invalid,
+      EmailIssueKind.example => l.email_is_example,
     };
   }
 
   Future<void> _send() async {
+    if (_sending) return; // two taps in one frame: one request
     final l = AppLocalizations.of(context);
     final email = normalizeEmail(_controller.text);
     setState(() => _sending = true);
@@ -237,9 +241,9 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
                       onSubmitted: _onSubmitted,
                       style: AppTextStyles.bodyMd().copyWith(color: t.textPrimary),
                       decoration: InputDecoration(
-                        hintText: l.email_placeholder,
+                        hintText: exampleEmail,
                         hintStyle: AppTextStyles.bodyMd()
-                            .copyWith(color: t.textTertiary),
+                            .copyWith(color: t.textSecondary),
                         filled: true,
                         fillColor: t.bgSurface,
                         constraints: const BoxConstraints(
@@ -285,22 +289,12 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(
                   AppSpace.screenX, AppSpace.s4, AppSpace.screenX, AppSpace.s4),
-              // A disabled button gets no taps: catch them here to say why.
-              child: MergeSemantics(
-                child: Semantics(
-                  hint: _valid ? null : hint,
-                  onTap: _valid ? null : _showReason,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    excludeFromSemantics: true,
-                    onTap: _valid ? null : _showReason,
-                    child: PrimaryButton(
-                      label: l.email_send_code,
-                      busy: _sending,
-                      onPressed: _canSend ? _send : null,
-                    ),
-                  ),
-                ),
+              child: PrimaryButton(
+                label: l.email_send_code,
+                busy: _sending,
+                onPressed: _canSend ? _send : null,
+                onBlocked: _valid ? null : _showReason,
+                blockedReason: hint,
               ),
             ),
           ],

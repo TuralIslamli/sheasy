@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/core/widgets/two_anchors_icon.dart';
 import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
 import 'package:sheasy/features/auth/presentation/email_code_screen.dart';
@@ -76,7 +77,8 @@ class SignInScreen extends ConsumerWidget {
               )
             : null;
 
-    return Scaffold(
+    return MessageAboveBlock(
+      child: Scaffold(
       backgroundColor: t.bgScreen,
       body: SafeArea(
         child: Padding(
@@ -117,34 +119,38 @@ class SignInScreen extends ConsumerWidget {
                         child: banner,
                       ),
               ),
-              SocialSignInButton(
-                variant: SocialSignInVariant.email,
-                label: l.auth_continue_email,
-                onPressed: legal.versions == null || legal.loading
-                    ? null
-                    : () => _continueWithEmail(context, ref),
-              ),
-              const SizedBox(height: AppSpace.s4),
-              if (legal.loading)
-                SizedBox(
-                  height: 36,
-                  child: Center(
-                    child: Semantics(
-                      label: l.a11y_loading,
-                      child: SizedBox.square(
-                        dimension: 20,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2.5, color: t.textSecondary),
-                      ),
-                    ),
+              PinnedBlock(
+                child: Column(children: [
+                  SocialSignInButton(
+                    variant: SocialSignInVariant.email,
+                    label: l.auth_continue_email,
+                    onPressed: legal.versions == null || legal.loading
+                        ? null
+                        : () => _continueWithEmail(context, ref),
                   ),
-                )
-              else
-                const LegalAcceptLine(),
+                  const SizedBox(height: AppSpace.s4),
+                  if (legal.loading)
+                    SizedBox(
+                      height: 36,
+                      child: Center(
+                        child: Semantics(
+                          label: l.a11y_loading,
+                          child: SizedBox.square(
+                            dimension: 20,
+                            child: CircularProgressIndicator(
+                                strokeWidth: 2.5, color: t.textSecondary),
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    const LegalAcceptLine(),
+                ]),
+              ),
             ],
           ),
         ),
       ),
-    );
+    ));
   }
 }

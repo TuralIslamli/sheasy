@@ -82,7 +82,7 @@ void main() {
         ),
       ];
 
-  testWidgets('Home loads today and the 7 days before it in one request',
+  testWidgets('Home loads today, and the scheduled ones of 30 days apart',
       (tester) async {
     final api = AppointmentsApi([]);
     await pumpScreen(tester,
@@ -90,10 +90,10 @@ void main() {
         overrides: [bookedMe],
         home: HomeScreen(clock: clock));
 
-    expect(api.getCount, 1);
-    final q = api.lastListRequest!.uri.queryParameters;
-    expect(q['from'], '2026-05-29');
-    expect(q['to'], '2026-06-05');
+    expect([for (final r in api.fake.requests) if (r.uri.path == '/v1/appointments') r.uri.query], unorderedEquals([
+      'from=2026-06-05&to=2026-06-05',
+      'from=2026-05-06&to=2026-06-05&status=scheduled',
+    ]));
   });
 
   group('Bağlanmamış qeydlər', () {
@@ -106,7 +106,7 @@ void main() {
           size: tall,
           home: HomeScreen(clock: clock));
 
-      expect(find.text('Bağlanmamış qeydlər'), findsOneWidget);
+      expect(find.textContaining('Bağlanmamış qeydlər'), findsOneWidget);
       expect(find.byKey(const ValueKey('p-today')), findsOneWidget);
       expect(find.byKey(const ValueKey('p-yesterday')), findsOneWidget);
       // Not money yet: nothing is completed.
@@ -116,7 +116,7 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(api.statusBodies(), [
-        {'status': 'completed'}
+        {'status': 'completed', 'priceAmount': '40.50'}
       ]);
       expect(find.byKey(const ValueKey('p-today')), findsNothing);
       expect(find.byKey(const ValueKey('p-yesterday')), findsOneWidget);
@@ -166,7 +166,7 @@ void main() {
           home: HomeScreen(clock: clock));
 
       expect(tester.takeException(), isNull);
-      expect(find.text('Bağlanmamış qeydlər'), findsOneWidget);
+      expect(find.textContaining('Bağlanmamış qeydlər'), findsOneWidget);
       expect(completeOn('p-yesterday'), findsOneWidget);
     });
 
@@ -184,7 +184,7 @@ void main() {
           overrides: [bookedMe],
           home: HomeScreen(clock: clock));
 
-      expect(find.text('Bağlanmamış qeydlər'), findsNothing);
+      expect(find.textContaining('Bağlanmamış qeydlər'), findsNothing);
     });
 
     testWidgets('a failed close keeps the item and shows an error',
@@ -248,9 +248,10 @@ void main() {
 
       expect(
           find.descendant(
-              of: find.byType(SnackBar),
+              of: find.byKey(const ValueKey('p-today')),
               matching: find.text('İnternet bağlantısı yoxdur')),
           findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing);
       expect(find.byKey(const ValueKey('p-today')), findsOneWidget);
     });
   });
@@ -312,9 +313,10 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await settle(tester);
 
-      final q = api.lastListRequest!.uri.queryParameters;
-      expect(q['from'], '2026-05-30');
-      expect(q['to'], '2026-06-06');
+      expect([for (final r in api.fake.requests) r.uri.query], containsAll([
+        'from=2026-06-06&to=2026-06-06',
+        'from=2026-05-07&to=2026-06-06&status=scheduled',
+      ]));
     });
 
     testWidgets('at midnight while the app stays open', (tester) async {
@@ -495,7 +497,7 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    expect(api.getCount, sent + 2);
+    expect(api.getCount, sent + 3); // Home asks twice
 
     // A logs out: Sign-in replaces the signed-in screens, the cache is wiped.
     final aCache = Map.of(cache.data);

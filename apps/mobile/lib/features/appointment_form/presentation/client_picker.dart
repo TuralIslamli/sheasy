@@ -15,6 +15,7 @@ import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/info_line.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
+import 'package:sheasy/core/widgets/phone_field.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/clients/domain/client_format.dart';
 import 'package:sheasy/features/clients/domain/clients_providers.dart';
@@ -76,7 +77,8 @@ class ClientPicker extends ConsumerStatefulWidget {
   final ValueChanged<ClientChoice?> onChanged;
   final String? error;
 
-  /// Errors under the new client's name and phone fields.
+  /// Errors under the new client's name and phone fields; an unfinished number
+  /// is said by the phone field itself.
   final String? nameError;
   final String? phoneError;
   final bool enabled;
@@ -87,10 +89,11 @@ class ClientPicker extends ConsumerStatefulWidget {
 
 /// Public for the form: «Saxla» opens the new client card and waits for the
 /// phone check.
-class ClientPickerState extends ConsumerState<ClientPicker> {
+class ClientPickerState extends ConsumerState<ClientPicker>
+    with SingleTickerProviderStateMixin {
   final _query = TextEditingController();
   final _name = TextEditingController();
-  final _phone = TextEditingController();
+  final _phone = PhoneController();
   Timer? _debounce;
   List<ClientRef> _results = const [];
   int _requestSeq = 0;
@@ -103,12 +106,14 @@ class ClientPickerState extends ConsumerState<ClientPicker> {
   /// Counts the master's edits: a contact found after one is dropped.
   int _edits = 0;
 
-  /// The last paste, contact or search text was no Azerbaijani number:
-  /// `err_phone_not_az` instead of other texts under the phone.
-  bool _phoneRefused = false;
-
   /// «Saxla» opened the card: the master is asked to look at it.
   bool _checkLine = false;
+
+  /// That line fades in, with reduced motion too: until it is all there, the
+  /// master has not seen it and «Saxla» is not an answer to it (TECH-114).
+  late final AnimationController _appear;
+
+  bool get cardAppearing => _appear.isAnimating;
 
   late final _phoneCheck = PhoneCheck(
       (digits) => ref.read(clientsRepositoryProvider).findByPhone(digits),
@@ -127,7 +132,9 @@ class ClientPickerState extends ConsumerState<ClientPicker> {
   Future<void> phoneChecked() => _phoneCheck.done();
 
   /// «Saxla» found an error at the phone: it replaces `err_phone_not_az`.
-  void showPhoneError() => setState(() => _phoneRefused = false);
+  void showPhoneError() => setState(() => _phone
+    ..ask()
+    ..refused = false);
 
   /// Shown in the picker: a SnackBar is drawn under the form sheet.
   bool _pickFailed = false;
@@ -135,16 +142,21 @@ class ClientPickerState extends ConsumerState<ClientPicker> {
   @override
   void initState() {
     super.initState();
+    _appear = AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 400),
+        animationBehavior: AnimationBehavior.preserve);
     final v = widget.value;
     if (v is NewClient) {
       _name.text = v.name;
-      _phone.text = formatPhoneDigits(v.phoneDigits);
+      _phone.fill(v.phoneDigits);
     }
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
+    _appear.dispose();
     _phoneCheck.dispose();
     _query.dispose();
     _name.dispose();
@@ -228,14 +240,16 @@ class ClientPickerState extends ConsumerState<ClientPicker> {
     _fillNew(isPhone ? '' : q, digits);
     _checkLine = bySave;
     _choose(NewClient(_name.text, digits ?? ''));
-    if (bySave) _focusReader(_nameKey);
+    if (bySave) {
+      _appear.forward(from: 0);
+      _focusReader(_nameKey);
+    }
   }
 
   /// [digits] null: the number is not Azerbaijani (rules 34 and 39).
   void _fillNew(String name, String? digits, {bool phoneKnown = false}) {
     _name.text = name;
-    _phone.text = formatPhoneDigits(digits ?? '');
-    _phoneRefused = digits == null;
+    _phone.fill(digits);
     _checkLine = false;
     _phoneCheck.update(digits ?? '', now: true, known: phoneKnown);
   }
@@ -321,7 +335,7 @@ class ClientPickerState extends ConsumerState<ClientPicker> {
   /// The master edited the card.
   void _onCard() {
     _checkLine = false;
-    final digits = phoneDigits(_phone.text);
+    final digits = _phone.digits;
     _phoneCheck.update(digits);
     _change(NewClient(_name.text, digits));
   }
@@ -356,12 +370,9 @@ class ClientPickerState extends ConsumerState<ClientPicker> {
     } else if (v is NewClient) {
       final takenBy = _phoneCheck.takenBy;
       final showTaken =
-          takenBy != null && !_phoneRefused && widget.phoneError == null;
-      final phoneError = _phoneRefused
-          ? l.err_phone_not_az
-          : showTaken
-              ? l.err_client_phone_exists_name(takenBy.name)
-              : widget.phoneError;
+          takenBy != null && !_phone.refused && widget.phoneError == null;
+      final phoneError = widget.phoneError ??
+          (takenBy == null ? null : l.err_client_phone_exists_name(takenBy.name));
       body = _Card(padding: const EdgeInsets.all(AppSpace.s4), children: [
         LabeledTextField(
           key: _nameKey,
@@ -373,28 +384,14 @@ class ClientPickerState extends ConsumerState<ClientPicker> {
           onChanged: (_) => _onCard(),
         ),
         const SizedBox(height: AppSpace.s2),
-        LabeledTextField(
+        PhoneField(
           key: _phoneKey,
           label: l.appt_phone_optional,
           controller: _phone,
           readOnly: !widget.enabled,
-          hint: '50 123-45-67',
           error: phoneError,
-          keyboardType: TextInputType.phone,
-          inputFormatters: [
-            AzPhoneInputFormatter(
-                onInsert: ({required refused}) =>
-                    setState(() => _phoneRefused = refused)),
-          ],
-          onChanged: (_) {
-            _phoneRefused = false;
-            _onCard();
-          },
-          prefix: Padding(
-            padding: const EdgeInsets.only(left: AppSpace.s4, right: AppSpace.s3),
-            child: Text('+994',
-                style: AppTextStyles.bodyMd().copyWith(color: t.textPrimary)),
-          ),
+          onRefused: () => setState(() {}),
+          onChanged: _onCard,
         ),
         if (showTaken)
           Semantics(
@@ -413,10 +410,17 @@ class ClientPickerState extends ConsumerState<ClientPicker> {
               label: Text(l.appt_use_client, style: AppTextStyles.labelLg()),
             ),
           ),
-        if (_checkLine && v.isValid && phoneError == null && widget.nameError == null)
-          Semantics(liveRegion: true, child: InfoLine(l.appt_new_client_check)),
-        if (phoneError == null && startsWithCountryCode(v.phoneDigits))
-          InfoLine(l.phone_starts_994_hint),
+        if (_checkLine &&
+            v.isValid &&
+            !_phone.refused &&
+            phoneError == null &&
+            widget.nameError == null)
+          FadeTransition(
+            opacity: _appear,
+            alwaysIncludeSemantics: true,
+            child: Semantics(
+                liveRegion: true, child: InfoLine(l.appt_new_client_check)),
+          ),
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton(
@@ -464,6 +468,7 @@ class ClientPickerState extends ConsumerState<ClientPicker> {
             ),
           ),
         ),
+        if (widget.error != null && v == null) FieldError(widget.error!),
         if (!kIsWeb)
           Align(
             alignment: Alignment.centerLeft,
@@ -533,7 +538,8 @@ class ClientPickerState extends ConsumerState<ClientPicker> {
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       body,
-      if (widget.error != null) FieldError(widget.error!),
+      // An empty search shows it right under the field, above the contacts.
+      if (widget.error != null && v != null) FieldError(widget.error!),
     ]);
   }
 }

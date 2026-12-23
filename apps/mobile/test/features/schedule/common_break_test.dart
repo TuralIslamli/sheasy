@@ -2,9 +2,16 @@ import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
+import 'package:sheasy/core/widgets/confirm_dialog.dart';
+import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
+import 'package:sheasy/features/schedule/presentation/schedule_screen.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
 import 'package:sheasy/features/schedule/presentation/sheet_helpers.dart';
 
+import '../../core/widgets/visual_check.dart';
 import '../auth/auth_harness.dart';
 import 'schedule_harness.dart';
 
@@ -27,6 +34,18 @@ Future<void> _wheelHours(WidgetTester tester, String caption, int steps) async {
   await settle(tester, 8);
   await tapText(tester, caption);
 }
+
+Future<void> _confirmRemove(WidgetTester tester) async {
+  await tester.tap(
+      find.descendant(of: find.byType(ConfirmDialog), matching: find.text('Sil')));
+  await settle(tester);
+}
+
+String _body(String days) =>
+    '13:00 – 14:00 fasiləsi bu günlərdən silinəcək: $days. Bu vaxt online '
+    'qeyd üçün açılacaq. Mövcud qeydlər və digər fasilələr dəyişməyəcək.';
+
+const _sixDays = 'Be, Ça, Çə, Ca, Cü, Şə';
 
 bool _chipSelected(WidgetTester tester, String label) =>
     tester.widget<DayChip>(find.widgetWithText(DayChip, label)).selected;
@@ -111,6 +130,7 @@ void main() {
       await _openRow(tester);
       await tapText(tester, 'Şə'); // deselect Saturday
       await tapText(tester, 'Fasiləni sil');
+      await _confirmRemove(tester);
       final days = _putDays(api);
       for (var i = 0; i < 5; i++) {
         expect((days[i]! as Map)['breaks'], isEmpty);
@@ -126,6 +146,7 @@ void main() {
       await tapText(tester, 'Cü'); // Friday keeps its own break
       expect(saveEnabled(tester), isTrue);
       await tapText(tester, 'Fasiləni sil');
+      await _confirmRemove(tester);
       expect(((_putDays(api)[4]! as Map)['breaks'] as List), hasLength(1));
       await drain(tester);
     });
@@ -286,6 +307,193 @@ void main() {
       expect(find.text('Qrafikdən kənar qeydlər'), findsOneWidget);
       await drain(tester);
     });
+  });
+
+  group('TECH-103: remove asks first', () {
+    Future<ScheduleApi> open(WidgetTester tester, {List<Object>? week}) async {
+      final api = ScheduleApi()..weekDays = week;
+      await pumpSchedule(tester, api);
+      await _openRow(tester);
+      return api;
+    }
+
+    testWidgets('AC1, AC15: the question with time and six days, no PUT',
+        (tester) async {
+      final api = await open(tester);
+      await tapText(tester, 'Fasiləni sil');
+      expect(find.text('Fasilə silinsin?'), findsOneWidget);
+      expect(find.text(_body(_sixDays)), findsOneWidget);
+      expectConfirmDialog(tester);
+      expect(api.requests('PUT', '/v1/me/working-hours'), isEmpty);
+      await drain(tester);
+    });
+
+    for (final (how, close) in <(String, Future<void> Function(WidgetTester))>[
+      ('«Geri»', (t) => t.tap(find.text('Geri'))),
+      ('a tap outside', (t) => t.tapAt(const Offset(5, 5))),
+      ('system Back', (t) => t.binding.handlePopRoute()),
+    ]) {
+      testWidgets('AC2, AC15: $how → no PUT, days and time as they were',
+          (tester) async {
+        final api = await open(tester);
+        await tapText(tester, 'Şə');
+        await _wheelHours(tester, 'Bitmə', 1);
+        await tapText(tester, 'Fasiləni sil');
+        await close(tester);
+        await settle(tester);
+        expect(find.byType(ConfirmDialog), findsNothing);
+        expect(api.requests('PUT', '/v1/me/working-hours'), isEmpty);
+        expect(_chipSelected(tester, 'Şə'), isFalse);
+        expect(_chipSelected(tester, 'Cü'), isTrue);
+        expect(find.text('15:00'), findsOneWidget);
+        await drain(tester);
+      });
+    }
+
+    testWidgets('AC3: the saved time, only the selected days; one PUT',
+        (tester) async {
+      final api = await open(tester);
+      await tapText(tester, 'Şə');
+      await _wheelHours(tester, 'Bitmə', 1);
+      await tapText(tester, 'Fasiləni sil');
+      expect(find.text(_body('Be, Ça, Çə, Ca, Cü')), findsOneWidget);
+      await _confirmRemove(tester);
+      expect(api.requests('PUT', '/v1/me/working-hours'), hasLength(1));
+      final days = _putDays(api);
+      for (var i = 0; i < 5; i++) {
+        expect((days[i]! as Map)['breaks'], isEmpty);
+      }
+      expect((days[5]! as Map)['breaks'], [
+        {'start': '13:00', 'end': '14:00'}
+      ]);
+      await drain(tester);
+    });
+
+    testWidgets('AC4: a selected day without the break is not named',
+        (tester) async {
+      await open(tester, week: [
+        for (var wd = 1; wd <= 7; wd++)
+          whDay(wd, on: wd <= 6, breaks: wd <= 5 ? [('13:00', '14:00')] : [])
+      ]);
+      await tapText(tester, 'Şə');
+      expect(_chipSelected(tester, 'Şə'), isTrue);
+      await tapText(tester, 'Fasiləni sil');
+      expect(find.text(_body('Be, Ça, Çə, Ca, Cü')), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('AC4: no selected day has it → no question, no PUT, closed '
+        '(also on two taps)', (tester) async {
+      final api = await open(tester);
+      for (final d in _sixDays.split(', ')) {
+        await tapText(tester, d);
+      }
+      await tester.tap(find.text('Fasiləni sil'));
+      await tester.tap(find.text('Fasiləni sil'), warnIfMissed: false);
+      await settle(tester);
+      expect(find.byType(ConfirmDialog), findsNothing);
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.text('Ümumi fasilə'), findsOneWidget); // the screen stays
+      expect(api.requests('PUT', '/v1/me/working-hours'), isEmpty);
+      await drain(tester);
+    });
+
+    testWidgets('AC4: activated twice without a pointer → only the sheet '
+        'closes', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await open(tester);
+      for (final d in _sixDays.split(', ')) {
+        await tapText(tester, d);
+      }
+      final node = tester.getSemantics(find.text('Fasiləni sil'));
+      for (var i = 0; i < 2; i++) {
+        node.owner!.performAction(node.id, SemanticsAction.tap);
+      }
+      await settle(tester);
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.text('Ümumi fasilə'), findsOneWidget);
+      semantics.dispose();
+      await drain(tester);
+    });
+
+    testWidgets('AC7: «Saxla» and remove in one frame → no question',
+        (tester) async {
+      final api = await open(tester);
+      api.putGate = Completer<void>(); // the save stays in flight
+      await tapText(tester, 'Şə');
+      await _wheelHours(tester, 'Bitmə', 1);
+      await tester.tap(find.widgetWithText(FilledButton, 'Saxla'));
+      await tester.tap(find.text('Fasiləni sil'));
+      await settle(tester);
+      expect(find.byType(ConfirmDialog), findsNothing);
+      api.putGate!.complete();
+      await settle(tester);
+      expect(api.requests('PUT', '/v1/me/working-hours'), hasLength(1));
+      await drain(tester);
+    });
+
+    testWidgets('AC5: 200 → closed, «saved», «Təyin edilməyib», conflicts '
+        'checked', (tester) async {
+      final api = await open(tester);
+      final checks =
+          api.requests('GET', '/v1/me/schedule-conflicts').length;
+      await tapText(tester, 'Fasiləni sil');
+      await _confirmRemove(tester);
+      expect(find.byType(ConfirmDialog), findsNothing);
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.text('Yadda saxlanıldı'), findsOneWidget);
+      expect(find.text('Təyin edilməyib'), findsOneWidget);
+      expect(api.requests('GET', '/v1/me/schedule-conflicts').length,
+          greaterThan(checks));
+      await drain(tester);
+    });
+
+    for (final lang in ['az', 'ru', 'en']) {
+      for (final dark in [false, true]) {
+        testWidgets('AC12: 320, text ×2, seven days and an error, $lang, '
+            'dark: $dark', (tester) async {
+          final l = lookupAppLocalizations(Locale(lang));
+          final api = ScheduleApi()
+            ..putStatus = 400
+            ..weekDays = [
+              for (var wd = 1; wd <= 7; wd++)
+                whDay(wd, breaks: [('13:00', '14:00')])
+            ];
+          await pumpAuth(tester, api.fake,
+              home: const ScheduleScreen(),
+              dark: dark,
+              locale: Locale(lang),
+              size: const Size(390, 1600),
+              overrides: [
+                bakuTodayProvider.overrideWithValue(testToday),
+                secureCacheProvider.overrideWithValue(NoCache()),
+              ]);
+          await tester.ensureVisible(find.text(l.wh_common_break));
+          await tapText(tester, l.wh_common_break);
+          await tester.ensureVisible(find.text(l.wh_common_break_remove));
+          await tapText(tester, l.wh_common_break_remove);
+
+          tester.platformDispatcher.textScaleFactorTestValue = 2;
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+          tester.view.physicalSize = const Size(320, 568);
+          await settle(tester);
+          await loadInter(tester);
+          Finder inDialog(String s) => find.descendant(
+              of: find.byType(ConfirmDialog), matching: find.text(s));
+          await tester.ensureVisible(inDialog(l.delete));
+          await tester.tap(inDialog(l.delete));
+          await settle(tester);
+          expect(inDialog(l.error_generic), findsOneWidget);
+          expectNotCut(tester, find.byType(ConfirmDialog));
+          for (final button in [l.delete, l.back]) {
+            await tester.ensureVisible(inDialog(button));
+            await settle(tester, 3);
+            expect(inDialog(button).hitTestable(), findsOneWidget);
+          }
+          await drain(tester);
+        });
+      }
+    }
   });
 
   group('copy to other days', () {

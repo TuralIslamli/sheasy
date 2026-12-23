@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/api/api_models.dart';
@@ -56,32 +57,39 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
   final void Function() onSettingsSaved;
 
   /// Raw Dio client needed to call GET /v1/me (reuses [apiClientProvider]).
-  final dynamic _dio;
+  final Dio _dio;
 
   Future<void> _load() async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
-      final r = await _dio.get<Map<String, dynamic>>('/v1/me');
+      final me = await apiCall(() async {
+        final r = await _dio.get<Map<String, dynamic>>('/v1/me');
+        return MeResponse.fromJson(r.data!);
+      });
       if (!mounted) return; // invalidated meanwhile (e.g. a new sign-in)
-      state = state.copyWith(
-          isLoading: false,
-          me: MeResponse.fromJson(r.data as Map<String, dynamic>));
+      state = state.copyWith(isLoading: false, me: me);
     } on ApiError catch (e) {
       if (mounted) state = state.copyWith(isLoading: false, errorCode: e.code);
-    } catch (_) {
-      if (mounted) {
-        state = state.copyWith(isLoading: false, errorCode: ApiError.network);
-      }
     }
   }
 
   Future<void> refresh() => _load();
 
-  /// Throws on any failure so that the screen can say it was not saved.
+  /// `isLoading` alone is not enough: a re-read that answers first clears it.
+  bool _savingSettings = false;
+
+  /// A change of the booking settings is not taken now.
+  bool get busy => _savingSettings || state.isLoading;
+
+  /// Throws on any failure so that the screen can say it was not saved. One
+  /// change at a time: the switch and the chips ignore taps meanwhile, and
+  /// during a re-read, whose older answer would put them back.
   Future<void> updateBookingSettings({
     bool? bookingEnabled,
     int? bufferMinutes,
   }) async {
+    if (busy) return;
+    _savingSettings = true;
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final me = await _repo.updateBookingSettings(
@@ -91,9 +99,16 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
       onSettingsSaved();
     } catch (_) {
       // The answer may be lost after the save: ask what the server holds.
-      if (mounted) unawaited(_load());
+      if (mounted) unawaited(_reloadAfterFailure());
       rethrow;
+    } finally {
+      _savingSettings = false;
     }
+  }
+
+  Future<void> _reloadAfterFailure() async {
+    await _load();
+    if (mounted && state.errorCode == null) onSettingsSaved();
   }
 
   /// Saves name and/or contact phone. Throws [ApiError] so the editing screen

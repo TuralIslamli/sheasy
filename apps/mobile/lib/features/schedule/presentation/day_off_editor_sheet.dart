@@ -4,28 +4,33 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
-import 'package:sheasy/core/widgets/confirm_dialog.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
+import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/core/widgets/unsaved_dialog.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.dart';
 import 'package:sheasy/features/schedule/domain/days_off_models.dart';
 import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
+import 'package:sheasy/features/schedule/domain/special_days.dart';
 import 'package:sheasy/features/schedule/presentation/date_range_picker.dart';
 import 'package:sheasy/features/schedule/presentation/days_off_text.dart';
+import 'package:sheasy/features/schedule/presentation/special_day_editor.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
-/// Dates whose appointments may now fall outside the schedule: the sheet
-/// returns them after a create or a date change (UI-31 rule 4).
+/// Dates whose appointments may now fall outside the schedule, after a create
+/// or a date change (UI-31 rule 4).
 typedef DayOffConflictRange = ({DateTime from, DateTime to});
 
-/// Add ([existing] null) or edit a day off. Returns the range to check for
-/// conflicts, or null (dismissed, deleted, label-only change).
-Future<DayOffConflictRange?> showDayOffEditorSheet(
+/// First date of the saved day off, and the range to check for conflicts (null
+/// after a label-only change).
+typedef SavedDayOff = ({DateTime start, DayOffConflictRange? check});
+
+/// Add ([existing] null) or edit a day off. Null: dismissed or deleted.
+Future<SavedDayOff?> showDayOffEditorSheet(
   BuildContext context, {
   DayOff? existing,
 }) =>
-    showModalBottomSheet<DayOffConflictRange>(
+    showModalBottomSheet<SavedDayOff>(
       context: context,
       barrierLabel: AppLocalizations.of(context).close,
       isScrollControlled: true,
@@ -111,26 +116,20 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
         if (!range) _end = _start;
       });
 
-  void _snack(String text) => ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(text),
-          behavior: SnackBarBehavior.floating,
-          margin: const EdgeInsets.fromLTRB(AppSpace.s4, 0, AppSpace.s4, 112),
-        ),
-      );
+  void _snack(String text) => showMessage(ScaffoldMessenger.of(context), text);
 
   /// `404 NOT_FOUND`: the range is gone (ended or removed elsewhere), so the
   /// list is refreshed and the sheet closes (UI-31 rule 3).
   bool _handleGone(ApiError e) {
     if (e.code != 'NOT_FOUND') return false;
-    ref.invalidate(daysOffProvider);
+    reloadDateExceptions(ref);
     _snack(AppLocalizations.of(context).error_generic);
     Navigator.of(context).pop();
     return true;
   }
 
   Future<void> _save() async {
-    if (_localError != null) return;
+    if (_busy || _localError != null) return; // two taps in one frame
     final repo = ref.read(daysOffRepositoryProvider);
     final old = widget.existing;
     final changes = <String, Object?>{
@@ -153,21 +152,24 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
       } else {
         await repo.update(old.id, changes);
       }
-      ref.invalidate(daysOffProvider);
+      reloadDateExceptions(ref);
       if (!mounted) return;
       _snack(AppLocalizations.of(context).saved);
       final datesChanged = old == null ||
           changes.containsKey('startDate') ||
           changes.containsKey('endDate');
-      Navigator.of(context).pop(datesChanged
-          ? (from: _start.isBefore(_today) ? _today : _start, to: _end)
-          : null);
+      Navigator.of(context).pop((
+        start: _start,
+        check: datesChanged
+            ? (from: _start.isBefore(_today) ? _today : _start, to: _end)
+            : null,
+      ));
     } catch (e) {
       final error = e is ApiError ? e : const ApiError(ApiError.unknown);
       if (!mounted || _handleGone(error)) return;
       // It may be saved with an unreadable answer: show it, so that the
       // master does not add the same day again.
-      if (e is! ApiError) ref.invalidate(daysOffProvider);
+      if (error.isUnreadable) reloadDateExceptions(ref);
       setState(() {
         _busy = false;
         _failure = error;
@@ -176,36 +178,11 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
   }
 
   Future<void> _delete() async {
-    final l = AppLocalizations.of(context);
-    final text = dayOffRangeText(
-        CalendarLabels(l), widget.existing!.start, widget.existing!.end);
-    final ok = await showDialog<bool>(
-      context: context,
-      barrierLabel: AppLocalizations.of(context).close,
-      builder: (_) => ConfirmDialog(
-        title: l.days_off_delete_confirm,
-        body: l.days_off_delete_body(text),
-        confirm: l.days_off_delete,
-      ),
-    );
-    if (ok != true || !mounted) return;
-    setState(() {
-      _busy = true;
-      _failure = null;
-    });
-    try {
-      await ref.read(daysOffRepositoryProvider).delete(widget.existing!.id);
-      ref.invalidate(daysOffProvider);
-      if (mounted) Navigator.of(context).pop();
-    } catch (e) {
-      final error = e is ApiError ? e : const ApiError(ApiError.unknown);
-      if (!mounted || _handleGone(error)) return;
-      if (e is! ApiError) ref.invalidate(daysOffProvider); // may be deleted
-      setState(() {
-        _busy = false;
-        _failure = error;
-      });
-    }
+    if (_busy) return; // «Saxla» tapped in the same frame
+    final day = widget.existing!;
+    final done = await deleteDateException(context, ref, day.start, day);
+    if (!done || !mounted) return;
+    Navigator.of(context).pop();
   }
 
   String _dayOffErrorText(AppLocalizations l, DayOffError e) => switch (e) {
@@ -238,6 +215,13 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
     final days = daysBetween(_start, _end) + 1;
     final labels = CalendarLabels(l);
     final maxDate = addDays(_today, 365);
+    // FB-10 rule 33: the server deletes them with the save.
+    final special = [
+      for (final s in ref.watch(specialDaysProvider).valueOrNull ??
+          const <SpecialDay>[])
+        if (!s.date.isBefore(_start) && !s.date.isAfter(_end))
+          labels.dayMonth(s.date),
+    ];
 
     return PopScope(
       canPop: !_dirty && !_busy,
@@ -298,13 +282,21 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
                 maxDate: maxDate,
                 onTap: _busy ? null : _onTap,
               ),
-              if (_startLocked) ...[
+              for (final (icon, text) in [
+                if (_startLocked) (LucideIcons.lock, l.days_off_start_locked),
+                if (special.isNotEmpty)
+                  (
+                    LucideIcons.info,
+                    l.special_removed_by_day_off(
+                        unbrokenDates(special.join(', ')))
+                  ),
+              ]) ...[
                 const SizedBox(height: AppSpace.s2),
                 Row(children: [
-                  Icon(LucideIcons.lock, size: AppSize.iconSm, color: t.textSecondary),
+                  Icon(icon, size: AppSize.iconSm, color: t.textSecondary),
                   const SizedBox(width: AppSpace.s1_5),
                   Expanded(
-                    child: Text(l.days_off_start_locked,
+                    child: Text(text,
                         style: AppTextStyles.labelSm()
                             .copyWith(color: t.textSecondary)),
                   ),

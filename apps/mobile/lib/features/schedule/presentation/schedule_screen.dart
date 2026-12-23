@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -5,6 +7,7 @@ import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/core/widgets/state_message.dart';
 import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
 import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
@@ -14,12 +17,14 @@ import 'package:sheasy/features/schedule/presentation/common_break_sheet.dart';
 import 'package:sheasy/features/schedule/presentation/conflicts_banner.dart';
 import 'package:sheasy/features/schedule/presentation/day_editor_sheet.dart';
 import 'package:sheasy/features/schedule/presentation/days_off_section.dart';
+import 'package:sheasy/features/schedule/presentation/row_reveal.dart';
 import 'package:sheasy/features/schedule/presentation/schedule_conflicts_sheet.dart';
 import 'package:sheasy/features/schedule/presentation/working_day_row.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 /// Settings → «İş qrafiki» (UI-24, variant B, D-50).
-/// Conflicts banner, «Həftəlik iş saatları» and «İstirahət günləri» (UI-31).
+/// Conflicts banner, «Həftəlik iş saatları» and «Xüsusi günlər»
+/// (UI-31, FB-10).
 class ScheduleScreen extends ConsumerWidget {
   const ScheduleScreen({super.key});
 
@@ -38,6 +43,7 @@ class ScheduleScreen extends ConsumerWidget {
 
       if (failed(workingHoursProvider)) ref.invalidate(workingHoursProvider);
       if (failed(daysOffProvider)) ref.invalidate(daysOffProvider);
+      if (failed(specialDaysProvider)) ref.invalidate(specialDaysProvider);
       if (failed(scheduleConflictsProvider)) {
         ref.invalidate(scheduleConflictsProvider);
       }
@@ -116,7 +122,8 @@ class _WeekView extends ConsumerWidget {
     // Hidden while first loading; a failed check says so (TECH-89 rule 15).
     final check = ref.watch(scheduleConflictsProvider);
     final conflicts = check.valueOrNull;
-    return SingleChildScrollView(
+    return RowReveal(
+      child: SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(
           AppSpace.screenX, AppSpace.s2, AppSpace.screenX, 112),
       child: Column(
@@ -151,7 +158,7 @@ class _WeekView extends ConsumerWidget {
           const DaysOffSection(),
         ],
       ),
-    );
+    ));
   }
 }
 
@@ -181,11 +188,14 @@ class _WeekCard extends ConsumerWidget {
       child: Column(
         children: [
           for (var i = 0; i < 7; i++)
-            WorkingDayRow(
-              weekdayIndex: i,
-              day: week[i],
-              isLast: i == 6,
-              onTap: () => _openEditor(context, ref, i),
+            // The row's own context: [RowReveal] scrolls to it.
+            Builder(
+              builder: (context) => WorkingDayRow(
+                weekdayIndex: i,
+                day: week[i],
+                isLast: i == 6,
+                onTap: () => _openEditor(context, ref, i),
+              ),
             ),
         ],
       ),
@@ -195,6 +205,8 @@ class _WeekCard extends ConsumerWidget {
   Future<void> _openEditor(
       BuildContext context, WidgetRef ref, int dayIndex) async {
     final currentWeek = ref.read(workingHoursProvider).valueOrNull ?? week;
+    final list = RowReveal.of(context);
+    final scrolls = list.scrolls;
 
     final saved = await showDayEditorSheet(
       context,
@@ -206,7 +218,9 @@ class _WeekCard extends ConsumerWidget {
             context, ref, copyDay(newWeek, dayIndex, copyTo));
       },
     );
-    if (saved != null && context.mounted) await checkScheduleConflicts(context, ref);
+    if (saved == null || !context.mounted) return;
+    unawaited(list.reveal(() => context, since: scrolls));
+    await checkScheduleConflicts(context, ref);
   }
 }
 
@@ -217,13 +231,8 @@ Future<void> _saveWeek(
   await ref.read(workingHoursProvider.notifier).save(week);
   if (context.mounted) {
     reloadReadiness(ref);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(AppLocalizations.of(context).saved),
-        behavior: SnackBarBehavior.floating,
-        margin: const EdgeInsets.fromLTRB(AppSpace.s4, 0, AppSpace.s4, 112),
-      ),
-    );
+    showMessage(
+        ScaffoldMessenger.of(context), AppLocalizations.of(context).saved);
   }
 }
 
@@ -305,12 +314,16 @@ class _CommonBreakRow extends ConsumerWidget {
 
   Future<void> _open(BuildContext context, WidgetRef ref) async {
     final current = ref.read(workingHoursProvider).valueOrNull ?? week;
+    final list = RowReveal.of(context);
+    final scrolls = list.scrolls;
     final saved = await showCommonBreakSheet(
       context,
       week: current,
       onSave: (w) => _saveWeek(context, ref, w),
     );
-    if (saved == true && context.mounted) await checkScheduleConflicts(context, ref);
+    if (saved != true || !context.mounted) return;
+    unawaited(list.reveal(() => context, since: scrolls));
+    await checkScheduleConflicts(context, ref);
   }
 }
 

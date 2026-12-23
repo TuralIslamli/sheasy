@@ -11,6 +11,7 @@ import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/core/widgets/code_point_length_formatter.dart';
 import 'package:sheasy/core/widgets/confirm_dialog.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
+import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/core/widgets/time_wheel.dart';
 import 'package:sheasy/core/widgets/unsaved_dialog.dart';
@@ -280,23 +281,33 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                   ? _clientKey.currentContext
                   : !_serviceOk || refused('serviceId') || refused('serviceName')
                       ? _serviceKey.currentContext
-                      : refused('startsAt')
+                      : _dateOutOfRange || refused('startsAt')
                           ? _dateKey.currentContext
-                          : _priceEmpty || refused('priceAmount')
+                          : _priceEmpty || !_priceOk || refused('priceAmount')
                               ? _priceKey.currentContext
                               : null;
       if (target != null && target.mounted) Scrollable.ensureVisible(target);
     });
   }
 
-  Future<void> _save({bool allowOverlap = false}) async {
+  /// Shows every error and scrolls to the first one; false if there are any.
+  /// «Saxla» runs it both active and disabled (TECH-107 rule 19): the keyboard
+  /// stays closed.
+  bool _check() {
+    if (_picker.currentState?.cardAppearing ?? false) return false;
     // Nobody has the typed name: the card opens to be checked (rule 5).
     final opened = switch (_client) {
       ClientQuery(search: ClientSearch.nobody) => true,
       _ => false,
     };
     if (opened) _picker.currentState!.openNewClient(bySave: true);
-    if (opened || !_clientOk || !_serviceOk || _priceEmpty || _phoneTaken) {
+    if (opened ||
+        !_clientOk ||
+        !_serviceOk ||
+        _priceEmpty ||
+        !_priceOk ||
+        _dateOutOfRange ||
+        _phoneTaken) {
       setState(() {
         _clientMissing = !_clientOk && _client is! NewClient;
         // Not for a client only: a card opened next starts without errors.
@@ -304,8 +315,31 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
             !_clientOk && !_clientMissing || !_serviceOk || _priceEmpty;
       });
       _toFirstError();
-      return;
+      return false;
     }
+    return true;
+  }
+
+  /// The first error from the top, for a screen reader on the disabled «Saxla».
+  String? _reason(AppLocalizations l) {
+    final client = _client;
+    if (!_clientOk) {
+      return switch (client) {
+        null => l.err_appt_client,
+        NewClient(nameOk: false) => l.err_client_name,
+        NewClient() => l.err_phone_incomplete,
+        _ => l.err_appt_client_pick,
+      };
+    }
+    if (_phoneTaken) return l.err_client_phone_exists;
+    if (!_serviceOk) return l.err_appt_service;
+    if (_dateOutOfRange) return l.err_appt_date_range;
+    if (_priceEmpty) return l.err_price_required;
+    return _priceOk ? null : l.price_range_help;
+  }
+
+  Future<void> _save({bool allowOverlap = false}) async {
+    if (!_check()) return;
     final a = _orig;
     final repo = ref.read(appointmentsRepositoryProvider);
     final body = a == null ? _createBody() : _patchBody(a);
@@ -347,7 +381,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
           : null;
       final messenger = ScaffoldMessenger.of(context);
       Navigator.of(context).popUntil((r) => r.isFirst);
-      if (other != null) messenger.showSnackBar(SnackBar(content: Text(other)));
+      if (other != null) showMessage(messenger, other);
     } catch (error) {
       if (!mounted) return;
       // The form cannot be left while saving: any failure must unlock it.
@@ -546,9 +580,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                         : null,
                 phoneError: _fieldErrors.containsKey('client.phoneNumber')
                     ? l.err_phone_invalid
-                    : _showErrors && client is NewClient && !client.phoneOk
-                        ? l.err_phone_incomplete
-                        : null,
+                    : null,
                 onChanged: _onClient,
               ),
               const SizedBox(height: AppSpace.s5),
@@ -706,6 +738,8 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
               label: l.save,
               busy: _busy,
               onPressed: _canSave ? () => _save() : null,
+              onBlocked: _check,
+              blockedReason: _reason(l),
             ),
           ]),
         ),

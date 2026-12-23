@@ -1,6 +1,10 @@
+import 'dart:async';
+
 import 'package:dio/dio.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sheasy/core/api/api_client.dart';
+import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/providers/locale_provider.dart';
 import 'package:sheasy/core/storage/secure_cache.dart';
@@ -59,13 +63,60 @@ class SessionNotifier extends StateNotifier<SessionStatus> {
 /// waiting for the answer changes nothing.
 final offlineProvider = StateProvider<bool>((ref) => false);
 
-/// Call in `build`: runs [reload] when the server answers again after
-/// [offlineProvider] was on. Reload only what failed: a reload that cannot
-/// connect turns the flag on again.
-void onBackOnline(WidgetRef ref, void Function() reload) =>
+/// Goes up when the screens reload what failed: at once when the server answers
+/// again, then at most every 10 s, together (TECH-111).
+final backOnlineProvider =
+    NotifierProvider<BackOnlineNotifier, int>(BackOnlineNotifier.new);
+
+class BackOnlineNotifier extends Notifier<int> with WidgetsBindingObserver {
+  static const pause = Duration(seconds: 10);
+  Timer? _pause;
+
+  /// The connection came back; the screens have not reloaded since.
+  bool _due = false;
+
+  @override
+  int build() {
     ref.listen(offlineProvider, (was, offline) {
-      if (was == true && !offline) reload();
+      if (was != true || offline) return;
+      _due = true;
+      _reload();
     });
+    // What waited belongs to the account before.
+    ref.listen(accountEpochProvider, (_, __) => _stop());
+    WidgetsBinding.instance.addObserver(this);
+    ref.onDispose(() => WidgetsBinding.instance.removeObserver(this));
+    ref.onDispose(_stop);
+    return 0;
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) => _reload();
+
+  void _reload() {
+    final app = WidgetsBinding.instance.lifecycleState;
+    final onScreen = app == null || app == AppLifecycleState.resumed;
+    if (!_due || _pause != null || !onScreen || ref.read(offlineProvider)) return;
+    _due = false;
+    _pause = Timer(pause, () {
+      _pause = null;
+      _reload();
+    });
+    state++;
+  }
+
+  void _stop() {
+    _pause?.cancel();
+    _pause = null;
+    _due = false;
+  }
+}
+
+/// Call in `build`: runs [reload] when the server answers again after
+/// [offlineProvider] was on, see [backOnlineProvider]. Reload only what failed:
+/// a reload that cannot connect turns the flag on again.
+void onBackOnline(WidgetRef ref, void Function() reload) =>
+    ref.listen(backOnlineProvider, (_, __) => reload());
 
 final apiClientProvider = Provider<Dio>((ref) => buildApiDio(
       store: ref.watch(sessionStoreProvider),
@@ -84,9 +135,11 @@ const meLimit = Duration(seconds: 4);
 
 final meProvider = FutureProvider<MeResponse>((ref) async {
   ref.watch(accountEpochProvider); // a new account reloads, `.when` shows loading
-  final res =
-      await ref.watch(apiClientProvider).get<Map<String, dynamic>>('/v1/me');
-  return MeResponse.fromJson(res.data!);
+  final dio = ref.watch(apiClientProvider);
+  return apiCall(() async {
+    final res = await dio.get<Map<String, dynamic>>('/v1/me');
+    return MeResponse.fromJson(res.data!);
+  });
 });
 
 /// `/v1/me` of the account signed in now, or null until it has loaded. Screens

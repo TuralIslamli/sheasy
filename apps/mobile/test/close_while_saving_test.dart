@@ -16,8 +16,6 @@ import 'package:sheasy/features/online_booking/data/online_booking_repository.da
 import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
 import 'package:sheasy/features/online_booking/presentation/online_booking_screen.dart';
 import 'package:sheasy/features/profile/presentation/profile_edit_screen.dart';
-import 'package:sheasy/features/schedule/data/days_off_repository.dart';
-import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
 import 'package:sheasy/features/schedule/presentation/common_break_sheet.dart';
 import 'package:sheasy/features/schedule/presentation/date_range_picker.dart';
 import 'package:sheasy/features/schedule/presentation/day_editor_sheet.dart';
@@ -41,18 +39,13 @@ class _BrokenSlugRepo extends OnlineBookingRepository {
   Future<void> updateSlug(String slug) async => throw StateError('x');
 }
 
-class _BrokenDeleteRepo extends DaysOffRepository {
-  _BrokenDeleteRepo(super.dio);
-  @override
-  Future<void> delete(String id) async => throw StateError('x');
-}
-
 typedef _Open = Future<FakeBackend> Function(WidgetTester);
 
 Future<FakeBackend> _schedule(WidgetTester t, String row,
     {bool conflicts = false}) async {
   final api = ScheduleApi(
       daysOff: [dayOff('d2', '2026-12-31', '2026-12-31')],
+      specialDays: [specialDay('2026-12-24')],
       conflicts: conflictsBody([if (conflicts) conflict('a1')]));
   await pumpSchedule(t, api);
   await t.ensureVisible(find.text(row));
@@ -66,6 +59,15 @@ final _forms = <String, (Finder, _Open)>{
     find.byType(DayEditorSheet),
     (t) async {
       final fake = await _schedule(t, 'Bazar ertəsi', conflicts: true);
+      await t.tap(find.byType(Switch));
+      await settle(t, 3);
+      return fake;
+    }
+  ),
+  'date': (
+    find.byType(DayEditorSheet),
+    (t) async {
+      final fake = await _schedule(t, '24 dekabr, cümə axşamı', conflicts: true);
       await t.tap(find.byType(Switch));
       await settle(t, 3);
       return fake;
@@ -196,7 +198,7 @@ void main() {
       expect(form, findsNothing);
       expect(find.text(_question), findsNothing);
       expect(find.textContaining('Xəta baş verdi'), findsNothing);
-      if (name == 'day') {
+      if (name == 'day' || name == 'date') {
         expect(find.text('Qrafikdən kənar qeydlər'), findsOneWidget);
       }
       await drain(t);
@@ -204,8 +206,8 @@ void main() {
 
     for (final (what, reply) in [
       ('500', (500, err('INTERNAL'))),
-      // Not an ApiError. The slug answer has no body to read.
-      if (!{'slug', 'day', 'common break'}.contains(name))
+      // Not an ApiError. The slug and date answers have no body to read.
+      if (!{'slug', 'day', 'date', 'common break'}.contains(name))
         ('a malformed answer', (200, <String, Object>{})),
     ]) {
       testWidgets('$name: $what → the error, Back asks again', (t) async {
@@ -309,18 +311,18 @@ void main() {
   }
 
   for (final (what, reply, gets) in [
-    ('not an ApiError', null, 1),
+    (
+      'an unreadable answer',
+      (200, const RawBody('<html></html>', 'text/html')),
+      1
+    ),
     ('500', (500, err('INTERNAL')), 0),
   ]) {
     testWidgets('day off, delete: $what → the list is asked for $gets more times',
         (t) async {
       final api = ScheduleApi(daysOff: [dayOff('d2', '2026-12-31', '2026-12-31')])
         ..deleteError = reply;
-      await pumpSchedule(t, api, overrides: [
-        if (reply == null)
-          daysOffRepositoryProvider
-              .overrideWith((ref) => _BrokenDeleteRepo(ref.watch(apiClientProvider))),
-      ]);
+      await pumpSchedule(t, api);
       final before = api.requests('GET', '/v1/me/days-off').length;
       await tapText(t, '31 dekabr');
       await tapText(t, 'Sil');

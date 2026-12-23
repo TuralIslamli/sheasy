@@ -1,5 +1,6 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/widgets/two_anchors_icon.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
@@ -173,12 +174,14 @@ class _SplashScreenState extends State<SplashScreen>
                     const SizedBox(height: 36),
                     FadeTransition(
                       opacity: _textFade,
-                      child: const Text(
-                        'Sheasy',
-                        style: TextStyle(
-                          fontSize: 42, fontWeight: FontWeight.w900,
-                          color: Colors.white, letterSpacing: -1,
-                          shadows: [Shadow(color: Color(0x33000000), blurRadius: 20, offset: Offset(0, 2))],
+                      // The icon says the name, as on the sign-in screen.
+                      child: ExcludeSemantics(
+                        child: Text(
+                          'sheasy',
+                          style: AppTextStyles.wordmark().copyWith(
+                            color: Colors.white,
+                            shadows: const [Shadow(color: Color(0x33000000), blurRadius: 20, offset: Offset(0, 2))],
+                          ),
                         ),
                       ),
                     ),
@@ -188,7 +191,7 @@ class _SplashScreenState extends State<SplashScreen>
                       child: Text(
                         _tagline(context),
                         textAlign: TextAlign.center,
-                        style: TextStyle(
+                        style: GoogleFonts.inter(
                           fontSize: 11, fontWeight: FontWeight.w500,
                           color: Colors.white.withOpacity(0.6), letterSpacing: 2,
                         ),
@@ -235,7 +238,7 @@ class _SplashScreenState extends State<SplashScreen>
                     opacity: _versionFade,
                     child: Text(
                       'v 1.0.0',
-                      style: TextStyle(
+                      style: GoogleFonts.inter(
                         fontSize: 10, fontWeight: FontWeight.w500,
                         color: Colors.white.withOpacity(0.3), letterSpacing: 2,
                       ),
@@ -343,7 +346,7 @@ class _SplashScreenState extends State<SplashScreen>
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(28),
-                child: CustomPaint(size: const Size(112, 112), painter: const TwoAnchorsPainter()),
+                child: const TwoAnchorsIcon(size: 112),
               ),
             ),
           ),

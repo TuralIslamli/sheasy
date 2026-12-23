@@ -35,6 +35,20 @@ Map<String, Object?> dayOff(String id, String start, String end, {String? label}
       'updatedAt': '2026-12-01T08:00:00Z',
     };
 
+/// One OpenAPI `SpecialDay`.
+Map<String, Object?> specialDay(String date,
+        {String start = '10:00',
+        String end = '17:00',
+        List<(String, String)> breaks = const [('13:00', '15:00')]}) =>
+    {
+      'date': date,
+      'start': start,
+      'end': end,
+      'breaks': [for (final b in breaks) {'start': b.$1, 'end': b.$2}],
+      'createdAt': '2026-12-01T08:00:00Z',
+      'updatedAt': '2026-12-01T08:00:00Z',
+    };
+
 /// One OpenAPI `ScheduleConflict` (starts 12:00 Baku on [date]).
 Map<String, Object?> conflict(
   String id, {
@@ -60,16 +74,20 @@ Map<String, Object?> conflict(
 Map<String, Object?> conflictsBody(List<Map<String, Object?>> items, {int? total}) =>
     {'from': '2026-12-06', 'to': '2027-12-06', 'total': total ?? items.length, 'items': items};
 
-/// In-memory `/v1/me/*` for «İş qrafiki»: working hours, days off, conflicts
+/// In-memory `/v1/me/*` for «İş qrafiki»: working hours, days off, special
+/// days (each write drops the other kind, as the server does), conflicts
 /// and (for the detail sheet) appointments.
 class ScheduleApi {
   ScheduleApi({
     List<Map<String, Object?>>? daysOff,
+    List<Map<String, Object?>>? specialDays,
     this.conflicts = const {'from': '2026-12-06', 'to': '2027-12-06', 'total': 0, 'items': <Object>[]},
     this.appointments = const [],
-  }) : daysOff = daysOff ?? [];
+  })  : daysOff = daysOff ?? [],
+        specialDays = specialDays ?? [];
 
   final List<Map<String, Object?>> daysOff;
+  final List<Map<String, Object?>> specialDays;
 
   /// Answer of `GET /v1/me/schedule-conflicts`; [conflictsFn] wins when set.
   Map<String, Object?> conflicts;
@@ -79,6 +97,7 @@ class ScheduleApi {
   /// Week served by `GET /v1/me/working-hours` (default: Mon–Sat 10–19 with
   /// break 13–14, Sun off).
   List<Object>? weekDays;
+  int weekStatus = 200;
 
   /// Answer of `PUT /v1/me/working-hours`; [putGate] holds it until completed.
   int putStatus = 200;
@@ -93,10 +112,27 @@ class ScheduleApi {
   (int, Object)? patchError;
   (int, Object)? deleteError;
 
+  /// Holds the `DELETE` of a day off or a special day until completed.
+  Completer<void>? deleteGate;
+
+  /// Answer of `PUT` / `DELETE /v1/me/special-days/{date}` instead of a save.
+  (int, Object)? specialError;
+  int specialDaysStatus = 200;
+
+  /// Writes get no answer at all.
+  bool offline = false;
+
+  void _dropSpecial(String from, String to) => specialDays.removeWhere((d) =>
+      '${d['date']}'.compareTo(from) >= 0 && '${d['date']}'.compareTo(to) <= 0);
+
   late final fake = FakeBackend((o) async {
     final segs = o.uri.pathSegments;
+    if (offline && o.method != 'GET') {
+      throw DioException.connectionError(requestOptions: o, reason: 'offline');
+    }
     switch ('${o.method} ${o.uri.path}') {
       case 'GET /v1/me/working-hours':
+        if (weekStatus != 200) return (weekStatus, err('INTERNAL'));
         return (200, weekDays == null ? _week() : {'days': weekDays!});
       case 'PUT /v1/me/working-hours':
         if (putGate != null) await putGate!.future;
@@ -115,7 +151,11 @@ class ScheduleApi {
         final d = dayOff('new-${daysOff.length}', b['startDate']! as String,
             b['endDate']! as String, label: b['label'] as String?);
         daysOff.add(d);
+        _dropSpecial(b['startDate']! as String, b['endDate']! as String);
         return (201, d);
+      case 'GET /v1/me/special-days':
+        if (specialDaysStatus != 200) return (specialDaysStatus, err('INTERNAL'));
+        return (200, {'items': specialDays});
       case 'GET /v1/appointments':
         return (200, {'items': appointments});
     }
@@ -127,10 +167,27 @@ class ScheduleApi {
         return (200, d..addAll(Map<String, Object?>.from(o.data as Map)));
       }
       if (o.method == 'DELETE') {
+        await deleteGate?.future;
         if (deleteError != null) return deleteError!;
         daysOff.removeWhere((x) => x['id'] == segs.last);
         return (204, <String, Object>{});
       }
+    }
+    if (segs.length == 4 && segs[2] == 'special-days') {
+      if (o.method == 'DELETE') await deleteGate?.future;
+      if (specialError != null) return specialError!;
+      final had = specialDays.any((d) => d['date'] == segs.last);
+      _dropSpecial(segs.last, segs.last);
+      if (o.method == 'DELETE') {
+        return had ? (204, <String, Object>{}) : (404, err('NOT_FOUND'));
+      }
+      daysOff.removeWhere(
+          (d) => d['startDate'] == segs.last && d['endDate'] == segs.last);
+      final d = {...specialDay(segs.last), ...o.data as Map<String, Object?>};
+      specialDays
+        ..add(d)
+        ..sort((a, b) => '${a['date']}'.compareTo('${b['date']}'));
+      return (200, d);
     }
     if (o.method == 'POST' && segs.length == 4 && segs.last == 'status') {
       final a = appointments.firstWhere((x) => x['id'] == segs[2]);
@@ -139,6 +196,12 @@ class ScheduleApi {
     }
     return (404, err('NOT_FOUND'));
   });
+
+  /// Every request that changes something: «POST /v1/me/days-off».
+  List<String> get writes => [
+        for (final r in fake.requests)
+          if (r.method != 'GET') '${r.method} ${r.uri.path}'
+      ];
 
   List<RequestOptions> requests(String method, String path) => [
         for (final r in fake.requests)
@@ -172,7 +235,7 @@ class ScheduleApi {
 }
 
 /// «İş qrafiki» with a fixed «today» and a recording phone launcher.
-Future<void> pumpSchedule(
+Future<ProviderContainer> pumpSchedule(
   WidgetTester tester,
   ScheduleApi api, {
   List<Uri>? launched,

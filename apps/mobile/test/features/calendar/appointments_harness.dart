@@ -63,15 +63,35 @@ Map<String, Object?> appt({
       'updatedAt': startsAt,
     };
 
+final closedWeek = <Object>[
+  for (var wd = 1; wd <= 7; wd++)
+    {
+      'weekday': wd,
+      'isWorking': false,
+      'start': null,
+      'end': null,
+      'breaks': <Object>[]
+    }
+];
+
 /// In-memory appointments backend. [statusError] makes the status endpoint
 /// answer `409 INVALID_STATUS_TRANSITION` once.
 class AppointmentsApi {
-  AppointmentsApi(this.items, {this.statusError = false, this.daysOff = const []});
+  AppointmentsApi(this.items,
+      {this.statusError = false,
+      this.daysOff = const [],
+      this.specialDays = const [],
+      List<Object>? week})
+      : week = week ?? closedWeek;
 
   final List<Map<String, Object?>> items;
 
   /// `GET /v1/me/days-off` items (UI-31 calendar marks).
   final List<Map<String, Object?>> daysOff;
+  /// `GET /v1/me/special-days` items and `GET /v1/me/working-hours` days
+  /// (FB-10), all closed by default; null → 404.
+  final List<Map<String, Object?>> specialDays;
+  List<Object>? week;
   bool statusError;
 
   /// List requests fail with a connection error (no network).
@@ -89,14 +109,27 @@ class AppointmentsApi {
       throw DioException.connectionError(requestOptions: o, reason: 'offline');
     }
     if (o.uri.path == '/v1/me/days-off') return (200, {'items': daysOff});
+    if (o.uri.path == '/v1/me/special-days') return (200, {'items': specialDays});
+    if (o.uri.path == '/v1/me/working-hours' && week != null) {
+      return (200, {'days': week!});
+    }
     if (o.uri.path == '/v1/services') return (200, {'items': <Object>[]});
     if (o.method == 'GET' && segs.length == 2) {
       await hold?.future;
       if (offline) {
         throw DioException.connectionError(requestOptions: o, reason: 'offline');
       }
-      // /v1/appointments?from&to
-      return (200, {'items': items});
+      // /v1/appointments?from&to(&status)
+      final status = o.uri.queryParameters['status'];
+      return (
+        200,
+        {
+          'items': [
+            for (final a in items)
+              if (status == null || a['status'] == status) a
+          ]
+        }
+      );
     }
     if (o.method == 'GET' && segs.length == 3) {
       final a = items.firstWhere((x) => x['id'] == segs.last,
@@ -149,6 +182,8 @@ Future<void> pumpScreen(
   Locale locale = const Locale('az'),
   Size size = const Size(390, 844),
   List<Override> overrides = const [],
+  // false: [home] brings its own Scaffold and is the root, as in the app.
+  bool scaffold = true,
 }) async {
   tester.view
     ..physicalSize = size
@@ -182,7 +217,7 @@ Future<void> pumpScreen(
         GlobalWidgetsLocalizations.delegate,
       ],
       supportedLocales: const [Locale('az'), Locale('ru'), Locale('en')],
-      home: Scaffold(body: home),
+      home: scaffold ? Scaffold(body: home) : home,
     ),
   ));
   await tester.pumpAndSettle();

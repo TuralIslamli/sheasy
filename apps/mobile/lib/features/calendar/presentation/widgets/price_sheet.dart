@@ -16,12 +16,14 @@ import 'package:sheasy/l10n/app_localizations.dart';
 
 /// The price sheet (FB-13a): [complete] closes the appointment with the final
 /// price, otherwise it corrects the price of a completed one. Returns the error
-/// when the server answered 409: the caller reloads and shows it.
+/// when the server answered 409: the caller reloads and shows it. [onSaved]
+/// gets the price the server took.
 Future<ApiError?> showPriceSheet(
   BuildContext context, {
   required Appointment appointment,
   required DateRange range,
   required bool complete,
+  ValueChanged<String>? onSaved,
 }) =>
     showModalBottomSheet<ApiError>(
       context: context,
@@ -33,8 +35,11 @@ Future<ApiError?> showPriceSheet(
       enableDrag: false,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (_) =>
-          PriceSheet(appointment: appointment, range: range, complete: complete),
+      builder: (_) => PriceSheet(
+          appointment: appointment,
+          range: range,
+          complete: complete,
+          onSaved: onSaved),
     );
 
 class PriceSheet extends ConsumerStatefulWidget {
@@ -43,11 +48,13 @@ class PriceSheet extends ConsumerStatefulWidget {
     required this.appointment,
     required this.range,
     required this.complete,
+    this.onSaved,
   });
 
   final Appointment appointment;
   final DateRange range;
   final bool complete;
+  final ValueChanged<String>? onSaved;
 
   @override
   ConsumerState<PriceSheet> createState() => _PriceSheetState();
@@ -82,6 +89,7 @@ class _PriceSheetState extends ConsumerState<PriceSheet> {
             // from the one this phone knows (lost answer, second phone).
             priceAmount: price,
           );
+      widget.onSaved?.call(price);
       if (mounted) Navigator.of(context).pop();
     } catch (error) {
       if (!mounted) return;

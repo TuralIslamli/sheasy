@@ -112,8 +112,64 @@ Not counted in the 32 tasks above and not on the critical path.
 | [TECH-88](TECH-88-appointments-auto-reload.md) | Open app re-reads appointments once a minute, a stale answer never returns a deleted client (D-217, D-220) | Ivan | S | CLIENT-02, AUD-08 | — |
 | [TECH-89](TECH-89-load-error-looks-empty.md) | A load error must not look like «empty»: five places get a message with retry (D-218, D-220) | Yuri (review Ivan) | M | TECH-75, TECH-88 | — |
 | [TECH-96](TECH-96-client-gone-elsewhere.md) | A client deleted elsewhere or after a lost answer: the card closes with a message, the list and the cache are cleaned (D-222) | Ivan | S | TECH-75, TECH-88 | — |
+| [TECH-101](TECH-101-delete-account-resend-code.md) | Account deletion: resend the code with a countdown; the three screens with an emailed code behave the same, dead end in the email change fixed (D-225) | Yuri (review Ivan) | S–M | — | yes |
+| [TECH-102](TECH-102-online-booking-switched-off.md) | «Online qeyd» with bookings switched off: the switch and the link stay, the screen says what clients see; no «turn it on» card on Home (D-226) | Yuri (review Ivan) | M | TECH-89 | — |
+| [TECH-103](TECH-103-delete-asks-first.md) | Every deletion sent to the server asks first: a question for the common break; service and day off delete inside the dialog, like a client (D-225, D-226) | Yuri (review Ivan) | S–M | — | — |
+| [TECH-105](TECH-105-off-day-hours-text.md) | Two texts on «İş qrafiki» promised what the server does not do: hours of a switched-off day, deleting a day off; new texts only (D-226) | Yuri (review Ivan) | S | — | — |
+| [TECH-106](TECH-106-snackbar-position.md) | All bottom messages: one place clear of the «+» and pinned buttons, one at a time, the changed row stays visible (D-226) | Ivan (checked by Idrak and Aleksandra, no code review) | M | TECH-101, 102, 103, 107 | — |
+| [TECH-107](TECH-107-phone-hint-and-inactive-button.md) | One look and one line of help for the four phone fields; a tap on the inactive main button shows what is missing (D-226) | Ivan (checked by Idrak and Aleksandra, no code review) | M | TECH-75, TECH-89 | — |
+| [TECH-111](TECH-111-reload-pause-and-profile-probe.md) | Back online: screens reload with a 10 s pause; the background profile check never overlaps itself (D-228) | Ivan (a look by Leyla) | S | TECH-89 | yes |
+| [TECH-113](TECH-113-clients-next-page-after-reload.md) | «Müştərilər»: the next page loads when the end of the list was reached during a reload (D-228) | Yuri (review Ivan) | S | TECH-89 | — |
+| [TECH-114](TECH-114-repeat-tap-guard.md) | Every button with a write request: a repeated tap sends one request; inventory of 29 actions (D-228, D-230) | Ivan | M | TECH-107 | — |
+| [TECH-116](TECH-116-unexpected-response-body.md) | A body outside the contract is an ordinary error, never an endless spinner or a false «saved» (D-230) | Ivan (a look by Leyla) | S–M | — | yes |
+| [TECH-117](TECH-117-inactive-primary-button.md) | The label of the inactive main button is readable: two colour tokens, three places | Ivan (checked by Idrak and Aleksandra) | S | TECH-107 | — |
+| [TECH-119](TECH-119-example-email-not-accepted.md) | The example address from the email hint is not accepted as input: sign-in and email change (Tural, 2026-12-23) | Ivan (a look by Leyla) | S | TECH-101, TECH-107 | yes |
+| [TECH-122](TECH-122-portrait-only.md) | On phones the app is portrait only: iOS plists, Android manifest, CI checks; the iOS build is for iPhone only, no iPad (D-241, D-243) | Yuri (review Ivan) | S | TECH-121 (order only) | — |
+| [FB-16](../../screens/C-bottom-bar-fab.md) | The «+» button of the bottom bar: «Linza», without a rim in the dark theme (D-229) | Ivan (checked by Idrak and Aleksandra) | S–M | — | — |
+| [FB-10](../FB-10-partial-working-day.md), mobile | Custom hours for one date, opened from the Calendar (D-227). Code ready, branch `feat/FB-10-special-days-mobile` | Ivan | M | FB-10 backend | — |
+| [FB-13b](../FB-13-unclosed-appointments-and-completed-price.md) | Home block «Bağlanmamış qeydlər», variant A «List» (D-227, D-230) | Ivan | M | FB-13a, TECH-114 | — |
 
 Batch 8 order (D-220, D-222): AUD-08 → TECH-75 and TECH-88 in parallel → TECH-89 and TECH-96 in parallel.
+
+### Batch 9: order and shared files
+
+Base: `chore/acceptance-candidate-9` (`06319d8`): batch 8, TECH-101 and TECH-107 merged; TECH-103 with TECH-105 ready, in review. Yuri has one line, Ivan three parallel lines (PO, 2026-12-23, 15:06):
+
+| Line | Order |
+|---|---|
+| Yuri | TECH-113 → TECH-102 → TECH-122 (after TECH-121) |
+| Ivan 1 | TECH-114 → TECH-111 → FB-13b → **TECH-106, last of all** |
+| Ivan 2 | review of TECH-103 → visual fixes → merge of FB-10 mobile → TECH-116 |
+| Ivan 3 | FB-16 → TECH-117 → rule 23 of TECH-101 together with TECH-119 |
+
+Shared files (`apps/mobile/lib/`; ● = the task changes the file):
+
+| File | 101 | 102 | 103 | 105 | 106 | 107 |
+|---|---|---|---|---|---|---|
+| `l10n/intl_{az,ru,en}.arb` | | ● | ● | ● | | ● |
+| `features/settings/presentation/email_change_screen.dart` | ● | | | | ● | |
+| `features/online_booking/presentation/online_booking_screen.dart` | | ● | | | ● | |
+| `features/home/presentation/home_screen.dart` | | ● | | | ● | |
+| `features/schedule/presentation/day_off_editor_sheet.dart` | | | ● | | ● | |
+| `features/onboarding/presentation/widgets/onboarding_shell.dart` | | | | | ● | ● |
+| `features/profile/presentation/profile_edit_screen.dart` | | | | | ● | ● |
+| `features/appointment_form/presentation/appointment_form_sheet.dart` | | | | | ● | ● |
+| `test/features/schedule/days_off_test.dart` | | | ● | ● | ● | |
+| `test/features/settings/account_test.dart` | ● | | ● | | | |
+
+- Between the two parallel lines (101, 103, 105, 102 against 107) the only shared files are `intl_*.arb`: different keys, conflicts are resolved by keeping both sides, then `flutter gen-l10n`.
+- TECH-107 also changes the shared `core/widgets/primary_button.dart`. The sheets of TECH-103 only use it: new parameters are optional, no conflict.
+- TECH-111 and TECH-116 share `core/providers/api_providers.dart`; TECH-116 also changes `core/api/api_client.dart`, `core/api/api_error.dart` and all nine repositories.
+- TECH-114 changes the shared `core/widgets/primary_button.dart`, `core/widgets/confirm_dialog.dart` and the forms of TECH-103 and FB-10: whichever merges second adds the tests for the new buttons.
+- FB-13b rewrites the block in `home_screen.dart` (also TECH-102 and TECH-106) and adds a message with «Geri al». TECH-106 counts 17 calls without it: recount before the start.
+- TECH-113 and TECH-114 both edit `test/features/batch8_qa_test.dart`: different tests.
+- TECH-117 changes `core/theme/tokens.dart`, `core/widgets/primary_button.dart` (also TECH-114), `features/schedule/presentation/sheet_helpers.dart` (also TECH-114) and `features/settings/presentation/delete_account_screen.dart`.
+- FB-16 changes `core/navigation/sheasy_fab.dart`, `core/navigation/main_shell.dart` (also TECH-111) and `core/theme/colors.dart`.
+- TECH-119 changes `features/auth/domain/email_format.dart`, `features/auth/presentation/email_entry_screen.dart`, `features/settings/presentation/email_change_screen.dart` (also TECH-106) and `intl_*.arb`; it removes the key `email_placeholder`.
+- TECH-122 changes `ios/Runner/Info.plist`, `ios/Runner/Info-Debug.plist`, `android/app/src/main/AndroidManifest.xml` (from `apps/mobile/`) and `.github/workflows/mobile-ci.yml`: no shared files with the other tasks of batch 9. Tural chose «iPhone only» (D-243), so also `ios/Runner.xcodeproj/project.pbxproj`.
+- TECH-111 (line 1) and TECH-116 (line 2) now run in different lines: whichever merges second takes the other's `api_providers.dart` first.
+- TECH-106 touches 14 files that call a message, so it goes last. If Ivan is free earlier, he can check assumption A1 of TECH-106 (test renders, no code to merge).
+- Files changed by one task only are in the «Files» section of each spec.
 
 ## Order and critical path
 

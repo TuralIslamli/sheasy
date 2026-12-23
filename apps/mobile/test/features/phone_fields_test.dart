@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sheasy/core/api/api_models.dart' show Client;
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/phone_field.dart';
 import 'package:sheasy/features/clients/presentation/client_edit_sheet.dart';
 import 'package:sheasy/features/onboarding/presentation/name_step.dart';
 import 'package:sheasy/features/profile/presentation/profile_edit_screen.dart';
@@ -17,7 +18,20 @@ import 'phone_input.dart';
 
 const notAz = 'Azərbaycan nömrəsi lazımdır: +994 və 9 rəqəm';
 const hint994 = 'Ölkə kodu +994 artıq yazılıb. Nömrəni yoxlayın';
-const incomplete = 'Nömrə 9 rəqəmdən ibarət olmalıdır';
+const format = '9 rəqəm yazın. Nümunə: 50\u00a0123-45-67';
+const incomplete = 'Nömrə tam deyil. Nümunə: 50\u00a0123-45-67';
+
+/// The example number in [text] is on one line.
+void expectNumberWhole(WidgetTester t, String text) {
+  const number = '50\u00a0123-45-67';
+  final at = text.indexOf(number);
+  final boxes = t
+      .renderObject<RenderParagraph>(find.descendant(
+          of: find.text(text), matching: find.byType(RichText)))
+      .getBoxesForSelection(
+          TextSelection(baseOffset: at, extentOffset: at + number.length));
+  expect(boxes.map((b) => b.top.round()).toSet(), hasLength(1), reason: text);
+}
 
 typedef Open = Future<void> Function(WidgetTester t, FakeBackend fake,
     {Locale locale, Size size, bool dark});
@@ -80,31 +94,256 @@ double baseline(WidgetTester t, Finder f) {
       box.getDryBaseline(box.constraints, TextBaseline.alphabetic)!;
 }
 
+final digitsBox = find.descendant(
+    of: phone,
+    matching: find.byElementPredicate(
+        (e) => e is RenderObjectElement && e.renderObject is RenderEditable));
+
+/// The 1 px line after «+994».
+final divider = find.byWidgetPredicate(
+    (w) => w is Container && w.constraints?.maxWidth == 1);
+
+/// The one «+994» of the field.
+Finder code(WidgetTester t) {
+  final f = find.descendant(
+      of: find.descendant(
+          of: find.byType(PhoneField), matching: find.text('+994')),
+      matching: find.byType(RichText));
+  expect(f, findsOneWidget);
+  return f;
+}
+
+bool inline(WidgetTester t) =>
+    t.getRect(phone).contains(t.getCenter(code(t)));
+
+double fontSize(WidgetTester t) {
+  final r = t.renderObject<RenderEditable>(digitsBox);
+  return r.textScaler.scale(r.text!.style!.fontSize!);
+}
+
+/// The number is on one line inside its box and is not scrolled.
+void expectWholeNumber(WidgetTester t) {
+  final r = t.renderObject<RenderEditable>(digitsBox);
+  expect(r.maxScrollExtent, 0);
+  expect(r.offset.pixels, 0);
+  expect(r.getMaxIntrinsicWidth(double.infinity),
+      lessThanOrEqualTo(r.size.width));
+}
+
+/// The line of an empty field and of a complete number.
+String? usual(String name) => switch (name) {
+      'new client card' => null,
+      'client sheet' => 'İstəyə görə',
+      _ => 'Müştərilər qeydiyyatdan sonra bu nömrəyə zəng edəcək',
+    };
+
+/// [line] is the only one under the phone (nothing if null).
+void expectLine(WidgetTester t, String? line, {bool error = false}) {
+  final texts = [
+    for (final e in find
+        .descendant(of: find.byType(PhoneField), matching: find.byType(Text))
+        .evaluate())
+      if (t.getTopLeft(find.byWidget(e.widget)).dy > t.getRect(phone).bottom)
+        (e.widget as Text).data
+  ];
+  expect(texts, [if (line != null) line]);
+  final tokens = t.element(phone).tokens;
+  final border =
+      t.widget<TextField>(phone).decoration!.enabledBorder!.borderSide;
+  expect(border.color == tokens.statusError, error);
+  if (error) expect(border.width, 2);
+  if (line == format) {
+    expect(textColor(t, find.text(format)), tokens.textSecondary);
+  }
+}
+
 void main() {
   for (final (name, open) in fields) {
     group(name, () {
-      for (final scale in [1.0, 1.3, 2.0]) {
+      for (final (width, scale) in [(320.0, 1.0), (393.0, 1.0), (393.0, 1.3)]) {
         for (final dark in [false, true]) {
           testWidgets(
-              '«+994» on the line of the digits, ×$scale ${dark ? 'dark' : 'light'}',
-              (t) async {
+              'AC1: «+994», divider and number in one line, ${width.toInt()} ×$scale '
+              '${dark ? 'dark' : 'light'}', (t) async {
             useTextScale(t, scale);
-            await open(t, form.api(), dark: dark);
+            await open(t, form.api(), size: Size(width, 1200), dark: dark);
             await loadInter(t);
             await insertAt(t, phone, '501234567');
-            final prefix = find.descendant(
-                of: find.descendant(of: phone, matching: find.text('+994')),
-                matching: find.byType(RichText));
-            final digits = find.descendant(
-                of: phone,
-                matching: find.byElementPredicate((e) =>
-                    e is RenderObjectElement &&
-                    e.renderObject is RenderEditable));
-            expect(baseline(t, prefix), closeTo(baseline(t, digits), .5));
+            expect(inline(t), isTrue);
+            expect(find.descendant(of: phone, matching: divider), findsOneWidget);
+            expect(baseline(t, code(t)), closeTo(baseline(t, digitsBox), .5));
+            expect(t.getRect(code(t)).right, lessThan(t.getRect(digitsBox).left));
             await drain(t);
           });
         }
       }
+
+      for (final number in ['501234567', '444444444', '888888888']) {
+        testWidgets('AC2: 320 ×2: «+994» above, $number whole', (t) async {
+          useTextScale(t, 2);
+          await open(t, form.api(), size: const Size(320, 1200));
+          await loadInter(t);
+          await insertAt(t, phone, number);
+          expect(inline(t), isFalse);
+          expect(find.descendant(of: phone, matching: divider), findsNothing);
+          expect(fontSize(t), 28);
+          expectWholeNumber(t);
+          final above = t.getRect(code(t)), box = t.getRect(phone);
+          expect(box.top - above.bottom, 4);
+          expect(above.left - box.left, 16);
+          expect(above.left, closeTo(t.getRect(digitsBox).left, .5));
+          await drain(t);
+        });
+      }
+
+      for (final (width, scale) in [
+        (320.0, 1.0), (320.0, 1.3), (320.0, 1.6), (320.0, 2.0), (320.0, 3.0), //
+        (360.0, 2.0), (393.0, 1.8), (393.0, 2.0), (393.0, 3.0),
+      ]) {
+        testWidgets('AC3: «+994» stays while typing, ${width.toInt()} ×$scale',
+            (t) async {
+          useTextScale(t, scale);
+          await open(t, form.api(), size: Size(width, 1600));
+          await loadInter(t);
+          Offset at() =>
+              t.getTopLeft(code(t)) - t.getTopLeft(find.byType(PhoneField));
+          final (line, start) = (inline(t), at());
+          for (var n = 1; n <= 9; n++) {
+            await t.enterText(phone, '444444444'.substring(0, n));
+            await t.pump();
+            expect((inline(t), at()), (line, start), reason: '$n digits');
+          }
+          expectWholeNumber(t);
+          for (var n = 8; n >= 0; n--) {
+            await t.enterText(phone, '444444444'.substring(0, n));
+            await t.pump();
+            expect((inline(t), at()), (line, start), reason: 'back to $n');
+          }
+          await drain(t);
+        });
+      }
+
+      testWidgets('AC4: 320 ×3: the number shrinks just enough', (t) async {
+        useTextScale(t, 3);
+        await open(t, form.api(), size: const Size(320, 2400));
+        await loadInter(t);
+        await insertAt(t, phone, '444444444');
+        expectWholeNumber(t);
+        expect(fontSize(t), inInclusiveRange(28, 42));
+        final label = t.renderObject<RenderParagraph>(find
+            .descendant(of: find.byType(PhoneField), matching: find.byType(RichText))
+            .first);
+        expect(label.textScaler.scale(12), 36);
+        await drain(t);
+      });
+
+      testWidgets('AC5, AC9: the hint of the format from the first digit to the '
+          'eighth', (t) async {
+        await open(t, form.api());
+        await t.enterText(phone, '');
+        await t.pump();
+        expectLine(t, usual(name));
+        for (var n = 1; n <= 8; n++) {
+          await insertAt(t, phone, '501234567'[n - 1]);
+          expectLine(t, format);
+        }
+        await insertAt(t, phone, '7');
+        expectLine(t, usual(name));
+        await drain(t);
+      });
+
+      testWidgets('AC6, AC9: left unfinished: the error; back: the hint',
+          (t) async {
+        await open(t, form.api());
+        await insertAt(t, phone, '501234');
+        expectLine(t, format);
+        FocusManager.instance.primaryFocus?.unfocus();
+        await settle(t, 2);
+        expectLine(t, incomplete, error: true);
+        await t.showKeyboard(phone);
+        await settle(t, 2);
+        expectLine(t, format);
+        await drain(t);
+      });
+
+      testWidgets('AC7: nine digits from 0 are unfinished', (t) async {
+        await open(t, form.api());
+        await t.enterText(phone, '050123456');
+        await t.pump();
+        expectLine(t, format);
+        FocusManager.instance.primaryFocus?.unfocus();
+        await settle(t, 2);
+        expectLine(t, incomplete, error: true);
+        await drain(t);
+      });
+
+      testWidgets('AC8, AC9: from 994: only its hint; left: the error',
+          (t) async {
+        await open(t, form.api());
+        await insertAt(t, phone, '994');
+        expectLine(t, hint994);
+        FocusManager.instance.primaryFocus?.unfocus();
+        await settle(t, 2);
+        expectLine(t, incomplete, error: true);
+        await insertAt(t, phone, '501234');
+        expectLine(t, hint994);
+        await drain(t);
+      });
+
+      testWidgets('AC9: a refused paste: one line', (t) async {
+        await open(t, form.api());
+        await insertAt(t, phone, '5012');
+        await insertAt(t, phone, '+7 912 345 67 89');
+        expectLine(t, notAz, error: true);
+        await drain(t);
+      });
+
+      testWidgets('AC12: the button puts the unfinished error over the refused '
+          'paste', (t) async {
+        await open(t, form.api());
+        await insertAt(t, phone, '5012');
+        await insertAt(t, phone, '+7 912 345 67 89');
+        if (name == 'new client card') {
+          await form.tap(t, find.text('Manikür'));
+        }
+        await form.tap(t, find.byType(FilledButton).last);
+        expectLine(t, incomplete, error: true);
+        await drain(t);
+      });
+
+      testWidgets('AC21: one name for the field, notes in it, errors live',
+          (t) async {
+        final semantics = t.ensureSemantics();
+        await open(t, form.api());
+        final label = switch (name) {
+          'new client card' => 'Telefon (istəyə görə)',
+          'client sheet' => 'Telefon',
+          _ => 'Telefon nömrəniz',
+        };
+        final node = find.byWidgetPredicate((w) =>
+            w is Semantics && w.properties.label == '$label, +994');
+        SemanticsNode read() => t.getSemantics(node);
+        await t.enterText(phone, '');
+        await t.pump();
+        expect(read().label, startsWith('$label, +994'));
+        expect(read().getSemanticsData().flagsCollection.isTextField, isTrue);
+        expect(find.bySemanticsLabel('+994'), findsNothing);
+        if (usual(name) case final help?) expect(read().hint, contains(help));
+        for (final (typed, says) in [('5', format), ('994', hint994)]) {
+          await t.enterText(phone, typed);
+          await t.pump();
+          expect(read().hint, contains(says));
+          expect(read().getSemanticsData().flagsCollection.isLiveRegion, isFalse);
+          expect(find.bySemanticsLabel(says), findsNothing, reason: 'read once');
+        }
+        FocusManager.instance.primaryFocus?.unfocus();
+        await settle(t, 2);
+        expect(t.getSemantics(find.text(incomplete)),
+            containsSemantics(label: incomplete, isLiveRegion: true));
+        expect(read().hint, isNot(contains(incomplete)));
+        semantics.dispose();
+        await drain(t);
+      });
 
       for (final full in ['00994501234567', '00994 50 123 45 67', '+994501234567']) {
         testWidgets('AC44: «$full» pasted', (t) async {
@@ -178,9 +417,9 @@ void main() {
         expect(fake.requests, hasLength(before));
         FocusManager.instance.primaryFocus?.unfocus();
         await settle(t, 2);
-        // In the form it is shown by «Saxla».
+        expect(find.text(incomplete), findsOneWidget);
+        // In the form «Saxla» stays active.
         if (name != 'new client card') {
-          expect(find.text(incomplete), findsOneWidget);
           expect(t.widgetList<FilledButton>(find.byType(FilledButton)).last.onPressed, isNull);
         }
         await insertAt(t, phone, '7');
@@ -253,25 +492,44 @@ void main() {
 
       for (final lang in ['az', 'ru', 'en']) {
         for (final dark in [true, false]) {
-          testWidgets('AC37: the text fits 320, ×2, $lang, dark: $dark', (t) async {
-            useTextScale(t, 2);
-            await open(t, form.api(),
-                locale: Locale(lang), size: const Size(320, 568), dark: dark);
-            final l = lookupAppLocalizations(Locale(lang));
-            for (final (typed, says) in [
-              ('+7 912 345 67 89', l.err_phone_not_az),
-              ('994', l.phone_starts_994_hint),
-            ]) {
-              await insertAt(t, phone, typed);
-              final p = t.renderObject<RenderParagraph>(find.descendant(
-                  of: find.text(says), matching: find.byType(RichText)));
-              expect(p.didExceedMaxLines, isFalse);
-              expect(p.size.height,
-                  greaterThanOrEqualTo(p.getMaxIntrinsicHeight(p.size.width)));
-              expect(t.takeException(), isNull);
-            }
-            await drain(t);
-          });
+          for (final (width, scale) in [
+            (320.0, 1.0), (320.0, 2.0), (393.0, 1.0), (393.0, 2.0), //
+          ]) {
+            testWidgets(
+                'AC20, TECH-75 AC37: every line fits ${width.toInt()} ×$scale, '
+                '$lang, dark: $dark', (t) async {
+              useTextScale(t, scale);
+              await open(t, form.api(),
+                  locale: Locale(lang), size: Size(width, 568), dark: dark);
+              final l = lookupAppLocalizations(Locale(lang));
+              for (final (typed, says) in [
+                ('+7 912 345 67 89', l.err_phone_not_az),
+                ('994', l.phone_starts_994_hint),
+                ('5', l.phone_format_hint),
+                ('', switch (name) {
+                  'new client card' => null,
+                  'client sheet' => l.client_phone_help,
+                  _ => l.onb_phone_hint,
+                }),
+                ('501', l.err_phone_incomplete),
+              ]) {
+                await t.enterText(phone, '');
+                if (typed.isNotEmpty) await insertAt(t, phone, typed);
+                if (says == l.err_phone_incomplete) {
+                  FocusManager.instance.primaryFocus?.unfocus();
+                  await settle(t, 2);
+                }
+                await t.pump();
+                if (says != null) expect(find.text(says), findsOneWidget);
+                if (says case final text? when text.contains('123-45-67')) {
+                  expectNumberWhole(t, text);
+                }
+                expectNotCut(t, find.byType(PhoneField));
+                expect(t.takeException(), isNull);
+              }
+              await drain(t);
+            });
+          }
         }
       }
     });

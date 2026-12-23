@@ -17,6 +17,7 @@ import 'package:sheasy/core/widgets/state_message.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/calendar_screen.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/day_hours_row.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/day_summary.dart';
 import 'package:sheasy/features/clients/data/clients_repository.dart';
 import 'package:sheasy/features/clients/domain/clients_providers.dart';
@@ -56,6 +57,7 @@ const _client = '/v1/clients/c1';
 const _history = '/v1/clients/c1/appointments';
 const _appts = '/v1/appointments';
 const _daysOff = '/v1/me/days-off';
+const _special = '/v1/me/special-days';
 const _conflicts = '/v1/me/schedule-conflicts';
 const _hours = '/v1/me/working-hours';
 const _legal = '/v1/public/legal';
@@ -154,6 +156,8 @@ class _Api {
         );
       case _daysOff:
         return (200, {'items': daysOff});
+      case _special:
+        return (200, {'items': <Object>[]});
       case _conflicts:
         return (200, conflicts);
       case _hours:
@@ -222,14 +226,23 @@ Future<void> _twice(WidgetTester t, Finder f) async {
   await settle(t, 4);
 }
 
-/// The retry of [path] is held: one request, and after it [done].
+/// The retry of [path] is held: one request for each of the [lists] on the
+/// screen, and after it [done].
 Future<void> _oneRetry(WidgetTester t, _Api a, String path, Finder button,
-    {required void Function() running, required void Function() done}) async {
+    {int lists = 1,
+    required void Function() running,
+    required void Function() done}) async {
   final before = a.gets(path);
   a.down.remove(path);
   final gate = a.gates[path] = Completer<void>();
   await _twice(t, button);
-  expect(a.gets(path), before + 1, reason: 'one request');
+  final asked = a.fake.requests
+      .where((r) => r.method == 'GET' && r.uri.path == path)
+      .skip(before)
+      .map((r) => r.uri)
+      .toList();
+  expect(asked, hasLength(lists), reason: 'one request for each list');
+  expect(asked.toSet(), hasLength(lists), reason: 'no list asked twice');
   running();
   gate.complete();
   await settle(t, 8);
@@ -489,6 +502,18 @@ void main() {
     bool marked(WidgetTester t) =>
         t.widget<DaySummary>(find.byType(DaySummary)).isDayOff;
 
+    testWidgets('a one-line notice is 48 high, in the main text colour',
+        (t) async {
+      await open(t, _Api()..down.add(_daysOff));
+      t.view.physicalSize = const Size(393, 852);
+      await loadInter(t);
+      await settle(t, 2);
+      expect(t.getSize(find.byType(StaleNotice)).height, 48);
+      expect(textColor(t, find.text(_stale)),
+          t.element(_noticeButton()).tokens.textPrimary);
+      await drain(t);
+    });
+
     testWidgets('AC10 AC28: one notice above the day; retry marks the day off',
         (t) async {
       final a = _Api()..down.add(_daysOff);
@@ -505,6 +530,42 @@ void main() {
         expect(a.gets(_appts), appts, reason: 'only what failed');
       });
     });
+
+    // TECH-89 rule 21: what FB-10 added, and the hours row it draws from them.
+    for (final path in [_special, _hours]) {
+      testWidgets('AC23: $path failed: one notice, no hours row; retry asks '
+          'only it', (t) async {
+        final a = _Api()..down.add(path);
+        await open(t, a);
+        expect(find.text(_stale), findsOneWidget);
+        expect(find.byType(DayHoursRow), findsNothing);
+        final before = (a.gets(_appts), a.gets(_daysOff));
+        await _oneRetry(t, a, path, _noticeButton(), running: () {
+          expect(_noticeTap(t), isNull);
+        }, done: () {
+          expect(find.text(_stale), findsNothing);
+          expect(find.byType(DayHoursRow), findsOneWidget);
+          expect((a.gets(_appts), a.gets(_daysOff)), before);
+        });
+      });
+
+      testWidgets('AC23: $path fails after it was loaded: no hours row; back '
+          'online it returns', (t) async {
+        final a = _Api();
+        await open(t, a);
+        expect(find.byType(DayHoursRow), findsOneWidget);
+        a.down.add(path);
+        await t.fling(find.byType(ListView).first, const Offset(0, 500), 1000);
+        await settle(t, 20);
+        expect(find.text(_stale), findsOneWidget);
+        expect(find.byType(DayHoursRow), findsNothing);
+        a.down.clear();
+        await _backOnline(t);
+        expect(find.text(_stale), findsNothing);
+        expect(find.byType(DayHoursRow), findsOneWidget);
+        await drain(t);
+      });
+    }
 
     testWidgets(
         'AC11 AC28: both failed with records shown: one notice, both '
@@ -757,16 +818,15 @@ void main() {
       final c = await _failedPage(t, a);
       a.page1Down = false;
       a.clients.removeAt(0);
+      final before = a.gets(_clients);
       c.read(clientsListProvider.notifier).remove('c0');
       c.invalidate(clientsListProvider);
       await settle(t, 6);
       expect(find.text(_generic), findsNothing);
-      final before = a.gets(_clients);
-      await t.drag(find.byType(CustomScrollView), const Offset(0, 800));
-      await settle(t, 4);
-      await _toEnd(t);
-      expect(a.gets(_clients), before + 1);
+      // The reload, then page 1: the end is still in view (TECH-113).
+      expect(a.gets(_clients), before + 2);
       expect(a.fake.requests.last.uri.queryParameters['page'], '1');
+      expect(_loaded(c), hasLength(40));
       await drain(t);
     });
 
@@ -831,6 +891,26 @@ void main() {
         t.element(_noticeButton()).tokens.textAccent);
     await drain(t);
   });
+
+  // «Retry» is narrower than the smallest button.
+  for (final (lang, scale) in [('az', 2.0), ('en', 1.4)]) {
+    testWidgets('large text: retry starts where the message does, $lang',
+        (t) async {
+      useTextScale(t, scale);
+      final a = _Api()..down.add(_conflicts);
+      await pumpAuth(t, a.fake,
+          home: const ScheduleScreen(),
+          size: const Size(320, 1600),
+          locale: Locale(lang));
+      await loadInter(t);
+      final texts = find.descendant(
+          of: find.byType(StaleNotice), matching: find.byType(Text));
+      final text = t.getRect(texts.first);
+      expect(t.getRect(texts.last).left, text.left);
+      expect(text.top - t.getRect(find.byType(StaleNotice)).top, 8);
+      await drain(t);
+    });
+  }
 
   group('a background check does not touch the error on the screen', () {
     for (final (name, screen, shown) in [
@@ -905,11 +985,11 @@ void main() {
     /// One full-screen or block error: loading instead of it, one request.
     void screen(String name, String path, Widget Function() home,
         Finder Function() shown,
-        {Finder Function()? loading}) {
+        {Finder Function()? loading, int lists = 1}) {
       testWidgets('AC28: $name', (t) async {
         final a = _Api()..down.add(path);
         await _pump(t, a, home());
-        await _oneRetry(t, a, path, _retryButton, running: () {
+        await _oneRetry(t, a, path, _retryButton, lists: lists, running: () {
           expect(_retryButton, findsNothing);
           if (loading != null) expect(loading(), findsWidgets);
         }, done: () {
@@ -939,7 +1019,8 @@ void main() {
         () => find.text('İstirahət günü əlavə et'),
         loading: () => find.bySemanticsLabel('Yüklənir'));
     screen('Home, full error', _appts, () => _tab(HomeScreen(clock: _clock)),
-        () => find.textContaining('Könül'));
+        () => find.textContaining('Könül'),
+        lists: 2); // the day and the unclosed ones (FB-13)
     screen(
         'Calendar, full error',
         _appts,
@@ -952,7 +1033,7 @@ void main() {
       a.down.add(_appts);
       await t.fling(find.byType(ListView).first, const Offset(0, 500), 1000);
       await settle(t, 20);
-      await _oneRetry(t, a, _appts, _noticeButton(), running: () {
+      await _oneRetry(t, a, _appts, _noticeButton(), lists: 2, running: () {
         expect(_noticeTap(t), isNull);
       }, done: () {
         expect(find.byType(StaleNotice), findsNothing);

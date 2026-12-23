@@ -220,11 +220,11 @@ void main() {
       await tester.enterText(field(NameStep, 1), '50 123 45');
       await settle(tester, 2);
       expect(enabled(tester, 'Davam et'), isFalse);
-      expect(find.text('Nömrə 9 rəqəmdən ibarət olmalıdır'), findsNothing,
+      expect(find.text('Nömrə tam deyil. Nümunə: 50\u00a0123-45-67'), findsNothing,
           reason: 'no error while typing');
       await tester.tap(field(NameStep, 0));
       await settle(tester, 2);
-      expect(find.text('Nömrə 9 rəqəmdən ibarət olmalıdır'), findsOneWidget);
+      expect(find.text('Nömrə tam deyil. Nümunə: 50\u00a0123-45-67'), findsOneWidget);
       await drain(tester);
     });
 
@@ -291,7 +291,7 @@ void main() {
       await toName(tester);
       await tester.enterText(field(NameStep, 0), 'Aynur');
       await tester.tap(find.byTooltip('Geri'));
-      await settle(tester, 4);
+      await settle(tester, 6);
       expect(find.byType(SectorStep), findsOneWidget);
       await tapText(tester, 'Keç');
       expect(tester.widget<TextField>(field(NameStep, 0)).controller!.text, 'Aynur');

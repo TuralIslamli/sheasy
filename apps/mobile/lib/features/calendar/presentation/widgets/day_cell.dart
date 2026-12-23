@@ -19,6 +19,10 @@ class DayCell extends StatelessWidget {
   /// «İstirahət» label lives in the day header, not in the cell (D-98).
   final bool isDayOff;
 
+  /// Has special hours (FB-10): a dot at the bottom, «xüsusi saatlar» for the
+  /// screen reader.
+  final bool isSpecial;
+
   /// Could not be loaded: muted number, «Yüklənmədi» for the screen reader,
   /// so a cell without dots is not taken for a free day.
   final bool isFailed;
@@ -32,6 +36,7 @@ class DayCell extends StatelessWidget {
     required this.dotCount,
     required this.onTap,
     this.isDayOff = false,
+    this.isSpecial = false,
     this.isFailed = false,
   });
 
@@ -61,6 +66,7 @@ class DayCell extends StatelessWidget {
     final label = [
       CalendarLabels(l10n).fullDate(day),
       if (isToday) l10n.cal_today,
+      if (isSpecial) l10n.special_marker_a11y,
       if (isDayOff) l10n.calendar_day_off,
       if (isFailed) l10n.cal_error_title,
       if (dotCount > 0) l10n.cal_count_unit(dotCount),
@@ -78,6 +84,10 @@ class DayCell extends StatelessWidget {
       child: Center(
         child: CustomPaint(
           painter: hatched ? DayOffHatchPainter(context.tokens.borderStrong) : null,
+          foregroundPainter: isSpecial
+              ? _SpecialDotPainter(context.tokens.statusWarning,
+                  ring: isSelected ? AppColors.white : null)
+              : null,
           child: Container(
             width: 40,
             height: 40,
@@ -138,6 +148,26 @@ class DayCell extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 5 pt dot under the appointment dots. [ring]: amber alone is not visible on
+/// the fill of the selected day.
+class _SpecialDotPainter extends CustomPainter {
+  const _SpecialDotPainter(this.color, {this.ring});
+
+  final Color color;
+  final Color? ring;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height - 4.5);
+    if (ring != null) canvas.drawCircle(center, 3.5, Paint()..color = ring!);
+    canvas.drawCircle(center, 2.5, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_SpecialDotPainter old) =>
+      old.color != color || old.ring != ring;
 }
 
 /// 2 pt diagonal stripes (135°) clipped to a circle: the day-off marker in

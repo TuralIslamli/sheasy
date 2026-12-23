@@ -36,7 +36,7 @@ const check =
 const taken = 'Bu nömrə ilə başqa müştəri var: Aysel';
 const use = 'Bu müştərini seç';
 const notAz = 'Azərbaycan nömrəsi lazımdır: +994 və 9 rəqəm';
-const incomplete = 'Nömrə 9 rəqəmdən ibarət olmalıdır';
+const incomplete = 'Nömrə tam deyil. Nümunə: 50\u00a0123-45-67';
 const nameError = 'Ad 2–60 simvoldan ibarət olmalıdır';
 const gone = 'Bu müştəri silinib. Başqasını seçin';
 const question = 'Dəyişikliklər saxlanılmasın?';
@@ -195,6 +195,11 @@ void main() {
       final a = await open(t);
       await save(t);
       expect(find.text('Müştəri seçin'), findsOneWidget);
+      // Right under its field, above «Kontaktlardan seç».
+      final error = t.getRect(find.text('Müştəri seçin'));
+      expect(error.top - t.getRect(search).bottom, inInclusiveRange(0, 12));
+      expect(error.bottom,
+          lessThanOrEqualTo(t.getRect(find.text('Kontaktlardan seç')).top));
       expect(saveOn(t), isFalse);
       expect(a.saves, isEmpty);
       await drain(t);

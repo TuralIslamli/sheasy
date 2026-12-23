@@ -9,6 +9,9 @@ import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/confirm_dialog.dart';
+import 'package:sheasy/core/widgets/fade_swap.dart';
+import 'package:sheasy/core/widgets/message.dart';
+import 'package:sheasy/core/widgets/one_tap.dart';
 import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
 import 'package:sheasy/features/appointment_form/presentation/client_picker.dart'
     show FieldError;
@@ -150,7 +153,7 @@ class _AppointmentDetailSheetState extends ConsumerState<AppointmentDetailSheet>
     if (text != null &&
         _current(ref.read(appointmentsProvider(widget.range)).valueOrNull) ==
             null) {
-      messenger.showSnackBar(SnackBar(content: Text(text)));
+      showMessage(messenger, text);
     }
   }
 
@@ -181,6 +184,7 @@ class _AppointmentDetailSheetState extends ConsumerState<AppointmentDetailSheet>
   }
 
   Future<void> _confirmCancel(Appointment a) async {
+    if (_busy) return; // another action tapped in the same frame
     final l10n = AppLocalizations.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
@@ -297,14 +301,17 @@ class _AppointmentDetailSheetState extends ConsumerState<AppointmentDetailSheet>
                 const SizedBox(height: AppSpace.s3),
               ] else
                 const SizedBox(height: 20),
-              _Actions(
-                appointment: a,
-                now: now,
-                busy: _busy,
-                onComplete: () => _openPrice(a, complete: true),
-                onNoShow: () => _change(AppointmentStatus.noShow),
-                onBackToScheduled: () => _change(AppointmentStatus.scheduled),
-                onCancel: () => _confirmCancel(a),
+              FadeSwap(
+                of: a.status,
+                child: _Actions(
+                  appointment: a,
+                  now: now,
+                  busy: _busy,
+                  onComplete: () => _openPrice(a, complete: true),
+                  onNoShow: () => _change(AppointmentStatus.noShow),
+                  onBackToScheduled: () => _change(AppointmentStatus.scheduled),
+                  onCancel: () => _confirmCancel(a),
+                ),
               ),
             ],
           ),
@@ -747,35 +754,38 @@ class _Btn extends StatelessWidget {
 
     return Opacity(
       opacity: onTap == null ? 0.6 : 1,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
+      child: OneTap(
         onTap: onTap,
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 44),
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: background,
-            borderRadius: BorderRadius.circular(12),
-            border: border,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.center,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (icon != null) ...[
-                  Icon(icon, size: 16, color: fg),
-                  const SizedBox(width: 6),
-                ],
-                Flexible(
-                  child: Text(
-                    label,
-                    textAlign: TextAlign.center,
-                    style: AppTextStyles.buttonLabel().copyWith(color: fg),
+        builder: (onTap) => GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 44),
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: background,
+              borderRadius: BorderRadius.circular(12),
+              border: border,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (icon != null) ...[
+                    Icon(icon, size: 16, color: fg),
+                    const SizedBox(width: 6),
+                  ],
+                  Flexible(
+                    child: Text(
+                      label,
+                      textAlign: TextAlign.center,
+                      style: AppTextStyles.buttonLabel().copyWith(color: fg),
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
