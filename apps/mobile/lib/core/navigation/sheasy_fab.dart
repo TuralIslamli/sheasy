@@ -4,8 +4,10 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/navigation/main_tab.dart';
 import 'package:sheasy/core/providers/plan_provider.dart';
 import 'package:sheasy/core/theme/colors.dart';
+import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 class SheasyFab extends ConsumerWidget {
@@ -21,15 +23,23 @@ class SheasyFab extends ConsumerWidget {
 
     void open() => openAddAppointmentSheet(
           context,
-          // The Calendar tab: its selected day, as «+ Qeyd» (D-215).
+          // The Calendar tab: its selected day (D-215).
           day: ref.read(mainTabIndexProvider) == 1
               ? ref.read(calendarFocusDayProvider)
               : null,
         );
 
+    // On the Calendar the screen reader also hears the day «+» would book.
+    final l10n = AppLocalizations.of(context);
+    var label = l10n.appt_new;
+    if (ref.watch(mainTabIndexProvider) == 1) {
+      final day = ref.watch(calendarFocusDayProvider) ?? bakuToday();
+      label = '$label, ${CalendarLabels(l10n).dayMonth(day)}';
+    }
+
     return Semantics(
       button: true,
-      label: AppLocalizations.of(context).appt_new,
+      label: label,
       excludeSemantics: true,
       onTap: open,
       child: GestureDetector(
@@ -69,6 +79,6 @@ class SheasyFab extends ConsumerWidget {
 }
 
 /// SHEASY tap → manual appointment form (UI-26). Long press stays the Free
-/// stub (unchanged). [day] preselects the date (Calendar «+ Qeyd»).
+/// stub (unchanged). [day] preselects the date (the Calendar tab).
 void openAddAppointmentSheet(BuildContext context, {DateTime? day}) =>
     showAppointmentForm(context, day: day);

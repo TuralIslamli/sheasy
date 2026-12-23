@@ -470,7 +470,8 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                     onTap: _busy ? null : () => _pickService(s),
                   ),
                 _Chip(
-                  label: '+ ${l.appt_other_service}',
+                  label: l.appt_other_service,
+                  icon: LucideIcons.plus,
                   selected: _custom,
                   onTap: _busy
                       ? null
@@ -656,15 +657,29 @@ class _Select extends StatelessWidget {
 }
 
 class _Chip extends StatelessWidget {
-  const _Chip({required this.label, required this.selected, required this.onTap});
+  const _Chip(
+      {required this.label,
+      required this.selected,
+      required this.onTap,
+      this.icon});
 
   final String label;
+
+  /// An action, not a service («Başqa xidmət»): no fill, accent text.
+  final IconData? icon;
   final bool selected;
   final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final color = selected
+        ? t.textOnAccent
+        : icon != null
+            ? t.textAccent
+            : t.textPrimary;
+    final text =
+        Text(label, style: AppTextStyles.labelLg().copyWith(color: color));
     return Semantics(
       button: true,
       selected: selected,
@@ -672,20 +687,35 @@ class _Chip extends StatelessWidget {
       label: label,
       onTap: onTap,
       child: InkWell(
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(AppRadius.xl),
         onTap: onTap,
         child: Container(
-          constraints: const BoxConstraints(minHeight: AppSize.touchTargetMin),
-          padding: const EdgeInsets.symmetric(horizontal: AppSpace.s4),
-          alignment: Alignment.center,
+          constraints: const BoxConstraints(
+              minWidth: AppSize.touchTargetMin,
+              minHeight: AppSize.touchTargetMin),
+          padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.s4, vertical: AppSpace.s2),
           decoration: BoxDecoration(
-            color: selected ? t.accentFill : t.bgSurfaceRaised,
-            borderRadius: BorderRadius.circular(999),
+            color: selected
+                ? t.accentFill
+                : icon != null
+                    ? null
+                    : t.bgSurfaceRaised,
+            borderRadius: BorderRadius.circular(AppRadius.xl),
             border: Border.all(color: selected ? t.accentFill : t.borderStrong),
           ),
-          child: Text(label,
-              style: AppTextStyles.labelLg()
-                  .copyWith(color: selected ? t.textOnAccent : t.textPrimary)),
+          // The factors keep the chip as wide as its text inside the Wrap.
+          child: Center(
+            widthFactor: 1,
+            heightFactor: 1,
+            child: icon == null
+                ? text
+                : Row(mainAxisSize: MainAxisSize.min, children: [
+                    Icon(icon, size: AppSize.iconSm, color: color),
+                    const SizedBox(width: AppSpace.s1_5),
+                    Flexible(child: text),
+                  ]),
+          ),
         ),
       ),
     );

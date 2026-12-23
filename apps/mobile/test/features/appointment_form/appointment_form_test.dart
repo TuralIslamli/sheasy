@@ -372,7 +372,7 @@ void main() {
     final fake = api();
     await pumpForm(tester, fake);
     await pickLeyla(tester);
-    await tap(tester, find.text('+ Başqa xidmət'));
+    await tap(tester, find.text('Başqa xidmət'));
     await tap(tester, find.text('Saxla'));
     expect(find.text('Xidmət seçin və ya adını yazın'), findsOneWidget);
     expect(sent(fake, 'POST'), isEmpty);
@@ -384,7 +384,7 @@ void main() {
     final fake = api();
     await pumpForm(tester, fake);
     await pickLeyla(tester);
-    await tap(tester, find.text('+ Başqa xidmət'));
+    await tap(tester, find.text('Başqa xidmət'));
     final name = find.descendant(
         of: find.byWidgetPredicate((w) => w is LabeledTextField && w.label == 'Xidmətin adı'),
         matching: find.byType(TextField));
@@ -412,7 +412,7 @@ void main() {
     });
     await pumpForm(tester, fake);
     await pickLeyla(tester);
-    await tap(tester, find.text('+ Başqa xidmət'));
+    await tap(tester, find.text('Başqa xidmət'));
     await tester.enterText(
         find.descendant(
             of: find.byWidgetPredicate((w) => w is LabeledTextField && w.label == 'Xidmətin adı'),
@@ -459,7 +459,7 @@ void main() {
     await pumpForm(tester, fake, appointment: a);
 
     expect(chip('Saç boyama', selected: true), findsOneWidget);
-    expect(chip('+ Başqa xidmət', selected: false), findsOneWidget);
+    expect(chip('Başqa xidmət', selected: false), findsOneWidget);
     expect(find.text('Xidmətin adı'), findsNothing);
     await drain(tester);
   });
@@ -1180,7 +1180,7 @@ void main() {
       final fake = api();
       await pumpForm(tester, fake);
       await pickLeyla(tester);
-      await tap(tester, find.text('+ Başqa xidmət'));
+      await tap(tester, find.text('Başqa xidmət'));
       await tester.enterText(
           find.descendant(
               of: find.byWidgetPredicate(
@@ -1260,7 +1260,7 @@ void main() {
     testWidgets('A-10: «+ Başqa xidmət» removes the text too', (tester) async {
       await filled(tester, refusing('SERVICE_NOT_FOUND'));
       await tap(tester, find.text('Saxla'));
-      await tap(tester, find.textContaining('+ '));
+      await tap(tester, find.text('Başqa xidmət'));
       expect(find.text(serviceGone), findsNothing);
       await drain(tester);
     });
@@ -1451,7 +1451,7 @@ void main() {
     Future<Finder> custom(WidgetTester tester, FakeBackend fake) async {
       await pumpForm(tester, fake);
       await pickLeyla(tester);
-      await tap(tester, find.textContaining('+ '));
+      await tap(tester, find.text('Başqa xidmət'));
       await enterPrice(tester, '10');
       return find.descendant(
           of: find.byWidgetPredicate(
