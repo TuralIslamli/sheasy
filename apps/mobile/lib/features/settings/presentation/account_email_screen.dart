@@ -47,6 +47,7 @@ class AccountEmailScreen extends ConsumerWidget {
       ),
       body: SafeArea(
         child: me.when(
+          skipLoadingOnRefresh: !me.hasError,
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (e, _) => Padding(
             padding: const EdgeInsets.all(AppSpace.screenX),

@@ -86,6 +86,7 @@ class ClientDetailScreen extends ConsumerWidget {
           ),
           Expanded(
             child: client.when(
+              skipLoadingOnRefresh: !client.hasError,
               loading: () => Center(
                   child: Semantics(
                       label: l.a11y_loading, child: const CircularProgressIndicator())),
@@ -294,7 +295,20 @@ class _Body extends ConsumerWidget {
           ),
         ),
         history.when(
-          loading: () => const SizedBox.shrink(),
+          skipLoadingOnRefresh: !history.hasError,
+          // No room on the first load (TECH-84); a retry shows that it runs.
+          loading: () => !history.hasError
+              ? const SizedBox.shrink()
+              : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const SizedBox(height: AppSpace.s5),
+                  Text(l.client_history,
+                      style: AppTextStyles.labelLg().copyWith(color: t.textPrimary)),
+                  const SizedBox(height: AppSpace.s3),
+                  Center(
+                      child: Semantics(
+                          label: l.a11y_loading,
+                          child: const CircularProgressIndicator())),
+                ]),
           error: (e, _) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const SizedBox(height: AppSpace.s5),
             Text(l.client_history,
