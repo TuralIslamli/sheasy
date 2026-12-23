@@ -98,6 +98,21 @@ void main() {
       expect(find.text('«+» düyməsi ilə qeyd əlavə edin.'), findsOneWidget);
     });
 
+    test('TECH-84 C-1: the «+» hint and the share text in three languages', () {
+      for (final (lang, hint, share) in [
+        ('az', '«+» düyməsi ilə qeyd əlavə edin.',
+            'Müştərilər linklə özləri qeyd olunsun — qeydlər təqviminizdə görünəcək.'),
+        ('ru', 'Добавьте запись кнопкой «+».',
+            'Пусть клиенты записываются сами по ссылке — записи появятся в вашем календаре.'),
+        ('en', 'Add one with the “+” button.',
+            'Let clients book themselves via the link — bookings will appear in your calendar.'),
+      ]) {
+        final l = lookupAppLocalizations(Locale(lang));
+        expect(l.home_empty_hint, hint);
+        expect(l.home_share_body, share);
+      }
+    });
+
     testWidgets('share banner shows while profile.onlineBookingCount == 0',
         (tester) async {
       final api = AppointmentsApi([]);
