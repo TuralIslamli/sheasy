@@ -215,6 +215,24 @@ describe('a damaged saved choice is dropped (Leyla L-1)', () => {
   it.each(bad)('slot date: %s', (_l, slotDate) => open({ slot, slotDate }));
   it('a slot of a wrong type', () => open({ slot: { startsAt: 'x', localTime: {} }, slotDate: date(3) }));
 
+  it('a damaged day with a valid time: the day of that time', async () => {
+    free = { 0: ['12:00'], 12: ['10:00'] };
+    sessionStorage.setItem(
+      'sheasy:booking:aynur-nails',
+      JSON.stringify({
+        serviceId: 's1',
+        day: 'zzz',
+        slot: { startsAt: `${date(12)}T10:00`, localTime: '10:00' },
+        slotDate: date(12),
+      }),
+    );
+    window.history.replaceState({}, '', '/az/aynur-nails?step=2');
+    view();
+    expect(await screen.findByRole('option', { name: '10:00' })).toHaveAttribute('aria-selected', 'true');
+    expect(chosen()).toBe(label(12));
+    expect(screen.getByRole('button', { name: 'Davam et' })).toBeEnabled();
+  });
+
   it('the last day of the window is kept', async () => {
     free = { 0: ['12:00'], 30: ['09:00'] };
     sessionStorage.setItem('sheasy:booking:aynur-nails', JSON.stringify({ serviceId: 's1', day: date(30) }));
@@ -226,6 +244,13 @@ describe('a damaged saved choice is dropped (Leyla L-1)', () => {
 });
 
 describe('a day without free time', () => {
+  const scrollToSecondWeek = () => {
+    const size = { scrollWidth: 2140, clientWidth: 393, scrollLeft: 300 };
+    for (const [k, value] of Object.entries(size)) {
+      Object.defineProperty(ribbon(), k, { value, configurable: true });
+    }
+    fireEvent.scroll(ribbon());
+  };
   const openDay = (n: number) => {
     sessionStorage.setItem('sheasy:booking:aynur-nails', JSON.stringify({ serviceId: 's1', day: date(n) }));
     window.history.replaceState({}, '', '/az/aynur-nails?step=2');
@@ -240,7 +265,6 @@ describe('a day without free time', () => {
     [10, [11], 11, 2],
     [10, [25], 25, 5],
     [28, [3], 3, 5],
-    [20, [0, 2], 2, 5],
   ])('chosen %i, free %j → the nearest is %i', async (chosenDay, days, nearest, requests) => {
     free = Object.fromEntries(days.map((d) => [d, ['12:00']]));
     openDay(chosenDay);
@@ -248,6 +272,12 @@ describe('a day without free time', () => {
     expect(chosen()).toContain(label(chosenDay));
     await act(() => new Promise((r) => setTimeout(r, 30)));
     expect(fetchSlots).toHaveBeenCalledTimes(requests);
+  });
+
+  it('nothing later: offers the last free day before it', async () => {
+    free = { 0: ['12:00'], 2: ['13:00'] };
+    openDay(20);
+    expect(await screen.findByRole('button', { name: offer(2) })).toBeInTheDocument();
   });
 
   it('waits for the days in between before it offers one', async () => {
@@ -307,15 +337,30 @@ describe('a day without free time', () => {
     expect(fetchSlots).toHaveBeenCalledTimes(1);
     expect(within(tile(9)).queryByText('Bağlı')).not.toBeInTheDocument();
 
-    const size = { scrollWidth: 2140, clientWidth: 393, scrollLeft: 300 };
-    for (const [k, value] of Object.entries(size)) {
-      Object.defineProperty(ribbon(), k, { value, configurable: true });
-    }
-    fireEvent.scroll(ribbon());
+    scrollToSecondWeek();
     expect(await within(tile(9)).findByText('Bağlı')).toBeInTheDocument();
     expect(within(tile(8)).queryByText('Bağlı')).not.toBeInTheDocument();
     expect(fetchSlots).toHaveBeenCalledTimes(2);
     expect(chosen()).toBe(label(0));
+  });
+
+  it('the next week fails: an error with a retry, the loaded times stay usable', async () => {
+    free = { 0: ['12:00'] };
+    view();
+    await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
+    await screen.findByRole('option', { name: '12:00' });
+    fetchSlots.mockRejectedValueOnce(new TypeError('Failed to fetch'));
+    scrollToSecondWeek();
+    expect(await screen.findByText(az.errors.error_generic)).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('option', { name: '12:00' }));
+    expect(chosen()).toBe(label(0));
+    expect(screen.getByRole('button', { name: 'Davam et' })).toBeEnabled();
+    expect(fetchSlots).toHaveBeenCalledTimes(2); // no request loop
+
+    await userEvent.click(screen.getByRole('button', { name: az.form.retry }));
+    expect(await within(tile(9)).findByText('Bağlı')).toBeInTheDocument();
+    expect(screen.queryByText(az.errors.error_generic)).not.toBeInTheDocument();
+    expect(screen.getByRole('option', { name: '12:00' })).toHaveAttribute('aria-selected', 'true');
   });
 });
 

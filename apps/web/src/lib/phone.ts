@@ -44,7 +44,7 @@ export function maskNational(value: string): string {
  * brackets, dots and the direction marks iOS adds do not count), else null.
  */
 export function completeNational(text: string): string | null {
-  const s = text.replace(/[\s\-\u2010\u2011().\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '');
+  const s = text.replace(/[\s\-\u2010\u2011().\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '');
   return /^(?:(?:\+|00)?9940?|0)?([1-9]\d{8})$/.exec(s)?.[1] ?? null;
 }
 

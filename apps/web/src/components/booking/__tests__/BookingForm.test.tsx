@@ -158,6 +158,8 @@ describe('BookingForm', () => {
       ['994559998877'],
       ['(055) 999-88-77'],
       ['559998877'],
+      ['055.999.88.77'],
+      ['\u202A+994 55 999 88 77\u202C'], // iOS wraps numbers in direction marks
     ])('a complete number %s replaces the whole field', (text) => {
       it.each([
         ['at the end', 12, 12],
