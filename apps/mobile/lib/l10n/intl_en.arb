@@ -164,7 +164,7 @@
   "code_sent_to": "Enter the 6-digit code sent to {email}",
   "code_check_spam": "No email? Check your Spam folder",
   "code_resend": "Resend code",
-  "code_resend_in": "You can resend in {seconds} s",
+  "code_resend_in": "You can resend in {seconds}\u00a0s",
   "code_change_email": "Change email",
   "err_otp_attempts_left": "Incorrect code. {count, plural, one{1 attempt} other{{count} attempts}} left",
   "a11y_loading": "Loading",
