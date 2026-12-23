@@ -653,6 +653,24 @@ void main() {
       });
     }
 
+    testWidgets('an answer that does not parse is a failed check too',
+        (t) async {
+      final a = two();
+      await open(t, a);
+      a.conflicts = {'total': 'x'};
+      final asked = a.gets(_conflicts);
+      await t.tap(find.text('Bazar ertəsi'));
+      await settle(t);
+      await t.tap(find.byType(Switch).first);
+      await settle(t, 4);
+      await t.tap(find.text('Saxla'));
+      await settle(t, 20);
+      expect(a.gets(_conflicts), asked + 2, reason: 'the banner asks again');
+      expect(find.text(_unchecked), findsOneWidget);
+      expect(find.byType(ConflictsBanner), findsNothing);
+      await drain(t);
+    });
+
     testWidgets('AC18: the check runs again when the network is back',
         (t) async {
       final a = two()
@@ -796,24 +814,6 @@ void main() {
     await drain(t);
   });
 
-  group('retry buttons that were there', () {
-    testWidgets(
-        'AC27: client history: an indicator, one request, then the '
-        'history', (t) async {
-      final a = _Api()..down.add(_history);
-      await _pump(t, a, const ClientDetailScreen(clientId: 'c1'));
-      await _oneRetry(t, a, _history, _retryButton, running: () {
-        expect(_retryButton, findsNothing);
-        expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      }, done: () {
-        expect(find.textContaining('Keçmiş xidmət'), findsOneWidget);
-      });
-    });
-
-    /// One full-screen or block error: loading instead of it, one request.
-    void screen(String name, String path, Widget Function() home,
-        Finder Function() shown,
-        {Finder Function()? loading}) {
   group('a background check does not touch the error on the screen', () {
     for (final (name, screen, shown) in [
       ('account e-mail', const AccountEmailScreen(), onboardedMe.email),
@@ -870,6 +870,24 @@ void main() {
     });
   });
 
+  group('retry buttons that were there', () {
+    testWidgets(
+        'AC27: client history: an indicator, one request, then the '
+        'history', (t) async {
+      final a = _Api()..down.add(_history);
+      await _pump(t, a, const ClientDetailScreen(clientId: 'c1'));
+      await _oneRetry(t, a, _history, _retryButton, running: () {
+        expect(_retryButton, findsNothing);
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      }, done: () {
+        expect(find.textContaining('Keçmiş xidmət'), findsOneWidget);
+      });
+    });
+
+    /// One full-screen or block error: loading instead of it, one request.
+    void screen(String name, String path, Widget Function() home,
+        Finder Function() shown,
+        {Finder Function()? loading}) {
       testWidgets('AC28: $name', (t) async {
         final a = _Api()..down.add(path);
         await _pump(t, a, home());
@@ -923,34 +941,40 @@ void main() {
       });
     });
 
-    testWidgets('AC28: conflicts sheet', (t) async {
-      final a = _Api()..down.add(_conflicts);
-      await _pump(
-        t,
-        a,
-        Builder(
-          builder: (context) => Scaffold(
-            body: ElevatedButton(
-              onPressed: () => showScheduleConflictsSheet(context,
-                  initial: ScheduleConflicts.fromJson(
-                      conflictsBody([conflict('a')]))),
-              child: const Text('open'),
+    for (final broken in [false, true]) {
+      testWidgets('AC28: conflicts sheet${broken ? ', bad answer' : ''}',
+          (t) async {
+        final a = _Api();
+        final good = a.conflicts;
+        broken ? a.conflicts = {'total': 'x'} : a.down.add(_conflicts);
+        await _pump(
+          t,
+          a,
+          Builder(
+            builder: (context) => Scaffold(
+              body: ElevatedButton(
+                onPressed: () => showScheduleConflictsSheet(context,
+                    initial: ScheduleConflicts.fromJson(
+                        conflictsBody([conflict('a')]))),
+                child: const Text('open'),
+              ),
             ),
           ),
-        ),
-      );
-      await t.tap(find.text('open'));
-      await settle(t);
-      // A row that is gone makes the sheet reload, which fails.
-      await t.tap(find.textContaining('Səbinə'));
-      await settle(t, 20);
-      await _oneRetry(t, a, _conflicts, _retryButton, running: () {
-        expect(_retryButton, findsNothing);
-        expect(find.byType(CircularProgressIndicator), findsOneWidget);
-      }, done: () {
-        expect(find.byType(ScheduleConflictsSheet), findsNothing);
+        );
+        await t.tap(find.text('open'));
+        await settle(t);
+        // A row that is gone makes the sheet reload, which fails.
+        await t.tap(find.textContaining('Səbinə'));
+        await settle(t, 20);
+        a.conflicts = good;
+        await _oneRetry(t, a, _conflicts, _retryButton, running: () {
+          expect(_retryButton, findsNothing);
+          expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        }, done: () {
+          expect(find.byType(ScheduleConflictsSheet), findsNothing);
+        });
       });
-    });
+    }
 
     testWidgets('AC28: sign-in: two taps send one request', (t) async {
       final a = _Api()..down.add(_legal);

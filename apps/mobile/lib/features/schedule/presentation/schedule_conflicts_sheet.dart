@@ -97,11 +97,12 @@ class _ScheduleConflictsSheetState
         _data = next;
         _loading = false;
       });
-    } on ApiError catch (e) {
+    } catch (e) {
+      // Not only [ApiError]: an answer that does not parse must not spin forever.
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _failure = e;
+        _failure = e is ApiError ? e : const ApiError(ApiError.unknown);
       });
     }
   }
@@ -246,7 +247,7 @@ Future<void> checkScheduleConflicts(
   ScheduleConflicts found;
   try {
     found = await ref.read(daysOffRepositoryProvider).conflicts(from: from, to: to);
-  } on ApiError {
+  } catch (_) {
     if (context.mounted) ref.invalidate(scheduleConflictsProvider);
     return;
   }
