@@ -57,6 +57,9 @@ info:
     - New `DELETE /v1/clients/{clientId}` (`204`, `404 NOT_FOUND`, `409 CLIENT_HAS_APPOINTMENTS`). New error code `CLIENT_HAS_APPOINTMENTS`.
     - `Appointment.client` and `ScheduleConflict.client` are nullable: `null` when the client was deleted. Not additive for a consumer that
       treats `client` as non-null; no consumer is published yet, the mobile app ships together with this change.
+    - Description update 2026-12-23 (TECH-101; documentation of existing server behaviour, no schema change, no new codes): `429` of
+      `POST /v1/me/deletion-code` lists `OTP_ATTEMPTS_EXCEEDED`; `429` of `POST /v1/me/email/confirm` and of the code variant of
+      `DELETE /v1/me` lists `RATE_LIMITED` (wrong codes per IP).
 
     Changes vs 0.9.0 (2026-12-23, TECH-56; additive, clients generated from 0.9.0 stay valid):
     - `UpdateAppointmentRequest.client` (`NewClientInput`, optional): `PATCH /v1/appointments/{appointmentId}` replaces the client of a scheduled
@@ -496,7 +499,7 @@ paths:
         "409":
           $ref: "#/components/responses/DeleteLockedRecentEmailChange"
         "429":
-          description: OTP_ATTEMPTS_EXCEEDED (code variant) | RATE_LIMITED (Apple variant, `SOCIAL_IP_15MIN` bucket)
+          description: OTP_ATTEMPTS_EXCEEDED (code variant) | RATE_LIMITED (code variant, `OTP_VERIFY_IP_HOURLY` wrong codes per IP; Apple variant, `SOCIAL_IP_15MIN` bucket)
           headers:
             Retry-After:
               $ref: "#/components/headers/RetryAfter"
@@ -538,7 +541,7 @@ paths:
         "409":
           $ref: "#/components/responses/DeleteLockedRecentEmailChange"
         "429":
-          description: OTP_RESEND_TOO_EARLY | OTP_SEND_LIMIT | RATE_LIMITED
+          description: OTP_RESEND_TOO_EARLY | OTP_SEND_LIMIT | OTP_ATTEMPTS_EXCEEDED (account address locked for this purpose) | RATE_LIMITED
           headers:
             Retry-After:
               $ref: "#/components/headers/RetryAfter"
@@ -743,7 +746,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "429":
-          description: OTP_ATTEMPTS_EXCEEDED
+          description: OTP_ATTEMPTS_EXCEEDED | RATE_LIMITED (`OTP_VERIFY_IP_HOURLY` wrong codes per IP)
           headers:
             Retry-After:
               $ref: "#/components/headers/RetryAfter"

@@ -39,7 +39,7 @@ Free и Pro: одинаково (D-45).
 
 Числа — значения по умолчанию из `application.yml`; на сервере их можно изменить настройкой.
 
-Расхождение с контрактом: в `specs/api.openapi.yaml` у `429` этого запроса нет кода `OTP_ATTEMPTS_EXCEEDED`, хотя сервер его возвращает. Приложение обязано его обработать (правило 7).
+Контракт: `OTP_ATTEMPTS_EXCEEDED` у `429` этого запроса добавлен в `specs/api.openapi.yaml` 23.12.2026, раньше его там не было, хотя сервер его возвращает. Приложение обрабатывает его по правилу 7.
 
 ### Сейчас: приложение (проверено по коду)
 
@@ -186,7 +186,7 @@ Free и Pro: одинаково (D-45).
 | `lib/features/auth/presentation/widgets/resend_code.dart` (новый) | правило 19; рядом с `countdown.dart`, который он использует |
 | `test/features/settings/account_test.dart`, `test/features/auth/sign_in_flow_test.dart` | AC1–AC20 |
 
-`lib/l10n/`, `apps/backend/` и `specs/api.openapi.yaml` не меняются.
+`lib/l10n/` и `apps/backend/` не меняются. `specs/api.openapi.yaml` уже поправлен.
 
 ### Definition of Done
 
