@@ -290,6 +290,9 @@
   "@wh_common_break_not_fit": {"placeholders": {"days": {"type": "String"}}},
   "wh_chip_not_fit": "не помещается",
   "wh_common_break_remove": "Удалить перерыв",
+  "wh_common_break_remove_confirm": "Удалить перерыв?",
+  "wh_common_break_remove_body": "Перерыв {time} удалится в дни: {days}. Это время откроется для онлайн-записи. Существующие записи и другие перерывы не изменятся.",
+  "@wh_common_break_remove_body": {"placeholders": {"time": {"type": "String"}, "days": {"type": "String"}}},
   "wh_copy_to_days": "Применить и к другим дням",
   "wh_copy_hint": "Часы и перерывы выбранных дней станут такими же",
 

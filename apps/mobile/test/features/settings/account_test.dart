@@ -431,6 +431,19 @@ void main() {
       await drain(tester);
     });
 
+    testWidgets('TECH-103 AC15: «Geri» sends nothing and keeps the session',
+        (tester) async {
+      final api = AccountApi();
+      final cache = await pumpAccount(tester, api);
+      await tapText(tester, 'Bütün cihazlardan çıx');
+      expect(api.called('POST', '/v1/auth/logout-all'), isFalse);
+      await tapInDialog(tester, 'Geri');
+      expect(api.called('POST', '/v1/auth/logout-all'), isFalse);
+      expect(cache.wipes, 0);
+      expect(await _stored('sheasy_refresh_token'), 'ref-1');
+      await drain(tester);
+    });
+
     testWidgets('offline: nothing is wiped, the dialog shows err_network',
         (tester) async {
       final api = AccountApi()..offline = true;

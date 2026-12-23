@@ -290,6 +290,9 @@
   "@wh_common_break_not_fit": {"placeholders": {"days": {"type": "String"}}},
   "wh_chip_not_fit": "doesn't fit",
   "wh_common_break_remove": "Remove break",
+  "wh_common_break_remove_confirm": "Delete this break?",
+  "wh_common_break_remove_body": "The {time} break will be deleted on: {days}. This time opens for online booking. Existing appointments and other breaks will not change.",
+  "@wh_common_break_remove_body": {"placeholders": {"time": {"type": "String"}, "days": {"type": "String"}}},
   "wh_copy_to_days": "Apply to other days too",
   "wh_copy_hint": "The selected days get the same hours and breaks",
 

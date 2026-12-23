@@ -48,12 +48,19 @@ void main() {
         await tester.tap(
             find.descendant(of: find.byType(Dialog), matching: find.text('Sil')));
         await settle(tester, 10);
+        // TECH-103: the error is in the dialog; «Geri» leaves the form usable.
+        Finder inDialog(String s) => find.descendant(
+            of: find.byType(Dialog), matching: find.text(s));
+        expect(inDialog('Xəta baş verdi. Yenidən cəhd edin'), findsOneWidget);
+        await tester.tap(inDialog('Geri'));
+        await settle(tester, 6);
       } else {
         await tester.enterText(find.byType(TextField), 'Yeni il');
         await tapText(tester, 'Saxla');
         expect(find.text('Yeni il'), findsOneWidget); // kept
       }
-      expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsOneWidget);
+      expect(find.text('Xəta baş verdi. Yenidən cəhd edin'),
+          action == 'delete' ? findsNothing : findsOneWidget);
       expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(saveEnabled(tester), isTrue);
       expect(tester.widget<TextField>(find.byType(TextField)).readOnly, isFalse);

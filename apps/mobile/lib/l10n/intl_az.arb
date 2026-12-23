@@ -301,6 +301,9 @@
   "@wh_common_break_not_fit": {"placeholders": {"days": {"type": "String"}}},
   "wh_chip_not_fit": "sığmır",
   "wh_common_break_remove": "Fasiləni sil",
+  "wh_common_break_remove_confirm": "Fasilə silinsin?",
+  "wh_common_break_remove_body": "{time} fasiləsi bu günlərdən silinəcək: {days}. Bu vaxt online qeyd üçün açılacaq. Mövcud qeydlər və digər fasilələr dəyişməyəcək.",
+  "@wh_common_break_remove_body": {"placeholders": {"time": {"type": "String"}, "days": {"type": "String"}}},
   "wh_copy_to_days": "Digər günlərə də tətbiq et",
   "wh_copy_hint": "Seçilmiş günlərin saatları və fasilələri bu günlə eyni olacaq",
 

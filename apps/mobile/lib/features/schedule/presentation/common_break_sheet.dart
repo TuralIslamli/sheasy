@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/delete_dialog.dart';
 import 'package:sheasy/core/widgets/unsaved_dialog.dart';
 import 'package:sheasy/features/schedule/domain/working_hours_models.dart';
 import 'package:sheasy/features/schedule/presentation/day_editor_sheet.dart';
@@ -111,7 +112,29 @@ class _CommonBreakSheetState extends State<CommonBreakSheet> {
     _submit(applyCommonBreak(widget.week, old: _old, next: _next, days: _days));
   }
 
-  void _remove() => _submit(removeBreak(widget.week, _old!, _days));
+  /// TECH-103: asks first; the request runs from the dialog.
+  Future<void> _remove() async {
+    // A second tap after the dialog opened or the sheet closed.
+    if (_busy || ModalRoute.of(context)?.isCurrent == false) return;
+    final old = _old!;
+    final from = _days.intersection(daysWith(widget.week, old)).toList()..sort();
+    // FB-04 rule 10: no selected day has it -> nothing to ask or send.
+    if (from.isEmpty) {
+      Navigator.of(context).pop(false);
+      return;
+    }
+    final l = AppLocalizations.of(context);
+    final short = l.cal_weekday_short.split(',');
+    final done = await showDeleteDialog(
+      context,
+      title: l.wh_common_break_remove_confirm,
+      body: l.wh_common_break_remove_body('${old.start.toHHmm()} – ${old.end.toHHmm()}',
+          [for (final i in from) short[i]].join(', ')),
+      confirm: l.delete,
+      delete: () => widget.onSave(removeBreak(widget.week, old, _days)),
+    );
+    if (done && mounted) Navigator.of(context).pop(true);
+  }
 
   @override
   Widget build(BuildContext context) {
