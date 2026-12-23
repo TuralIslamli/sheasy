@@ -41,8 +41,11 @@ Free и Pro: одинаково для обоих тарифов.
 Нужно (решение PO, D-215): на вкладке Календарь центральная «+» открывает форму на выбранном дне, как «+ Qeyd». На остальных вкладках — на сегодня, как сейчас. Долгое нажатие не меняется.
 
 **5. Форма выходного: клавиатура открывается сама.**
-Наблюдение прогона: «После закрытия листа даты в форме выходного клавиатура открывается сама». Точные шаги уточняются у прогона на Mac; до ответа — разобраться по коду `features/schedule/presentation/day_off_editor_sheet.dart`. Вероятная причина (допущение): после закрытия листа фокус возвращается в текстовое поле, которое держало его раньше.
-Нужно: после выбора даты и после закрытия листа клавиатура сама не открывается ни в форме выходного, ни в форме записи. Если по коду воспроизвести не удаётся, ничего не менять и написать об этом в отчёте.
+Перенесён в TECH-84, раздел B (D-217): перепроверка на Mac дала шаги и для формы записи, правило стало общим — элемент формы, который открывает выбор, снимает фокус с текстового поля. В этой задаче не делается.
+
+**6. Фон листов и диалогов для скринридера (добавлено 23.12, D-217).**
+Сейчас: при открытии карточки записи VoiceOver читает затемнённый фон служебным словом Flutter по умолчанию — «Kətan»; у диалогов — «İmtina edin».
+Нужно: у всех листов и диалогов приложения фон объявляется существующим текстом `close` («Bağla» / «Закрыть» / «Close»). Общего помощника для открытия листов нет, правка делается в каждом месте: 12 листов (карточка записи, цена, форма записи, дата, услуга, клиент, адрес страницы, выбор в Настройках, день графика, перерыв, общий перерыв, конфликты, выходной) и 7 диалогов (отмена записи, пересечение, удаление услуги, удаление выходного, выход, «не сохранять?»).
 
 ### ✅ Acceptance Criteria
 
@@ -59,6 +62,8 @@ Free и Pro: одинаково для обоих тарифов.
 - [ ] **11.** Given the Calendar, Then a day cell is announced with its full date, today's cell also with `cal_today`, and the selected day is marked as selected; in the date sheet today's cell also has `cal_today`.
 - [ ] **12.** Given the Calendar tab with 25 December selected and today being another day, When the central «+» is tapped, Then the appointment form opens with 25 December.
 - [ ] **13.** Given the Home, Clients or Settings tab, When the central «+» is tapped, Then the form opens with today, also after another day was selected in the Calendar earlier.
+- [ ] **14.** Given the appointment card is open, Then the semantics tree has no node with the default barrier label and the barrier is labelled `close`; the same for a dialog opened on top of it.
+- [ ] **15.** Every `showModalBottomSheet` and `showDialog` call in `lib/` passes `barrierLabel` (checked by a test over the sources).
 - [ ] `flutter analyze` adds no new messages; the whole test suite passes except the 32 golden tests that have no reference images (MAC-01).
 
 ### 🚫 Out of Scope
