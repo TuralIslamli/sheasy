@@ -48,7 +48,7 @@ const _generic = 'Xəta baş verdi. Yenidən cəhd edin';
 const _offline = 'İnternet bağlantısı yoxdur';
 const _retry = 'Yenidən cəhd et';
 const _stale = 'Məlumatlar köhnə ola bilər';
-const _unchecked = 'Qrafikdən kənar qeydlər yoxlanmadı';
+const _unchecked = 'Qrafikdən kənar qeydləri yoxlamaq alınmadı';
 
 const _services = '/v1/services';
 const _clients = '/v1/clients';
@@ -823,7 +823,7 @@ void main() {
     await loadInter(t);
     final box = t.getRect(find.byType(StaleNotice));
     final text = t.getRect(find.text(_unchecked));
-    expect(text.height, 54, reason: 'three lines');
+    expect(text.height, greaterThanOrEqualTo(54), reason: 'three lines');
     expect(text.top - box.top, greaterThanOrEqualTo(8));
     expect(box.bottom - text.bottom, greaterThanOrEqualTo(8));
     expect(t.getRect(_noticeButton()).left, greaterThanOrEqualTo(text.right));

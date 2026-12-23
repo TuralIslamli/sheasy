@@ -466,7 +466,7 @@
   "conflicts_none_left": "Siyahı yeniləndi: qrafikdən kənar qeyd qalmayıb",
   "conflicts_more": "və daha {n} qeyd",
   "@conflicts_more": {"placeholders": {"n": {"type": "int"}}},
-  "conflicts_check_failed": "Qrafikdən kənar qeydlər yoxlanmadı",
+  "conflicts_check_failed": "Qrafikdən kənar qeydləri yoxlamaq alınmadı",
   "conflict_reason_day_off": "İstirahət günü",
   "conflict_reason_outside": "İş saatlarından kənar",
   "a11y_prev_month": "Əvvəlki ay",
