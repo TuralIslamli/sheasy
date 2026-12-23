@@ -18,7 +18,7 @@
   },
   "time": {
     "today_short": "Сегодня",
-    "no_slots_day": "На этот день свободного времени нет",
+    "no_slots_day": "На эту дату свободного времени нет",
     "no_slots_horizon": "В ближайшие 30 дней свободного времени нет",
     "next_free_day": "Ближайший свободный день: {date}",
     "choose_other_service": "Выберите другую услугу",
@@ -67,6 +67,7 @@
     "conf_date": "Дата",
     "conf_time": "Время",
     "conf_price": "Цена",
+    "conf_phone": "Ваш номер",
     "booking_address": "Адрес",
     "booking_map": "Открыть на карте",
     "master_phone": "Номер мастера",
