@@ -1,6 +1,6 @@
 # M4 — New / edit appointment (SHEASY tap)
 
-Status: draft for approval (Nigar) · Author: Aleksandra, Sergei · 29.11.2026, date sheet and overlap dialog 23.12.2026 (TECH-77), service and client blocks 23.12.2026 (D-218) · Tasks: UI-26, TECH-56, TECH-75, TECH-77, TECH-89, AUD-08 · Decisions: D-30, D-43, D-175, D-189, D-197, D-208, D-218
+Status: draft for approval (Nigar) · Author: Aleksandra, Sergei · 29.11.2026, date sheet and overlap dialog 23.12.2026 (TECH-77), service and client blocks 23.12.2026 (D-218), phone rule and deleted client 23.12.2026 (D-220) · Tasks: UI-26, CLIENT-02, TECH-56, TECH-75, TECH-77, TECH-89, AUD-08 · Decisions: D-30, D-43, D-175, D-189, D-197, D-208, D-218, D-219, D-220
 **Source: prototype `docs/design/prototypes/mobile-r1/index.html?screen=form`,** except these parts, where this file wins: the client and service blocks (D-218; Aleksandra's document and renders are in the shared project folder, `/mnt/project-files/design/batch8/`), the date sheet and the overlap dialog (D-208). Not in Figma. UI-26 mentions `prototypes/appointment-form/`; it lives in `mobile-r1/`.
 
 Full-height sheet over the Calendar: title «Yeni qeyd» / «Qeydi redaktə et», close ✕, footer «Saxla». Free and Pro are the same (D-45). Builds without AUD-08, TECH-75 and TECH-89 still show the older look; the tasks say which rule comes with which.
@@ -26,6 +26,8 @@ No warning for outside hours, a break or a day off (D-43).
 **Chosen client**: row with avatar, name, phone and ✕.
 
 **New client card**: name (2–60 characters), phone (`+994`, 9 digits, optional), then «Mövcuddan seç», which puts the name (or, without a name, the number) back into the field and searches again.
+- **From the search field to the card** (a tap on the first row or «Saxla»). Text of digits, `+`, spaces, hyphens, round brackets and dots with 3 digits or more is a number, other text is a name. A full Azerbaijani number (9 digits, or `+994` / `994` / `00994` / `0` and 9 digits) or an unfinished one without a country code goes to the phone. Any other number (longer, foreign code) is never cut to fit: name and phone stay empty, `err_phone_not_az` under the phone.
+- **Phone input**, the same in all four phone fields of the app (TECH-75 rules 33–42): a tenth typed digit is refused silently. A refused paste, autofill or contact number leaves the field as it was and shows `err_phone_not_az` in the usual error look until the next edit of the number. It does not block «Saxla».
 - Phone taken: 300 ms after the ninth digit the app looks the number up; only an exact match counts. Field in the error state (border `status.error` 2, icon and `labelSm`), text `err_client_phone_exists_name`. Under it the button `appt_use_client`: Lucide `user-check` 20, `labelLg`, `text.accent`, min height 44. It replaces the card with that client's row and closes the keyboard; the typed name is dropped, the client's own name stays.
 - The error disappears as soon as the number changes. Fewer than 9 digits, a free number or a failed check show nothing.
 - Check line `appt_new_client_check`: Lucide `info` 16 `text.accent`, text `labelSm` `text.primary`, `space.1` above. Only after the card opened by itself; gone after an edit of name or phone, or when a field has an error.
@@ -41,7 +43,12 @@ No warning for outside hours, a break or a day off (D-43).
 
 - «Saxla» with a taken number does not save, it scrolls to the error. During the check the button shows a spinner and the form is locked.
 - If the server still puts the appointment on a client with another name, the Calendar shows `appt_saved_to_client` after the form closes.
-- Editing works the same. An appointment whose client was deleted (CLIENT-02) opens with an empty, optional client field.
+- Editing works the same.
+
+**Deleted client (CLIENT-02)**
+- An appointment whose client was deleted opens with an empty, optional client field. Left empty, it is saved without a client and is not an unsaved change. Text in the field without a choice follows the table above.
+- The chosen client was deleted meanwhile (`404 CLIENT_NOT_FOUND`): the block starts anew — no choice, empty search field, no found clients — with `err_client_gone` under it. The other fields keep their values.
+- In the overlap dialog an appointment without a client shows `client_deleted` instead of the name.
 
 ## Service block
 
@@ -54,7 +61,7 @@ Chips of active services, then «Başqa xidmət», always last. Order as in the 
 
 ## Form states
 
-Empty («Saxla» disabled) · client search · search failed · new client · new client opened by «Saxla» · phone taken · filled · custom service · services loading / failed · validation · date sheet · overlap dialog · edit (prefilled) · saving.
+Empty («Saxla» disabled) · client search · search failed · new client · new client opened by «Saxla» · phone taken · phone refused · client deleted meanwhile · edit without a client · filled · custom service · services loading / failed · validation · date sheet · overlap dialog · edit (prefilled) · saving.
 
 - **Unsaved input.** Text in the client field counts: «Saxla» is active and closing asks «Dəyişikliklər saxlanılmasın?».
 - **Validation.** All errors show at once; the form scrolls to the first one (client, service, price). The keyboard does not open by itself.
@@ -131,6 +138,9 @@ The common question dialog: title `appt_overlap_confirm` (`titleSm`, centred), b
 | `err_appt_client_pick` (new, TECH-75) | Siyahıdan müştəri seçin və ya «Yeni müştəri» sətrinə basın | Выберите клиента из списка или нажмите строку «Новый клиент» | Choose a client from the list or tap “New client” |
 | `appt_new_client_check` (new, TECH-75) | Yeni müştəri kimi əlavə olunacaq. Yoxlayın və yenidən «Saxla» düyməsinə basın | Будет добавлен как новый клиент. Проверьте и нажмите «Сохранить» ещё раз | Will be added as a new client. Check the details and tap “Save” again |
 | `err_client_phone_exists_name` (new, TECH-75) | Bu nömrə ilə başqa müştəri var: {name} | Клиент с этим номером уже есть: {name} | Another client has this number: {name} |
+| `err_phone_not_az` (new, TECH-75; AZ to be proofread) | Azərbaycan nömrəsi lazımdır: +994 və 9 rəqəm | Нужен номер Азербайджана: +994 и 9 цифр | Azerbaijani number needed: +994 and 9 digits |
+| `err_client_gone` (in the app) | Bu müştəri silinib. Başqasını seçin | Этот клиент удалён. Выберите другого | This client was deleted. Choose another one |
+| `client_deleted` (CLIENT-02) | Silinmiş müştəri | Удалённый клиент | Deleted client |
 | `appt_use_client` (new, TECH-75) | Bu müştərini seç | Выбрать этого клиента | Choose this client |
 | `appt_saved_to_client` (new, TECH-75) | Qeyd mövcud müştəriyə yazıldı: {name} | Запись сохранена на существующего клиента: {name} | Saved to an existing client: {name} |
 | `appt_other_service` (in the app) | Başqa xidmət | Другая услуга | Other service |
