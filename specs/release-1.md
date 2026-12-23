@@ -220,7 +220,7 @@ As a client, I want to book a master through their link without an app or accoun
 - [ ] There is no cancel or reschedule button or link anywhere for the client (D-44).
 - [ ] Given someone took the slot in the meantime, then I see «Bu vaxt artıq tutulub. Başqa vaxt seçin» and the slot list refreshes.
 - [ ] Given the master switched booking off or has no prerequisites, then I see «Usta hazırda online qeyd qəbul etmir» and no form.
-- [ ] Given any booking limit is reached, then I see one generic message «Qeyd limiti keçilib. Əlavə qeyd üçün ustaya zəng edin», whatever the limit (D-48).
+- [ ] Given any booking limit is reached, then I see one generic message «İndi online yazılmaq alınmadı. Ustaya özünüz bildiyiniz yolla yazın» (TECH-136), whatever the limit (D-48).
 - [ ] Times are shown in Baku time; if my device time zone is not Asia/Baku, the label «Bakı vaxtı ilə» is shown next to times.
 - [ ] Page language: AZ by default, switch AZ / RU / EN.
 
@@ -911,7 +911,7 @@ Key notes: `err_phone_not_allowed` is only for a **client** phone (`PHONE_NOT_AL
 | `web_slot_taken` | Bu vaxt artıq tutulub. Başqa vaxt seçin | Это время уже занято. Выберите другое | This time is already taken. Choose another |
 | `web_booking_unavailable` | Usta hazırda online qeyd qəbul etmir | Мастер сейчас не принимает онлайн-записи | The master is not accepting online bookings right now |
 | `web_no_slots_horizon` | Yaxın 30 gündə boş vaxt yoxdur | В ближайшие 30 дней свободного времени нет | No free time in the next 30 days |
-| `web_limit_generic` | Qeyd limiti keçilib. Əlavə qeyd üçün ustaya zəng edin | Превышен лимит записей. Для новой записи позвоните мастеру | Booking limit reached. Call the master to book |
+| `web_limit_generic` | İndi online yazılmaq alınmadı. Ustaya özünüz bildiyiniz yolla yazın | Сейчас записаться онлайн не получилось. Свяжитесь с мастером привычным способом | Online booking didn't work this time. Contact the master the way you usually do |
 | `web_captcha_failed` | Yoxlama alınmadı. Yenidən cəhd edin | Проверка не пройдена. Попробуйте снова | Verification failed. Try again |
 | `web_baku_time` | Bakı vaxtı ilə | По бакинскому времени | Baku time |
 | `web_not_found` | Səhifə tapılmadı | Страница не найдена | Page not found |
