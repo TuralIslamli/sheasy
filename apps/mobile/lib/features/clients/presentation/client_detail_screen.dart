@@ -303,7 +303,11 @@ class _Body extends ConsumerWidget {
             StateMessage(
               icon: LucideIcons.wifiOff,
               error: true,
-              title: e is ApiError && e.isOffline ? l.err_network : l.error_generic,
+              title: e is! ApiError
+                  ? l.error_generic
+                  : e.isOffline
+                      ? l.err_network
+                      : apiErrorText(l, e.messageKey),
               action: SecondaryButton(
                   label: l.retry,
                   icon: LucideIcons.refreshCw,
