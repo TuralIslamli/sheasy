@@ -342,15 +342,17 @@ class _Chip extends StatelessWidget {
         child: Container(
           constraints: const BoxConstraints(minHeight: AppSize.touchTargetMin),
           padding: const EdgeInsets.symmetric(horizontal: AppSpace.s4),
-          alignment: Alignment.center,
           decoration: BoxDecoration(
             color: selected ? t.accentFill : t.bgSurfaceRaised,
             borderRadius: BorderRadius.circular(999),
             border: Border.all(color: selected ? t.accentFill : t.borderStrong),
           ),
-          child: Text(label,
-              style: AppTextStyles.labelLg()
-                  .copyWith(color: selected ? t.textOnAccent : t.textPrimary)),
+          child: Center(
+            widthFactor: 1, // or it takes the whole row
+            child: Text(label,
+                style: AppTextStyles.labelLg()
+                    .copyWith(color: selected ? t.textOnAccent : t.textPrimary)),
+          ),
         ),
       ),
     );
