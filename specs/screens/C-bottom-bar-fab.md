@@ -12,7 +12,7 @@ FB-16 changes only the button. The bar is described as it is in the code after F
 
 ## Bottom inset (TECH-121)
 
-Status: one variant, proposed 23.12.2026, waits for the choice of the PO (D-149). Prototype: `mobile-fab-linza/index.html`, screens `inset34`, `inset0`, `inset24`, `inset48`.
+Status: accepted by the PO on 23.12.2026 (D-240): one variant by Aleksandra, as D-149 asks for findings of a review; Tural sees it at acceptance. Task TECH-121, batch 9. Prototype: `mobile-fab-linza/index.html`, screens `inset34`, `inset0`, `inset24`, `inset48`.
 
 **Problem.** The bar ignores the bottom inset. On an iPhone with the home indicator (390 × 844, inset 34) the indicator covers the bottom 3 px of the active label: «Təqvim» by 4.7 px of its width, «Müştərilər» by 11.3 px.
 
