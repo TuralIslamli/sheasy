@@ -125,7 +125,7 @@ describe('BookingForm', () => {
   it('shows the generic limit banner', () => {
     setup({ banner: 'limit' });
     expect(
-      screen.getByText('Qeyd limiti keçilib. Əlavə qeyd üçün ustaya özünüz bildiyiniz yolla yazın'),
+      screen.getByText('İndi online yazılmaq alınmadı. Ustaya özünüz bildiyiniz yolla yazın'),
     ).toBeInTheDocument();
   });
 

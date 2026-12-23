@@ -48,7 +48,7 @@
     "hint_consent": "Razılığı qeyd edin"
   },
   "errors": {
-    "limit_generic": "Qeyd limiti keçilib. Əlavə qeyd üçün ustaya özünüz bildiyiniz yolla yazın",
+    "limit_generic": "İndi online yazılmaq alınmadı. Ustaya özünüz bildiyiniz yolla yazın",
     "maybe_booked": "Bu vaxt artıq tutulub. Ola bilsin, qeydiniz artıq alınıb — dəqiqləşdirmək üçün ustaya özünüz bildiyiniz yolla yazın",
     "captcha_failed": "Yoxlama alınmadı. Yenidən cəhd edin",
     "error_generic": "Xəta baş verdi. Yenidən cəhd edin",

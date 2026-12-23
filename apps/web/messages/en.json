@@ -48,7 +48,7 @@
     "hint_consent": "Tick the consent"
   },
   "errors": {
-    "limit_generic": "Booking limit reached. To book more, contact the master the way you usually do",
+    "limit_generic": "Online booking didn't work this time. Contact the master the way you usually do",
     "maybe_booked": "This time is already taken. Your booking may have gone through — to check, contact the master the way you usually do",
     "captcha_failed": "Verification failed. Try again",
     "error_generic": "Something went wrong. Try again",
