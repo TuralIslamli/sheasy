@@ -94,6 +94,11 @@ class PendingChallenge {
 
 final pendingChallengeProvider = StateProvider<PendingChallenge?>((ref) => null);
 
+/// An email change ended without a clear answer, so the last email may be the
+/// old address: the sign-in does not pre-fill it (D-193). In memory only; off
+/// after a sign-in, a finished email change and an account deletion.
+final emailChangeUncertainProvider = StateProvider<bool>((ref) => false);
+
 /// Rule 6 after `AuthSessionResponse` (device registration → UI-29, D-89):
 /// tokens and the email to secure storage, then `GET /v1/me`.
 /// Returns true when onboarding (UI-22) must open.
@@ -108,6 +113,7 @@ final completeSignInProvider = Provider((ref) =>
       await store.saveLastEmail(email);
       ref.read(sessionProvider.notifier).signedIn();
       ref.read(pendingChallengeProvider.notifier).state = null;
+      ref.read(emailChangeUncertainProvider.notifier).state = false;
       // Reset what a previous account on this phone left in memory. Riverpod
       // keeps a provider's last value through `invalidate` until the reload
       // succeeds, so this list alone does not hide it from the next account:

@@ -99,8 +99,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       if (ref.read(p).hasError) ref.invalidate(p);
     });
     // D-54: the share banner hides once the first online booking arrives.
-    final onlineBookings =
-        ref.watch(currentMeProvider)?.profile.onlineBookingCount ?? 0;
+    final me = ref.watch(currentMeProvider);
+    final onlineBookings = me?.profile.onlineBookingCount ?? 0;
     final showBanner = onlineBookings == 0 && !_bannerDismissed;
 
     return Container(
@@ -121,11 +121,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 children: [
                   if (showBanner) ...[
                     ShareBookingBanner(
+                      ready: me?.bookingReadiness.ready ?? true,
                       onLater: () => setState(() => _bannerDismissed = true),
-                      onShare: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                            builder: (_) => const OnlineBookingScreen()),
-                      ),
+                      onShare: () async {
+                        await Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                              builder: (_) => const OnlineBookingScreen()),
+                        );
+                        // The page may work now: the card follows /v1/me.
+                        if (mounted) _refreshOnlineBookingCount();
+                      },
                     ),
                     const SizedBox(height: 24),
                   ],

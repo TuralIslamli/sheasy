@@ -18,6 +18,10 @@ class DayCell extends StatelessWidget {
   /// «İstirahət» label lives in the day header, not in the cell (D-98).
   final bool isDayOff;
 
+  /// Could not be loaded: muted number, «Yüklənmədi» for the screen reader,
+  /// so a cell without dots is not taken for a free day.
+  final bool isFailed;
+
   const DayCell({
     super.key,
     required this.dayNumber,
@@ -27,6 +31,7 @@ class DayCell extends StatelessWidget {
     required this.dotCount,
     required this.onTap,
     this.isDayOff = false,
+    this.isFailed = false,
   });
 
   @override
@@ -34,6 +39,8 @@ class DayCell extends StatelessWidget {
     final Color numberColor;
     if (isSelected) {
       numberColor = AppColors.white;
+    } else if (isFailed) {
+      numberColor = context.tokens.textTertiary;
     } else if (isDayOff) {
       numberColor = context.tokens.textSecondary;
     } else if (isWeekend) {
@@ -44,13 +51,18 @@ class DayCell extends StatelessWidget {
 
     final dots = dotCount.clamp(0, 3);
 
+    final l10n = AppLocalizations.of(context);
+    final notes = [
+      if (isDayOff) l10n.calendar_day_off,
+      if (isFailed) l10n.cal_error_title,
+    ];
     final hatched = isDayOff && !isSelected;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Center(
         child: Semantics(
-         label: isDayOff ? AppLocalizations.of(context).calendar_day_off : null,
+         label: notes.isEmpty ? null : notes.join(', '),
          child: CustomPaint(
           painter: hatched ? DayOffHatchPainter(context.tokens.borderStrong) : null,
           child: Container(

@@ -159,7 +159,15 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
     final range = _range;
     final async = ref.watch(appointmentsProvider(range));
     // «Too many appointments» replaces the list even with cached data.
-    final all = _tooLarge(async.error) ? null : async.valueOrNull;
+    final tooLarge = _tooLarge(async.error);
+    final cached = async.hasValue || tooLarge
+        ? null
+        : ref.watch(cachedDaysProvider(range)).valueOrNull;
+    final all = tooLarge
+        ? null
+        : async.valueOrNull ?? [...?cached?.values.expand((day) => day)];
+    bool isLoaded(DateTime d) =>
+        !tooLarge && (async.hasValue || (cached?.containsKey(d) ?? false));
     // UI-31 rule 7: days off cached for the session; a failed load just
     // shows no markers.
     final daysOff = ref.watch(daysOffProvider).valueOrNull ?? const <DayOff>[];
@@ -179,7 +187,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
           return ref.read(appointmentsProvider(range).notifier).refresh();
         },
         child: _CalendarBody(
-          all: all,
+          all: isLoaded(_selectedDay) ? all : null,
           error: async.error,
           onRetry: () =>
               ref.read(appointmentsProvider(range).notifier).refresh(),
@@ -196,6 +204,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
           onNextMonth: () => _shiftMonth(1),
           onFilterChanged: (f) => setState(() => _filter = f),
           isDayOff: isDayOff,
+          isFailed: (d) => async.hasError && !isLoaded(d),
           onAdd: () => openAddAppointmentSheet(context, day: _selectedDay),
           onOpen: (a) => showAppointmentDetail(
             context,
@@ -212,7 +221,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
 bool _tooLarge(Object? e) =>
     e is ApiError && e.messageKey == 'err_range_too_large';
 
-/// The card with the month arrows is always there. Without data ([all] null)
+/// The card with the month arrows is always there. Without the selected day ([all] null)
 /// the day below it is a skeleton or the error, never zeros (TECH-64 M-2).
 class _CalendarBody extends StatelessWidget {
   final List<Appointment>? all;
@@ -233,6 +242,7 @@ class _CalendarBody extends StatelessWidget {
   final VoidCallback onAdd;
   final ValueChanged<Appointment> onOpen;
   final bool Function(DateTime day) isDayOff;
+  final bool Function(DateTime day) isFailed;
 
   const _CalendarBody({
     required this.all,
@@ -253,6 +263,7 @@ class _CalendarBody extends StatelessWidget {
     required this.onAdd,
     required this.onOpen,
     required this.isDayOff,
+    required this.isFailed,
   });
 
   @override
@@ -284,6 +295,7 @@ class _CalendarBody extends StatelessWidget {
           onPrevMonth: onPrevMonth,
           onNextMonth: onNextMonth,
           isDayOff: isDayOff,
+          isFailed: isFailed,
         ),
         const SizedBox(height: 16),
         if (all == null)

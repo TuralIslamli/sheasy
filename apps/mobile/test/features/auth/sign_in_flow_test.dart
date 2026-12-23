@@ -14,6 +14,8 @@ import 'package:sheasy/core/navigation/main_shell.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/storage/session_store.dart';
 import 'package:sheasy/features/auth/domain/email_format.dart';
+import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
+import 'package:sheasy/features/auth/presentation/widgets/email_maybe_changed_hint.dart';
 import 'package:sheasy/features/auth/presentation/email_code_screen.dart';
 import 'package:sheasy/features/auth/presentation/email_entry_screen.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
@@ -149,6 +151,33 @@ void main() {
       expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
           'aynur@salon.az');
       expect(sendEnabled(tester), isTrue);
+      expect(find.byType(EmailMaybeChangedHint), findsNothing);
+      await drain(tester);
+    });
+
+    testWidgets('after an unclear email change: empty field and the hint; a '
+        'sign-in ends it', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final c = await pumpAuth(tester,
+          backend(verify: (_) async => (200, session(isNewUser: true))),
+          secure: {SessionStore.lastEmailKey: 'aynur@salon.az'},
+          size: const Size(430, 1400));
+      c.read(emailChangeUncertainProvider.notifier).state = true;
+      await openEmail(tester);
+      expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '');
+      const hint = 'E-poçt artıq dəyişdirilmiş ola bilər. Tətbiq yenidən giriş '
+          'istəsə, yeni ünvanla daxil olun';
+      expect(tester.getSemantics(find.text(hint)),
+          containsSemantics(label: hint, isLiveRegion: true));
+      semantics.dispose();
+
+      await tester.enterText(find.byType(TextField), 'yeni@salon.az');
+      await settle(tester, 2);
+      await tester.tap(find.text(sendBtn));
+      await settle(tester);
+      await typeCode(tester, '123456');
+      await settle(tester);
+      expect(c.read(emailChangeUncertainProvider), isFalse);
       await drain(tester);
     });
   });

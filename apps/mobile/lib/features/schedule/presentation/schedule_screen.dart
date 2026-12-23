@@ -5,6 +5,7 @@ import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
 import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
 import 'package:sheasy/features/schedule/domain/working_hours_models.dart';
 import 'package:sheasy/features/schedule/domain/working_hours_providers.dart';
@@ -203,6 +204,7 @@ Future<void> _saveWeek(
     BuildContext context, WidgetRef ref, WeekState week) async {
   await ref.read(workingHoursProvider.notifier).save(week);
   if (context.mounted) {
+    reloadReadiness(ref);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(AppLocalizations.of(context).saved),
