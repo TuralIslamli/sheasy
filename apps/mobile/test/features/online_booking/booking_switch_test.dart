@@ -288,16 +288,18 @@ void main() {
     await drain(t);
   });
 
-  // Rule 8: what answers first must not open the switch for a second request.
-  for (final (what, other) in [
-    ('a pull to refresh', (WidgetTester t) async {
+  // One change at a time (rule 8; TECH-114, line 16 for the break).
+  for (final (what, button, key) in [
+    ('switch', _title, 'bookingEnabled'),
+    ('break', '10 dəq', 'bufferMinutes'),
+  ]) {
+    Future<void> pull(WidgetTester t) async {
       await t.fling(find.byType(ListView), const Offset(0, 400), 1000);
       await settle(t);
-    }),
-    ('a saved buffer', (WidgetTester t) => _tap(t, find.text('10 dəq'))),
-  ]) {
-    testWidgets('AC9: $what answers during the switch request: still one PATCH '
-        'of the switch', (t) async {
+    }
+
+    testWidgets('$what: a re-read that answers during its request does not let '
+        'a second one out', (t) async {
       final gate = Completer<void>();
       final s = await _open(t, _Server(), size: const Size(390, 844));
       s.patch = (body) async {
@@ -305,40 +307,34 @@ void main() {
         s.apply(body);
         return (200, meJson(s.me));
       };
-      await t.tap(find.text(_title));
-      await settle(t, 2);
+      await _tap(t, find.text(button));
       final before = s.fake.requests.length;
-      await other(t);
+      await pull(t);
       expect(s.fake.requests.length, before + 1);
       await _tap(t, find.text(_title));
-      Iterable<Map> switches() =>
-          s.patches.where((p) => p.containsKey('bookingEnabled'));
-      expect(switches(), hasLength(1));
+      await _tap(t, find.text('15 dəq'));
+      expect(s.patches.single.keys, [key]);
       gate.complete();
       await settle(t);
-      expect(_on(t), isFalse);
-      await _tap(t, find.text(_title));
-      expect(switches(), hasLength(2));
-      expect(_on(t), isTrue);
+      await _tap(t, find.text(button));
+      expect(s.patches, hasLength(2));
+      await drain(t);
+    });
+
+    testWidgets('$what: a tap during a re-read is not taken: the older answer '
+        'would put it back', (t) async {
+      final s = await _open(t, _Server(), size: const Size(390, 844));
+      s.reread = Completer();
+      await pull(t);
+      await _tap(t, find.text(button));
+      expect(s.patches, isEmpty);
+      s.reread!.complete();
+      await settle(t);
+      await _tap(t, find.text(button));
+      expect(s.patches.single.keys, [key]);
       await drain(t);
     });
   }
-
-  testWidgets('a tap during a re-read is not taken: the older answer would put '
-      'the switch back', (t) async {
-    final s = await _open(t, _Server(), size: const Size(390, 844));
-    s.reread = Completer();
-    await t.fling(find.byType(ListView), const Offset(0, 400), 1000);
-    await settle(t);
-    await _tap(t, find.text(_title));
-    expect(s.patches, isEmpty);
-    s.reread!.complete();
-    await settle(t);
-    await _tap(t, find.text(_title));
-    expect(s.patches, hasLength(1));
-    expect(_on(t), isFalse);
-    await drain(t);
-  });
 
   Future<(int, Object)> offline(Map _) => throw DioException.connectionError(
       requestOptions: RequestOptions(), reason: 'offline');

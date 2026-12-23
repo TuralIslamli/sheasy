@@ -77,20 +77,18 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
 
   Future<void> refresh() => _load();
 
-  /// `isLoading` alone is not enough: a re-read or a saved buffer that answers
-  /// first clears it.
-  bool _switching = false;
+  /// `isLoading` alone is not enough: a re-read that answers first clears it.
+  bool _savingSettings = false;
 
-  /// Throws on any failure so that the screen can say it was not saved.
-  /// A switch tap while another request runs is not accepted (TECH-102).
+  /// Throws on any failure so that the screen can say it was not saved. One
+  /// change at a time: the switch and the chips ignore taps meanwhile, and
+  /// during a re-read, whose older answer would put them back.
   Future<void> updateBookingSettings({
     bool? bookingEnabled,
     int? bufferMinutes,
   }) async {
-    if (bookingEnabled != null) {
-      if (_switching || state.isLoading) return;
-      _switching = true;
-    }
+    if (_savingSettings || state.isLoading) return;
+    _savingSettings = true;
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final me = await _repo.updateBookingSettings(
@@ -103,7 +101,7 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
       if (mounted) unawaited(_reloadAfterFailure());
       rethrow;
     } finally {
-      if (bookingEnabled != null) _switching = false;
+      _savingSettings = false;
     }
   }
 

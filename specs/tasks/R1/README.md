@@ -124,7 +124,7 @@ Not counted in the 32 tasks above and not on the critical path.
 | [TECH-116](TECH-116-unexpected-response-body.md) | A body outside the contract is an ordinary error, never an endless spinner or a false «saved» (D-230) | Ivan (a look by Leyla) | S–M | — | yes |
 | [TECH-117](TECH-117-inactive-primary-button.md) | The label of the inactive main button is readable: two colour tokens, three places | Ivan (checked by Idrak and Aleksandra) | S | TECH-107 | — |
 | [TECH-119](TECH-119-example-email-not-accepted.md) | The example address from the email hint is not accepted as input: sign-in and email change (Tural, 2026-12-23) | Ivan (a look by Leyla) | S | TECH-101, TECH-107 | yes |
-| [TECH-122](TECH-122-portrait-only.md) | On phones the app is portrait only: iOS plists, Android manifest, two CI checks; iPad waits for the PO (D-241) | Yuri (review Ivan) | S | TECH-121 (order only) | — |
+| [TECH-122](TECH-122-portrait-only.md) | On phones the app is portrait only: iOS plists, Android manifest, CI checks; the iOS build is for iPhone only, no iPad (D-241, D-243) | Yuri (review Ivan) | S | TECH-121 (order only) | — |
 | [FB-16](../../screens/C-bottom-bar-fab.md) | The «+» button of the bottom bar: «Linza», without a rim in the dark theme (D-229) | Ivan (checked by Idrak and Aleksandra) | S–M | — | — |
 | [FB-10](../FB-10-partial-working-day.md), mobile | Custom hours for one date, opened from the Calendar (D-227). Code ready, branch `feat/FB-10-special-days-mobile` | Ivan | M | FB-10 backend | — |
 | [FB-13b](../FB-13-unclosed-appointments-and-completed-price.md) | Home block «Bağlanmamış qeydlər», variant A «List» (D-227, D-230) | Ivan | M | FB-13a, TECH-114 | — |
@@ -166,7 +166,7 @@ Shared files (`apps/mobile/lib/`; ● = the task changes the file):
 - TECH-117 changes `core/theme/tokens.dart`, `core/widgets/primary_button.dart` (also TECH-114), `features/schedule/presentation/sheet_helpers.dart` (also TECH-114) and `features/settings/presentation/delete_account_screen.dart`.
 - FB-16 changes `core/navigation/sheasy_fab.dart`, `core/navigation/main_shell.dart` (also TECH-111) and `core/theme/colors.dart`.
 - TECH-119 changes `features/auth/domain/email_format.dart`, `features/auth/presentation/email_entry_screen.dart`, `features/settings/presentation/email_change_screen.dart` (also TECH-106) and `intl_*.arb`; it removes the key `email_placeholder`.
-- TECH-122 changes `ios/Runner/Info.plist`, `ios/Runner/Info-Debug.plist`, `android/app/src/main/AndroidManifest.xml` (from `apps/mobile/`) and `.github/workflows/mobile-ci.yml`: no shared files with the other tasks of batch 9. If the PO chooses «iPhone only», also `ios/Runner.xcodeproj/project.pbxproj`.
+- TECH-122 changes `ios/Runner/Info.plist`, `ios/Runner/Info-Debug.plist`, `android/app/src/main/AndroidManifest.xml` (from `apps/mobile/`) and `.github/workflows/mobile-ci.yml`: no shared files with the other tasks of batch 9. Tural chose «iPhone only» (D-243), so also `ios/Runner.xcodeproj/project.pbxproj`.
 - TECH-111 (line 1) and TECH-116 (line 2) now run in different lines: whichever merges second takes the other's `api_providers.dart` first.
 - TECH-106 touches 14 files that call a message, so it goes last. If Ivan is free earlier, he can check assumption A1 of TECH-106 (test renders, no code to merge).
 - Files changed by one task only are in the «Files» section of each spec.

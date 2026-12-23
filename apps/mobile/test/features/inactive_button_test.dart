@@ -229,6 +229,32 @@ void main() {
     await drain(t);
   });
 
+  testWidgets('onboarding: an odd saved number says why and can be corrected',
+      (t) async {
+    final fake = form.api(saveReply: (200, onboardedMe.toJson()));
+    var done = 0;
+    await pumpAuth(t, fake,
+        size: const Size(390, 1200),
+        home: NameStep(
+            onDone: (_) => done++,
+            onBack: () {},
+            initialName: 'Leyla',
+            initialPhone: '+994501234'));
+    expect(t.widget<TextField>(phone).controller!.text, '50 123-4');
+    await press(t);
+    expect(focused(t, phone), isTrue);
+    expectLine(t, incomplete, error: true);
+    expect(writes(fake), 0);
+    await insertAt(t, phone, '567');
+    expect(enabled(t), isTrue);
+    await t.tap(button);
+    await settle(t, 4);
+    expect(fake.requests.last.data,
+        {'displayName': 'Leyla', 'contactPhone': '+994501234567'});
+    expect(done, 1);
+    await drain(t);
+  });
+
   testWidgets('AC11: a number from the search: the hint, no error', (t) async {
     await form.pumpForm(t, form.api(clients: const []));
     await t.enterText(name, '50 123');

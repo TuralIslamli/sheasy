@@ -293,6 +293,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
   /// «Saxla» runs it both active and disabled (TECH-107 rule 19): the keyboard
   /// stays closed.
   bool _check() {
+    if (_picker.currentState?.cardAppearing ?? false) return false;
     // Nobody has the typed name: the card opens to be checked (rule 5).
     final opened = switch (_client) {
       ClientQuery(search: ClientSearch.nobody) => true,

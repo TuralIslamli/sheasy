@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sheasy/core/navigation/main_shell.dart';
 import 'package:sheasy/core/navigation/offline_banner.dart';
+import 'package:sheasy/core/navigation/opening_window.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/providers/locale_provider.dart';
 import 'package:sheasy/core/providers/theme_provider.dart';
@@ -12,6 +13,7 @@ import 'package:sheasy/features/splash/splash_screen.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 final _navigatorKey = GlobalKey<NavigatorState>();
+final _openingWindow = OpeningWindow();
 final _messengerKey = GlobalKey<ScaffoldMessengerState>();
 
 class SheasyApp extends ConsumerWidget {
@@ -39,7 +41,9 @@ class SheasyApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       navigatorKey: _navigatorKey,
       scaffoldMessengerKey: _messengerKey,
-      builder: (context, child) => OfflineBanner(child: child!),
+      navigatorObservers: [_openingWindow],
+      builder: (context, child) =>
+          OfflineBanner(child: _openingWindow.guard(child!)),
       locale: locale,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
