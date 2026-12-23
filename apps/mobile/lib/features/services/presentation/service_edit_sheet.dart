@@ -6,7 +6,7 @@ import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/code_point_length_formatter.dart';
-import 'package:sheasy/core/widgets/confirm_dialog.dart';
+import 'package:sheasy/core/widgets/delete_dialog.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/core/widgets/unsaved_dialog.dart';
 import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
@@ -84,6 +84,7 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
       };
 
   Future<void> _run(Future<void> Function() action) async {
+    if (_busy) return; // two taps in one frame
     setState(() {
       _busy = true;
       _failure = null;
@@ -137,16 +138,21 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
   }
 
   Future<void> _confirmDelete() async {
+    if (_busy) return; // «Saxla» tapped in the same frame
     final l = AppLocalizations.of(context);
-    final ok = await showDialog<bool>(
-      context: context,
-      barrierLabel: AppLocalizations.of(context).close,
-      builder: (_) =>
-          ConfirmDialog(title: l.service_delete_confirm, confirm: l.delete),
+    final repo = ref.read(servicesRepositoryProvider);
+    final done = await showDeleteDialog(
+      context,
+      title: l.service_delete_title,
+      body: l.service_delete_body,
+      confirm: l.delete,
+      delete: () => repo.delete(widget.service!.id),
+      goneIsDone: true,
     );
-    if (ok == true && mounted) {
-      await _run(() => ref.read(servicesRepositoryProvider).delete(widget.service!.id));
-    }
+    if (!done || !mounted) return;
+    ref.invalidate(servicesProvider);
+    reloadReadiness(ref);
+    Navigator.of(context).pop();
   }
 
   @override

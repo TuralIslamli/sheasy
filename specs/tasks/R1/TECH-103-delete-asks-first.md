@@ -17,7 +17,7 @@ Free и Pro: одинаково (D-45).
 ### Scope
 
 - **Часть A.** Общий перерыв получает вопрос (правила 1–6).
-- **Часть B.** Удаление услуги и выходного работает внутри окна вопроса, как удаление клиента: индикатор, ошибка и повтор в окне (правила 7–9). Вопрос там уже есть, эта задача его тексты не меняет (`days_off_delete_body` исправляет TECH-105).
+- **Часть B.** Удаление услуги и выходного работает внутри окна вопроса, как удаление клиента: индикатор, ошибка и повтор в окне (правила 7–9). Вопрос там уже есть, эта задача его тексты не меняет, кроме окна услуги: заголовок и пояснение разделены (решение PO 23.12 по сверке вида); `days_off_delete_body` исправляет TECH-105.
 - API и сервер не меняются.
 
 ### Все удаления и необратимые действия (проверено по коду)
@@ -27,7 +27,7 @@ Free и Pro: одинаково (D-45).
 | № | Действие | Уходит на сервер сразу | Вопрос сейчас | Что теряется | Восстановить | По правилу |
 |---|---|---|---|---|---|---|
 | 1 | **Общий перерыв**, «Fasiləni sil» (`common_break_sheet.dart`) | Да, `PUT /v1/me/working-hours` | **Нет** | Перерыв в выбранных днях; его время открывается для онлайн-записи | Задать заново вручную; запись клиента на это время останется | **Нужен — часть A** |
-| 2 | Услуга, «Sil» (`service_edit_sheet.dart`) | После вопроса, `DELETE /v1/services/{id}` | Есть: `service_delete_confirm` | Услуга в списке и на странице записи; записи не меняются | Нет, создать заново | Нужен, есть. Поведение окна — часть B |
+| 2 | Услуга, «Sil» (`service_edit_sheet.dart`) | После вопроса, `DELETE /v1/services/{id}` | Есть: `service_delete_title`, `service_delete_body` (до сверки вида 23.12 — один `service_delete_confirm`) | Услуга в списке и на странице записи; записи не меняются | Нет, создать заново | Нужен, есть. Поведение окна — часть B |
 | 3 | Выходной или отпуск, «Sil» (`day_off_editor_sheet.dart`) | После вопроса, `DELETE /v1/me/days-off/{id}` | Есть: `days_off_delete_confirm`, `days_off_delete_body` | Выходной; даты открываются для онлайн-записи | Добавить заново | Нужен, есть. Поведение окна — часть B |
 | 4 | Клиент, «Müştərini sil» (`client_detail_screen.dart`) | После вопроса, `DELETE /v1/clients/{id}` | Есть: `client_delete_confirm`, `client_delete_body` | Имя, номер, заметки | Нет | Нужен, есть. Образец поведения |
 | 5 | Запись, «Ləğv et» (`appointment_detail_sheet.dart`) | После вопроса, смена статуса на `cancelled` | Есть: `appt_cancel_confirm`, `appt_cancel_body` | Запись отменена окончательно: сервер не разрешает переход из `cancelled` | Нет, создать новую | Нужен, есть. Не меняем, см. «Не входит» |
@@ -96,10 +96,14 @@ Free и Pro: одинаково (D-45).
 |---|---|---|---|
 | `wh_common_break_remove_confirm` (новый) | Fasilə silinsin? | Удалить перерыв? | Delete this break? |
 | `wh_common_break_remove_body` (новый; `{time}`, `{days}`) | {time} fasiləsi bu günlərdən silinəcək: {days}. Bu vaxt online qeyd üçün açılacaq. Mövcud qeydlər və digər fasilələr dəyişməyəcək. | Перерыв {time} удалится в дни: {days}. Это время откроется для онлайн-записи. Существующие записи и другие перерывы не изменятся. | The {time} break will be deleted on: {days}. This time opens for online booking. Existing appointments and other breaks will not change. |
+| `service_delete_title` (новый, вместо `service_delete_confirm`) | Xidmət silinsin? | Удалить услугу? | Delete this service? |
+| `service_delete_body` (новый, пояснение в том же окне) | Mövcud qeydlər dəyişməyəcək. | Существующие записи не изменятся. | Existing appointments will not change. |
+
+Текст окна услуги разделён на заголовок и пояснение: решение PO 23.12 по сверке вида, пункт 5.
 
 **AZ новых ключей — на вычитку носителю.** Пример AZ: «13:00 – 14:00 fasiləsi bu günlərdən silinəcək: Be, Ça, Çə. Bu vaxt online qeyd üçün açılacaq. Mövcud qeydlər və digər fasilələr dəyişməyəcək.»
 
-Существующие, без изменений: `delete` (Sil / Удалить / Delete), `back` (Geri / Назад / Back), `saved`, `service_delete_confirm`, `days_off_delete_confirm`, `days_off_delete`, `err_network`, `err_rate_limited`, `error_generic`. Текст `days_off_delete_body` меняет TECH-105; место и вид прежние.
+Существующие, без изменений: `delete` (Sil / Удалить / Delete), `back` (Geri / Назад / Back), `saved`, `days_off_delete_confirm`, `days_off_delete`, `err_network`, `err_rate_limited`, `error_generic`. Текст `days_off_delete_body` меняет TECH-105; место и вид прежние.
 
 ### ✅ Acceptance Criteria
 
