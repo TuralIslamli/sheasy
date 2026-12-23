@@ -4,11 +4,14 @@ on:
   pull_request:
     paths:
       - "apps/mobile/**"
+      # Mobile tests check every request against the API spec (TECH-71).
+      - "specs/api.openapi.yaml"
       - ".github/workflows/mobile-ci.yml"
   push:
     branches: [main]
     paths:
       - "apps/mobile/**"
+      - "specs/api.openapi.yaml"
   workflow_dispatch:
 
 concurrency:
