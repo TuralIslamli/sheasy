@@ -9,6 +9,7 @@ import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/core/widgets/unsaved_dialog.dart';
+import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/clients/domain/client_format.dart';
 import 'package:sheasy/features/clients/domain/clients_providers.dart';
 import 'package:sheasy/features/onboarding/domain/profile_format.dart';
@@ -88,8 +89,8 @@ class _ClientEditSheetState extends ConsumerState<ClientEditSheet> {
     });
     try {
       await ref.read(clientsRepositoryProvider).update(c.id, changes);
-      ref.invalidate(clientProvider(c.id));
-      ref.invalidate(clientsListProvider);
+      // Appointments carry the client's name and phone too.
+      invalidateAppointmentData(ref.invalidate);
       if (mounted) Navigator.of(context).pop();
     } catch (error) {
       if (!mounted) return;

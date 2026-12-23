@@ -268,7 +268,11 @@ class _Loaded extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         if (pending.isEmpty)
-          const _EmptyDay()
+          _EmptyDay(
+            title: nonCancelled.isEmpty
+                ? l10n.home_empty_title
+                : l10n.home_pending_empty,
+          )
         else
           for (final a in pending) ...[
             AppointmentCard(
@@ -396,7 +400,9 @@ class _UnclosedItem extends StatelessWidget {
 }
 
 class _EmptyDay extends StatelessWidget {
-  const _EmptyDay();
+  const _EmptyDay({required this.title});
+
+  final String title;
 
   @override
   Widget build(BuildContext context) {
@@ -431,7 +437,7 @@ class _EmptyDay extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            l10n.home_empty_title,
+            title,
             textAlign: TextAlign.center,
             style:
                 AppTextStyles.emptyTitle().copyWith(color: context.textPrimary),

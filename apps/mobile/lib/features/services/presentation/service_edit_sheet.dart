@@ -66,6 +66,7 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
   bool get _priceInvalid => _price.text.trim().isNotEmpty && _priceApi == null;
   // «Saxla» is off without a price: say so once the name is in (audit №15).
   bool get _priceMissing => _price.text.trim().isEmpty && _nameText.isNotEmpty;
+  bool get _nameMissing => _nameText.isEmpty && _price.text.trim().isNotEmpty;
   bool get _canSave =>
       _nameText.isNotEmpty && _priceApi != null && !_nameTaken;
 
@@ -198,7 +199,9 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
                         ? l.err_service_exists
                         : _fieldErrors.containsKey('name')
                             ? l.err_name_chars
-                            : null,
+                            : _nameMissing
+                                ? l.err_service_name_required
+                                : null,
                     onChanged: (_) => setState(() {
                       _nameTaken = false;
                       _fieldErrors = const {};

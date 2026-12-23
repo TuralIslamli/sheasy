@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart' show DioException, RequestOptions;
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -13,6 +14,9 @@ import 'package:sheasy/core/storage/secure_cache.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
 import 'package:sheasy/features/clients/domain/clients_providers.dart';
 import 'package:sheasy/features/clients/presentation/client_detail_screen.dart';
+import 'package:sheasy/features/clients/presentation/client_edit_sheet.dart';
+import 'package:sheasy/features/home/presentation/home_screen.dart';
+import 'package:sheasy/core/api/api_models.dart' show Client;
 import 'package:sheasy/features/clients/presentation/clients_screen.dart';
 
 import '../../core/api/fake_backend.dart';
@@ -286,6 +290,45 @@ void main() {
     expect(find.text('Zəng et'), findsNothing);
     await tapText(tester, 'Nömrə əlavə et');
     expect(find.text('Müştərini redaktə et'), findsOneWidget);
+    await drain(tester);
+  });
+
+  testWidgets('TECH-80: after an edit the appointments are requested again; '
+      'Home and the appointment sheet show the new name and phone',
+      (tester) async {
+    final a = appt(
+        id: 'a1',
+        startsAt: '2026-06-05T10:00:00Z',
+        endsAt: '2026-06-05T11:00:00Z',
+        clientName: 'Aysel',
+        phone: '+994559876543');
+    (a['client']! as Map)['id'] = 'c1';
+    final api = ClientsApi([client('c1', 'Aysel')], history: [a]);
+    await pumpAuth(tester, api.fake,
+        size: const Size(390, 1200),
+        home: Scaffold(body: HomeScreen(clock: DateTime.utc(2026, 6, 5, 9))),
+        overrides: [secureCacheProvider.overrideWithValue(_NoCache())]);
+    expect(find.text('Aysel'), findsOneWidget);
+    final before = api.gets('/v1/appointments').length;
+
+    unawaited(showClientEditSheet(tester.element(find.byType(HomeScreen)),
+        Client.fromJson(client('c1', 'Aysel'))));
+    await settle(tester, 6);
+    await tester.enterText(find.byType(TextField).at(0), 'Aysel Hüseynova');
+    await tester.enterText(find.byType(TextField).at(1), '50 222-14-09');
+    await settle(tester, 2);
+    // What the server now answers for the appointment.
+    a['client'] = {
+      'id': 'c1',
+      'name': 'Aysel Hüseynova',
+      'phoneNumber': '+994502221409',
+    };
+    await tapText(tester, 'Saxla');
+
+    expect(api.gets('/v1/appointments').length, greaterThan(before));
+    expect(find.text('Aysel Hüseynova'), findsOneWidget);
+    await tapText(tester, 'Aysel Hüseynova');
+    expect(find.textContaining('+994502221409'), findsOneWidget);
     await drain(tester);
   });
 

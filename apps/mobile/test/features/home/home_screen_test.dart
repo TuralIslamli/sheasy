@@ -98,6 +98,30 @@ void main() {
       expect(find.text('SHEASY düyməsi ilə qeyd əlavə edin.'), findsOneWidget);
     });
 
+    for (final (name, items, title) in [
+      ('all over or closed', [
+        todayAppt('a1', 5, status: 'completed'),
+        todayAppt('a2', 6),
+        todayAppt('a3', 7, status: 'no_show'),
+        todayAppt('a4', 11, status: 'completed'),
+        todayAppt('a5', 12, status: 'cancelled'),
+      ], 'Gözləyən qeyd yoxdur'),
+      ('only cancelled', [todayAppt('a1', 11, status: 'cancelled')],
+          'Bu gün qeyd yoxdur'),
+    ]) {
+      testWidgets('TECH-80: nothing pending, $name', (tester) async {
+        await pumpScreen(tester,
+            api: AppointmentsApi(items), home: HomeScreen(clock: clock));
+        // The past scheduled one sits above and pushes the empty state down.
+        await tester.scrollUntilVisible(
+            find.text('SHEASY düyməsi ilə qeyd əlavə edin.'), 300);
+        expect(find.text(title), findsOneWidget);
+        for (final other in ['Gözləyən qeyd yoxdur', 'Bu gün qeyd yoxdur']) {
+          if (other != title) expect(find.text(other), findsNothing);
+        }
+      });
+    }
+
     testWidgets('share banner shows while profile.onlineBookingCount == 0',
         (tester) async {
       final api = AppointmentsApi([]);
