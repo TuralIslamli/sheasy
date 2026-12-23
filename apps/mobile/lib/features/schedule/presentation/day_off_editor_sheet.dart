@@ -4,7 +4,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
-import 'package:sheasy/core/widgets/delete_dialog.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/core/widgets/unsaved_dialog.dart';
@@ -14,6 +13,7 @@ import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
 import 'package:sheasy/features/schedule/domain/special_days.dart';
 import 'package:sheasy/features/schedule/presentation/date_range_picker.dart';
 import 'package:sheasy/features/schedule/presentation/days_off_text.dart';
+import 'package:sheasy/features/schedule/presentation/special_day_editor.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 /// Dates whose appointments may now fall outside the schedule: the sheet
@@ -178,28 +178,9 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
 
   Future<void> _delete() async {
     if (_busy) return; // «Saxla» tapped in the same frame
-    final l = AppLocalizations.of(context);
-    final text = dayOffRangeText(
-        CalendarLabels(l), widget.existing!.start, widget.existing!.end);
-    final repo = ref.read(daysOffRepositoryProvider);
-    final done = await showDeleteDialog(
-      context,
-      title: l.days_off_delete_confirm,
-      body: l.days_off_delete_body(text),
-      confirm: l.days_off_delete,
-      delete: () async {
-        try {
-          await repo.delete(widget.existing!.id);
-        } catch (e) {
-          // M-19: an unreadable answer may mean it is deleted.
-          if (e is! ApiError && mounted) reloadDateExceptions(ref);
-          rethrow;
-        }
-      },
-      goneIsDone: true,
-    );
+    final day = widget.existing!;
+    final done = await deleteDateException(context, ref, day.start, day);
     if (!done || !mounted) return;
-    reloadDateExceptions(ref);
     Navigator.of(context).pop();
   }
 

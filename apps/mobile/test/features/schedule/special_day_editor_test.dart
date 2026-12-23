@@ -1,4 +1,6 @@
 // FB-10 rules 23–30: the editor of one date, one request per save.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -301,20 +303,116 @@ void main() {
   });
 
   group('«Adi qrafikə qaytar» (rule 28)', () {
-    testWidgets('two taps in one frame → one DELETE', (t) async {
-      final api = ScheduleApi(specialDays: [specialDay('2026-12-24')]);
-      await openDate(t, api, thursday);
-      await t.tap(find.text(_back));
-      await t.tap(find.text(_back));
-      await settle(t);
-      expect(api.writes, ['DELETE /v1/me/special-days/2026-12-24']);
-      await drain(t);
-    });
+    for (final (what, dayOffs, title, body, red) in [
+      (
+        'a special day',
+        false,
+        'Adi qrafikə qaytarılsın?',
+        '24\u00a0dekabr üçün xüsusi qrafik silinəcək, adi iş qrafiki qayıdacaq. '
+            'Online qeyd üçün vaxtlar da buna uyğun dəyişəcək. '
+            'Mövcud qeydlər dəyişməyəcək.',
+        'Qaytar'
+      ),
+      (
+        'a one-day day off',
+        true,
+        'İstirahət günü silinsin?',
+        '24 dekabr üçün adi iş qrafiki qayıdacaq: iş günlərində müştərilər '
+            'online qeyd edə biləcək.',
+        'Sil'
+      ),
+    ]) {
+      ScheduleApi api() => ScheduleApi(
+            daysOff: [if (dayOffs) dayOff('d1', '2026-12-24', '2026-12-24')],
+            specialDays: [if (!dayOffs) specialDay('2026-12-24')],
+          );
+      final delete =
+          dayOffs ? 'DELETE /v1/me/days-off/d1' : 'DELETE $_special';
+
+      testWidgets('$what asks first; «Geri» leaves the editor as it was',
+          (t) async {
+        final a = api();
+        await openDate(t, a, thursday);
+        if (!dayOffs) await moveHour(t, 'Bitmə', -1);
+        final hours = [
+          for (final w in t.widgetList<Text>(find.byType(Text))) w.data
+        ];
+        await tapText(t, _back);
+        expect(find.text(title), findsOneWidget);
+        expect(find.text(body), findsOneWidget);
+        await tapText(t, 'Geri');
+        expect(find.byType(Dialog), findsNothing);
+        expect([for (final w in t.widgetList<Text>(find.byType(Text))) w.data],
+            hours);
+        expect(saveEnabled(t), !dayOffs);
+        expect(a.writes, isEmpty);
+        await drain(t);
+      });
+
+      testWidgets('$what: one DELETE for two taps, busy inside the dialog',
+          (t) async {
+        final a = api()..deleteGate = Completer();
+        await openDate(t, a, thursday);
+        await tapText(t, _back);
+        await t.tap(find.text(red));
+        await t.tap(find.text(red));
+        await settle(t);
+        expect(a.writes, [delete]);
+        expect(
+            find.descendant(
+                of: find.byType(Dialog),
+                matching: find.byType(CircularProgressIndicator)),
+            findsOneWidget);
+        await t.tapAt(const Offset(5, 5)); // the barrier
+        await settle(t);
+        expect(find.byType(Dialog), findsOneWidget);
+        a.deleteGate!.complete();
+        await settle(t);
+        expect(find.byType(Dialog), findsNothing);
+        expect(_sheet, findsNothing);
+        await drain(t);
+      });
+
+      testWidgets('$what: an error stays in the dialog', (t) async {
+        final a = api()
+          ..specialError = (500, err('INTERNAL'))
+          ..deleteError = (500, err('INTERNAL'));
+        await openDate(t, a, thursday);
+        await tapText(t, _back);
+        await tapText(t, red);
+        expect(
+            find.descendant(
+                of: find.byType(Dialog),
+                matching: find.text('Xəta baş verdi. Yenidən cəhd edin')),
+            findsOneWidget);
+        a
+          ..specialError = null
+          ..deleteError = null;
+        await tapText(t, red);
+        expect(_sheet, findsNothing);
+        expect(find.text('Yadda saxlanıldı'), findsOneWidget);
+        await drain(t);
+      });
+
+      testWidgets('$what is already gone (404) → done', (t) async {
+        final a = api()
+          ..specialError = (404, err('NOT_FOUND'))
+          ..deleteError = (404, err('NOT_FOUND'));
+        await openDate(t, a, thursday);
+        await tapText(t, _back);
+        await tapText(t, red);
+        expect(_sheet, findsNothing);
+        expect(find.text('Yadda saxlanıldı'), findsOneWidget);
+        expect(a.requests('GET', '/v1/me/special-days'), hasLength(2));
+        await drain(t);
+      });
+    }
 
     testWidgets('special day → DELETE, conflicts check, toast', (t) async {
       final api = ScheduleApi(specialDays: [specialDay('2026-12-24')]);
       await openDate(t, api, thursday);
       await tapText(t, _back);
+      await tapText(t, 'Qaytar');
       expect(api.writes, ['DELETE $_special']);
       expect(api.rangedConflictChecks, hasLength(1));
       expect(_sheet, findsNothing);
@@ -328,6 +426,7 @@ void main() {
         final api = ScheduleApi(daysOff: [dayOff('d1', ymd, ymd)]);
         await openDate(t, api, date);
         await tapText(t, _back);
+        await tapText(t, 'Sil');
         expect(api.writes, ['DELETE /v1/me/days-off/d1']);
         expect(api.requests('GET', '/v1/me/schedule-conflicts'), isEmpty);
         expect(find.text('Yadda saxlanıldı'), findsOneWidget);
@@ -347,6 +446,7 @@ void main() {
     await settle(t);
     expect(banner.read().value!.total, 1);
     await tapText(t, _back);
+    await tapText(t, 'Sil');
     expect(banner.read().value!.total, 0);
     banner.close();
     await drain(t);
@@ -457,11 +557,12 @@ void main() {
       });
     }
 
-    testWidgets('404 on DELETE → error_generic, closed, lists again', (t) async {
-      final api = ScheduleApi(specialDays: [specialDay('2026-12-24')])
+    testWidgets('404 on the DELETE of «Saxla» → error_generic, closed, lists again', (t) async {
+      final api = ScheduleApi(specialDays: [specialDay('2026-12-27')])
         ..specialError = (404, err('NOT_FOUND'));
-      await openDate(t, api, thursday);
-      await tapText(t, _back);
+      await openDate(t, api, sunday);
+      await toggleWorking(t);
+      await _save(t);
       expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsOneWidget);
       expect(_sheet, findsNothing);
       expect(api.requests('GET', '/v1/me/special-days'), hasLength(2));

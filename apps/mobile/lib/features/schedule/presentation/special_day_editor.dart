@@ -2,12 +2,47 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/delete_dialog.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.dart';
 import 'package:sheasy/features/schedule/domain/days_off_models.dart';
 import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
 import 'package:sheasy/features/schedule/domain/working_hours_models.dart';
 import 'package:sheasy/features/schedule/presentation/day_editor_sheet.dart';
+import 'package:sheasy/features/schedule/presentation/days_off_text.dart';
 import 'package:sheasy/features/schedule/presentation/schedule_conflicts_sheet.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
+
+/// Asks, then deletes [dayOff], or the special day of [date] when it is null.
+/// True when it is gone; the lists are read again.
+Future<bool> deleteDateException(
+    BuildContext context, WidgetRef ref, DateTime date, DayOff? dayOff) async {
+  final l = AppLocalizations.of(context);
+  final labels = CalendarLabels(l);
+  final repo = ref.read(daysOffRepositoryProvider);
+  final done = await showDeleteDialog(
+    context,
+    title: dayOff == null ? l.special_back_confirm : l.days_off_delete_confirm,
+    body: dayOff == null
+        ? l.special_back_body(unbrokenDates(labels.dayMonth(date)))
+        : l.days_off_delete_body(
+            dayOffRangeText(labels, dayOff.start, dayOff.end)),
+    confirm: dayOff == null ? l.special_back_action : l.days_off_delete,
+    delete: () async {
+      try {
+        await (dayOff == null
+            ? repo.deleteSpecialDay(date)
+            : repo.delete(dayOff.id));
+      } catch (e) {
+        // M-19: an unreadable answer may mean it is deleted.
+        if (e is! ApiError && context.mounted) reloadDateExceptions(ref);
+        rethrow;
+      }
+    },
+    goneIsDone: true,
+  );
+  if (done && context.mounted) reloadDateExceptions(ref);
+  return done;
+}
 
 /// Hours of one [date] (FB-10): [DayEditorSheet] in the date mode, then the
 /// conflicts check or the toast. Every save is one request (rule 27).
@@ -67,6 +102,12 @@ Future<void> showSpecialDayEditor(
     initial: schedule.state,
     date: schedule,
     onSave: (day, _) => save(day),
+    onBackToUsual: (context) async {
+      final done = await deleteDateException(context, ref, date, dayOff);
+      // Removing a day off only adds time.
+      if (done) after = (toast: l.saved, check: dayOff == null);
+      return done;
+    },
   );
   final done = after;
   if (done == null || !context.mounted) return;

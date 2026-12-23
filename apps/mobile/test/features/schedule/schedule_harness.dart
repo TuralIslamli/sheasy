@@ -112,6 +112,9 @@ class ScheduleApi {
   (int, Object)? patchError;
   (int, Object)? deleteError;
 
+  /// Holds the `DELETE` of a day off or a special day until completed.
+  Completer<void>? deleteGate;
+
   /// Answer of `PUT` / `DELETE /v1/me/special-days/{date}` instead of a save.
   (int, Object)? specialError;
   int specialDaysStatus = 200;
@@ -164,12 +167,14 @@ class ScheduleApi {
         return (200, d..addAll(Map<String, Object?>.from(o.data as Map)));
       }
       if (o.method == 'DELETE') {
+        await deleteGate?.future;
         if (deleteError != null) return deleteError!;
         daysOff.removeWhere((x) => x['id'] == segs.last);
         return (204, <String, Object>{});
       }
     }
     if (segs.length == 4 && segs[2] == 'special-days') {
+      if (o.method == 'DELETE') await deleteGate?.future;
       if (specialError != null) return specialError!;
       final had = specialDays.any((d) => d['date'] == segs.last);
       _dropSpecial(segs.last, segs.last);
