@@ -19,6 +19,7 @@ import 'package:sheasy/features/calendar/presentation/widgets/month_grid.dart';
 import 'package:sheasy/features/home/presentation/home_screen.dart';
 import 'package:sheasy/features/home/presentation/widgets/today_summary_card.dart';
 
+import '../../core/widgets/visual_check.dart';
 import 'appointments_harness.dart';
 
 class _MemoryCache extends SecureCache {
@@ -191,6 +192,11 @@ void main() {
     Finder cell(String day) => find.descendant(
         of: find.byType(MonthGrid), matching: find.widgetWithText(DayCell, day));
     expect(tester.widget<DayCell>(cell('28')).isFailed, isTrue);
+    // TECH-77 item 3 (dark theme): Tuesday grey, Saturday pale red.
+    Color number(String day) => textColor(
+        tester, find.descendant(of: cell(day), matching: find.text(day)));
+    expect(number('28'), const Color(0xFF99A1AF));
+    expect(number('18'), const Color(0xFFFF6467).withValues(alpha: 0.85));
     expect(tester.widget<DayCell>(cell('22')).isFailed, isFalse);
     expect(find.bySemanticsLabel(RegExp('$failed\\s+28')), findsOneWidget);
     await tester.tap(cell('28'));
@@ -218,6 +224,8 @@ void main() {
     expect(find.text(stale), findsNothing);
     expect(card(tester).dotCounts.keys, contains(DateTime(2026, 4, 28)));
     expect(tester.widget<DayCell>(cell('28')).isFailed, isFalse);
+    expect(number('28'), const Color(0xFFF3F4F6));
+    expect(number('18'), const Color(0xFFFF6467));
     await tester.tap(cell('28'));
     await tester.pumpAndSettle();
     expect(find.text('Nigar'), findsOneWidget);

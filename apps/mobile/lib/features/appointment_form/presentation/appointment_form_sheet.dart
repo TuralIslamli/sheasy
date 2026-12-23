@@ -8,6 +8,7 @@ import 'package:sheasy/core/navigation/main_tab.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/time/baku_time.dart';
+import 'package:sheasy/core/widgets/confirm_dialog.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/core/widgets/time_wheel.dart';
@@ -17,6 +18,9 @@ import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.dart';
 import 'package:sheasy/features/clients/domain/client_format.dart';
+import 'package:sheasy/features/schedule/domain/days_off_models.dart' show addDays;
+import 'package:sheasy/features/schedule/presentation/date_range_picker.dart';
+import 'package:sheasy/features/schedule/presentation/sheet_helpers.dart' show SheetHeader;
 import 'package:sheasy/features/services/domain/service_format.dart';
 import 'package:sheasy/features/services/domain/services_providers.dart';
 import 'package:sheasy/features/services/presentation/widgets/duration_picker.dart';
@@ -265,42 +269,49 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
       } catch (_) {}
     }
     if (!mounted) return false;
-    final t = context.tokens;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: t.bgSurface,
-        title: Text(l.appt_overlap_confirm,
-            style: AppTextStyles.titleSm().copyWith(color: t.textPrimary)),
-        content: body.isEmpty
-            ? null
-            : Text(body, style: AppTextStyles.bodyMd().copyWith(color: t.textSecondary)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(l.back),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-                backgroundColor: t.accentFill, foregroundColor: t.textOnAccent),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(l.appt_save_anyway),
-          ),
-        ],
+      builder: (_) => ConfirmDialog(
+        title: l.appt_overlap_confirm,
+        body: body.isEmpty ? null : body,
+        confirm: l.appt_save_anyway,
+        destructive: false,
       ),
     );
     return ok == true;
   }
 
   Future<void> _pickDate() async {
-    final now = toBaku(widget.now ?? DateTime.now());
-    final today = DateTime(now.year, now.month, now.day);
-    final picked = await showDatePicker(
+    final today = bakuToday(widget.now);
+    final t = context.tokens;
+    final picked = await showModalBottomSheet<DateTime>(
       context: context,
-      initialDate: _day,
-      // API: startsAt within now ± 365 days.
-      firstDate: today.subtract(const Duration(days: 364)),
-      lastDate: today.add(const Duration(days: 364)),
+      isScrollControlled: true,
+      useSafeArea: true,
+      backgroundColor: t.bgSurface,
+      shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          SheetHeader(title: AppLocalizations.of(ctx).appt_date, t: t),
+          Flexible(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(
+                  AppSpace.s5, AppSpace.s2, AppSpace.s5, AppSpace.s5),
+              child: DateRangePicker(
+                today: today,
+                start: _day,
+                end: _day,
+                // API: startsAt within now ± 365 days.
+                minDate: addDays(today, -364),
+                maxDate: addDays(today, 364),
+                onTap: (d) => Navigator.of(ctx).pop(d),
+              ),
+            ),
+          ),
+        ]),
+      ),
     );
     if (picked != null) setState(() => _day = picked);
   }

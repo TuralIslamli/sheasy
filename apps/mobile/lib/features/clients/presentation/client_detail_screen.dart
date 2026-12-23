@@ -314,7 +314,7 @@ class _HistoryRow extends ConsumerWidget {
             Container(
               padding: const EdgeInsets.symmetric(horizontal: AppSpace.s2, vertical: 2),
               decoration: BoxDecoration(
-                color: visual.color.withValues(alpha: 0.18),
+                color: visual.bg,
                 borderRadius: BorderRadius.circular(999),
               ),
               child: Text(visual.label,

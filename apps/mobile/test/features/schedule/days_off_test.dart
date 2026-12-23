@@ -9,6 +9,7 @@ import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
 import 'package:sheasy/features/schedule/presentation/days_off_section.dart';
 
 import '../../core/api/fake_backend.dart';
+import '../../core/widgets/visual_check.dart';
 import '../auth/auth_harness.dart';
 import 'schedule_harness.dart';
 
@@ -310,6 +311,7 @@ void main() {
       await pumpSchedule(tester, api);
       await tapText(tester, '31 dekabr');
       await tapText(tester, 'Sil');
+      expectConfirmDialog(tester);
       await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.text('Geri')));
       await settle(tester, 6);
       expect(api.requests('DELETE', '/v1/me/days-off/d2'), isEmpty);

@@ -98,13 +98,14 @@ class _SlugEditSheetState extends ConsumerState<_SlugEditSheet> {
             Padding(
               padding: const EdgeInsets.only(
                   left: AppSpace.s5, right: AppSpace.s3, top: AppSpace.s2),
-              child: SizedBox(
-                height: 52,
+              child: ConstrainedBox(
+                // Grows with large text.
+                constraints: const BoxConstraints(minHeight: 52),
                 child: Row(children: [
                   Expanded(
                     child: Text(
                       l10n.ob_slug_edit_title,
-                      style: AppTextStyles.titleSm().copyWith(color: t.textPrimary),
+                      style: AppTextStyles.titleLg().copyWith(color: t.textPrimary),
                     ),
                   ),
                   IconButton(

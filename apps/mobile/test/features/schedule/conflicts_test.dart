@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sheasy/core/widgets/confirm_dialog.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
 import 'package:sheasy/features/schedule/presentation/conflict_list_item.dart';
 import 'package:sheasy/features/schedule/presentation/conflicts_banner.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
+import '../../core/widgets/visual_check.dart';
 import '../auth/auth_harness.dart';
 import '../calendar/appointments_harness.dart' show appt;
 import 'schedule_harness.dart';
@@ -118,8 +120,9 @@ void main() {
 
     await tester.tap(find.text('Ləğv et'));
     await settle(tester, 6);
+    expectConfirmDialog(tester);
     await tester.tap(find.descendant(
-        of: find.byType(AlertDialog), matching: find.text('Ləğv et')));
+        of: find.byType(ConfirmDialog), matching: find.text('Ləğv et')));
     await settle(tester, 8);
     expect(appts.first['status'], 'cancelled');
 
@@ -177,7 +180,7 @@ void main() {
     await tester.tap(find.text('Ləğv et'));
     await settle(tester, 6);
     await tester.tap(find.descendant(
-        of: find.byType(AlertDialog), matching: find.text('Ləğv et')));
+        of: find.byType(ConfirmDialog), matching: find.text('Ləğv et')));
     await settle(tester, 8);
     await tester.tapAt(const Offset(195, 8));
     await settle(tester, 10);
