@@ -64,6 +64,7 @@
   "home_share_title": "Share your booking link",
   "home_share_body": "Let clients book themselves via the link — you'll get a notification.",
   "home_share_cta": "Share",
+  "home_activate_cta": "Turn on",
   "later": "Later",
 
   "appt_title": "Appointment",
@@ -297,6 +298,7 @@
   "ob_missing_display_name": "Add your name",
   "ob_missing_contact_phone": "Add your phone number",
   "ob_missing_services": "Add at least 1 service",
+  "ob_missing_services_hidden": "Show at least 1 service in online booking",
   "ob_missing_working_hours": "Set working hours",
   "ob_missing_booking_disabled": "Turn on online booking",
   "ob_push_disabled": "Notifications are off — you won't be alerted about new bookings",

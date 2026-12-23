@@ -31,15 +31,19 @@ class HomeHeader extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 Text(
-                  _greetingFor(now.hour, l10n),
+                  // The comma leads to the name; without one it just dangles.
+                  name.isEmpty
+                      ? _greetingFor(now.hour, l10n).replaceFirst(RegExp(r',$'), '')
+                      : _greetingFor(now.hour, l10n),
                   style: AppTextStyles.greeting()
                       .copyWith(color: context.textSecondary),
                 ),
-                Text(
-                  name,
-                  style: AppTextStyles.nameTitle()
-                      .copyWith(color: context.textPrimary),
-                ),
+                if (name.isNotEmpty)
+                  Text(
+                    name,
+                    style: AppTextStyles.nameTitle()
+                        .copyWith(color: context.textPrimary),
+                  ),
               ],
             ),
           ),
@@ -76,11 +80,14 @@ class _Avatar extends StatelessWidget {
         color: AppColors.avatarPlaceholder,
         shape: BoxShape.circle,
       ),
-      child: Text(
-        initials,
-        style: AppTextStyles.appointmentName()
-            .copyWith(color: AppColors.lightTextPrimary),
-      ),
+      child: initials.isEmpty
+          ? const Icon(LucideIcons.user,
+              size: 20, color: AppColors.lightTextPrimary)
+          : Text(
+              initials,
+              style: AppTextStyles.appointmentName()
+                  .copyWith(color: AppColors.lightTextPrimary),
+            ),
     );
   }
 }

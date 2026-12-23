@@ -8,6 +8,7 @@ import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/core/widgets/unsaved_dialog.dart';
+import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
 import 'package:sheasy/features/services/domain/service_format.dart';
 import 'package:sheasy/features/services/domain/services_providers.dart';
 import 'package:sheasy/features/services/presentation/widgets/duration_picker.dart';
@@ -87,6 +88,7 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
     try {
       await action();
       ref.invalidate(servicesProvider);
+      reloadReadiness(ref);
       if (mounted) Navigator.of(context).pop();
     } catch (error) {
       if (!mounted) return;

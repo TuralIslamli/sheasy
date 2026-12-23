@@ -11,10 +11,14 @@ class ShareBookingBanner extends StatelessWidget {
   final VoidCallback onLater;
   final VoidCallback? onShare;
 
+  /// False while the booking page does not work yet: the card asks to turn it on.
+  final bool ready;
+
   const ShareBookingBanner({
     super.key,
     required this.onLater,
     this.onShare,
+    this.ready = true,
   });
 
   @override
@@ -36,7 +40,7 @@ class ShareBookingBanner extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  l10n.home_share_title,
+                  ready ? l10n.home_share_title : l10n.ob_readiness_title,
                   style: AppTextStyles.cardLabel()
                       .copyWith(color: context.textPrimary),
                 ),
@@ -62,7 +66,7 @@ class ShareBookingBanner extends StatelessWidget {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
-                    l10n.home_share_cta,
+                    ready ? l10n.home_share_cta : l10n.home_activate_cta,
                     style: AppTextStyles.buttonLabel()
                         .copyWith(color: AppColors.white),
                   ),
