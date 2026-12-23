@@ -64,7 +64,7 @@ void main() {
     expect(inRow('İş saatları'), findsOneWidget);
     await select(t, 24);
     expect(inRow('10:00\u00a0–\u2060\u00a017:00 · fasilə 13:00\u00a0–\u2060\u00a015:00'), findsOneWidget);
-    expect(inRow('Bu gün üçün xüsusi saatlar'), findsOneWidget);
+    expect(inRow('Bu tarix üçün xüsusi saatlar'), findsOneWidget);
     await select(t, 25);
     expect(inRow('10:00\u00a0–\u2060\u00a019:00 · fasilə 13:00\u00a0–\u2060\u00a014:00'), findsOneWidget);
     for (final closed in [26, 27]) {

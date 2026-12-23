@@ -360,7 +360,7 @@ CREATE INDEX special_day_breaks_by_day ON special_day_breaks (business_id, local
 | `special_list_closed` | Bütün gün bağlı | Закрыто весь день | Closed all day |
 | `special_usual` | Adi qrafik ({weekday}): {hours} | Обычный график ({weekday}): {hours} | Usual schedule ({weekday}): {hours} |
 | `special_only_this_date` | Yalnız bu tarix üçün. Həftəlik qrafik dəyişmir | Только на эту дату. Недельный график не меняется | This date only. Your weekly schedule stays the same |
-| `special_custom_hours` | Bu gün üçün xüsusi saatlar | Особые часы на этот день | Custom hours for this day |
+| `special_custom_hours` | Bu tarix üçün xüsusi saatlar | Особые часы на этот день | Custom hours for this day |
 | `special_change` | Dəyiş | Изменить | Change |
 | `special_back_to_usual` | Adi qrafikə qaytar | Вернуть обычный график | Back to usual schedule |
 | `special_back_confirm` (Nigar) | Adi qrafikə qaytarılsın? | Вернуть обычный график? | Return to the usual schedule? |

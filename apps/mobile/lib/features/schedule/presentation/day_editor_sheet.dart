@@ -506,10 +506,6 @@ class _SwitchRow extends StatelessWidget {
             Switch(
               value: value,
               onChanged: onChanged,
-              activeThumbColor: t.textOnAccent,
-              activeTrackColor: t.accentFill,
-              inactiveThumbColor: t.textOnAccent,
-              inactiveTrackColor: t.borderStrong,
             ),
           ]),
         ),

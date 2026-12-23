@@ -219,10 +219,6 @@ class _VisibilityCard extends StatelessWidget {
                   child: Switch(
                     value: on,
                     onChanged: (_) {},
-                    activeThumbColor: t.textOnAccent,
-                    activeTrackColor: t.accentFill,
-                    inactiveThumbColor: t.textOnAccent,
-                    inactiveTrackColor: t.borderStrong,
                   ),
                 ),
               ),

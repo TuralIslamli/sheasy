@@ -376,7 +376,8 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
                       child: Text(l.email_change_no_access(supportEmail),
                           style: AppTextStyles.bodySm().copyWith(
                               color: t.textAccent,
-                              decoration: TextDecoration.underline)),
+                              decoration: TextDecoration.underline,
+                              decorationColor: t.textAccent)),
                     ),
                   ),
                 ],

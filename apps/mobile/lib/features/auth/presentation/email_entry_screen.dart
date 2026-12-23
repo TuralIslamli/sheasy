@@ -243,7 +243,7 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
                       decoration: InputDecoration(
                         hintText: exampleEmail,
                         hintStyle: AppTextStyles.bodyMd()
-                            .copyWith(color: t.textTertiary),
+                            .copyWith(color: t.textSecondary),
                         filled: true,
                         fillColor: t.bgSurface,
                         constraints: const BoxConstraints(
