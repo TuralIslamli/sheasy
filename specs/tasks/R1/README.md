@@ -1,6 +1,6 @@
 # Release 1 — task breakdown
 
-Source spec: `specs/release-1.md` · API: `specs/api.openapi.yaml` 0.9.1 · Data: `specs/data-models.md` · Push: `specs/push-matrix.md` · Security: `docs/SECURITY.md`
+Source spec: `specs/release-1.md` · API: `specs/api.openapi.yaml` 0.9.2 · Data: `specs/data-models.md` · Push: `specs/push-matrix.md` · Security: `docs/SECURITY.md`
 Author: Sergei · Created 2026-11-28 · Updated 2026-11-29 (D-43…D-48, D-56…D-60; security review F-01…F-14; Tural Q-64/65/66) · **32 tasks** (+ FB-02, 18.12.2026) (18 backend, 1 web, 13 mobile)
 
 Complexity: **S** ≤ 1 day · **M** 2–3 days · **L** 4–6 days (agent-days, estimate; midpoints S = 1, M = 2.5, L = 5 used for the path below). Every junior task is reviewed by the senior of the same direction. Tasks marked with Leyla need security review before merge.
@@ -99,6 +99,14 @@ Recommended Rufat order: TECH-01 → PROFILE-06 → AUTH-01 → AUTH-02 → PROF
 | [UI-30](UI-30-mobile-settings-account.md) | Settings: profile (+ phone), email + three-step change, language sync, legal links, logout, log out on all devices, delete account by code or Apple (wipe cache) | Yuri | L | UI-20, UI-21 (code input), PROFILE-01/04, AUTH-03, AUTH-04, **updated settings prototype (Aleksandra)** | yes |
 | [UI-31](UI-31-mobile-days-off-and-conflicts.md) | Days off, vacations, conflicts sheet, calendar day-off marks | Yuri | M | UI-24, UI-25, PROFILE-05, prototype `schedule/` | — |
 | [UI-32](UI-32-mobile-call-and-whatsapp.md) | **New.** «Zəng et» / «Mesaj» (WhatsApp + reminder text) on cards and in the detail | Yuri | S | UI-25, **updated card prototype (Aleksandra, D-60)** | — |
+
+## Added on 2026-12-23
+
+Not counted in the 32 tasks above and not on the critical path.
+
+| ID | Task | Owner | Size | Depends on | Leyla |
+|---|---|---|---|---|---|
+| [CLIENT-02](CLIENT-02-delete-client.md) | Delete a client: personal data erased, appointments and amounts stay (`client: null`), migration V10, OpenAPI 0.9.2 (D-211, D-219). Server and app done, review in progress | Rufat (server), Ivan (app) | L | CLIENT-01, TECH-56, TECH-77 | yes |
 
 ## Order and critical path
 

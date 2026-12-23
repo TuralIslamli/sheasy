@@ -45,7 +45,10 @@ class ContactActions extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final phone = appointment.clientPhone;
-    if (phone == null || phone.isEmpty) return const SizedBox.shrink();
+    final name = appointment.clientName;
+    if (phone == null || phone.isEmpty || name == null) {
+      return const SizedBox.shrink();
+    }
     final l = AppLocalizations.of(context);
     final locale = Localizations.localeOf(context).languageCode;
     // Watched so the name is loaded by tap time; select: a card rebuilds only
@@ -59,7 +62,7 @@ class ContactActions extends ConsumerWidget {
           final text = appointment.status == AppointmentStatus.scheduled
               ? ReminderText.build(
                   locale: locale,
-                  clientName: appointment.clientName,
+                  clientName: name,
                   serviceName: appointment.serviceName,
                   startsAt: appointment.startsAt,
                   masterName: master,
@@ -83,7 +86,6 @@ class ContactActions extends ConsumerWidget {
         onTap: message
       ),
     ];
-    final name = appointment.clientName;
     return layout == ContactActionsLayout.icons
         ? Row(mainAxisSize: MainAxisSize.min, children: [
             for (final (i, it) in items.indexed) ...[

@@ -61,6 +61,7 @@ FakeBackend api({
   bool clientsFail = false,
   (int, Object)? saveReply,
   bool offline = false,
+  String? otherClient = 'Səbinə Quliyeva',
 }) {
   var overlap = overlapOnce;
   final list = [...services, ...more];
@@ -82,7 +83,7 @@ FakeBackend api({
             id: 'other',
             startsAt: '2026-12-02T06:00:00Z',
             endsAt: '2026-12-02T06:45:00Z',
-            clientName: 'Səbinə Quliyeva')
+            clientName: otherClient)
       );
     }
     if (o.method == 'GET' && path == '/v1/appointments') return (200, {'items': <Object>[]});
@@ -1332,6 +1333,114 @@ void main() {
         await drain(tester);
       });
     }
+  });
+
+  group('CLIENT-02', () {
+    Appointment orphan() => Appointment.fromApi(models.Appointment.fromJson(appt(
+        id: 'a1',
+        startsAt: '2026-12-03T08:00:00Z',
+        endsAt: '2026-12-03T08:45:00Z',
+        clientName: null)));
+    final notes = find.descendant(
+        of: find.byWidgetPredicate((w) => w is LabeledTextField && w.maxLines == 4),
+        matching: find.byType(TextField));
+    final picker = find.byType(ClientPicker);
+
+    testWidgets('M10: the client field is empty; ✕ closes without a question',
+        (tester) async {
+      await pumpForm(tester, api(), appointment: orphan());
+      expect(find.text('Qeydi redaktə et'), findsOneWidget);
+      expect(tester.widget<ClientPicker>(picker).value, isNull);
+      expect(find.text('Silinmiş müştəri'), findsNothing);
+      await tap(tester, find.byTooltip('Bağla'));
+      expect(find.text('Dəyişikliklər saxlanılmasın?'), findsNothing);
+      expect(find.byType(AppointmentFormSheet), findsNothing);
+      await drain(tester);
+    });
+
+    testWidgets('M10: only the note → PATCH exactly {notes}', (tester) async {
+      final fake = api();
+      await pumpForm(tester, fake, appointment: orphan());
+      await tester.ensureVisible(notes);
+      await tester.enterText(notes, 'yeni');
+      await settle(tester, 2);
+      await tap(tester, find.text('Saxla'));
+      expect(sent(fake, 'PATCH'), [
+        {'notes': 'yeni'}
+      ]);
+      expect(find.text('Müştəri seçin'), findsNothing);
+      expect(find.byType(AppointmentFormSheet), findsNothing);
+      await drain(tester);
+    });
+
+    testWidgets('M10: a client is chosen → {clientId}; removed again → optional',
+        (tester) async {
+      final fake = api();
+      await pumpForm(tester, fake, appointment: orphan());
+      await pickLeyla(tester);
+      await removeClient(tester);
+      await tester.ensureVisible(notes);
+      await tester.enterText(notes, 'x');
+      await settle(tester, 2);
+      await tester.enterText(notes, '');
+      await settle(tester, 2);
+      await pickLeyla(tester);
+      await tap(tester, find.text('Saxla'));
+      expect(sent(fake, 'PATCH'), [
+        {'clientId': 'c1'}
+      ]);
+      await drain(tester);
+    });
+
+    testWidgets('a new client can be created there', (tester) async {
+      final fake = api();
+      await pumpForm(tester, fake, appointment: orphan());
+      await newClient(tester, 'Aysel');
+      await tap(tester, find.text('Saxla'));
+      expect(sent(fake, 'PATCH'), [
+        {
+          'client': {'name': 'Aysel'}
+        }
+      ]);
+      await drain(tester);
+    });
+
+    testWidgets('M10: a client removed by ✕ is still required', (tester) async {
+      final fake = api();
+      await pumpEdit(tester, fake);
+      await tap(tester, find.text('Saxla'));
+      expect(find.text('Müştəri seçin'), findsOneWidget);
+      expect(sent(fake, 'PATCH'), isEmpty);
+      await drain(tester);
+    });
+
+    testWidgets('M9: the overlapping appointment has no client', (tester) async {
+      final fake = api(overlapOnce: true, otherClient: null);
+      await pumpForm(tester, fake);
+      await pickLeyla(tester);
+      await tap(tester, find.text('Manikür'));
+      await tap(tester, find.text('Saxla'));
+      expect(find.text('10:00 – 10:45 · Silinmiş müştəri · Manikür'), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('after CLIENT_NOT_FOUND the search starts anew', (tester) async {
+      final fake = api(saveReply: (404, err('CLIENT_NOT_FOUND')));
+      await pumpForm(tester, fake);
+      await pickLeyla(tester);
+      await tap(tester, find.text('Manikür'));
+      await tap(tester, find.text('Saxla'));
+      expect(find.text('Bu müştəri silinib. Başqasını seçin'), findsOneWidget);
+      expect(find.text('Leyla Məmmədova'), findsNothing);
+      expect(
+          tester
+              .widget<TextField>(
+                  find.descendant(of: picker, matching: find.byType(TextField)))
+              .controller!
+              .text,
+          '');
+      await drain(tester);
+    });
   });
 
   group('TECH-73 service name', () {

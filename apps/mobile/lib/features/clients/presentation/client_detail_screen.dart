@@ -7,6 +7,7 @@ import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/time/baku_time.dart';
+import 'package:sheasy/core/widgets/confirm_dialog.dart';
 import 'package:sheasy/core/widgets/state_message.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
@@ -28,6 +29,25 @@ class ClientDetailScreen extends ConsumerWidget {
   const ClientDetailScreen({super.key, required this.clientId});
 
   final String clientId;
+
+  Future<void> _delete(BuildContext context, WidgetRef ref) async {
+    final deleted = await showDialog<bool>(
+      context: context,
+      barrierLabel: AppLocalizations.of(context).close,
+      builder: (_) => _DeleteDialog(clientId: clientId),
+    );
+    if (deleted != true || !context.mounted) return;
+    if (ref.exists(clientsListProvider)) {
+      ref.read(clientsListProvider.notifier).remove(clientId);
+    }
+    // Not invalidateAppointmentData: this card is on screen while it closes and
+    // would ask for the deleted client again.
+    ref
+      ..invalidate(clientsListProvider)
+      ..invalidate(appointmentsProvider)
+      ..invalidate(cachedDaysProvider);
+    Navigator.of(context).pop();
+  }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -78,7 +98,7 @@ class ClientDetailScreen extends ConsumerWidget {
                       child: Text(l.retry)),
                 ]),
               ),
-              data: (c) => _Body(client: c),
+              data: (c) => _Body(client: c, onDelete: () => _delete(context, ref)),
             ),
           ),
         ]),
@@ -87,10 +107,70 @@ class ClientDetailScreen extends ConsumerWidget {
   }
 }
 
+/// Asks, deletes and shows why it could not; pops true when the client is gone.
+class _DeleteDialog extends ConsumerStatefulWidget {
+  const _DeleteDialog({required this.clientId});
+
+  final String clientId;
+
+  @override
+  ConsumerState<_DeleteDialog> createState() => _DeleteDialogState();
+}
+
+class _DeleteDialogState extends ConsumerState<_DeleteDialog> {
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _run() async {
+    if (_busy) return; // two taps in one frame
+    final l = AppLocalizations.of(context);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final appointments = ref.read(appointmentsRepositoryProvider);
+    try {
+      await ref.read(clientsRepositoryProvider).delete(widget.clientId);
+      await appointments.clearCache();
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (e) {
+      if (!mounted) return;
+      if (e is ApiError && e.code == 'CLIENT_HAS_APPOINTMENTS') {
+        // The card under the dialog shows «Növbəti qeyd».
+        ref
+          ..invalidate(clientProvider(widget.clientId))
+          ..invalidate(clientHistoryProvider(widget.clientId));
+      }
+      setState(() {
+        _busy = false;
+        _error = switch (e) {
+          ApiError(isOffline: true) => l.err_network,
+          ApiError() => apiErrorText(l, e.messageKey),
+          _ => l.error_generic,
+        };
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return ConfirmDialog(
+      title: l.client_delete_confirm,
+      body: l.client_delete_body,
+      confirm: l.delete,
+      busy: _busy,
+      error: _error,
+      onConfirm: _run,
+    );
+  }
+}
+
 class _Body extends ConsumerWidget {
-  const _Body({required this.client});
+  const _Body({required this.client, required this.onDelete});
 
   final api.Client client;
+  final VoidCallback onDelete;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -257,6 +337,17 @@ class _Body extends ConsumerWidget {
                     ]),
                   ),
                 ]),
+        ),
+        const SizedBox(height: AppSpace.s5),
+        TextButton.icon(
+          style: TextButton.styleFrom(
+            foregroundColor: t.statusError,
+            minimumSize: const Size(0, AppSize.touchTargetMin),
+            padding: EdgeInsets.zero,
+          ),
+          onPressed: onDelete,
+          icon: const Icon(LucideIcons.trash2, size: AppSize.iconMd),
+          label: Text(l.client_delete, style: AppTextStyles.buttonTitle()),
         ),
       ]),
     );

@@ -42,6 +42,15 @@ class ClientsListNotifier extends AutoDisposeAsyncNotifier<ClientsList> {
     return ClientsList(page.items, page.totalItems);
   }
 
+  /// A deleted client leaves at once, not when the reload arrives.
+  void remove(String id) {
+    final cur = state.valueOrNull;
+    if (cur == null) return;
+    final left = [for (final c in cur.items) if (c.id != id) c];
+    state = AsyncData(ClientsList(
+        left, cur.totalItems - (cur.items.length - left.length)));
+  }
+
   Future<void> loadMore() async {
     final cur = state.valueOrNull;
     if (cur == null || cur.loadingMore || !cur.hasMore) return;

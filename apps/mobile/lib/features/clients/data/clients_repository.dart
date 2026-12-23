@@ -3,7 +3,7 @@ import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/api/api_models.dart' as api;
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 
-/// `GET /v1/clients`, `GET/PATCH /v1/clients/{id}`,
+/// `GET /v1/clients`, `GET/PATCH/DELETE /v1/clients/{id}`,
 /// `GET /v1/clients/{id}/appointments` (OpenAPI 0.5.0).
 ///
 /// Nothing is cached on disk: the first page is cheap and client data is PII
@@ -36,6 +36,16 @@ class ClientsRepository {
             await _dio.patch<Map<String, dynamic>>('/v1/clients/$id', data: body);
         return api.Client.fromJson(r.data!);
       });
+
+  /// `NOT_FOUND` is a success: deleted on another phone, or the first answer
+  /// got lost (CLIENT-02 rule 22).
+  Future<void> delete(String id) async {
+    try {
+      await _call(() => _dio.delete<void>('/v1/clients/$id'));
+    } on ApiError catch (e) {
+      if (e.code != 'NOT_FOUND') rethrow;
+    }
+  }
 
   /// Newest first. shortcut: one page of 100 (API maximum), no «load more»
   /// for the history; add paging if a client can have more than 100 visits.

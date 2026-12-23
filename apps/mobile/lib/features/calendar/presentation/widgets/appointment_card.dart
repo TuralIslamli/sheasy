@@ -27,6 +27,7 @@ class AppointmentCard extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final visual =
         AppointmentStatusVisual.of(context, appointment.status, l10n);
+    final name = appointment.clientName;
     final hasPhone =
         appointment.clientPhone != null && appointment.clientPhone!.isNotEmpty;
 
@@ -59,14 +60,18 @@ class AppointmentCard extends StatelessWidget {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _Avatar(initials: appointment.initials),
+                      ExcludeSemantics(
+                        excluding: name == null, // «?» says nothing
+                        child: _Avatar(initials: appointment.initials),
+                      ),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             _TitleRow(
-                              name: appointment.clientName,
+                              name: name ?? l10n.client_deleted,
+                              deleted: name == null,
                               price: formatMoney(appointment.priceAmount),
                             ),
                             Padding(
@@ -135,9 +140,11 @@ class _Avatar extends StatelessWidget {
 
 class _TitleRow extends StatelessWidget {
   final String name;
+  final bool deleted;
   final String price;
 
-  const _TitleRow({required this.name, required this.price});
+  const _TitleRow(
+      {required this.name, required this.deleted, required this.price});
 
   @override
   Widget build(BuildContext context) {
@@ -149,8 +156,8 @@ class _TitleRow extends StatelessWidget {
             name,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: AppTextStyles.appointmentName()
-                .copyWith(color: context.textPrimary),
+            style: AppTextStyles.appointmentName().copyWith(
+                color: deleted ? context.textSecondary : context.textPrimary),
           ),
         ),
         const SizedBox(width: 8),

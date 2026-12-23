@@ -80,6 +80,9 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
   _Open _open = _Open.none;
   bool _showErrors = false;
 
+  /// Bumped to start the client search anew.
+  int _pickerRun = 0;
+
   /// The price field was left: an empty one is shown as an error from now on.
   bool _priceLeft = false;
   bool _busy = false;
@@ -107,8 +110,10 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
       _time = ((now.hour * 60 + now.minute + 4) ~/ 5 * 5).clamp(0, 23 * 60 + 55);
       return;
     }
-    _client = ExistingClient(
-        ClientRef(id: a.clientId, name: a.clientName, phoneNumber: a.clientPhone));
+    if ((a.clientId, a.clientName) case (final id?, final name?)) {
+      _client =
+          ExistingClient(ClientRef(id: id, name: name, phoneNumber: a.clientPhone));
+    }
     _serviceId = a.serviceId;
     _custom = a.serviceId == null;
     _serviceName.text = a.serviceName;
@@ -131,8 +136,11 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
   bool get _clientOk => switch (_client) {
         ExistingClient() => true,
         final NewClient c => c.isValid,
-        null => false,
+        null => _clientOptional,
       };
+
+  /// The client of this appointment was deleted: it can stay without one.
+  bool get _clientOptional => _orig != null && _orig?.clientId == null;
   bool get _serviceOk =>
       _custom ? _serviceName.text.trim().isNotEmpty : _serviceId != null;
   String? get _priceApi => parseMoneyInput(_price.text);
@@ -159,9 +167,9 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
       (!_showErrors || (_clientOk && _serviceOk));
   bool get _dirty => switch (_orig) {
         null => !_isEmpty || _notes.text.trim().isNotEmpty,
-        // A cleared price is not in the body, but it is unsaved input.
+        // A cleared price or client is not in the body, but it is unsaved input.
         final a =>
-          _client is! ExistingClient || _priceEmpty || _patchBody(a).isNotEmpty,
+          !_clientOk || _priceEmpty || _patchBody(a).isNotEmpty,
       };
 
   void _clearField(String field) {
@@ -279,6 +287,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
             _serviceId = null;
           } else {
             _client = null;
+            _pickerRun++; // its results still have the deleted client
           }
           _fieldErrors = {gone: 'not_found'};
           _failure = null;
@@ -318,7 +327,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
       try {
         final other =
             await ref.read(appointmentsRepositoryProvider).get('${c['id']}');
-        body = '${other.timeLabel} · ${other.clientName} · ${other.serviceName}';
+        body = '${other.timeLabel} · ${other.clientName ?? l.client_deleted} · ${other.serviceName}';
       } catch (_) {}
     }
     if (!mounted) return false;
@@ -425,11 +434,12 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
               head(l.appt_client),
               const SizedBox(height: AppSpace.s2),
               ClientPicker(
+                key: ValueKey(_pickerRun),
                 value: _client,
                 enabled: !_busy,
                 error: _fieldErrors.containsKey('clientId')
                     ? l.err_client_gone
-                    : _showErrors && client == null
+                    : _showErrors && client == null && !_clientOptional
                         ? l.err_appt_client
                         : null,
                 nameError: serverName != null

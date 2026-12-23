@@ -39,8 +39,10 @@ enum AppointmentSource {
 /// Asia/Baku via [startBaku] / [endBaku] (business rule 4).
 class Appointment {
   final String id;
-  final String clientId;
-  final String clientName;
+  /// [clientId] and [clientName] are null together: the client was deleted
+  /// (CLIENT-02). Shown as `client_deleted`.
+  final String? clientId;
+  final String? clientName;
   final String? clientPhone;
   final String? serviceId;
   final String serviceName;
@@ -76,9 +78,9 @@ class Appointment {
 
   factory Appointment.fromApi(api.Appointment a) => Appointment(
         id: a.id,
-        clientId: a.client.id,
-        clientName: a.client.name,
-        clientPhone: a.client.phoneNumber,
+        clientId: a.client?.id,
+        clientName: a.client?.name,
+        clientPhone: a.client?.phoneNumber,
         serviceId: a.serviceId,
         serviceName: a.serviceName,
         durationMinutes: a.durationMinutes,
@@ -110,9 +112,9 @@ class Appointment {
   /// (used to gate «Tamamlandı» / «Gəlmədi», business rule for scheduled).
   bool hasStarted(DateTime now) => !startsAt.isAfter(now);
 
-  /// Up to two uppercase initials for the avatar fallback.
+  /// Up to two uppercase initials for the avatar; «?» without a client.
   String get initials {
-    final s = initialsOf(clientName);
+    final s = initialsOf(clientName ?? '');
     return s.isEmpty ? '?' : s;
   }
 }

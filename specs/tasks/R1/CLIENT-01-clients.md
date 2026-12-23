@@ -68,4 +68,4 @@ Appointment with `client {name:"Leyla", phoneNumber:"+994551112233"}` → client
 AUTH-01, PROFILE-06. Used by APPT-01, BOOKING-02.
 
 ### 🚫 Out of Scope
-Manual client creation without an appointment; delete; merge; import from contacts; tags.
+Manual client creation without an appointment; delete (CLIENT-02, `CLIENT-02-delete-client.md`); merge; import from contacts; tags.

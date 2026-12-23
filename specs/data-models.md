@@ -2,7 +2,7 @@
 
 Status: R1 (Release 1), draft for review · Updated 2026-12-22 by Sergei (FB-10 special hours on a date: §6.4 `special_days`, §6.5 `special_day_breaks` (D-152); FB-11 `businesses.address` / `address_visibility`; earlier the same day SUP-DOC: §11b `support_actions`; DOC-02: composite FKs `appointments → clients / services` and `UNIQUE (business_id, id)` as built in APPT-01); earlier 2026-11-29 (security review F-01…F-14: Redis keys §14, Apple token format §2; D-56 email / Google / Apple sign-in, D-59 business workspace, entitlements, events; earlier: D-43 schedule, D-45 no limits, D-46 deletion, D-48 security)
 Database: PostgreSQL 16 (ADR-0002), migrations with Flyway. Ephemeral state: Redis (ADR-0004).
-Scope: `specs/release-1.md` and the acceptance follow-ups `specs/tasks/FB-10…FB-15`. API contract: `specs/api.openapi.yaml` 0.9.1.
+Scope: `specs/release-1.md` and the acceptance follow-ups `specs/tasks/FB-10…FB-15`. API contract: `specs/api.openapi.yaml` 0.9.2.
 Migration: `apps/backend/src/main/resources/db/migration/V1__baseline.sql` is merged but has not been applied to any shared database; it is rewritten to this document by task PROFILE-06 (§14 lists every change). Since FB-05 (2026-12-18) `V1` is applied on the stakeholder's test machine, so every later schema change is a new migration: `V2__services_public_visible.sql` (§7).
 
 ## Conventions
@@ -36,7 +36,7 @@ erDiagram
   businesses ||--o{ services : offers
   businesses ||--o{ clients : owns
   businesses ||--o{ appointments : owns
-  clients ||--o{ appointments : books
+  clients |o--o{ appointments : "books (none after client deletion)"
   services |o--o{ appointments : "snapshot source"
   appointments ||--o| online_bookings : "if source=online"
   businesses ||--o{ business_entitlements : "features (R1: none)"
@@ -251,6 +251,8 @@ A person in one business's book. Created only through appointments (manual or on
 Indexes: `UNIQUE (business_id, phone_number) WHERE phone_number IS NOT NULL`; `(business_id, last_activity_at DESC)`.
 Constraint `clients_business_id_uq UNIQUE (business_id, id)`: target of the composite FK `appointments (business_id, client_id)` (§9; Leyla F-3 of the CLIENT-01 review). No `pg_trgm` in R1 (D-51); name search is `az_fold(name) LIKE az_fold(pattern)` (D-70, see §7) without index, acceptable for ≤ 1 000 clients per business. Name order (tie-break) uses the ICU collation `az` (Azerbaijani alphabet), not byte order (TECH-07).
 
+Deletion (CLIENT-02, `DELETE /v1/clients/{clientId}`): the row is deleted, there is no soft delete. In the same transaction the client's appointments get `client_id`, `booked_name` and `notes` = `NULL`, and `client_phone_hash` of the matching `online_bookings` becomes `NULL`. Refused while the client has a `scheduled` appointment with `starts_at > now()`.
+
 Derived (computed by query, not stored): `visits_count`, `last_visit_at`, `next_appointment_at`, `total_spent_amount` — see release-1 §6.11.
 
 ## 9. `appointments`
@@ -259,7 +261,7 @@ Derived (computed by query, not stored): `visits_count`, `last_visit_at`, `next_
 |---|---|---|---|---|
 | `id` | uuid | no | | PK; also the public `bookingId` |
 | `business_id` | uuid | no | | FK → `businesses.id` ON DELETE CASCADE |
-| `client_id` | uuid | no | | composite FK `appointments_client_fk (business_id, client_id)` → `clients (business_id, id)` ON DELETE CASCADE |
+| `client_id` | uuid | yes | | composite FK `appointments_client_fk (business_id, client_id)` → `clients (business_id, id)` ON DELETE SET NULL (`client_id`) — only `client_id` becomes `NULL`, `business_id` stays. `NULL` = the client was deleted (CLIENT-02); every new appointment has a client |
 | `service_id` | uuid | yes | | composite FK `appointments_service_fk (business_id, service_id)` → `services (business_id, id)` ON DELETE SET NULL (`service_id`) — only `service_id` becomes `NULL`, `business_id` stays (PostgreSQL ≥ 15 column list); a custom service on create is saved to `services` and linked (FB-05); `NULL` when it was not saved (duration outside 15–480) or after PATCH `serviceId: null`. Services are soft-deleted in R1 (§7), so in practice no service row is removed while its appointments exist |
 | `service_name` | varchar(60) | no | | snapshot |
 | `duration_minutes` | smallint | no | | snapshot; `CHECK (duration_minutes BETWEEN 5 AND 720 AND duration_minutes % 5 = 0)` |
@@ -269,7 +271,7 @@ Derived (computed by query, not stored): `visits_count`, `last_visit_at`, `next_
 | `ends_at` | timestamptz | no | | `CHECK (ends_at = starts_at + make_interval(mins => duration_minutes))` |
 | `status` | varchar(16) | no | `'scheduled'` | `CHECK (status IN ('scheduled','completed','cancelled','no_show'))` |
 | `source` | varchar(8) | no | | `CHECK (source IN ('manual','online'))`; immutable |
-| `booked_name` | varchar(60) | yes | | online only, when entered name ≠ client name |
+| `booked_name` | varchar(60) | yes | | online only, when entered name ≠ client name; `NULL` after the client is deleted (CLIENT-02) |
 | `notes` | varchar(500) | yes | | never logged, never in push |
 | `status_changed_at` | timestamptz | yes | | |
 | `cancelled_at` | timestamptz | yes | | set when status → cancelled |
@@ -293,7 +295,7 @@ Metadata of appointments created through the public page (1:1 with `appointments
 |---|---|---|---|---|
 | `appointment_id` | uuid | no | | PK, FK → `appointments.id` ON DELETE CASCADE |
 | `business_id` | uuid | no | | FK → `businesses.id` ON DELETE CASCADE |
-| `client_phone_hash` | varchar(64) | no | | HMAC-SHA256(`HMAC_SECRET`, E.164 phone), 64 hex chars; for limits L1 (per business) and L2 (all businesses). Raw phone is **not** stored here (D-48) |
+| `client_phone_hash` | varchar(64) | yes | | HMAC-SHA256(`HMAC_SECRET`, E.164 phone), 64 hex chars; for limits L1 (per business) and L2 (all businesses). Raw phone is **not** stored here (D-48) |
 | `ip_hash` | varchar(64) | yes | | HMAC-SHA256(ip, secret), nulled after 90 days; used by L7 |
 | `device_hash` | varchar(64) | yes | | HMAC-SHA256(X-Device-Id, secret), nulled after 90 days |
 | `locale` | varchar(2) | no | | page language |
@@ -304,7 +306,7 @@ Metadata of appointments created through the public page (1:1 with `appointments
 Indexes: `(client_phone_hash, created_at)`; `(business_id, client_phone_hash)`; `(device_hash, created_at)`; `(business_id, ip_hash, created_at)`; `(business_id, created_at)`.
 Retention job (daily): `UPDATE online_bookings SET ip_hash = NULL, device_hash = NULL WHERE created_at < now() - interval '90 days'`.
 
-Limit queries (release-1 §6.13): L1 = rows with `business_id`, `client_phone_hash` joined to `appointments` with `status = 'scheduled' AND starts_at > now()`; L2 = rows with `client_phone_hash` and `created_at > now() - 24 h`; L3 = by `device_hash`; L5 = by `business_id`; L7 = by `(business_id, ip_hash)` and `created_at > now() - 24 h`. `client_phone_hash` is kept for the life of the row; it is a pseudonym, not reversible without `HMAC_SECRET`.
+Limit queries (release-1 §6.13): L1 = rows with `business_id`, `client_phone_hash` joined to `appointments` with `status = 'scheduled' AND starts_at > now()`; L2 = rows with `client_phone_hash` and `created_at > now() - 24 h`; L3 = by `device_hash`; L5 = by `business_id`; L7 = by `(business_id, ip_hash)` and `created_at > now() - 24 h`. `client_phone_hash` is kept for the life of the row or until the client is deleted (CLIENT-02, then `NULL`); it is a pseudonym, not reversible without `HMAC_SECRET`.
 
 ## 11. `devices`
 
@@ -412,6 +414,7 @@ Catalog R1 (`schema_version = 1`):
 | `day_off.created` | day off created | day off id | `{days: int}` | PROFILE-05 |
 | `special_day.saved` | `PUT /v1/me/special-days/{date}` (create or replace); no date, no times in the properties | — | `{breaks: int}` | FB-10 |
 | `service.created` | service created | service id | `{durationMinutes: int, priceAmount: "30.00"}` | SERVICE-01 |
+| `client.deleted` | client deleted by the master | client id (the row no longer exists) | `{}` | CLIENT-02 |
 | `appointment.created` | manual appointment created | appointment id | `{source: manual, durationMinutes: int}` | APPT-01 |
 | `appointment.status_changed` | status change | appointment id | `{from: status, to: status, source: manual\|online}` | APPT-01 |
 | `booking.created` | online booking created | appointment id | `{source: online, durationMinutes: int, leadTimeMinutes: int}` | BOOKING-02 |
@@ -491,3 +494,4 @@ Code already in `main` that depends on the old schema (AUTH-00) and must follow 
 | 2026-12-22 | New `email_change_log` (§11a, migration V5): HMAC of the old and new address per change of email, kept 90 days | Support runbook SUP-T7, SUP-T8 |
 | 2026-12-22 | New `support_actions` (§11b, migration V7, PR #177): audit of support commands, no FK on `user_id`, no PII, kept 730 days | SUP-T9, `specs/support-tools.md` §5; SUP-DOC |
 | 2026-12-22 | New `special_days` (§6.4) and `special_day_breaks` (§6.5); event `special_day.saved`; `businesses.address` / `address_visibility`. New migrations, numbers assigned at merge | Tural at the R1 acceptance 22.12.2026: FB-10 (D-136, D-152), FB-11 (D-137, D-138) |
+| 2026-12-23 | Client deletion: `appointments.client_id` nullable, FK `appointments_client_fk` CASCADE → SET NULL (`client_id`); `online_bookings.client_phone_hash` nullable; event `client.deleted`. New migration, number assigned at merge | CLIENT-02 (D-209, Q-87) |

@@ -7,6 +7,8 @@ import 'package:flutter/services.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 import 'package:hive/hive.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/widgets/confirm_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sheasy/core/navigation/main_shell.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
@@ -56,6 +58,30 @@ Map<String, Object?> client(String id, String name,
       'updatedAt': '2026-11-26T08:00:00Z',
     };
 
+/// The encrypted disk cache kept in memory.
+class _MemoryCache extends SecureCache {
+  final data = <dynamic, Object?>{};
+  @override
+  Future<Box<T>> open<T>(String name) async => _MapBox<T>(data);
+}
+
+class _MapBox<T> implements Box<T> {
+  _MapBox(this._data);
+  final Map<dynamic, Object?> _data;
+  @override
+  T? get(dynamic key, {T? defaultValue}) => _data[key] as T? ?? defaultValue;
+  @override
+  Future<void> putAll(Map<dynamic, T> entries) async => _data.addAll(entries);
+  @override
+  Future<int> clear() async {
+    _data.clear();
+    return 0;
+  }
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 /// In-memory `/v1/clients*`; [takenPhone] answers `409 CLIENT_PHONE_EXISTS`.
 class ClientsApi {
   ClientsApi(this.clients,
@@ -70,6 +96,9 @@ class ClientsApi {
   bool historyFail = false;
   (int, Object) historyError = (500, err('INTERNAL'));
   bool historyOffline = false;
+
+  /// Answers for the next DELETEs, null = no network; then the in-memory one.
+  final deleteReplies = <(int, Object)?>[];
 
   /// Answer for every PATCH instead of the in-memory update.
   final (int, Object)? patchReply;
@@ -100,7 +129,20 @@ class ClientsApi {
       );
     }
     if (segs.length >= 3 && segs[1] == 'clients') {
-      final c = clients.firstWhere((x) => x['id'] == segs[2]);
+      final c = clients.where((x) => x['id'] == segs[2]).firstOrNull;
+      if (o.method == 'DELETE' && deleteReplies.isNotEmpty) {
+        final reply = deleteReplies.removeAt(0);
+        if (reply != null) return reply;
+        throw DioException.connectionError(requestOptions: o, reason: 'offline');
+      }
+      if (c == null) return (404, err('NOT_FOUND'));
+      if (o.method == 'DELETE') {
+        clients.remove(c);
+        for (final a in history) {
+          a['client'] = null;
+        }
+        return (204, <String, Object>{});
+      }
       if (o.method == 'GET' && segs.length == 4) {
         if (historyOffline) {
           throw DioException.connectionError(requestOptions: o, reason: 'offline');
@@ -573,6 +615,389 @@ void main() {
     expect(find.byWidgetPredicate(
         (w) => w is LabeledTextField && w.label == 'Şərh'), findsOneWidget);
     await drain(tester);
+  });
+
+  group('CLIENT-02', () {
+    final l = lookupAppLocalizations(const Locale('az'));
+    final dialog = find.byType(ConfirmDialog);
+    final sil = find.descendant(of: dialog, matching: find.text('Sil'));
+    // `TextButton.icon` is a subclass.
+    Finder deleteButton(String text) => find.ancestor(
+        of: find.text(text), matching: find.byWidgetPredicate((w) => w is TextButton));
+    List<RequestOptions> deletes(ClientsApi api) =>
+        [for (final r in api.fake.requests) if (r.method == 'DELETE') r];
+
+    Future<void> ask(WidgetTester tester) async {
+      await tester.ensureVisible(find.text('Müştərini sil'));
+      await tapText(tester, 'Müştərini sil');
+      expect(dialog, findsOneWidget);
+    }
+
+    /// The list with Leyla and Aysel, Leyla's card open over it.
+    Future<void> openFromList(WidgetTester tester, ClientsApi api,
+        {SecureCache? cache, String? search}) async {
+      await pumpAuth(tester, api.fake,
+          size: const Size(390, 1200),
+          home: const Scaffold(body: ClientsScreen()),
+          overrides: [
+            secureCacheProvider.overrideWithValue(cache ?? _NoCache()),
+          ]);
+      if (search != null) {
+        await tester.enterText(find.byType(TextField), search);
+        await settle(tester, 6);
+      }
+      await tapText(tester, 'Leyla Məmmədova');
+      expect(find.byType(ClientDetailScreen), findsOneWidget);
+    }
+
+    ClientsApi two() => ClientsApi([leyla, client('c2', 'Aysel Hüseynova')]);
+
+    testWidgets('M1: the button is under the notes and under the history',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      for (final history in [
+        <Map<String, Object?>>[],
+        [
+          appt(id: 'h1', startsAt: '2026-11-26T08:00:00Z',
+              endsAt: '2026-11-26T08:45:00Z', status: 'completed')
+        ],
+      ]) {
+        await pumpDetail(tester, ClientsApi([leyla], history: history));
+        final button = deleteButton('Müştərini sil');
+        final box = tester.getRect(button);
+        expect(box.height, greaterThanOrEqualTo(44));
+        expect(box.left, 20);
+        final above = history.isEmpty
+            ? 'Gel-lak: açıq çalarlar'
+            : 'Manikür · 30$_nb₼';
+        expect(box.top, greaterThan(tester.getRect(find.text(above)).bottom));
+        expect(
+            tester.getSemantics(button),
+            matchesSemantics(
+                label: 'Müştərini sil',
+                isButton: true,
+                isFocusable: true,
+                hasEnabledState: true,
+                isEnabled: true,
+                hasTapAction: true,
+                hasFocusAction: true));
+        await drain(tester);
+      }
+      semantics.dispose();
+    });
+
+    testWidgets('M1: a failed history leaves the button', (tester) async {
+      await pumpDetail(tester, ClientsApi([leyla])..historyFail = true);
+      expect(find.text('Müştərini sil'), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('M1: no button while the card loads and when it failed',
+        (tester) async {
+      final gate = Completer<void>();
+      await pumpAuth(tester, FakeBackend((o) async {
+        await gate.future;
+        return (500, err('INTERNAL'));
+      }), home: const ClientDetailScreen(clientId: 'c1'));
+      expect(find.byType(CircularProgressIndicator), findsOneWidget);
+      expect(find.text('Müştərini sil'), findsNothing);
+      gate.complete();
+      await settle(tester, 4);
+      expect(find.text(l.retry), findsOneWidget);
+      expect(find.text('Müştərini sil'), findsNothing);
+      await drain(tester);
+    });
+
+    testWidgets('M2: the question; «Geri», a tap outside and Back send nothing',
+        (tester) async {
+      final api = ClientsApi([leyla]);
+      await pumpDetail(tester, api);
+      for (final close in <Future<void> Function()>[
+        () => tester.tap(find.text('Geri')),
+        () => tester.tapAt(const Offset(5, 5)),
+        () => tester.binding.handlePopRoute(),
+      ]) {
+        await ask(tester);
+        expect(find.text('Müştəri silinsin?'), findsOneWidget);
+        expect(find.text(l.client_delete_body), findsOneWidget);
+        expectConfirmDialog(tester);
+        await close();
+        await settle(tester, 6);
+        expect(dialog, findsNothing);
+        expect(find.text('Leyla Məmmədova'), findsOneWidget);
+      }
+      expect(deletes(api), isEmpty);
+      await drain(tester);
+    });
+
+    testWidgets('two quick taps on «Müştərini sil» ask once', (tester) async {
+      await pumpDetail(tester, ClientsApi([leyla]));
+      await tester.tap(find.text('Müştərini sil'));
+      await tester.tap(find.text('Müştərini sil'), warnIfMissed: false);
+      await settle(tester, 6);
+      expect(dialog, findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('M3: two taps in one frame → one DELETE without a body; '
+        'nothing closes the dialog before the answer', (tester) async {
+      final api = two();
+      await openFromList(tester, api);
+      await ask(tester);
+      api.fake.write = Completer();
+      await tester.tap(sil);
+      await tester.tap(sil);
+      await settle(tester, 4);
+      expect(deletes(api).single.path, '/v1/clients/c1');
+      expect(deletes(api).single.data, isNull);
+      expect(
+          find.descendant(
+              of: dialog, matching: find.byType(CircularProgressIndicator)),
+          findsOneWidget);
+      expect(
+          tester
+              .widget<FilledButton>(find.widgetWithText(FilledButton, 'Geri'))
+              .onPressed,
+          isNull);
+      await tester.binding.handlePopRoute();
+      await tester.tapAt(const Offset(5, 5));
+      await settle(tester, 6);
+      expect(dialog, findsOneWidget);
+      api.fake.write!.complete(null);
+      await settle(tester, 8);
+      expect(dialog, findsNothing);
+      expect(deletes(api), hasLength(1));
+      await drain(tester);
+    });
+
+    for (final (how, reply) in [
+      ('M4: 204', null),
+      ('M5: 404', (404, err('NOT_FOUND'))),
+    ]) {
+      testWidgets('$how → the list without the client, the search is kept',
+          (tester) async {
+        final api = two();
+        await openFromList(tester, api, search: 'e');
+        if (reply != null) {
+          api.deleteReplies.add(reply);
+          api.clients.removeAt(0); // deleted on another phone
+        }
+        await ask(tester);
+        final before = api.fake.requests.length;
+        await tester.tap(sil);
+        for (var i = 0; i < 20; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+          expect(find.text(l.error_generic), findsNothing);
+        }
+        expect(dialog, findsNothing);
+        expect(find.byType(ClientDetailScreen), findsNothing);
+        expect(find.text('Leyla Məmmədova'), findsNothing);
+        expect(find.text('Aysel Hüseynova'), findsOneWidget);
+        expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, 'e');
+        final after = api.fake.requests.sublist(before);
+        expect([for (final r in after) '${r.method} ${r.path}'],
+            isNot(contains('GET /v1/clients/c1')));
+        expect(after.last.uri.queryParameters['query'], 'e');
+        await drain(tester);
+      });
+    }
+
+    testWidgets('the client leaves the list before the reload answers',
+        (tester) async {
+      final api = two();
+      final gate = Completer<void>();
+      var held = false;
+      final fake = FakeBackend((o) async {
+        if (held && o.method == 'GET') await gate.future;
+        return api.fake.handler(o);
+      });
+      await pumpAuth(tester, fake,
+          size: const Size(390, 1200),
+          home: const Scaffold(body: ClientsScreen()),
+          overrides: [secureCacheProvider.overrideWithValue(_NoCache())]);
+      await tapText(tester, 'Leyla Məmmədova');
+      await ask(tester);
+      held = true;
+      await tester.tap(sil);
+      await settle(tester, 8);
+      expect(find.byType(ClientDetailScreen), findsNothing);
+      expect(find.text('Leyla Məmmədova'), findsNothing);
+      expect(find.text('Aysel Hüseynova'), findsOneWidget);
+      gate.complete();
+      await drain(tester);
+    });
+
+    testWidgets('M6: a future appointment → why, the card reloads, then it works',
+        (tester) async {
+      final api = two();
+      await openFromList(tester, api);
+      expect(find.text('—'), findsOneWidget);
+      await ask(tester);
+      // Booked meanwhile on another phone.
+      api.clients.first['nextAppointmentAt'] = '2026-12-31T08:00:00Z';
+      api.deleteReplies.add((409, err('CLIENT_HAS_APPOINTMENTS')));
+      final cards = api.gets('/v1/clients/c1').length;
+      await tester.tap(sil);
+      await settle(tester, 6);
+      expect(
+          find.descendant(
+              of: dialog, matching: find.text(l.err_client_has_appointments)),
+          findsOneWidget);
+      expect(api.gets('/v1/clients/c1').length, cards + 1);
+      expect(find.text('31 dekabr, 12:00'), findsOneWidget);
+      await tester.tap(sil);
+      await settle(tester, 8);
+      expect(dialog, findsNothing);
+      expect(find.byType(ClientDetailScreen), findsNothing);
+      await drain(tester);
+    });
+
+    testWidgets('M6: the reload of the card fails after 409: the next «Sil» '
+        'still closes both', (tester) async {
+      final api = two();
+      await openFromList(tester, api);
+      await ask(tester);
+      api.deleteReplies.addAll([
+        (409, err('CLIENT_HAS_APPOINTMENTS')),
+        (404, err('NOT_FOUND')),
+      ]);
+      api.clients.removeAt(0);
+      await tester.tap(sil);
+      await settle(tester, 6);
+      await tester.tap(sil);
+      await settle(tester, 8);
+      expect(dialog, findsNothing);
+      expect(find.byType(ClientDetailScreen), findsNothing);
+      await drain(tester);
+    });
+
+    for (final (name, reply, text) in [
+      ('no network', null, l.err_network),
+      ('429', (429, err('RATE_LIMITED')), l.err_rate_limited),
+      ('500', (500, err('INTERNAL')), l.error_generic),
+      // Not our server: a proxy answers 404 without a code.
+      ('404 of a proxy', (404, 'x'), l.error_generic),
+    ]) {
+      testWidgets('M6, M7: $name → its text in the dialog, the cache stays; '
+          'the repeat gets 404 and is a success', (tester) async {
+        final cache = _MemoryCache()..data['2026-01-05'] = '["Leyla"]';
+        final api = two()..deleteReplies.addAll([reply, (404, err('NOT_FOUND'))]);
+        await openFromList(tester, api, cache: cache);
+        await ask(tester);
+        await tester.tap(sil);
+        await settle(tester, 6);
+        expect(find.descendant(of: dialog, matching: find.text(text)), findsOneWidget);
+        expect(cache.data, isNotEmpty);
+        // The first request was done, only its answer got lost.
+        api.clients.removeAt(0);
+        await tester.tap(sil);
+        await settle(tester, 8);
+        expect(deletes(api), hasLength(2));
+        expect(dialog, findsNothing);
+        expect(find.byType(ClientDetailScreen), findsNothing);
+        expect(find.text('Leyla Məmmədova'), findsNothing);
+        expect(cache.data, isEmpty);
+        await drain(tester);
+      });
+    }
+
+    testWidgets('no network, then «Geri»: the client is still there', (tester) async {
+      final api = two()..deleteReplies.add(null);
+      await openFromList(tester, api);
+      await ask(tester);
+      await tester.tap(sil);
+      await settle(tester, 6);
+      await tapText(tester, 'Geri');
+      expect(find.byType(ClientDetailScreen), findsOneWidget);
+      await tester.tap(find.byTooltip(l.a11y_back));
+      await settle(tester, 6);
+      expect(find.text('Leyla Məmmədova'), findsOneWidget);
+      expect(deletes(api), hasLength(1));
+      await drain(tester);
+    });
+
+    testWidgets('a phone cache that cannot be cleared does not stop it',
+        (tester) async {
+      final api = two();
+      await openFromList(tester, api, cache: _NoCache());
+      await ask(tester);
+      await tester.tap(sil);
+      await settle(tester, 8);
+      expect(find.byType(ClientDetailScreen), findsNothing);
+      await drain(tester);
+    });
+
+    testWidgets('Home under the card reloads and shows «Silinmiş müştəri»',
+        (tester) async {
+      final a = appt(
+          id: 'a1',
+          startsAt: '2026-06-05T07:00:00Z',
+          endsAt: '2026-06-05T08:00:00Z',
+          clientName: 'Leyla Məmmədova');
+      final cache = _MemoryCache();
+      final api = ClientsApi([leyla], history: [a]);
+      await pumpAuth(tester, api.fake,
+          size: const Size(390, 1200),
+          home: Scaffold(body: HomeScreen(clock: DateTime.utc(2026, 6, 5, 9))),
+          overrides: [secureCacheProvider.overrideWithValue(cache)]);
+      expect(find.text('Leyla Məmmədova'), findsOneWidget);
+      expect(cache.data.values.join(), contains('Leyla'));
+      unawaited(Navigator.of(tester.element(find.byType(HomeScreen))).push(
+          MaterialPageRoute<void>(
+              builder: (_) => const ClientDetailScreen(clientId: 'c1'))));
+      await settle(tester, 6);
+      await ask(tester);
+      await tester.tap(sil);
+      await settle(tester, 8);
+      expect(find.text('Leyla Məmmədova'), findsNothing);
+      expect(find.text('Silinmiş müştəri'), findsOneWidget);
+      expect(cache.data.values.join(), isNot(contains('Leyla')));
+      expect(cache.data.values.join(), isNot(contains('+994')));
+      await drain(tester);
+    });
+
+    for (final lang in ['az', 'ru', 'en']) {
+      for (final dark in [true, false]) {
+        testWidgets('M12: 320×568, text ×2, $lang, dark: $dark', (tester) async {
+          useTextScale(tester, 2);
+          final l = lookupAppLocalizations(Locale(lang));
+          final api = ClientsApi([client('c1', 'Leyla')])
+            ..deleteReplies.add((409, err('CLIENT_HAS_APPOINTMENTS')));
+          await pumpAuth(tester, api.fake,
+              dark: dark,
+              locale: Locale(lang),
+              size: const Size(320, 568),
+              home: const ClientDetailScreen(clientId: 'c1'),
+              overrides: [secureCacheProvider.overrideWithValue(_NoCache())]);
+          await loadInter(tester);
+          final button = deleteButton(l.client_delete);
+          await tester.ensureVisible(button);
+          await settle(tester, 2);
+          expectNotCut(tester, button);
+          expect(tester.getRect(button).right, lessThanOrEqualTo(300));
+          expect(tester.getSize(find.byIcon(LucideIcons.trash2)).height, 20);
+          await tester.tap(button);
+          await settle(tester, 6);
+          expectNotCut(tester, dialog);
+          final yes = find.descendant(of: dialog, matching: find.text(l.delete));
+          await tester.ensureVisible(yes);
+          await settle(tester, 2);
+          await tester.tap(yes);
+          await settle(tester, 6);
+          final error = find.text(l.err_client_has_appointments);
+          expectNotCut(tester, dialog);
+          expect(tester.getRect(error).top, inInclusiveRange(0, 540),
+              reason: 'the error is on screen');
+          for (final f in [error, find.text(l.back)]) {
+            await tester.ensureVisible(f);
+            await settle(tester, 2);
+            expect(tester.getRect(f).bottom, lessThanOrEqualTo(568));
+          }
+          expect(tester.takeException(), isNull);
+          await drain(tester);
+        });
+      }
+    }
   });
 
   // M-6: a phone that cannot call says so (false or an exception).

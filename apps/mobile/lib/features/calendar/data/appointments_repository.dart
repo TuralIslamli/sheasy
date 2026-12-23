@@ -25,6 +25,9 @@ class AppointmentsRepository {
   /// The day of the last clean-up of past days, yyyy-MM-dd.
   String? _cleanedOn;
 
+  /// Bumped by [clearCache]: an answer asked for before it is not cached.
+  int _cacheRun = 0;
+
   static const boxName = 'appointments_cache';
   static final _ymd = DateFormat('yyyy-MM-dd');
 
@@ -38,6 +41,7 @@ class AppointmentsRepository {
   /// Appointments whose local date is in `[from, to]` (inclusive), sorted by
   /// `startsAt` asc. `from`/`to` are local (Asia/Baku) calendar days.
   Future<List<Appointment>> list(DateTime from, DateTime to) => _call(() async {
+        final run = _cacheRun;
         final r = await _dio.get<Map<String, dynamic>>(
           '/v1/appointments',
           queryParameters: {
@@ -55,7 +59,7 @@ class AppointmentsRepository {
         for (final (i, a) in list.indexed) {
           byDay[a.day]?.add(items[i]);
         }
-        await _writeCache(byDay);
+        await _writeCache(byDay, run);
         return list;
       });
 
@@ -130,10 +134,21 @@ class AppointmentsRepository {
     }
   }
 
+  /// A client was deleted: the name is in every cached day (CLIENT-02 rule 23).
+  Future<void> clearCache() async {
+    _cacheRun++;
+    try {
+      await (await _cache.open<String>(boxName)).clear();
+    } catch (_) {
+      // The client is deleted anyway.
+    }
+  }
+
   Future<void> _writeCache(
-      Map<DateTime, List<Map<String, dynamic>>> byDay) async {
+      Map<DateTime, List<Map<String, dynamic>>> byDay, int run) async {
     try {
       final box = await _cache.open<String>(boxName);
+      if (run != _cacheRun) return;
       final entries = {
         for (final e in byDay.entries) dayKey(e.key): jsonEncode(e.value)
       };
