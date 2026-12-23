@@ -62,10 +62,8 @@ class _DeleteDialogState extends State<_DeleteDialog> {
     try {
       await widget.delete();
     } catch (e) {
-      final gone = widget.goneIsDone &&
-          e is ApiError &&
-          e.status == 404 &&
-          e.isNotFound;
+      final gone =
+          widget.goneIsDone && e is ApiError && e.status == 404 && e.isNotFound;
       if (!gone) {
         if (!mounted) return;
         setState(() {

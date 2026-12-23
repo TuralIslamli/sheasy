@@ -84,12 +84,10 @@ bool _enabled(WidgetTester t, String text) =>
             find.ancestor(of: _in(text), matching: find.byType(FilledButton)))
         .onPressed !=
     null;
-bool _busyDialog(WidgetTester t) =>
-    find
-        .descendant(
-            of: _dialog, matching: find.byType(CircularProgressIndicator))
-        .evaluate()
-        .isNotEmpty;
+bool _busyDialog(WidgetTester t) => find
+    .descendant(of: _dialog, matching: find.byType(CircularProgressIndicator))
+    .evaluate()
+    .isNotEmpty;
 
 Future<void> _ask(WidgetTester t, _Place p) async {
   await p.open(t);
@@ -124,7 +122,8 @@ void main() {
   for (final make in [_break, _service, _dayOff]) {
     final name = make().name;
     group(name, () {
-      testWidgets('TECH-103 AC6: in flight — spinner, «Geri» off, cannot be '
+      testWidgets(
+          'TECH-103 AC6: in flight — spinner, «Geri» off, cannot be '
           'closed', (tester) async {
         final p = make();
         await _ask(tester, p);
@@ -171,7 +170,8 @@ void main() {
         await drain(tester);
       });
 
-      testWidgets('TECH-103 AC8: offline → err_network in the dialog; again → '
+      testWidgets(
+          'TECH-103 AC8: offline → err_network in the dialog; again → '
           'deleted, two requests', (tester) async {
         final p = make();
         await _ask(tester, p);
@@ -199,7 +199,8 @@ void main() {
         (429, err('RATE_LIMITED'), _tooMany),
         (500, 'oops', _generic),
       ]) {
-        testWidgets('TECH-103 AC9: $status $text → in the dialog only; «Geri» '
+        testWidgets(
+            'TECH-103 AC9: $status $text → in the dialog only; «Geri» '
             'leaves the form as it was', (tester) async {
           final p = make();
           await _ask(tester, p);
@@ -246,7 +247,8 @@ void main() {
       });
 
       if (name != 'common break') {
-        testWidgets('TECH-103 AC11: a dirty form closes without the unsaved '
+        testWidgets(
+            'TECH-103 AC11: a dirty form closes without the unsaved '
             'question', (tester) async {
           final p = make();
           await p.open(tester);
