@@ -246,11 +246,11 @@ final _cases = <String, _Case>{
   }),
   'online booking: switch':
       _case('PATCH /v1/me/profile', _booking, button: find.byType(Switch)),
-  'online booking: «turn on» of the list': _case('PATCH /v1/me/profile', (t) async {
+  'online booking: switch under the steps': _case('PATCH /v1/me/profile', (t) async {
     final fake = bookingBackend(meInitial: notReadyMe);
     await pumpBookingScreen(t, fake);
     return fake;
-  }, button: find.text('Online qeydi aktiv edin')),
+  }, button: find.text('Online qeyd qəbulu')),
   'online booking: break':
       _case('PATCH /v1/me/profile', _booking, button: find.text('15 dəq')),
   'online booking: link': _case('PUT /v1/me/profile/slug', (t) async {

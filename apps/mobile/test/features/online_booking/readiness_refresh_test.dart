@@ -1,5 +1,6 @@
 // TECH-69: everything that changes `bookingReadiness` on the server is seen by
 // Home (`meProvider`) and by «Online qeyd» without a pull to refresh.
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -29,6 +30,7 @@ class _Server {
   List<Map<String, Object?>> services;
   List<Object> week;
   bool enabled = true;
+  bool loseAnswer = false;
 
   Map<String, Object> _me() {
     final missing = [
@@ -49,6 +51,10 @@ class _Server {
         return (200, _me());
       case 'PATCH /v1/me/profile':
         enabled = body!['bookingEnabled'] as bool? ?? enabled;
+        if (loseAnswer) {
+          throw DioException.connectionError(
+              requestOptions: o, reason: 'offline');
+        }
         return (200, _me());
       case 'GET /v1/services':
         return (200, {'items': services});
@@ -195,9 +201,19 @@ void main() {
     await _back(t);
     expect(find.text('ready: false'), findsOneWidget);
     await tapText(t, 'online');
-    await tapText(t, 'Online qeydi aktiv edin');
+    await tapText(t, 'Online qeyd qəbulu');
     await _back(t);
     expect(find.text('ready: true'), findsOneWidget);
+    await drain(t);
+  });
+
+  testWidgets('switched off, the answer lost: Home knows too', (t) async {
+    final s = _Server(services: [_manikur])..loseAnswer = true;
+    await _pump(t, s);
+    await tapText(t, 'online');
+    await tapText(t, 'Online qeyd qəbulu');
+    await _back(t);
+    expect(find.text('ready: false'), findsOneWidget);
     await drain(t);
   });
 

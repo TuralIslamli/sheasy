@@ -77,15 +77,17 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
 
   Future<void> refresh() => _load();
 
+  /// `isLoading` alone is not enough: a re-read that answers first clears it.
   bool _savingSettings = false;
 
   /// Throws on any failure so that the screen can say it was not saved. One
-  /// change at a time: the switch and the chips ignore taps meanwhile.
+  /// change at a time: the switch and the chips ignore taps meanwhile, and
+  /// during a re-read, whose older answer would put them back.
   Future<void> updateBookingSettings({
     bool? bookingEnabled,
     int? bufferMinutes,
   }) async {
-    if (_savingSettings) return;
+    if (_savingSettings || state.isLoading) return;
     _savingSettings = true;
     state = state.copyWith(isLoading: true, clearError: true);
     try {
@@ -96,11 +98,16 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
       onSettingsSaved();
     } catch (_) {
       // The answer may be lost after the save: ask what the server holds.
-      if (mounted) unawaited(_load());
+      if (mounted) unawaited(_reloadAfterFailure());
       rethrow;
     } finally {
       _savingSettings = false;
     }
+  }
+
+  Future<void> _reloadAfterFailure() async {
+    await _load();
+    if (mounted && state.errorCode == null) onSettingsSaved();
   }
 
   /// Saves name and/or contact phone. Throws [ApiError] so the editing screen
