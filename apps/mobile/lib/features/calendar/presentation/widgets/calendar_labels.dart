@@ -11,9 +11,11 @@ class CalendarLabels {
       : weekdaysShort = l10n.cal_weekday_short.split(','),
         months = l10n.cal_month_names.split(','),
         _dayMonth = DateFormat('d MMMM', l10n.localeName),
+        _weekday = DateFormat('EEEE', l10n.localeName),
         _fullDate = DateFormat('d MMMM, EEEE', l10n.localeName);
 
   final DateFormat _dayMonth;
+  final DateFormat _weekday;
   final DateFormat _fullDate;
 
   String monthName(int month) => months[month - 1];
@@ -25,6 +27,9 @@ class CalendarLabels {
   /// lower case and the RU genitive inside a sentence (D-96).
   String dayMonth(DateTime d) => _dayMonth.format(d);
 
-  /// «23 dekabr, çərşənbə», for the screen reader.
+  /// «cümə axşamı» / «четверг» / «Thursday».
+  String weekday(DateTime d) => _weekday.format(d);
+
+  /// «24 dekabr, cümə axşamı».
   String fullDate(DateTime d) => _fullDate.format(d);
 }

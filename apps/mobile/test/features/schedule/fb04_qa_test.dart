@@ -41,7 +41,7 @@ void main() {
     await pumpSchedule(tester, api);
     expect(find.text('13:00 – 14:00 · 6 gün'), findsOneWidget);
     await _openDay(tester, 'Cümə');
-    await tester.tap(find.byTooltip('Fasiləni sil 13:00 – 14:00'));
+    await tester.tap(find.byTooltip('Fasiləni sil 13:00\u00a0–\u2060\u00a014:00'));
     await settle(tester);
     await tapText(tester, 'Saxla');
     final days = _days(api);

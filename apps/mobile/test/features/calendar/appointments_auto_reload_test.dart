@@ -94,7 +94,10 @@ class _Server {
         err(path.endsWith('refresh') ? 'INVALID_REFRESH_TOKEN' : 'UNAUTHORIZED')
       );
     }
-    if (path == '/v1/me/days-off') return (200, {'items': <Object>[]});
+    if (path == '/v1/me/days-off' || path == '/v1/me/special-days') {
+      return (200, {'items': <Object>[]});
+    }
+    if (path == '/v1/me/working-hours') return (200, {'days': closedWeek});
     if (path == '/v1/appointments' && o.method == 'GET') {
       final answer = jsonDecode(jsonEncode({'items': items})) as Object;
       final code = status;

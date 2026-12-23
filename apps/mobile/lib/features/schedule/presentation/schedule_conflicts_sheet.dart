@@ -36,6 +36,11 @@ Future<void> showScheduleConflictsSheet(
           ScheduleConflictsSheet(initial: initial, from: from, to: to),
     );
 
+/// A separate key for one: gen-l10n treats `=1` and `one` as the same form,
+/// and the Russian `one` is also 21, 31…
+String conflictsBodyText(AppLocalizations l, int total) =>
+    total == 1 ? l.conflicts_body_one : l.conflicts_body(total);
+
 /// Appointments that no longer fit the schedule (D-49: shown, never cancelled
 /// automatically). Actions happen in the appointment detail (UI-25); on return
 /// the list is fetched again.
@@ -180,7 +185,7 @@ class _ScheduleConflictsSheetState
               )
             else ...[
               if (_data.total > 0)
-                Text(l.conflicts_body(_data.total),
+                Text(conflictsBodyText(l, _data.total),
                     style: AppTextStyles.bodyMd()
                         .copyWith(color: t.textPrimary)),
               const SizedBox(height: AppSpace.s2),
@@ -237,8 +242,9 @@ class _ScheduleConflictsSheetState
 /// Asks the server which appointments fall outside the schedule in
 /// [from]…[to] (default range when null) and opens the sheet if there are
 /// any. A failed check opens nothing; the banner's provider asks again and
-/// says so if it fails too (TECH-89 rule 16).
-Future<void> checkScheduleConflicts(
+/// says so if it fails too (TECH-89 rule 16). Returns true once an opened
+/// sheet is closed again.
+Future<bool> checkScheduleConflicts(
   BuildContext context,
   WidgetRef ref, {
   DateTime? from,
@@ -249,11 +255,12 @@ Future<void> checkScheduleConflicts(
     found = await ref.read(daysOffRepositoryProvider).conflicts(from: from, to: to);
   } catch (_) {
     if (context.mounted) ref.invalidate(scheduleConflictsProvider);
-    return;
+    return false;
   }
-  if (!context.mounted) return;
+  if (!context.mounted) return false;
   ref.invalidate(scheduleConflictsProvider);
-  if (found.total == 0) return;
+  if (found.total == 0) return false;
   await showScheduleConflictsSheet(context, initial: found, from: from, to: to);
   if (context.mounted) ref.invalidate(scheduleConflictsProvider);
+  return true;
 }

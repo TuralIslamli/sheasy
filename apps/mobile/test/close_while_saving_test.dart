@@ -53,6 +53,7 @@ Future<FakeBackend> _schedule(WidgetTester t, String row,
     {bool conflicts = false}) async {
   final api = ScheduleApi(
       daysOff: [dayOff('d2', '2026-12-31', '2026-12-31')],
+      specialDays: [specialDay('2026-12-24')],
       conflicts: conflictsBody([if (conflicts) conflict('a1')]));
   await pumpSchedule(t, api);
   await t.ensureVisible(find.text(row));
@@ -66,6 +67,15 @@ final _forms = <String, (Finder, _Open)>{
     find.byType(DayEditorSheet),
     (t) async {
       final fake = await _schedule(t, 'Bazar ertəsi', conflicts: true);
+      await t.tap(find.byType(Switch));
+      await settle(t, 3);
+      return fake;
+    }
+  ),
+  'date': (
+    find.byType(DayEditorSheet),
+    (t) async {
+      final fake = await _schedule(t, '24 dekabr, cümə axşamı', conflicts: true);
       await t.tap(find.byType(Switch));
       await settle(t, 3);
       return fake;
@@ -196,7 +206,7 @@ void main() {
       expect(form, findsNothing);
       expect(find.text(_question), findsNothing);
       expect(find.textContaining('Xəta baş verdi'), findsNothing);
-      if (name == 'day') {
+      if (name == 'day' || name == 'date') {
         expect(find.text('Qrafikdən kənar qeydlər'), findsOneWidget);
       }
       await drain(t);
@@ -204,8 +214,8 @@ void main() {
 
     for (final (what, reply) in [
       ('500', (500, err('INTERNAL'))),
-      // Not an ApiError. The slug answer has no body to read.
-      if (!{'slug', 'day', 'common break'}.contains(name))
+      // Not an ApiError. The slug and date answers have no body to read.
+      if (!{'slug', 'day', 'date', 'common break'}.contains(name))
         ('a malformed answer', (200, <String, Object>{})),
     ]) {
       testWidgets('$name: $what → the error, Back asks again', (t) async {

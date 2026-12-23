@@ -70,6 +70,7 @@ class _Server {
         week = (body!['days'] as List).cast<Object>();
         return (200, body);
       case 'GET /v1/me/days-off':
+      case 'GET /v1/me/special-days':
         return (200, {'items': <Object>[]});
       case 'GET /v1/me/schedule-conflicts':
         return (200, conflictsBody([]));

@@ -50,6 +50,8 @@ class DayOff {
   /// Started before [today] and not over: the start date is locked (D-43).
   bool isOngoing(DateTime today) => start.isBefore(today) && !end.isBefore(today);
 
+  bool covers(DateTime d) => !d.isBefore(start) && !d.isAfter(end);
+
   /// Number of days, both ends included.
   int get days => daysBetween(start, end) + 1;
 }
