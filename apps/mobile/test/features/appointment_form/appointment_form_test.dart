@@ -1747,8 +1747,13 @@ void main() {
         expect(textColor(tester,
             find.descendant(of: chip('Manikür'), matching: find.text('Manikür'))),
             t.textPrimary);
-        expect(contrast(t.textAccent, t.bgSurface, t.bgSurface),
-            greaterThanOrEqualTo(4.5));
+        for (final (text, fill) in [
+          (t.textAccent, t.bgSurface),
+          (t.textPrimary, t.bgSurfaceRaised),
+          (t.textOnAccent, t.accentFill),
+        ]) {
+          expect(contrast(text, fill, t.bgSurface), greaterThanOrEqualTo(4.5));
+        }
         expect(tester.getSemantics(chip(other)),
             containsSemantics(label: other, isButton: true, isSelected: false));
 

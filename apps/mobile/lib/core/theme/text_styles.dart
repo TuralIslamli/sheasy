@@ -184,12 +184,6 @@ class AppTextStyles {
         letterSpacing: -0.1504,
       );
 
-  static TextStyle smallButton() => GoogleFonts.inter(
-        fontSize: 12,
-        fontWeight: FontWeight.w600,
-        height: 18 / 12,
-      );
-
   static TextStyle tabLabel() => GoogleFonts.inter(
         fontSize: 12,
         fontWeight: FontWeight.w600,
