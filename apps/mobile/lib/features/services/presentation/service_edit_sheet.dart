@@ -23,6 +23,7 @@ const _quickDurations = [30, 45, 60, 90, 120];
 Future<void> showServiceEditSheet(BuildContext context, {Service? service}) =>
     showModalBottomSheet<void>(
       context: context,
+      barrierLabel: AppLocalizations.of(context).close,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: context.tokens.bgSurface,
@@ -139,6 +140,7 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
     final l = AppLocalizations.of(context);
     final ok = await showDialog<bool>(
       context: context,
+      barrierLabel: AppLocalizations.of(context).close,
       builder: (_) =>
           ConfirmDialog(title: l.service_delete_confirm, confirm: l.delete),
     );

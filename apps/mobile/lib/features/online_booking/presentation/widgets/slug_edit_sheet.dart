@@ -17,6 +17,7 @@ Future<bool> showSlugEditSheet(
     BuildContext context, {required String currentSlug}) async {
   final result = await showModalBottomSheet<bool>(
     context: context,
+    barrierLabel: AppLocalizations.of(context).close,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     // A drag closes a sheet past PopScope; ✕, the barrier and Back ask first.

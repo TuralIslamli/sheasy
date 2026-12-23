@@ -33,6 +33,7 @@ Future<void> showAppointmentForm(BuildContext context,
         {Appointment? appointment, DateTime? now, DateTime? day}) =>
     showModalBottomSheet<void>(
       context: context,
+      barrierLabel: AppLocalizations.of(context).close,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: context.tokens.bgSurface,
@@ -271,6 +272,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
     if (!mounted) return false;
     final ok = await showDialog<bool>(
       context: context,
+      barrierLabel: AppLocalizations.of(context).close,
       builder: (_) => ConfirmDialog(
         title: l.appt_overlap_confirm,
         body: body.isEmpty ? null : body,
@@ -286,6 +288,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
     final t = context.tokens;
     final picked = await showModalBottomSheet<DateTime>(
       context: context,
+      barrierLabel: AppLocalizations.of(context).close,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: t.bgSurface,

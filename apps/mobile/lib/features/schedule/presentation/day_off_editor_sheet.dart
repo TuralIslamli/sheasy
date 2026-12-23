@@ -27,6 +27,7 @@ Future<DayOffConflictRange?> showDayOffEditorSheet(
 }) =>
     showModalBottomSheet<DayOffConflictRange>(
       context: context,
+      barrierLabel: AppLocalizations.of(context).close,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: context.tokens.bgSurface,
@@ -180,6 +181,7 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
         CalendarLabels(l), widget.existing!.start, widget.existing!.end);
     final ok = await showDialog<bool>(
       context: context,
+      barrierLabel: AppLocalizations.of(context).close,
       builder: (_) => ConfirmDialog(
         title: l.days_off_delete_confirm,
         body: l.days_off_delete_body(text),

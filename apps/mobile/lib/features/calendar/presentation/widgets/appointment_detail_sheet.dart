@@ -29,6 +29,7 @@ Future<void> showAppointmentDetail(
 }) {
   return showModalBottomSheet<void>(
     context: context,
+    barrierLabel: AppLocalizations.of(context).close,
     isScrollControlled: true,
     backgroundColor: context.surface,
     shape: const RoundedRectangleBorder(
@@ -137,6 +138,7 @@ class _AppointmentDetailSheetState
     final l10n = AppLocalizations.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
+      barrierLabel: AppLocalizations.of(context).close,
       builder: (_) => ConfirmDialog(
         title: l10n.appt_cancel_confirm,
         body: l10n.appt_cancel_body,
