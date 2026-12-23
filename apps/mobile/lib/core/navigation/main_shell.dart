@@ -1,6 +1,7 @@
 export 'package:sheasy/core/navigation/main_tab.dart';
 
 import 'dart:async';
+import 'dart:math';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -183,8 +184,14 @@ class _BottomNavBar extends ConsumerWidget {
     final selected = ref.watch(mainTabIndexProvider);
     final l10n = AppLocalizations.of(context);
 
+    // Under the label: the system's bottom inset, at least 10 (TECH-121).
+    // Not padding: that one is 0 while the keyboard is open.
+    final below = max(10.0, MediaQuery.viewPaddingOf(context).bottom);
+
     return Container(
-      height: 72,
+      height: 62 + below,
+      // The tabs take 10 of it; the rest is a strip that takes the taps.
+      padding: EdgeInsets.only(bottom: below - 10),
       decoration: BoxDecoration(
         color: context.surface,
         border: Border(top: BorderSide(color: context.surfaceBorder)),

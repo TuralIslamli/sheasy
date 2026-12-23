@@ -21,6 +21,9 @@ class CalendarCard extends StatelessWidget {
   /// Dates inside a day off (UI-31); null = none.
   final bool Function(DateTime day)? isDayOff;
 
+  /// Dates with special hours (FB-10); null = none.
+  final bool Function(DateTime day)? isSpecial;
+
   /// Dates that could not be loaded; null = none.
   final bool Function(DateTime day)? isFailed;
   final ValueChanged<DateTime> onSelectDay;
@@ -40,6 +43,7 @@ class CalendarCard extends StatelessWidget {
     required this.onPrevMonth,
     required this.onNextMonth,
     this.isDayOff,
+    this.isSpecial,
     this.isFailed,
   });
 
@@ -89,6 +93,7 @@ class CalendarCard extends StatelessWidget {
               dotCounts: dotCounts,
               onSelect: onSelectDay,
               isDayOff: isDayOff,
+              isSpecial: isSpecial,
               isFailed: isFailed,
             ),
             secondChild: Column(children: [
@@ -99,9 +104,10 @@ class CalendarCard extends StatelessWidget {
                 dotCounts: dotCounts,
                 onSelect: onSelectDay,
                 isDayOff: isDayOff,
+                isSpecial: isSpecial,
                 isFailed: isFailed,
               ),
-              if (isDayOff != null) const _DayOffLegend(),
+              if (isDayOff != null) const _MonthLegend(),
             ]),
           ),
           const SizedBox(height: 12),
@@ -240,22 +246,46 @@ class _ToggleButton extends StatelessWidget {
   }
 }
 
-/// Month view legend: hatched dot + «İstirahət günləri» (M-schedule).
-class _DayOffLegend extends StatelessWidget {
-  const _DayOffLegend();
+/// Month view legend: hatched dot + «İstirahət günləri» (M-schedule), amber
+/// dot + «Xüsusi saatlar» (FB-10).
+class _MonthLegend extends StatelessWidget {
+  const _MonthLegend();
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final l = AppLocalizations.of(context);
+    Widget entry(Widget mark, String text) =>
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          mark,
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(text,
+                style: AppTextStyles.labelSm().copyWith(color: t.textSecondary)),
+          ),
+        ]);
     return Padding(
       padding: const EdgeInsets.only(top: 8),
-      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        CustomPaint(
-            size: const Size.square(14), painter: DayOffHatchPainter(t.borderStrong)),
-        const SizedBox(width: 6),
-        Text(AppLocalizations.of(context).days_off_title,
-            style: AppTextStyles.labelSm().copyWith(color: t.textSecondary)),
-      ]),
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        spacing: AppSpace.s4,
+        runSpacing: AppSpace.s1,
+        children: [
+          entry(
+              CustomPaint(
+                  size: const Size.square(14),
+                  painter: DayOffHatchPainter(t.borderStrong)),
+              l.days_off_title),
+          entry(
+              Container(
+                width: 5,
+                height: 5,
+                decoration: BoxDecoration(
+                    color: t.statusWarning, shape: BoxShape.circle),
+              ),
+              l.special_legend),
+        ],
+      ),
     );
   }
 }

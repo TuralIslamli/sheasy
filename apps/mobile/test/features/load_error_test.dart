@@ -17,6 +17,7 @@ import 'package:sheasy/core/widgets/state_message.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/calendar_screen.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/day_hours_row.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/day_summary.dart';
 import 'package:sheasy/features/clients/data/clients_repository.dart';
 import 'package:sheasy/features/clients/domain/clients_providers.dart';
@@ -56,6 +57,7 @@ const _client = '/v1/clients/c1';
 const _history = '/v1/clients/c1/appointments';
 const _appts = '/v1/appointments';
 const _daysOff = '/v1/me/days-off';
+const _special = '/v1/me/special-days';
 const _conflicts = '/v1/me/schedule-conflicts';
 const _hours = '/v1/me/working-hours';
 const _legal = '/v1/public/legal';
@@ -154,6 +156,8 @@ class _Api {
         );
       case _daysOff:
         return (200, {'items': daysOff});
+      case _special:
+        return (200, {'items': <Object>[]});
       case _conflicts:
         return (200, conflicts);
       case _hours:
@@ -517,6 +521,42 @@ void main() {
         expect(a.gets(_appts), appts, reason: 'only what failed');
       });
     });
+
+    // TECH-89 rule 21: what FB-10 added, and the hours row it draws from them.
+    for (final path in [_special, _hours]) {
+      testWidgets('AC23: $path failed: one notice, no hours row; retry asks '
+          'only it', (t) async {
+        final a = _Api()..down.add(path);
+        await open(t, a);
+        expect(find.text(_stale), findsOneWidget);
+        expect(find.byType(DayHoursRow), findsNothing);
+        final before = (a.gets(_appts), a.gets(_daysOff));
+        await _oneRetry(t, a, path, _noticeButton(), running: () {
+          expect(_noticeTap(t), isNull);
+        }, done: () {
+          expect(find.text(_stale), findsNothing);
+          expect(find.byType(DayHoursRow), findsOneWidget);
+          expect((a.gets(_appts), a.gets(_daysOff)), before);
+        });
+      });
+
+      testWidgets('AC23: $path fails after it was loaded: no hours row; back '
+          'online it returns', (t) async {
+        final a = _Api();
+        await open(t, a);
+        expect(find.byType(DayHoursRow), findsOneWidget);
+        a.down.add(path);
+        await t.fling(find.byType(ListView).first, const Offset(0, 500), 1000);
+        await settle(t, 20);
+        expect(find.text(_stale), findsOneWidget);
+        expect(find.byType(DayHoursRow), findsNothing);
+        a.down.clear();
+        await _backOnline(t);
+        expect(find.text(_stale), findsNothing);
+        expect(find.byType(DayHoursRow), findsOneWidget);
+        await drain(t);
+      });
+    }
 
     testWidgets(
         'AC11 AC28: both failed with records shown: one notice, both '

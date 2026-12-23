@@ -45,6 +45,7 @@ FakeBackend _weekApi() {
       case 'GET /v1/me/schedule-conflicts':
         return (200, {'total': 0, 'items': <Object>[]});
       case 'GET /v1/me/days-off':
+      case 'GET /v1/me/special-days':
         return (200, {'items': <Object>[]});
       default:
         return (404, err('NOT_FOUND'));
@@ -427,7 +428,7 @@ void main() {
       await savedOff(tester);
       await openMonday(tester);
       await toggle(tester);
-      for (final time in ['09:00', '18:00', '13:00 – 14:00']) {
+      for (final time in ['09:00', '18:00', '13:00\u00a0–\u2060\u00a014:00']) {
         expect(inSheet(find.text(time)), findsOneWidget, reason: time);
       }
       await drain(tester);
@@ -444,7 +445,7 @@ void main() {
       await toggle(tester);
       expect(inSheet(find.text('10:00')), findsOneWidget);
       expect(inSheet(find.text('19:00')), findsOneWidget);
-      expect(inSheet(find.text('13:00 – 14:00')), findsNothing);
+      expect(inSheet(find.text('13:00\u00a0–\u2060\u00a014:00')), findsNothing);
       expect(inSheet(find.textContaining('0/3')), findsOneWidget);
       expect(again.requests('PUT', '/v1/me/working-hours'), isEmpty);
       await drain(tester);

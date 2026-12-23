@@ -70,6 +70,7 @@ const _client = '/v1/clients/c1';
 const _history = '/v1/clients/c1/appointments';
 const _hours = '/v1/me/working-hours';
 const _daysOff = '/v1/me/days-off';
+const _specialDays = '/v1/me/special-days';
 const _conflicts = '/v1/me/schedule-conflicts';
 
 Object _schedule(String path) => switch (path) {
@@ -114,7 +115,7 @@ void main() {
 
     for (final (name, down, loaded) in [
       ('working hours', [_hours], <String>[]),
-      ('days off and conflicts', [_daysOff, _conflicts], [_hours]),
+      ('days off, special days and conflicts', [_daysOff, _specialDays, _conflicts], [_hours]),
     ]) {
       testWidgets('«İş qrafiki»: $name ($kind)', (t) async {
         final api = _Api(_schedule, {...down}, offline: offline);

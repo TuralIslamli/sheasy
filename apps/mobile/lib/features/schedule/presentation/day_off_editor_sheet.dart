@@ -11,6 +11,7 @@ import 'package:sheasy/core/widgets/unsaved_dialog.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.dart';
 import 'package:sheasy/features/schedule/domain/days_off_models.dart';
 import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
+import 'package:sheasy/features/schedule/domain/special_days.dart';
 import 'package:sheasy/features/schedule/presentation/date_range_picker.dart';
 import 'package:sheasy/features/schedule/presentation/days_off_text.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
@@ -123,7 +124,7 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
   /// list is refreshed and the sheet closes (UI-31 rule 3).
   bool _handleGone(ApiError e) {
     if (e.code != 'NOT_FOUND') return false;
-    ref.invalidate(daysOffProvider);
+    reloadDateExceptions(ref);
     _snack(AppLocalizations.of(context).error_generic);
     Navigator.of(context).pop();
     return true;
@@ -153,7 +154,7 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
       } else {
         await repo.update(old.id, changes);
       }
-      ref.invalidate(daysOffProvider);
+      reloadDateExceptions(ref);
       if (!mounted) return;
       _snack(AppLocalizations.of(context).saved);
       final datesChanged = old == null ||
@@ -167,7 +168,7 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
       if (!mounted || _handleGone(error)) return;
       // It may be saved with an unreadable answer: show it, so that the
       // master does not add the same day again.
-      if (e is! ApiError) ref.invalidate(daysOffProvider);
+      if (e is! ApiError) reloadDateExceptions(ref);
       setState(() {
         _busy = false;
         _failure = error;
@@ -191,14 +192,14 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
           await repo.delete(widget.existing!.id);
         } catch (e) {
           // M-19: an unreadable answer may mean it is deleted.
-          if (e is! ApiError && mounted) ref.invalidate(daysOffProvider);
+          if (e is! ApiError && mounted) reloadDateExceptions(ref);
           rethrow;
         }
       },
       goneIsDone: true,
     );
     if (!done || !mounted) return;
-    ref.invalidate(daysOffProvider);
+    reloadDateExceptions(ref);
     Navigator.of(context).pop();
   }
 
@@ -232,6 +233,13 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
     final days = daysBetween(_start, _end) + 1;
     final labels = CalendarLabels(l);
     final maxDate = addDays(_today, 365);
+    // FB-10 rule 33: the server deletes them with the save.
+    final special = [
+      for (final s in ref.watch(specialDaysProvider).valueOrNull ??
+          const <SpecialDay>[])
+        if (!s.date.isBefore(_start) && !s.date.isAfter(_end))
+          labels.dayMonth(s.date),
+    ];
 
     return PopScope(
       canPop: !_dirty && !_busy,
@@ -292,13 +300,21 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
                 maxDate: maxDate,
                 onTap: _busy ? null : _onTap,
               ),
-              if (_startLocked) ...[
+              for (final (icon, text) in [
+                if (_startLocked) (LucideIcons.lock, l.days_off_start_locked),
+                if (special.isNotEmpty)
+                  (
+                    LucideIcons.info,
+                    l.special_removed_by_day_off(
+                        unbrokenDates(special.join(', ')))
+                  ),
+              ]) ...[
                 const SizedBox(height: AppSpace.s2),
                 Row(children: [
-                  Icon(LucideIcons.lock, size: AppSize.iconSm, color: t.textSecondary),
+                  Icon(icon, size: AppSize.iconSm, color: t.textSecondary),
                   const SizedBox(width: AppSpace.s1_5),
                   Expanded(
-                    child: Text(l.days_off_start_locked,
+                    child: Text(text,
                         style: AppTextStyles.labelSm()
                             .copyWith(color: t.textSecondary)),
                   ),
