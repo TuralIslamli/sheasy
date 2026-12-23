@@ -589,10 +589,12 @@ Request fields: `serviceId`, `startsAt`, `clientName`, `clientPhone`, `consentAc
    | L1 | Active future online bookings per client phone (hash) per master | 2 | successful bookings, `status = scheduled`, `startsAt > now` |
    | L2 | Online bookings per client phone (hash), all masters, rolling 24 h | 5 | successful bookings |
    | L3 | Online bookings per `X-Device-Id` (hash), all masters, rolling 24 h | 5 | successful bookings |
-   | L4 | Booking POSTs per IP | 10 / 60 min and 30 / 24 h | all attempts |
+   | L4 | Booking POSTs per IP | **30** / 60 min and **100** / 24 h | every submission that reaches the booking service, failed ones included; an idempotent replay and a request with a wrong format are not counted. A submission refused by the hourly limit does not spend the daily one |
    | L5 | Online bookings per master, rolling 24 h | **20** | successful bookings; reaching it raises a `WARN` event `booking_master_daily_limit` (master id only) routed to the team alert channel |
    | L6 | Public GET (profile, slots) per IP | 120 / min | all requests (SSR requests with a valid internal key are counted separately, rule 11) |
-   | L7 | Online bookings per (IP hash, master), rolling 24 h | **3** | successful bookings |
+   | L7 | Online bookings per (IP hash, master), rolling 24 h | **8** | successful bookings |
+
+   The values are defaults (L4 and L7 raised 23.12.2026, TECH-137; were 10 / 30 and 3). L1–L5 and L7 are backend settings (seven variables, `specs/tasks/R1/TECH-137-booking-limits-config.md`): each is an integer ≥ 1 and L7 is lower than L5, otherwise the application does not start. L7 = 10 and L4 = 60 / 300 are allowed only while the captcha is on (rule 9, TECH-63); when it is switched off, they are set back to the defaults by hand.
 
 7. **One public answer for any booking limit**: L1, L2, L3, L4, L5, L7 and the future appointments cap (§6.10 rule 13) on `POST …/bookings` → `429 BOOKING_LIMIT_REACHED`, **no `details`**, `Retry-After: 3600` (constant, so the header does not reveal the limit type), one generic text `web_limit_generic`. The limit type goes only to logs and metric `booking_limit_total{limit=L1…L7}`. L6 on GET → `429 RATE_LIMITED` with real `Retry-After`.
 8. The client phone used for limits is stored only as `client_phone_hash` = HMAC-SHA256(`HMAC_SECRET`, E.164 phone), 64 hex chars; the raw phone is stored only in the master's `clients` row. IP and device id are stored only as HMAC-SHA256 hashes (`ip_hash`, `device_hash`), nulled after 90 days.
