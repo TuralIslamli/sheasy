@@ -17,7 +17,8 @@ import 'package:sheasy/features/clients/domain/phone_check.dart';
 import 'package:sheasy/features/onboarding/domain/profile_format.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
-Future<void> showClientEditSheet(BuildContext context, api.Client client) =>
+Future<void> showClientEditSheet(BuildContext context, api.Client client,
+        {required Future<void> Function() onGone}) =>
     showModalBottomSheet<void>(
       context: context,
       barrierLabel: AppLocalizations.of(context).close,
@@ -28,15 +29,18 @@ Future<void> showClientEditSheet(BuildContext context, api.Client client) =>
       enableDrag: false,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (_) => ClientEditSheet(client: client),
+      builder: (_) => ClientEditSheet(client: client, onGone: onGone),
     );
 
 /// «Müştərini redaktə et»: name (2–60), phone (`+994` + 9 digits or empty),
 /// notes (≤ 1000). Sends only the changed fields.
 class ClientEditSheet extends ConsumerStatefulWidget {
-  const ClientEditSheet({super.key, required this.client});
+  const ClientEditSheet({super.key, required this.client, required this.onGone});
 
   final api.Client client;
+
+  /// The client no longer exists: closes this sheet and the card (TECH-96).
+  final Future<void> Function() onGone;
 
   @override
   ConsumerState<ClientEditSheet> createState() => _ClientEditSheetState();
@@ -128,6 +132,7 @@ class _ClientEditSheetState extends ConsumerState<ClientEditSheet> {
       if (!mounted) return;
       // The form cannot be left while saving: any failure must unlock it.
       final e = error is ApiError ? error : const ApiError(ApiError.unknown);
+      if (e.isNotFound) return widget.onGone();
       setState(() {
         _busy = false;
         _fieldErrors = e.fieldErrors;

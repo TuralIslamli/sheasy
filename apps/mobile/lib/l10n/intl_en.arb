@@ -379,6 +379,7 @@
   "client_delete_confirm": "Delete this client?",
   "client_delete_body": "The name, number and notes will be deleted forever, including notes in appointments. Past appointments and amounts stay without a name. This cannot be undone.",
   "client_deleted": "Deleted client",
+  "client_already_deleted": "This client has already been deleted",
   "client_notes_empty": "No notes",
   "client_call": "Call",
   "edit": "Edit",

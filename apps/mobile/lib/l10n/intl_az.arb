@@ -391,6 +391,7 @@
   "client_delete_confirm": "Müştəri silinsin?",
   "client_delete_body": "Ad, nömrə və şərhlər həmişəlik silinəcək, qeydlərdəki şərhlər də. Keçmiş qeydlər və məbləğlər adsız qalacaq. Bunu geri qaytarmaq olmaz.",
   "client_deleted": "Silinmiş müştəri",
+  "client_already_deleted": "Bu müştəri artıq silinib",
   "client_notes_empty": "Şərh yoxdur",
   "client_call": "Zəng et",
   "edit": "Redaktə et",
