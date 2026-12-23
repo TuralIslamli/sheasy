@@ -91,11 +91,7 @@ class _Body extends ConsumerWidget {
               ? l10n.ob_booking_wait_sub
               : l10n.ob_booking_off_missing_sub),
       value: enabled,
-      onChanged: (v) {
-        // One request at a time; the row looks the same meanwhile.
-        if (ref.read(profileNotifierProvider).isLoading) return;
-        _save(context, ref, bookingEnabled: v);
-      },
+      onChanged: (v) => _save(context, ref, bookingEnabled: v),
     );
 
     return RefreshIndicator(

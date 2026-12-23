@@ -44,6 +44,9 @@ class _Server {
   /// Replaces the answer of the next PATCH.
   Future<(int, Object)> Function(Map<String, Object?> body)? patch;
 
+  /// Holds the answers of GET /v1/me; they say what was true when asked.
+  Completer<void>? reread;
+
   MeResponse get me => readyMe.copyWith(
         profile: readyMe.profile.copyWith(
             bookingEnabled: enabled,
@@ -58,7 +61,9 @@ class _Server {
   late final fake = FakeBackend((o) async {
     switch ('${o.method} ${o.uri.path}') {
       case 'GET /v1/me':
-        return (200, meJson(me));
+        final now = meJson(me);
+        await reread?.future;
+        return (200, now);
       case 'PATCH /v1/me/profile':
         final body = Map<String, Object?>.from(o.data as Map);
         final p = patch;
@@ -280,6 +285,58 @@ void main() {
     await settle(t);
     expect(_on(t), isFalse);
     expect(s.patches, hasLength(1));
+    await drain(t);
+  });
+
+  // Rule 8: what answers first must not open the switch for a second request.
+  for (final (what, other) in [
+    ('a pull to refresh', (WidgetTester t) async {
+      await t.fling(find.byType(ListView), const Offset(0, 400), 1000);
+      await settle(t);
+    }),
+    ('a saved buffer', (WidgetTester t) => _tap(t, find.text('10 dəq'))),
+  ]) {
+    testWidgets('AC9: $what answers during the switch request: still one PATCH '
+        'of the switch', (t) async {
+      final gate = Completer<void>();
+      final s = await _open(t, _Server(), size: const Size(390, 844));
+      s.patch = (body) async {
+        await gate.future;
+        s.apply(body);
+        return (200, meJson(s.me));
+      };
+      await t.tap(find.text(_title));
+      await settle(t, 2);
+      final before = s.fake.requests.length;
+      await other(t);
+      expect(s.fake.requests.length, before + 1);
+      await _tap(t, find.text(_title));
+      Iterable<Map> switches() =>
+          s.patches.where((p) => p.containsKey('bookingEnabled'));
+      expect(switches(), hasLength(1));
+      gate.complete();
+      await settle(t);
+      expect(_on(t), isFalse);
+      await _tap(t, find.text(_title));
+      expect(switches(), hasLength(2));
+      expect(_on(t), isTrue);
+      await drain(t);
+    });
+  }
+
+  testWidgets('a tap during a re-read is not taken: the older answer would put '
+      'the switch back', (t) async {
+    final s = await _open(t, _Server(), size: const Size(390, 844));
+    s.reread = Completer();
+    await t.fling(find.byType(ListView), const Offset(0, 400), 1000);
+    await settle(t);
+    await _tap(t, find.text(_title));
+    expect(s.patches, isEmpty);
+    s.reread!.complete();
+    await settle(t);
+    await _tap(t, find.text(_title));
+    expect(s.patches, hasLength(1));
+    expect(_on(t), isFalse);
     await drain(t);
   });
 
