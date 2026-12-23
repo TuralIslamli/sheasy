@@ -48,7 +48,7 @@ Free и Pro: одинаково для обоих тарифов.
 | `home_pending_empty` | новый | Gözləyən qeyd yoxdur | Ожидающих записей нет | No upcoming appointments |
 | `err_price_required` | **есть**, не менять | Qiymət daxil edin | Укажите цену | Enter a price |
 | `home_empty_title` | **есть**, не менять | Bu gün qeyd yoxdur | Сегодня записей нет | No appointments today |
-| `home_empty_hint` | **есть**, не менять | SHEASY düyməsi ilə qeyd əlavə edin. | Добавьте запись кнопкой SHEASY. | Add one with the SHEASY button. |
+| `home_empty_hint` | **есть**; текст позже изменён в TECH-84 | «+» düyməsi ilə qeyd əlavə edin. | Добавьте запись кнопкой «+». | Add one with the “+” button. |
 
 Новые ключи ставить рядом с родственными (`err_service_name_required` возле `err_price_required`, `home_pending_empty` возле `home_empty_title`), не в конец файла: в соседних ветках тоже добавляются тексты.
 

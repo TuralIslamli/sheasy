@@ -32,7 +32,7 @@ Applies to every appointment card: Home «Gözləyən qeydlər» and the Calenda
 
 ## States
 
-data · new master (banner + empty) · empty day («Bu gün qeyd yoxdur», «SHEASY düyməsi ilə qeyd əlavə edin.») · loading (skeleton tiles + cards) · foreground push banner (UI-29; tap → appointment detail). Greeting without a name: «Sabahınız xeyir!» (D-20).
+data · new master (banner + empty) · empty day («Bu gün qeyd yoxdur», ««+» düyməsi ilə qeyd əlavə edin.») · loading (skeleton tiles + cards) · foreground push banner (UI-29; tap → appointment detail). Greeting without a name: «Sabahınız xeyir!» (D-20).
 
 ## New texts
 
@@ -40,8 +40,8 @@ data · new master (banner + empty) · empty day («Bu gün qeyd yoxdur», «SHE
 |---|---|---|---|
 | `home_tile_count` / `home_tile_sum` | Qeydlər / Məbləğ | Записи / Сумма | Appointments / Amount |
 | `home_share_title` | Online qeyd linkinizi paylaşın | Поделитесь ссылкой онлайн-записи | Share your booking link |
-| `home_share_body` | Müştərilər linklə özləri qeyd olunsun — siz bildiriş alacaqsınız. | Пусть клиенты записываются сами по ссылке — вы получите уведомление. | Let clients book themselves via the link — you'll get a notification. |
-| `home_empty_hint` | SHEASY düyməsi ilə qeyd əlavə edin. | Добавьте запись кнопкой SHEASY. | Add one with the SHEASY button. |
+| `home_share_body` (TECH-84) | Müştərilər linklə özləri qeyd olunsun — qeydlər təqviminizdə görünəcək. | Пусть клиенты записываются сами по ссылке — записи появятся в вашем календаре. | Let clients book themselves via the link — bookings will appear in your calendar. |
+| `home_empty_hint` (TECH-84) | «+» düyməsi ilə qeyd əlavə edin. | Добавьте запись кнопкой «+». | Add one with the “+” button. |
 | `later` | Sonra | Позже | Later |
 | `appt_call` (release-1 §9) | Zəng et | Позвонить | Call |
 | `appt_message` (release-1 §9) | Mesaj | Написать | Message |
