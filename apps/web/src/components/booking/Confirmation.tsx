@@ -11,7 +11,14 @@ import { formatDuration, formatLongDate, formatMoney } from '@/lib/format';
 
 /** Confirmation screen. No cancel/reschedule control (D-44); shows the
  *  master's phone as a tel: link so the client can call to change. */
-export function Confirmation({ data }: { data: PublicBookingConfirmation }) {
+export function Confirmation({
+  data,
+  clientPhone,
+}: {
+  data: PublicBookingConfirmation;
+  /** The number sent to the master. PII: memory only (D-118). */
+  clientPhone: string;
+}) {
   const t = useTranslations('confirmation');
   const locale = useLocale() as Locale;
 
@@ -28,6 +35,12 @@ export function Confirmation({ data }: { data: PublicBookingConfirmation }) {
     [t('conf_date'), formatLongDate(data.localDate, locale)],
     [t('conf_time'), data.localTime],
     [t('conf_price'), formatMoney(data.priceAmount)],
+    [
+      t('conf_phone'),
+      <span key="p" className="whitespace-nowrap">
+        {formatPhone(clientPhone)}
+      </span>,
+    ],
   ];
 
   const telHref = `tel:${data.master.phoneNumber.replace(/[^+\d]/g, '')}`;

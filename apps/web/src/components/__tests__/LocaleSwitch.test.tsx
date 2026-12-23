@@ -27,6 +27,13 @@ describe('LocaleSwitch', () => {
     }
   });
 
+  it('is off while the form is being sent (TECH-136)', async () => {
+    replace.mockClear();
+    renderWithIntl(<LocaleSwitch disabled />);
+    await userEvent.click(screen.getByRole('button', { name: 'ru' }));
+    expect(replace).not.toHaveBeenCalled();
+  });
+
   it('keeps the query string (booking step) when switching language', async () => {
     window.history.pushState({}, '', '/az/aynur-nails?step=2');
     renderWithIntl(<LocaleSwitch />);

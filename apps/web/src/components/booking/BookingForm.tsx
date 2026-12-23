@@ -6,7 +6,7 @@ import { AlertTriangle, Check, WifiOff } from 'lucide-react';
 import type { PublicService, PublicSlot } from '@/lib/types';
 import type { Locale } from '@/i18n/config';
 import { formatDuration, formatLongDate, formatMoney } from '@/lib/format';
-import { maskNational, normalizeNationalDigits } from '@/lib/phone';
+import { editNational, maskNational } from '@/lib/phone';
 import {
   validateBookingForm,
   isBookingFormValid,
@@ -219,7 +219,19 @@ export function BookingForm({
               required
               aria-required="true"
               onChange={(e) => {
-                setNational(normalizeNationalDigits(e.target.value));
+                const input = e.target;
+                const edit = editNational(
+                  national,
+                  input.value,
+                  input.selectionStart ?? input.value.length,
+                  (e.nativeEvent as InputEvent).inputType === 'deleteContentForward',
+                );
+                // Written here, so React finds the value in place and keeps the cursor.
+                input.value = maskNational(edit.digits);
+                input.setSelectionRange(edit.caret, edit.caret);
+                setNational(edit.digits);
+                // A pasted number that does not fit must not vanish silently.
+                if (edit.refused) setBlurred((b) => ({ ...b, phone: true }));
                 setServerErr((s) => ({ ...s, phone: undefined }));
               }}
               onBlur={() => setBlurred((b) => ({ ...b, phone: true }))}
@@ -290,6 +302,8 @@ export function BookingForm({
             {t('form.consent')}{' '}
             <a
               href={`/${locale}/legal/privacy`}
+              target="_blank"
+              rel="noopener noreferrer"
               className="text-accent underline underline-offset-2"
               onClick={(e) => e.stopPropagation()}
             >

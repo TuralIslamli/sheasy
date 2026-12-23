@@ -18,7 +18,7 @@
   },
   "time": {
     "today_short": "Bu gün",
-    "no_slots_day": "Bu gün üçün boş vaxt yoxdur",
+    "no_slots_day": "Bu tarix üçün boş vaxt yoxdur",
     "no_slots_horizon": "Yaxın 30 gündə boş vaxt yoxdur",
     "next_free_day": "Növbəti boş gün: {date}",
     "choose_other_service": "Başqa xidmət seçin",
@@ -48,7 +48,7 @@
     "hint_consent": "Razılığı qeyd edin"
   },
   "errors": {
-    "limit_generic": "Qeyd limiti keçilib. Əlavə qeyd üçün ustaya özünüz bildiyiniz yolla yazın",
+    "limit_generic": "İndi online yazılmaq alınmadı. Ustaya özünüz bildiyiniz yolla yazın",
     "maybe_booked": "Bu vaxt artıq tutulub. Ola bilsin, qeydiniz artıq alınıb — dəqiqləşdirmək üçün ustaya özünüz bildiyiniz yolla yazın",
     "captcha_failed": "Yoxlama alınmadı. Yenidən cəhd edin",
     "error_generic": "Xəta baş verdi. Yenidən cəhd edin",
@@ -67,6 +67,7 @@
     "conf_date": "Tarix",
     "conf_time": "Vaxt",
     "conf_price": "Qiymət",
+    "conf_phone": "Nömrəniz",
     "booking_address": "Ünvan",
     "booking_map": "Xəritədə aç",
     "master_phone": "Ustanın nömrəsi",
