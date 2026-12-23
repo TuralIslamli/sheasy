@@ -191,7 +191,7 @@ class _UnclosedRow extends ConsumerWidget {
     final actions = ref.read(unclosedActionsProvider.notifier);
     final picked = await showModalBottomSheet<_More>(
       context: context,
-      barrierLabel: l.close,
+      barrierLabel: AppLocalizations.of(context).close,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: context.tokens.bgSurface,
@@ -218,7 +218,7 @@ class _UnclosedRow extends ConsumerWidget {
       case _More.cancel:
         final confirmed = await showDialog<bool>(
           context: context,
-          barrierLabel: l.close,
+          barrierLabel: AppLocalizations.of(context).close,
           builder: (_) => ConfirmDialog(
             title: l.appt_cancel_confirm,
             body: l.appt_cancel_body,
