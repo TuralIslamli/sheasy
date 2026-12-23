@@ -18,6 +18,7 @@ import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/core/navigation/main_shell.dart';
 import 'package:sheasy/core/navigation/sheasy_fab.dart';
 import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
+import 'package:sheasy/features/auth/domain/email_format.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
 import 'package:hive/hive.dart';
 import 'package:pinput/pinput.dart';
@@ -132,6 +133,15 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(ring().colors, colors);
     }
+    await _drain(tester);
+  });
+
+  testWidgets('TECH-119 AC9: a master signed in with the example address stays '
+      'signed in', (tester) async {
+    await _pumpApp(tester, _NoDiskCache(),
+        me: onboardedMe.copyWith(email: exampleEmail));
+    expect(find.byType(MainShell), findsOneWidget);
+    expect(find.byType(SignInScreen), findsNothing);
     await _drain(tester);
   });
 
