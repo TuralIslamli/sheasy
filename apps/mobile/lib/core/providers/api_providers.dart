@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sheasy/core/api/api_client.dart';
+import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/providers/locale_provider.dart';
 import 'package:sheasy/core/storage/secure_cache.dart';
@@ -134,9 +135,11 @@ const meLimit = Duration(seconds: 4);
 
 final meProvider = FutureProvider<MeResponse>((ref) async {
   ref.watch(accountEpochProvider); // a new account reloads, `.when` shows loading
-  final res =
-      await ref.watch(apiClientProvider).get<Map<String, dynamic>>('/v1/me');
-  return MeResponse.fromJson(res.data!);
+  final dio = ref.watch(apiClientProvider);
+  return apiCall(() async {
+    final res = await dio.get<Map<String, dynamic>>('/v1/me');
+    return MeResponse.fromJson(res.data!);
+  });
 });
 
 /// `/v1/me` of the account signed in now, or null until it has loaded. Screens

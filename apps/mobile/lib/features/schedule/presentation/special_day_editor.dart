@@ -34,7 +34,9 @@ Future<bool> deleteDateException(
             : repo.delete(dayOff.id));
       } catch (e) {
         // M-19: an unreadable answer may mean it is deleted.
-        if (e is! ApiError && context.mounted) reloadDateExceptions(ref);
+        if (e is ApiError && e.isUnreadable && context.mounted) {
+          reloadDateExceptions(ref);
+        }
         rethrow;
       }
     },
@@ -72,16 +74,16 @@ Future<void> showSpecialDayEditor(
       );
     } catch (e) {
       if (!context.mounted) rethrow;
-      final error = e is ApiError ? e : null;
+      final error = e is ApiError ? e : const ApiError(ApiError.unknown);
       // The next day has come in Baku; `POST` days-off has its own code for it.
-      final past = error?.fieldErrors['date'] == 'min' ||
-          error?.details?['reason'] == 'start_in_past';
-      if (past || error?.code == 'NOT_FOUND') {
+      final past = error.fieldErrors['date'] == 'min' ||
+          error.details?['reason'] == 'start_in_past';
+      if (past || error.code == 'NOT_FOUND') {
         after = (toast: past ? l.err_day_off_past : l.error_generic, check: false);
       } else {
-        final overlap = error?.code == 'DAY_OFF_OVERLAP';
-        // Not an ApiError: it may be saved with an unreadable answer.
-        if (error == null || overlap) reloadDateExceptions(ref);
+        final overlap = error.code == 'DAY_OFF_OVERLAP';
+        // It may be saved with an unreadable answer.
+        if (error.isUnreadable || overlap) reloadDateExceptions(ref);
         if (overlap && day.isWorking) {
           final daysOff = await ref
               .read(daysOffProvider.future)

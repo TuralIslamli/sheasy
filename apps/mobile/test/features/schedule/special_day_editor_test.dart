@@ -569,6 +569,26 @@ void main() {
       await drain(t);
     });
 
+    for (final back in [false, true]) {
+      testWidgets('an unreadable answer → error_generic, the lists again, '
+          'back: $back', (t) async {
+        final api = ScheduleApi(specialDays: [specialDay('2026-12-24')])
+          ..specialError = (200, const RawBody('<html></html>', 'text/html'));
+        await openDate(t, api, thursday);
+        if (back) {
+          await tapText(t, _back);
+          await tapText(t, 'Qaytar');
+        } else {
+          await moveHour(t, 'Bitmə', -1);
+          await _save(t);
+        }
+        expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsOneWidget);
+        expect(_sheet, findsOneWidget);
+        expect(api.requests('GET', '/v1/me/special-days'), hasLength(2));
+        await drain(t);
+      });
+    }
+
     testWidgets('offline → err_network, the values stay', (t) async {
       final api = ScheduleApi()..offline = true;
       await openDate(t, api, thursday);

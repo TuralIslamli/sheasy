@@ -17,13 +17,11 @@ class OnlineBookingRepository {
     final body = <String, Object>{};
     if (bookingEnabled != null) body['bookingEnabled'] = bookingEnabled;
     if (bufferMinutes != null) body['bufferMinutes'] = bufferMinutes;
-    try {
+    return apiCall(() async {
       final r =
           await _dio.patch<Map<String, dynamic>>('/v1/me/profile', data: body);
       return MeResponse.fromJson(r.data!);
-    } on DioException catch (e) {
-      throw ApiError.from(e);
-    }
+    });
   }
 
   /// Updates editable profile fields (name, contact phone). Empty string clears
@@ -44,17 +42,15 @@ class OnlineBookingRepository {
       body['addressVisibility'] = addressVisibility;
     }
     if (sectors != null) body['sectors'] = sectors;
-    try {
+    return apiCall(() async {
       final r =
           await _dio.patch<Map<String, dynamic>>('/v1/me/profile', data: body);
       return MeResponse.fromJson(r.data!);
-    } on DioException catch (e) {
-      throw ApiError.from(e);
-    }
+    });
   }
 
   Future<SlugAvailabilityResult> checkSlugAvailability(String slug) async {
-    try {
+    return apiCall(() async {
       final r = await _dio.get<Map<String, dynamic>>(
         '/v1/me/profile/slug-availability',
         queryParameters: {'slug': slug},
@@ -64,17 +60,13 @@ class OnlineBookingRepository {
         available: data['available'] as bool,
         reason: data['reason'] as String?,
       );
-    } on DioException catch (e) {
-      throw ApiError.from(e);
-    }
+    });
   }
 
   Future<void> updateSlug(String slug) async {
-    try {
+    return apiCall(() async {
       await _dio.put<Object>('/v1/me/profile/slug', data: {'slug': slug});
-    } on DioException catch (e) {
-      throw ApiError.from(e);
-    }
+    });
   }
 }
 
