@@ -15,7 +15,7 @@ States: empty (Saxla disabled) · client search · new client · filled · custo
 
 Updated 23.12.2026 by Sergei (TECH-69 batch 5):
 - Saving and the overlap dialog are one locked state (CAND4-2, D-189): from «Saxla» until the master answers the dialog the sheet looks and works as while saving — spinner on «Saxla», fields read-only, ✕, system Back and a tap outside do nothing. After «Yenə də saxla» it stays locked until the server answers; after «Geri» it is unlocked with the input kept. If the conflicting appointment does not load, the dialog shows the time only («10:00 – 10:45»), without the client (D-197). Rules: UI-26 rule 2.
-- Edit: the client can be replaced only by an existing one. Instead of the «+ Yeni müştəri: «{query}»» row the results card ends with the note `appt_edit_existing_only` «Redaktədə yalnız mövcud müştərini seçmək olar» (AUD-05). A new client at edit — TECH-56 (spec to follow).
+- Edit: the client can be replaced by an existing or a new one, exactly as at create (TECH-56, `specs/tasks/R1/TECH-56-edit-appointment-new-client.md`): the results card ends with «+ Yeni müştəri: «{query}»», the new-client card has name + phone and «Mövcuddan seç»; the card is read-only while the form is locked. The note `appt_edit_existing_only` (AUD-05) is removed. Builds without TECH-56 still show the note.
 
 | Key (proposed) | AZ | RU | EN |
 |---|---|---|---|

@@ -1,6 +1,6 @@
 ## 🎫 TASK: [APPT-01] Implement master appointments: create, edit, status, list
 
-Owner: **Ilgar** (junior), review **Rufat** · Complexity: **M** · Updated 2026-11-29 (D-43, D-44), 2026-12-22 (DOC-02: D-73, PATCH 404 codes, composite FKs, D-123 name rule)
+Owner: **Ilgar** (junior), review **Rufat** · Complexity: **M** · Updated 2026-11-29 (D-43, D-44), 2026-12-22 (DOC-02: D-73, PATCH 404 codes, composite FKs, D-123 name rule), 2026-12-23 (TECH-56: `client` in PATCH)
 
 ### Context
 The calendar is the core of R1: the master creates, edits and cancels appointments and marks visits (D-30). Online bookings land in the same table (BOOKING-02).
@@ -20,11 +20,11 @@ The calendar is the core of R1: the master creates, edits and cancels appointmen
 4. `startsAt` on a 5-minute boundary (seconds = 0) and within now − 365 d … now + 365 d → else `400 VALIDATION_ERROR`. `endsAt = startsAt + durationMinutes`.
 5. Overlap: any non-cancelled appointment of the master with `A.startsAt < endsAt AND startsAt < A.endsAt` (excluding itself on edit) → `409 APPOINTMENT_OVERLAP`, `details.conflicts = [{id, startsAt, endsAt}]`, unless `allowOverlap = true`. Working hours, breaks and days off are not checked for manual appointments (no warning, D-43; they appear in `GET /v1/me/schedule-conflicts`, PROFILE-05).
 6. New appointment: `status = scheduled`, `source = manual`.
-7. PATCH only when `status = scheduled` → else `409 APPOINTMENT_NOT_EDITABLE`. Allowed fields: `clientId`, `serviceId`, `serviceName`, `durationMinutes`, `priceAmount`, `startsAt`, `notes`. Rules 3–4 apply to the values sent. `source` never changes. Details (D-73):
+7. PATCH only when `status = scheduled` → else `409 APPOINTMENT_NOT_EDITABLE`. Allowed fields: `clientId` or `client` (at most one; both → `400 VALIDATION_ERROR {field: client, code: format}`; find-or-create as in rule 1, details and repeat rule in [TECH-56](TECH-56-edit-appointment-new-client.md)), `serviceId`, `serviceName`, `durationMinutes`, `priceAmount`, `startsAt`, `notes`. Rules 3–4 apply to the values sent. `source` never changes. Details (D-73):
    1. `clientId` unknown or of another business → `404 CLIENT_NOT_FOUND`; `serviceId` unknown, deleted or of another business → `404 SERVICE_NOT_FOUND`; appointment unknown or of another business → `404 NOT_FOUND`.
    2. A **different** `serviceId` re-applies the service's `serviceName`, `durationMinutes`, `priceAmount`; values sent in the same request win. The **same** `serviceId` as now re-applies nothing. `serviceId: null` makes the appointment custom and **keeps** the current `serviceName`, `durationMinutes`, `priceAmount`.
    3. Overlap (rule 5) is checked only when `startsAt` or the duration (so `endsAt`) changes; editing only notes, price, name or client of an appointment saved with `allowOverlap` never returns `409 APPOINTMENT_OVERLAP`.
-   4. Changing `clientId` does not change `last_activity_at` of either client.
+   4. Changing the client (`clientId`, or `client` linked by phone) does not change `last_activity_at` of either client.
    5. A PATCH whose values equal the current ones → `200`, `updated_at` is set to now.
    6. The composite FKs of `data-models.md` §9 (`(business_id, client_id)`, `(business_id, service_id)`) make a cross-business reference impossible in the database as well.
 8. Status transitions: scheduled→completed|no_show only if `startsAt ≤ now`; scheduled→cancelled any time; completed↔no_show; completed|no_show→scheduled (no overlap check: the time is already taken by this appointment, D-73); cancelled → nothing. Else `409 INVALID_STATUS_TRANSITION` with `details.from`, `details.to`. Same status → `200` no change. Set `status_changed_at`; `cancelled_at` when cancelled. No automatic status changes (D-41).
