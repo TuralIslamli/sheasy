@@ -176,7 +176,8 @@ void main() {
     expect(find.text('Online adı: Leyla M.'), findsOneWidget);
   });
 
-  testWidgets('tapping Tamamlandı posts the status change', (tester) async {
+  testWidgets('Tamamlandı posts the status with the price on the button',
+      (tester) async {
     final api = AppointmentsApi([
       appt(
         id: 'a1',
@@ -190,7 +191,7 @@ void main() {
     await complete(tester);
 
     expect(api.statusBodies(), [
-      {'status': 'completed'},
+      {'status': 'completed', 'priceAmount': '30.00'},
     ]);
   });
 
