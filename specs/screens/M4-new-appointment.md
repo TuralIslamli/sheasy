@@ -33,7 +33,8 @@ Layout, top → bottom:
 | Day | Look |
 |---|---|
 | Chosen | circle `accent.fill`, number `text.onAccent` (6.18:1), both themes |
-| Today, not chosen | ring 1.5 pt `border.strong`, number `text.primary` |
+| Today, not chosen | ring 1.5 pt `text.accent` (6.18:1 light, 6.73:1 dark), number `text.primary` |
+| Today, chosen | as Chosen, no ring |
 | Other | `text.primary` |
 | Out of range | `text.tertiary`, cannot be tapped |
 
@@ -56,6 +57,7 @@ The common question dialog: title `appt_overlap_confirm` (`titleSm`, centred), b
 
 - **Observed, Flutter render (Inter, not a device), build `5395df7`:** the date sheet in AZ and RU, both themes, 393 × 852 and 320 × 568, text scale 1.0 and 2.0; the overlap dialog in AZ and RU, both themes, 393 and 320. Nothing is cut.
 - **Observed in widget tests of the build:** EN weekdays, first and last allowed day, every way of closing, the lock while saving.
+- **Not in this build yet:** the ring of today is `border.strong` there (1.47:1 / 1.72:1); `text.accent` comes with TECH-77 item 10.
 - **Assumed:** a far date is rare in a manual appointment, so arrows are enough; not measured with masters.
 - **Not checked:** a real iPhone or Android phone, VoiceOver and TalkBack.
 
