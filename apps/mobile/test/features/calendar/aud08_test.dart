@@ -203,15 +203,21 @@ void main() {
     testWidgets('rule 15: a moved start moves the timer', (t) async {
       var now = DateTime.utc(2026, 4, 23, 6);
       await withClock(Clock(() => now), () async {
-        final item = json(now.add(const Duration(minutes: 1)));
+        // Earlier: the old timer would fire too late.
+        final item = json(now.add(const Duration(minutes: 3)));
         final api = await openCard(t, item);
-        final moved = now.add(const Duration(minutes: 3));
+        final moved = now.add(const Duration(minutes: 1));
         api.items.single['startsAt'] = moved.toIso8601String();
         ProviderScope.containerOf(t.element(find.byType(AppointmentDetailSheet)))
             .invalidate(appointmentsProvider(range));
-        await t.pumpAndSettle();
-        now = now.add(const Duration(minutes: 2));
-        await t.pump(const Duration(minutes: 2));
+        // The reload schedules no frame until it answers.
+        for (var i = 0; i < 5; i++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        final time = Appointment.fromApi(
+                models.Appointment.fromJson(api.items.single))
+            .timeLabel;
+        expect(inSheet(time), findsOneWidget);
         expectBeforeStart(true);
         now = moved;
         await t.pump(const Duration(minutes: 1));
