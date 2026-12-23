@@ -24,8 +24,17 @@ class AccountRepository {
   Future<void> logoutAll() =>
       _call(() => _dio.post<Object>('/v1/auth/logout-all'));
 
-  Future<void> setLocale(String locale) =>
-      _call(() => _dio.patch<Object>('/v1/me', data: {'locale': locale}));
+  String? _sendingLocale;
+
+  Future<void> setLocale(String locale) async {
+    if (locale == _sendingLocale) return; // chosen again while it is sent
+    _sendingLocale = locale;
+    try {
+      await _call(() => _dio.patch<Object>('/v1/me', data: {'locale': locale}));
+    } finally {
+      if (_sendingLocale == locale) _sendingLocale = null;
+    }
+  }
 
   Future<OtpChallengeResponse> startEmailChange(String newEmail, String locale) =>
       _challenge('/v1/me/email/change', {'newEmail': newEmail, 'locale': locale});
