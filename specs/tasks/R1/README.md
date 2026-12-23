@@ -118,17 +118,23 @@ Not counted in the 32 tasks above and not on the critical path.
 | [TECH-105](TECH-105-off-day-hours-text.md) | Two texts on «İş qrafiki» promised what the server does not do: hours of a switched-off day, deleting a day off; new texts only (D-226) | Yuri (review Ivan) | S | — | — |
 | [TECH-106](TECH-106-snackbar-position.md) | All bottom messages: one place clear of the «+» and pinned buttons, one at a time, the changed row stays visible (D-226) | Ivan (checked by Idrak and Aleksandra, no code review) | M | TECH-101, 102, 103, 107 | — |
 | [TECH-107](TECH-107-phone-hint-and-inactive-button.md) | One look and one line of help for the four phone fields; a tap on the inactive main button shows what is missing (D-226) | Ivan (checked by Idrak and Aleksandra, no code review) | M | TECH-75, TECH-89 | — |
+| [TECH-111](TECH-111-reload-pause-and-profile-probe.md) | Back online: screens reload with a 10 s pause; the background profile check never overlaps itself (D-228) | Ivan (a look by Leyla) | S | TECH-89 | yes |
+| [TECH-113](TECH-113-clients-next-page-after-reload.md) | «Müştərilər»: the next page loads when the end of the list was reached during a reload (D-228) | Yuri (review Ivan) | S | TECH-89 | — |
+| [TECH-114](TECH-114-repeat-tap-guard.md) | Every button with a write request: a repeated tap sends one request; inventory of 29 actions (D-228, D-230) | Ivan | M | TECH-107 | — |
+| [TECH-116](TECH-116-unexpected-response-body.md) | A body outside the contract is an ordinary error, never an endless spinner or a false «saved» (D-230) | Ivan (a look by Leyla) | S–M | — | yes |
+| [FB-10](../FB-10-partial-working-day.md), mobile | Custom hours for one date, opened from the Calendar (D-227). Code ready, branch `feat/FB-10-special-days-mobile` | Ivan | M | FB-10 backend | — |
+| [FB-13b](../FB-13-unclosed-appointments-and-completed-price.md) | Home block «Bağlanmamış qeydlər», variant A «List» (D-227, D-230) | Ivan | M | FB-13a, TECH-114 | — |
 
 Batch 8 order (D-220, D-222): AUD-08 → TECH-75 and TECH-88 in parallel → TECH-89 and TECH-96 in parallel.
 
 ### Batch 9: order and shared files
 
-Starts from the head of batch 8 with TECH-89 and `fix/batch8-review` merged. Two developers, two parallel lines, then one last task:
+Base: `chore/acceptance-candidate-9` (`06319d8`): batch 8, TECH-101 and TECH-107 merged; TECH-103 with TECH-105 ready, in review. Two developers, two parallel lines (D-228, updated by D-230):
 
-| Developer | 1 | 2 | 3 |
-|---|---|---|---|
-| Yuri | TECH-101 | TECH-103 + TECH-105 (one after the other, one branch or two) | TECH-102 |
-| Ivan | TECH-107 | **TECH-106, only after TECH-101, 102, 103 and 107 are merged** | |
+| Developer | Order |
+|---|---|
+| Yuri | TECH-113 → TECH-102 |
+| Ivan | TECH-114 → merge of FB-10 mobile → TECH-111 and TECH-116 (one after the other) → FB-13b → **TECH-106, last** |
 
 Shared files (`apps/mobile/lib/`; ● = the task changes the file):
 
@@ -147,6 +153,10 @@ Shared files (`apps/mobile/lib/`; ● = the task changes the file):
 
 - Between the two parallel lines (101, 103, 105, 102 against 107) the only shared files are `intl_*.arb`: different keys, conflicts are resolved by keeping both sides, then `flutter gen-l10n`.
 - TECH-107 also changes the shared `core/widgets/primary_button.dart`. The sheets of TECH-103 only use it: new parameters are optional, no conflict.
+- TECH-111 and TECH-116 share `core/providers/api_providers.dart`; TECH-116 also changes `core/api/api_client.dart`, `core/api/api_error.dart` and all nine repositories.
+- TECH-114 changes the shared `core/widgets/primary_button.dart`, `core/widgets/confirm_dialog.dart` and the forms of TECH-103 and FB-10: whichever merges second adds the tests for the new buttons.
+- FB-13b rewrites the block in `home_screen.dart` (also TECH-102 and TECH-106) and adds a message with «Geri al». TECH-106 counts 17 calls without it: recount before the start.
+- TECH-113 and TECH-114 both edit `test/features/batch8_qa_test.dart`: different tests.
 - TECH-106 touches 14 files that call a message, so it goes last. If Ivan is free earlier, he can check assumption A1 of TECH-106 (test renders, no code to merge).
 - Files changed by one task only are in the «Files» section of each spec.
 
