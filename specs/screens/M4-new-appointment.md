@@ -1,21 +1,66 @@
 # M4 — New / edit appointment (SHEASY tap)
 
-Status: draft for approval (Nigar) · Author: Aleksandra · 29.11.2026, date sheet and overlap dialog rewritten 23.12.2026 (TECH-77) · Tasks: UI-26, TECH-77 · Decisions: D-30, D-43, D-189, D-197, D-208
-**Source: prototype `docs/design/prototypes/mobile-r1/index.html?screen=form`.** Not in Figma. For the date sheet and the overlap dialog the source is this file and `specs/tasks/R1/TECH-77-visual-consistency.md` items 1 and 4 (D-208). UI-26 mentions `prototypes/appointment-form/`; it lives in `mobile-r1/`.
+Status: draft for approval (Nigar) · Author: Aleksandra, Sergei · 29.11.2026, date sheet and overlap dialog 23.12.2026 (TECH-77), service and client blocks 23.12.2026 (D-218) · Tasks: UI-26, TECH-56, TECH-75, TECH-77, TECH-89, AUD-08 · Decisions: D-30, D-43, D-175, D-189, D-197, D-208, D-218
+**Source: prototype `docs/design/prototypes/mobile-r1/index.html?screen=form`,** except these parts, where this file wins: the client and service blocks (D-218; Aleksandra's document and renders are in the shared project folder, `/mnt/project-files/design/batch8/`), the date sheet and the overlap dialog (D-208). Not in Figma. UI-26 mentions `prototypes/appointment-form/`; it lives in `mobile-r1/`.
 
-Full-height sheet over the Calendar (title «Yeni qeyd» / «Qeydi redaktə et», close ✕, footer «Saxla»).
+Full-height sheet over the Calendar: title «Yeni qeyd» / «Qeydi redaktə et», close ✕, footer «Saxla». Free and Pro are the same (D-45). Builds without AUD-08, TECH-75 and TECH-89 still show the older look; the tasks say which rule comes with which.
 
-1. **Müştəri** — search field (debounce 300 ms) with a results card: avatar sm, name, phone; last row «+ Yeni müştəri: «{query}»». Selected client = chip-like row with ✕. New client: card with name + phone (`+994`, optional) and «Mövcuddan seç».
-2. **Xidmət** — chips of active services + «+ Başqa xidmət» (shows a name field). Picking a service fills duration and price (editable).
+Fields, top → bottom:
+1. **Müştəri** — section «Client block».
+2. **Xidmət** — section «Service block».
 3. **Tarix / Vaxt** (two columns): selects. «Tarix» → own sheet with a month grid (section «Date sheet»), never the system date window; «Vaxt» → time wheel with a 5-min step (manual appointments, release-1 §6.10 rule 4).
-4. **Müddət / Qiymət**: duration select (15–480, step 5) and money field with «₼» suffix, decimal keyboard.
+4. **Müddət / Qiymət**: duration select (15–480, step 5) and money field with «₼» suffix, decimal keyboard. An empty price is an error; 0 ₼ is typed (D-175).
 5. **Qeyd** — textarea, counter «n/500».
 
-States: empty (Saxla disabled) · client search · new client · filled · custom service · validation (client / service missing) · date sheet · overlap dialog (section «Overlap dialog») · edit (prefilled) · saving. No warning for outside hours, a break or a day off (D-43).
+No warning for outside hours, a break or a day off (D-43).
 
-Updated 23.12.2026 by Sergei (TECH-69 batch 5):
-- Saving and the overlap dialog are one locked state (CAND4-2, D-189): from «Saxla» until the master answers the dialog the sheet looks and works as while saving — spinner on «Saxla», fields read-only, ✕, system Back and a tap outside do nothing. After «Yenə də saxla» it stays locked until the server answers; after «Geri» it is unlocked with the input kept. If the conflicting appointment does not load, the dialog shows the time only («10:00 – 10:45»), without the client (D-197). Rules: UI-26 rule 2.
-- Edit: the client can be replaced by an existing or a new one, exactly as at create (TECH-56, `specs/tasks/R1/TECH-56-edit-appointment-new-client.md`): the results card ends with «+ Yeni müştəri: «{query}»», the new-client card has name + phone and «Mövcuddan seç»; the card is read-only while the form is locked. The note `appt_edit_existing_only` (AUD-05) is removed. Builds without TECH-56 still show the note.
+## Client block
+
+**Search field.** Hint `appt_client_search`. Permanent screen-reader label: `appt_client`, comma, `appt_client_search`. Below it «Kontaktlardan seç» (not on web). Search starts 300 ms after the last edit.
+
+**List card**, shown while the field has text:
+1. First row, always directly under the field: Lucide `plus` and `appt_new_client_q`, `text.accent`, min height 52, a long name wraps.
+2. Found clients: avatar sm, name, phone. Divider `border.default` between rows.
+3. Search failed: error line and `retry` right under the first row instead of found clients (TECH-89). «Failed» is never shown as «nobody found».
+
+**Chosen client**: row with avatar, name, phone and ✕.
+
+**New client card**: name (2–60 characters), phone (`+994`, 9 digits, optional), then «Mövcuddan seç», which puts the name (or, without a name, the number) back into the field and searches again.
+- Phone taken: 300 ms after the ninth digit the app looks the number up; only an exact match counts. Field in the error state (border `status.error` 2, icon and `labelSm`), text `err_client_phone_exists_name`. Under it the button `appt_use_client`: Lucide `user-check` 20, `labelLg`, `text.accent`, min height 44. It replaces the card with that client's row and closes the keyboard; the typed name is dropped, the client's own name stays.
+- The error disappears as soon as the number changes. Fewer than 9 digits, a free number or a failed check show nothing.
+- Check line `appt_new_client_check`: Lucide `info` 16 `text.accent`, text `labelSm` `text.primary`, `space.1` above. Only after the card opened by itself; gone after an edit of name or phone, or when a field has an error.
+
+**«Saxla» without a chosen client**
+
+| In the field | Result |
+|---|---|
+| Empty | `err_appt_client` |
+| Text, search finished, nobody found | the new client card opens with that name or number and the check line; nothing is saved; the second «Saxla» saves |
+| Text, clients found | not saved, list open, `err_appt_client_pick` under it |
+| Text, search running or failed | as «clients found» |
+
+- «Saxla» with a taken number does not save, it scrolls to the error. During the check the button shows a spinner and the form is locked.
+- If the server still puts the appointment on a client with another name, the Calendar shows `appt_saved_to_client` after the form closes.
+- Editing works the same. An appointment whose client was deleted (CLIENT-02) opens with an empty, optional client field.
+
+## Service block
+
+Chips of active services, then «Başqa xidmət», always last. Order as in the services list.
+- Width = text + padding, chips flow and wrap; min 44 × 44; padding 16 / 8; gaps 8; radius `radius.xl` (20). A long name wraps inside the chip, never «…».
+- Service: `bg.surfaceRaised`, border `border.strong`, `labelLg` `text.primary`. Chosen: `accent.fill`, `text.onAccent`.
+- «Başqa xidmət»: no fill, border `border.strong`, Lucide `plus` 16 and text `text.accent`, gap 6; chosen looks like a chosen service. The plus is an icon and is not read aloud. It opens the name field.
+- Picking a service fills duration and price; both stay editable.
+- No services: only «Başqa xidmət». Loading: spinner 20 before it. Failed: error line and `retry` above it; «Başqa xidmət» still works (TECH-89).
+
+## Form states
+
+Empty («Saxla» disabled) · client search · search failed · new client · new client opened by «Saxla» · phone taken · filled · custom service · services loading / failed · validation · date sheet · overlap dialog · edit (prefilled) · saving.
+
+- **Unsaved input.** Text in the client field counts: «Saxla» is active and closing asks «Dəyişikliklər saxlanılmasın?».
+- **Validation.** All errors show at once; the form scrolls to the first one (client, service, price). The keyboard does not open by itself.
+- **Saving** and the overlap dialog are one locked state (D-189): from «Saxla» until the master answers the dialog there is a spinner on «Saxla», fields are read-only, ✕, system Back and a tap outside do nothing. After «Yenə də saxla» it stays locked until the server answers; after «Geri» it is unlocked with the input kept. If the conflicting appointment does not load, the dialog shows the time only («10:00 – 10:45»), without the client (D-197).
+- **Edit** (TECH-56): the client can be replaced by an existing or a new one, exactly as at create.
+- **Accessibility.** Errors and the check line are live regions, announced once. When the card opens by itself, screen-reader focus goes to the name; after `appt_use_client`, to the client row, and the button reads «Bu müştərini seç: {name}».
 
 ## Date sheet «Tarix»
 
@@ -61,6 +106,12 @@ The common question dialog: title `appt_overlap_confirm` (`titleSm`, centred), b
 - **Assumed:** a far date is rare in a manual appointment, so arrows are enough; not measured with masters.
 - **Not checked:** a real iPhone or Android phone, VoiceOver and TalkBack.
 
+## Observed and assumed (client and service blocks, 23.12.2026)
+
+- **Observed, Aleksandra's test renders of a draft:** chip layout, the first row, the card opened by «Saxla», the taken phone; 393 and 320, text ×1 and ×2, AZ and RU, both themes.
+- **Described only, no render:** scrolling to an error, the spinner during the check, the message in the Calendar, failed search and failed services.
+- **Not checked:** a real phone, VoiceOver and TalkBack, the open keyboard; the AZ texts were not proofread by a native speaker.
+
 ## Texts
 
 | Key (proposed) | AZ | RU | EN |
@@ -70,11 +121,19 @@ The common question dialog: title `appt_overlap_confirm` (`titleSm`, centred), b
 | `a11y_prev_month` / `a11y_next_month` (in the app) | Əvvəlki ay / Növbəti ay | Предыдущий месяц / Следующий месяц | Previous month / Next month |
 | `appt_overlap_confirm` (in the app) | Bu vaxtda artıq qeyd var. Yenə də saxlansın? | На это время уже есть запись. Всё равно сохранить? | There is already an appointment at this time. Save anyway? |
 | `appt_save_anyway` (in the app) | Yenə də saxla | Всё равно сохранить | Save anyway |
-| `appt_client_search` | Ad və ya nömrə ilə axtarın | Поиск по имени или номеру | Search by name or number |
+| `appt_client` (in the app) | Müştəri | Клиент | Client |
+| `appt_client_search` (text changed, TECH-75) | Ad və ya nömrə yazın | Введите имя или номер | Type a name or number |
 | `appt_new_client_q` | Yeni müştəri: «{query}» | Новый клиент: «{query}» | New client: “{query}” |
 | `appt_pick_existing` | Mövcuddan seç | Выбрать из списка | Pick existing |
 | `appt_phone_optional` | Telefon (istəyə görə) | Телефон (необязательно) | Phone (optional) |
 | `appt_duration` / `appt_price` | Müddət / Qiymət | Длительность / Цена | Duration / Price |
 | `err_appt_client` | Müştəri seçin | Выберите клиента | Choose a client |
+| `err_appt_client_pick` (new, TECH-75) | Siyahıdan müştəri seçin və ya «Yeni müştəri» sətrinə basın | Выберите клиента из списка или нажмите строку «Новый клиент» | Choose a client from the list or tap “New client” |
+| `appt_new_client_check` (new, TECH-75) | Yeni müştəri kimi əlavə olunacaq. Yoxlayın və yenidən «Saxla» düyməsinə basın | Будет добавлен как новый клиент. Проверьте и нажмите «Сохранить» ещё раз | Will be added as a new client. Check the details and tap “Save” again |
+| `err_client_phone_exists_name` (new, TECH-75) | Bu nömrə ilə başqa müştəri var: {name} | Клиент с этим номером уже есть: {name} | Another client has this number: {name} |
+| `appt_use_client` (new, TECH-75) | Bu müştərini seç | Выбрать этого клиента | Choose this client |
+| `appt_saved_to_client` (new, TECH-75) | Qeyd mövcud müştəriyə yazıldı: {name} | Запись сохранена на существующего клиента: {name} | Saved to an existing client: {name} |
+| `appt_other_service` (in the app) | Başqa xidmət | Другая услуга | Other service |
+| `retry` (in the app) | Yenidən cəhd et | Повторить | Try again |
 | `err_appt_service` | Xidmət seçin və ya adını yazın | Выберите услугу или введите название | Choose a service or type its name |
 | `appt_notes_placeholder` | Məs.: rəng seçimi, istək | Напр.: выбор цвета, пожелание | E.g.: colour choice, request |
