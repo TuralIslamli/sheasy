@@ -489,6 +489,18 @@ void main() {
     bool marked(WidgetTester t) =>
         t.widget<DaySummary>(find.byType(DaySummary)).isDayOff;
 
+    testWidgets('a one-line notice is 48 high, in the main text colour',
+        (t) async {
+      await open(t, _Api()..down.add(_daysOff));
+      t.view.physicalSize = const Size(393, 852);
+      await loadInter(t);
+      await settle(t, 2);
+      expect(t.getSize(find.byType(StaleNotice)).height, 48);
+      expect(textColor(t, find.text(_stale)),
+          t.element(_noticeButton()).tokens.textPrimary);
+      await drain(t);
+    });
+
     testWidgets('AC10 AC28: one notice above the day; retry marks the day off',
         (t) async {
       final a = _Api()..down.add(_daysOff);
@@ -831,6 +843,26 @@ void main() {
         t.element(_noticeButton()).tokens.textAccent);
     await drain(t);
   });
+
+  // «Retry» is narrower than the smallest button.
+  for (final (lang, scale) in [('az', 2.0), ('en', 1.4)]) {
+    testWidgets('large text: retry starts where the message does, $lang',
+        (t) async {
+      useTextScale(t, scale);
+      final a = _Api()..down.add(_conflicts);
+      await pumpAuth(t, a.fake,
+          home: const ScheduleScreen(),
+          size: const Size(320, 1600),
+          locale: Locale(lang));
+      await loadInter(t);
+      final texts = find.descendant(
+          of: find.byType(StaleNotice), matching: find.byType(Text));
+      final text = t.getRect(texts.first);
+      expect(t.getRect(texts.last).left, text.left);
+      expect(text.top - t.getRect(find.byType(StaleNotice)).top, 8);
+      await drain(t);
+    });
+  }
 
   group('a background check does not touch the error on the screen', () {
     for (final (name, screen, shown) in [

@@ -29,7 +29,7 @@ import '../../core/api/fake_backend.dart';
 import '../../test_me.dart';
 import 'auth_harness.dart';
 
-const emailBtn = 'E-poçt ilə davam et';
+const emailBtn = 'E\u2011poçt ilə davam et';
 const sendBtn = 'Kodu göndər';
 const legalUpdated =
     'Şərtlər yeniləndi. Yeni hesab yaratmaq üçün tətbiqi yeniləyin';
@@ -165,7 +165,7 @@ void main() {
       c.read(emailChangeUncertainProvider.notifier).state = true;
       await openEmail(tester);
       expect(tester.widget<TextField>(find.byType(TextField)).controller!.text, '');
-      const hint = 'E-poçt artıq dəyişdirilmiş ola bilər. Tətbiq yenidən giriş '
+      const hint = 'E\u2011poçt artıq dəyişdirilmiş ola bilər. Tətbiq yenidən giriş '
           'istəsə, yeni ünvanla daxil olun';
       expect(tester.getSemantics(find.text(hint)),
           containsSemantics(label: hint, isLiveRegion: true));
@@ -567,6 +567,14 @@ void main() {
       await tester.tap(find.text('Kodu yenidən göndər'));
       await settle(tester);
       expect(fake.count('/v1/auth/email/start'), 2);
+      await drain(tester);
+    });
+
+    testWidgets('«Change email» is centred when it wraps', (tester) async {
+      await toCode(tester, verify: (_) async => (200, session()));
+      final l = lookupAppLocalizations(const Locale('az'));
+      expect(tester.widget<Text>(find.text(l.code_change_email)).textAlign,
+          TextAlign.center);
       await drain(tester);
     });
 

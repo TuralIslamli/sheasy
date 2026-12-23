@@ -346,6 +346,7 @@ class _EmailCodeScreenState extends ConsumerState<EmailCodeScreen>
                   ),
                   onPressed: () => Navigator.of(context).pop(),
                   child: Text(l.code_change_email,
+                      textAlign: TextAlign.center,
                       style: AppTextStyles.buttonTitle()),
                 ),
               ),
