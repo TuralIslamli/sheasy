@@ -108,6 +108,13 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
     widget.onChanged(v);
   }
 
+  /// A choice removes the text field it was made at, and Flutter would give the
+  /// focus back to the field focused before it (the price).
+  void _choose(ClientChoice? v) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    _change(v);
+  }
+
   void _onQuery(String q) {
     _edits++;
     _debounce?.cancel();
@@ -138,7 +145,7 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
     _name.text = isPhone ? '' : q;
     _phone.text = isPhone ? formatPhoneDigits(digits) : '';
     _phoneHint = false;
-    _emitNew();
+    _choose(NewClient(_name.text, phoneDigits(_phone.text)));
   }
 
   /// FB-06: contact → existing client with the same phone, else a prefilled
@@ -263,7 +270,7 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
               minimumSize: const Size(0, AppSize.touchTargetMin),
               foregroundColor: t.textAccent,
             ),
-            onPressed: widget.enabled ? () => _change(null) : null,
+            onPressed: widget.enabled ? () => _choose(null) : null,
             child: Text(l.appt_pick_existing, style: AppTextStyles.labelLg()),
           ),
         ),
@@ -319,7 +326,7 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
           _Card(children: [
             for (final c in _results)
               InkWell(
-                onTap: () => _change(ExistingClient(c)),
+                onTap: () => _choose(ExistingClient(c)),
                 child: _ClientRow(client: c),
               ),
             InkWell(
