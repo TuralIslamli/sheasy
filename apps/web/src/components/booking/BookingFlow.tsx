@@ -452,7 +452,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
     }
     // Network / 5xx: keep the same Idempotency-Key for retry.
     unansweredAttempt.current = true;
-    setBanner('network');
+    setBanner(navigator.onLine ? 'network' : 'offline');
   };
 
   if (confirmation) {
