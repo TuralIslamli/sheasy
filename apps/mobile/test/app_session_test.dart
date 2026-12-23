@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/app.dart';
 import 'package:sheasy/core/api/api_client.dart';
 import 'package:sheasy/core/api/api_models.dart';
@@ -107,6 +108,30 @@ void main() {
     await _pumpApp(tester, _NoDiskCache(), signedIn: false);
     expect(find.byType(SignInScreen), findsOneWidget);
     expect(find.text('Sessiyanın vaxtı bitib. Yenidən daxil olun'), findsNothing);
+    await _drain(tester);
+  });
+
+  testWidgets('FB-16 AC3: the theme button on Home changes «+» at once',
+      (tester) async {
+    await _pumpApp(tester, _NoDiskCache(), dark: false);
+    Gradient ring() => (tester
+            .widget<DecoratedBox>(find
+                .descendant(
+                    of: find.byType(SheasyFab),
+                    matching: find.byType(DecoratedBox))
+                .first)
+            .decoration as BoxDecoration)
+        .gradient!;
+    expect(ring().colors, const [Color(0xFFFFFFFF), Color(0xFFAEB7C6)]);
+    for (final (icon, colors) in const [
+      (LucideIcons.moon, [Color(0xFF030712), Color(0xFF030712)]),
+      (LucideIcons.sun, [Color(0xFFFFFFFF), Color(0xFFAEB7C6)]),
+    ]) {
+      await tester.tap(find.byIcon(icon));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(ring().colors, colors);
+    }
     await _drain(tester);
   });
 

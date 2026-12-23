@@ -152,8 +152,108 @@ abstract final class AppSize {
   static const focusRingWidth = 2.0;
 }
 
+/// tokens.json `fab`: the central «+» button (FB-16).
+abstract final class AppFab {
+  static const box = 60.0;
+
+  /// Top of the box from the top edge of the bar (under its border).
+  static const top = -18.0;
+  static const lensInset = 5.0;
+  static const grooveInset = 4.0;
+  static const press = Duration(milliseconds: 90);
+  static const pressScale = 0.94;
+  static const glossTop = Color(0xD9FFFFFF);
+  static const glossBottom = Color(0x14FFFFFF);
+}
+
+/// tokens.json `fab.ring` and `fab.shadow` of one theme.
+class AppFabRing {
+  const AppFabRing._({
+    required this.inset,
+    required this.top,
+    required this.bottom,
+    required this.groove,
+    required this.shadowRest,
+    required this.shadowPressed,
+  });
+
+  final double inset;
+  final Color top;
+  final Color bottom;
+  final Color groove;
+  final List<BoxShadow> shadowRest;
+  final List<BoxShadow> shadowPressed;
+
+  static const light = AppFabRing._(
+    inset: 0,
+    top: Color(0xFFFFFFFF),
+    bottom: Color(0xFFAEB7C6),
+    groove: Color(0xFF6B7689),
+    shadowRest: [
+      BoxShadow(color: Color(0x40111827), offset: Offset(0, 2), blurRadius: 4),
+      BoxShadow(color: Color(0x33111827), offset: Offset(0, 8), blurRadius: 16),
+    ],
+    shadowPressed: [
+      BoxShadow(color: Color(0x40111827), offset: Offset(0, 1), blurRadius: 2),
+    ],
+  );
+
+  static const dark = AppFabRing._(
+    inset: 3,
+    top: Color(0xFF030712),
+    bottom: Color(0xFF030712),
+    groove: Color(0xFF030712),
+    shadowRest: [
+      BoxShadow(color: Color(0xB3000000), offset: Offset(0, 2), blurRadius: 4),
+      BoxShadow(color: Color(0x99000000), offset: Offset(0, 8), blurRadius: 16),
+    ],
+    shadowPressed: [
+      BoxShadow(color: Color(0xB3000000), offset: Offset(0, 1), blurRadius: 2),
+    ],
+  );
+}
+
+/// tokens.json `fab.free` and `fab.pro`, same in both themes. [rest] and
+/// [pressed]: centre, middle and edge of the lens.
+class AppFabLens {
+  const AppFabLens._({
+    required this.rest,
+    required this.pressed,
+    required this.reflection,
+    required this.icon,
+    required this.iconShadow,
+  });
+
+  final List<Color> rest;
+  final List<Color> pressed;
+  final Color reflection;
+  final Color icon;
+  final Color iconShadow;
+
+  static const free = AppFabLens._(
+    rest: [Color(0xFF2B6CEB), Color(0xFF1A56DB), Color(0xFF0B2C7C)],
+    pressed: [Color(0xFF1F5CDF), Color(0xFF174CC2), Color(0xFF0A2768)],
+    reflection: Color(0xCC7DB4FF),
+    icon: Color(0xFFFFFFFF),
+    iconShadow: Color(0x800B2C7C),
+  );
+
+  /// Preliminary: Pro is postponed (D-25), its accent is open (Q-08).
+  static const pro = AppFabLens._(
+    rest: [Color(0xFFFBBF24), Color(0xFFF59E0B), Color(0xFFB45309)],
+    pressed: [Color(0xFFF59E0B), Color(0xFFE08A0A), Color(0xFF92400E)],
+    reflection: Color(0xCCFDE68A),
+    icon: Color(0xFF451A03),
+    iconShadow: Color(0x80FDE68A),
+  );
+}
+
 extension AppTokensContext on BuildContext {
   AppTokens get tokens => Theme.of(this).brightness == Brightness.dark
       ? AppTokens.dark
       : AppTokens.light;
+
+  AppFabRing get fabRing => Theme.of(this).brightness == Brightness.dark
+      ? AppFabRing.dark
+      : AppFabRing.light;
 }

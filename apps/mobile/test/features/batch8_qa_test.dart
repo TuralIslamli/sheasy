@@ -46,7 +46,7 @@ void main() {
     await settle(t, 10);
     expect(c.read(clientsListProvider).requireValue.items, hasLength(40));
     await drain(t);
-  }, skip: true);
+  });
 
   // TECH-114. A double tap must not skip the line that asks to check the new client.
   testWidgets('form: a double tap on «Saxla» only opens the new client card',
