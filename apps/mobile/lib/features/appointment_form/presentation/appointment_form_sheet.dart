@@ -80,8 +80,15 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
   _Open _open = _Open.none;
   bool _showErrors = false;
 
-  /// Bumped to start the client search anew.
-  int _pickerRun = 0;
+  /// A new key starts the client block anew.
+  var _picker = GlobalKey<ClientPickerState>();
+  final _clientKey = GlobalKey();
+  final _serviceKey = GlobalKey();
+  final _dateKey = GlobalKey();
+  final _priceKey = GlobalKey();
+
+  /// «Saxla» found nobody chosen; any edit of the text hides it.
+  bool _clientMissing = false;
 
   /// The price field was left: an empty one is shown as an error from now on.
   bool _priceLeft = false;
@@ -136,6 +143,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
   bool get _clientOk => switch (_client) {
         ExistingClient() => true,
         final NewClient c => c.isValid,
+        ClientQuery() => false,
         null => _clientOptional,
       };
 
@@ -164,7 +172,9 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
       !_isEmpty &&
       _priceOk &&
       !_priceMissing &&
-      (!_showErrors || (_clientOk && _serviceOk));
+      !_clientMissing &&
+      (!_showErrors ||
+          (_serviceOk && (_client is! NewClient || _clientOk)));
   bool get _dirty => switch (_orig) {
         null => !_isEmpty || _notes.text.trim().isNotEmpty,
         // A cleared price or client is not in the body, but it is unsaved input.
@@ -198,6 +208,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
               if (phoneDigits.isNotEmpty) 'phoneNumber': '+994$phoneDigits',
             }
           },
+        ClientQuery() => const {}, // nobody chosen: never saved
       };
 
   Map<String, Object?> _createBody() => {
@@ -233,9 +244,65 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
     };
   }
 
+  bool get _phoneTaken =>
+      _client is NewClient && (_picker.currentState?.phoneTaken ?? false);
+
+  void _onClient(ClientChoice? c) => setState(() {
+        _client = c;
+        // An edit, or the search «Saxla» did not wait for found nobody.
+        if (c is! ClientQuery ||
+            c.search == ClientSearch.running ||
+            c.search == ClientSearch.nobody) {
+          _clientMissing = false;
+        }
+        _clearField('clientId');
+        _clearField('client.name');
+        _clearField('client.phoneNumber');
+      });
+
+  /// Rule 10: all errors are shown, the first one from the top is scrolled to.
+  void _toFirstError() {
+    final client = _client;
+    final picker = _picker.currentState;
+    bool refused(String field) => _fieldErrors.containsKey(field);
+    final badName =
+        client is NewClient && (!client.nameOk || refused('client.name'));
+    final badPhone = client is NewClient &&
+        (!client.phoneOk || _phoneTaken || refused('client.phoneNumber'));
+    if (badPhone) picker?.showPhoneError();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final target = badName
+          ? picker?.nameContext
+          : badPhone
+              ? picker?.phoneContext
+              : !_clientOk || refused('clientId')
+                  ? _clientKey.currentContext
+                  : !_serviceOk || refused('serviceId') || refused('serviceName')
+                      ? _serviceKey.currentContext
+                      : refused('startsAt')
+                          ? _dateKey.currentContext
+                          : _priceEmpty || refused('priceAmount')
+                              ? _priceKey.currentContext
+                              : null;
+      if (target != null && target.mounted) Scrollable.ensureVisible(target);
+    });
+  }
+
   Future<void> _save({bool allowOverlap = false}) async {
-    if (!_clientOk || !_serviceOk || _priceEmpty) {
-      setState(() => _showErrors = true);
+    // Nobody has the typed name: the card opens to be checked (rule 5).
+    final opened = switch (_client) {
+      ClientQuery(search: ClientSearch.nobody) => true,
+      _ => false,
+    };
+    if (opened) _picker.currentState!.openNewClient(bySave: true);
+    if (opened || !_clientOk || !_serviceOk || _priceEmpty || _phoneTaken) {
+      setState(() {
+        _clientMissing = !_clientOk && _client is! NewClient;
+        // Not for a client only: a card opened next starts without errors.
+        _showErrors =
+            !_clientOk && !_clientMissing || !_serviceOk || _priceEmpty;
+      });
+      _toFirstError();
       return;
     }
     final a = _orig;
@@ -251,6 +318,16 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
       _open = _Open.none; // an open wheel would still change what is saved
       _failure = null;
     });
+    final client = _client;
+    if (client is NewClient) {
+      await _picker.currentState!.phoneChecked();
+      if (!mounted) return;
+      if (_phoneTaken) {
+        setState(() => _busy = false);
+        _toFirstError();
+        return;
+      }
+    }
     try {
       final saved = a == null ? await repo.create(body) : await repo.update(a.id, body);
       // UI-26 rule 5: show and refresh the appointment's day in the Calendar.
@@ -259,7 +336,17 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
       if (a == null && _custom) ref.invalidate(servicesProvider);
       ref.read(calendarFocusDayProvider.notifier).state = saved.day;
       ref.read(mainTabIndexProvider.notifier).state = 1;
-      if (mounted) Navigator.of(context).popUntil((r) => r.isFirst);
+      if (!mounted) return;
+      // The number was somebody else's after all: the server kept that client.
+      final other = client is NewClient &&
+              client.phoneDigits.isNotEmpty &&
+              saved.clientName != null &&
+              !isSameClientName(saved.clientName!, client.name)
+          ? AppLocalizations.of(context).appt_saved_to_client(saved.clientName!)
+          : null;
+      final messenger = ScaffoldMessenger.of(context);
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      if (other != null) messenger.showSnackBar(SnackBar(content: Text(other)));
     } catch (error) {
       if (!mounted) return;
       // The form cannot be left while saving: any failure must unlock it.
@@ -287,11 +374,12 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
             _serviceId = null;
           } else {
             _client = null;
-            _pickerRun++; // its results still have the deleted client
+            _picker = GlobalKey(); // its results still have the deleted client
           }
           _fieldErrors = {gone: 'not_found'};
           _failure = null;
         });
+        _toFirstError();
         return;
       }
       // Changed on another device: the lists under the form are stale.
@@ -306,6 +394,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
         _fieldErrors = fields;
         _failure = atFields ? null : e;
       });
+      if (fields.isNotEmpty) _toFirstError();
     }
   }
 
@@ -431,17 +520,19 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
           child: SingleChildScrollView(
             padding: const EdgeInsets.fromLTRB(AppSpace.s5, AppSpace.s2, AppSpace.s5, AppSpace.s5),
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              head(l.appt_client),
+              KeyedSubtree(key: _clientKey, child: head(l.appt_client)),
               const SizedBox(height: AppSpace.s2),
               ClientPicker(
-                key: ValueKey(_pickerRun),
+                key: _picker,
                 value: _client,
                 enabled: !_busy,
                 error: _fieldErrors.containsKey('clientId')
                     ? l.err_client_gone
-                    : _showErrors && client == null && !_clientOptional
-                        ? l.err_appt_client
-                        : null,
+                    : !_clientMissing
+                        ? null
+                        : client == null
+                            ? l.err_appt_client
+                            : l.err_appt_client_pick,
                 nameError: serverName != null
                     ? clientNameError(l, serverName)
                     : _showErrors && client is NewClient && !client.nameOk
@@ -452,15 +543,10 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                     : _showErrors && client is NewClient && !client.phoneOk
                         ? l.err_phone_incomplete
                         : null,
-                onChanged: (c) => setState(() {
-                  _client = c;
-                  _clearField('clientId');
-                  _clearField('client.name');
-                  _clearField('client.phoneNumber');
-                }),
+                onChanged: _onClient,
               ),
               const SizedBox(height: AppSpace.s5),
-              head(l.appt_service),
+              KeyedSubtree(key: _serviceKey, child: head(l.appt_service)),
               const SizedBox(height: AppSpace.s2),
               Wrap(spacing: AppSpace.s2, runSpacing: AppSpace.s2, children: [
                 for (final s in active)
@@ -502,7 +588,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
               else if (_showErrors && !_serviceOk)
                 FieldError(l.err_appt_service),
               const SizedBox(height: AppSpace.s5),
-              Row(children: [
+              Row(key: _dateKey, children: [
                 Expanded(
                   child: _Select(
                     caption: l.appt_date,
@@ -532,7 +618,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                   }),
                 ),
               const SizedBox(height: AppSpace.s5),
-              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(key: _priceKey, crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Expanded(
                   child: Padding(
                     padding: const EdgeInsets.only(top: 24),
