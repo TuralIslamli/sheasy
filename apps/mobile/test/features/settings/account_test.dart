@@ -702,6 +702,27 @@ void main() {
         });
       }
 
+      for (final second in [false, true]) {
+        testWidgets(
+            'TECH-101 AC24: no resend while the ${second ? 'new' : 'current'} '
+            'address code is checked', (tester) async {
+          final api = await openCode(tester, second: second);
+          await _wait(tester, 61);
+          final hold = api.hold = api.holdCodes = Completer<void>();
+          await enterCode(tester, '111111');
+          final sent = api.fake.requests.length;
+          expect(_enabled<TextButton>(tester, _resendBtn), isFalse);
+          await tapText(tester, _resendBtn);
+          expect(api.fake.requests.length, sent);
+          hold.complete();
+          await settle(tester);
+          expect(_enabled<TextButton>(tester, _resendBtn), isTrue);
+          await tapText(tester, _resendBtn);
+          expect(api.fake.requests.length, sent + 1);
+          await drain(tester);
+        });
+      }
+
       // A long message: the icon stands at its first line, not in the middle.
       for (final delete in [false, true]) {
         testWidgets('the error icon is at the first line, delete: $delete',

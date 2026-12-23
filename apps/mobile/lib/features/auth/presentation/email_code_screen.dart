@@ -167,7 +167,9 @@ class _EmailCodeScreenState extends ConsumerState<EmailCodeScreen>
   }
 
   Future<void> _resend() async {
-    if (_resending) return; // two taps in one frame: one request
+    // Two taps in one frame: one request. A new code would replace the one
+    // the server is checking.
+    if (_resending || _verifying) return;
     final l = AppLocalizations.of(context);
     setState(() => _resending = true);
     try {
@@ -327,7 +329,7 @@ class _EmailCodeScreenState extends ConsumerState<EmailCodeScreen>
                       ResendCode(
                         resendAt: challenge?.resendAt,
                         sending: _resending,
-                        onResend: _resend,
+                        onResend: _verifying ? null : _resend,
                       ),
                     ],
                   ],
