@@ -115,6 +115,66 @@ describe('BookingForm', () => {
     },
   );
 
+  describe('the cursor stays at the edit (TECH-136)', () => {
+    const phone = () => screen.getByLabelText('Telefon nömrəsi') as HTMLInputElement;
+    const marked = () => {
+      const { value, selectionStart: at } = phone();
+      return `${value.slice(0, at!)}|${value.slice(at!)}`;
+    };
+    const at = (n: number) => ({ initialSelectionStart: n, initialSelectionEnd: n });
+    const full = { name: 'Aysel', national: '501234567', consent: true };
+
+    it('Backspace, then the right digit', async () => {
+      setup({ draft: full });
+      await userEvent.type(phone(), '{Backspace}', at(4));
+      expect(marked()).toBe('50| 234-56-7');
+      await userEvent.keyboard('9');
+      expect(marked()).toBe('50 9|23-45-67');
+    });
+
+    it('Delete, also in front of a separator', async () => {
+      setup({ draft: full });
+      await userEvent.type(phone(), '{Delete}', at(3));
+      expect(marked()).toBe('50 |234-56-7');
+      await userEvent.keyboard('9');
+      expect(marked()).toBe('50 9|23-45-67');
+      await userEvent.type(phone(), '{Delete}', at(2));
+      expect(marked()).toBe('50 |923-45-67');
+      await userEvent.keyboard('{Delete}');
+      expect(marked()).toBe('50 |234-56-7');
+    });
+
+    it('a full number takes no more digits, typed or pasted', async () => {
+      setup({ draft: full });
+      await userEvent.type(phone(), '8', at(4));
+      expect(marked()).toBe('50 1|23-45-67');
+      await userEvent.paste('+994559998877');
+      expect(marked()).toBe('50 1|23-45-67');
+    });
+
+    it('a number pasted over the old one replaces it', async () => {
+      setup({ draft: full });
+      await userEvent.type(phone(), '{Backspace}', { initialSelectionStart: 0, initialSelectionEnd: 12 });
+      await userEvent.paste('055 999 88 77');
+      expect(marked()).toBe('55 999-88-77|');
+    });
+
+    it('a pasted number that does not fit is refused with the error', async () => {
+      setup({ draft: { ...full, national: '50' } });
+      await userEvent.click(phone());
+      await userEvent.paste('+994501234567');
+      expect(marked()).toBe('50|');
+      expect(screen.getByText('Mobil nömrəni düzgün daxil edin')).toBeInTheDocument();
+    });
+  });
+
+  it('opens the policy in a new tab, so the filled form stays (TECH-136)', () => {
+    setup();
+    const link = screen.getByRole('link', { name: 'Məxfilik siyasəti' });
+    expect(link).toHaveAttribute('target', '_blank');
+    expect(link).toHaveAttribute('rel', 'noopener noreferrer');
+  });
+
   it('masks the phone as the user types', async () => {
     setup();
     const input = screen.getByLabelText('Telefon nömrəsi') as HTMLInputElement;
