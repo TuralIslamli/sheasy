@@ -12,6 +12,7 @@ import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/providers/locale_provider.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
+import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/calendar_screen.dart';
 import 'package:sheasy/features/clients/presentation/clients_screen.dart';
 import 'package:sheasy/features/home/presentation/home_screen.dart';
@@ -37,9 +38,13 @@ class MainShell extends ConsumerStatefulWidget {
 /// Opened without `/v1/me` (no answer at the start or after sign-in), it asks
 /// again until the profile is in; while offline it checks for the server, and
 /// the screens reload what failed ([onBackOnline]) (TECH-60).
-class _MainShellState extends ConsumerState<MainShell> {
+class _MainShellState extends ConsumerState<MainShell>
+    with WidgetsBindingObserver {
   static const _retryEvery = Duration(seconds: 10);
   late final Timer _retry;
+
+  /// Runs only while the app is on screen (TECH-88).
+  Timer? _minute;
 
   /// `/v1/me` said that onboarding is not finished; it opens once nothing is
   /// open above the shell (D-181).
@@ -52,11 +57,31 @@ class _MainShellState extends ConsumerState<MainShell> {
       final app = WidgetsBinding.instance.lifecycleState;
       if (app == null || app == AppLifecycleState.resumed) _tick();
     });
+    WidgetsBinding.instance.addObserver(this);
+    didChangeAppLifecycleState(
+        WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed);
+  }
+
+  /// The screens reload at once on resume; the minute starts over.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _minute?.cancel();
+    if (state != AppLifecycleState.resumed) return;
+    _minute = Timer.periodic(const Duration(seconds: 60), (_) {
+      final onAppointments = ref.read(mainTabIndexProvider) <= 1; // Home, Calendar
+      if (onAppointments &&
+          ModalRoute.isCurrentOf(context) != false &&
+          !ref.read(offlineProvider)) {
+        ref.read(appointmentsTickProvider.notifier).state++;
+      }
+    });
   }
 
   @override
   void dispose() {
     _retry.cancel();
+    _minute?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
