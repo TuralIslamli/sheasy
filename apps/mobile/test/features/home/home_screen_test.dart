@@ -114,7 +114,7 @@ void main() {
             api: AppointmentsApi(items), home: HomeScreen(clock: clock));
         // The past scheduled one sits above and pushes the empty state down.
         await tester.scrollUntilVisible(
-            find.text('SHEASY düyməsi ilə qeyd əlavə edin.'), 300);
+            find.text('«+» düyməsi ilə qeyd əlavə edin.'), 300);
         expect(find.text(title), findsOneWidget);
         for (final other in ['Gözləyən qeyd yoxdur', 'Bu gün qeyd yoxdur']) {
           if (other != title) expect(find.text(other), findsNothing);
