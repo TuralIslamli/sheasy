@@ -47,7 +47,8 @@ class ClientsListNotifier extends AutoDisposeAsyncNotifier<ClientsList> {
     final page = await ref
         .read(clientsRepositoryProvider)
         .list(query: q.isEmpty ? null : q);
-    return ClientsList(page.items, page.totalItems);
+    return ClientsList(
+        page.items, page.items.isEmpty ? 0 : page.totalItems);
   }
 
   /// A deleted client leaves at once, not when the reload arrives.
@@ -78,7 +79,10 @@ class ClientsListNotifier extends AutoDisposeAsyncNotifier<ClientsList> {
           .list(query: q.isEmpty ? null : q, page: _next);
       if (isOld()) return;
       _next++;
-      state = AsyncData(ClientsList([...cur.items, ...page.items], page.totalItems));
+      final items = [...cur.items, ...page.items];
+      // An empty page ends the paging, whatever `totalItems` says.
+      state = AsyncData(ClientsList(
+          items, page.items.isEmpty ? items.length : page.totalItems));
     } catch (e) {
       if (isOld()) return;
       state = AsyncData(ClientsList(cur.items, cur.totalItems, moreError: e));
