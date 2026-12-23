@@ -16,7 +16,8 @@ void main() {
   setUp(() => FlutterSecureStorage.setMockInitialValues({}));
 
   /// Path = the `DioExceptionType` name, or a status code.
-  final backend = FakeBackend((o) async {
+  // Made-up requests: the path names the answer (/404, /receiveTimeout).
+  final backend = FakeBackend(checkContract: false, (o) async {
     final what = o.path.substring(1);
     final status = int.tryParse(what);
     if (status != null) return (status, status < 400 ? <String, Object>{} : err('X'));
