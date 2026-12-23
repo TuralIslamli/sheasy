@@ -328,7 +328,6 @@
   "err_client_name": "Name must be 2–60 characters",
   "err_name_chars": "The name has an invisible character. Delete it and type again",
   "err_price_required": "Enter a price",
-  "appt_edit_existing_only": "When editing, you can only pick an existing client",
   "appt_notes_placeholder": "E.g.: colour choice, request",
   "nav_clients": "Clients",
   "clients_title": "Clients",

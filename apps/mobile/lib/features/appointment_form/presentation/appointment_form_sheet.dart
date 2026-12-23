@@ -150,16 +150,18 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
         _price.text = moneyToInput(s.priceAmount);
       });
 
+  Map<String, Object?> _clientBody(ClientChoice choice) => switch (choice) {
+        ExistingClient(:final client) => {'clientId': client.id},
+        NewClient(:final name, :final phoneDigits) => {
+            'client': {
+              'name': name.trim(),
+              if (phoneDigits.isNotEmpty) 'phoneNumber': '+994$phoneDigits',
+            }
+          },
+      };
+
   Map<String, Object?> _createBody() => {
-        ...switch (_client!) {
-          ExistingClient(:final client) => {'clientId': client.id},
-          NewClient(:final name, :final phoneDigits) => {
-              'client': {
-                'name': name.trim(),
-                if (phoneDigits.isNotEmpty) 'phoneNumber': '+994$phoneDigits',
-              }
-            },
-        },
+        ..._clientBody(_client!),
         if (_custom) 'serviceName': _serviceName.text.trim() else 'serviceId': _serviceId,
         'durationMinutes': _duration,
         if (_priceApi != null) 'priceAmount': _priceApi,
@@ -174,8 +176,9 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
     final serviceChanged = _custom ? a.serviceId != null : _serviceId != a.serviceId;
     final notes = _notes.text.trim();
     return {
-      if (client is ExistingClient && client.client.id != a.clientId)
-        'clientId': client.client.id,
+      if (client != null &&
+          !(client is ExistingClient && client.client.id == a.clientId))
+        ..._clientBody(client),
       if (serviceChanged) 'serviceId': _custom ? null : _serviceId,
       if (_custom && (serviceChanged || _serviceName.text.trim() != a.serviceName))
         'serviceName': _serviceName.text.trim(),
@@ -352,7 +355,6 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
               ClientPicker(
                 value: _client,
                 enabled: !_busy,
-                allowNew: _orig == null,
                 error: _showErrors && client == null ? l.err_appt_client : null,
                 nameError: serverName != null
                     ? clientNameError(l, serverName)
