@@ -124,5 +124,18 @@ void main() {
       expect(_button, findsNothing);
       await drain(t);
     });
+
+    testWidgets('$kind: two taps on «Saxla» in one frame → one request',
+        (t) async {
+      final api = await openSheet(t, kind, week: weekW());
+      api.putGate = Completer<void>();
+      await t.tap(_button);
+      await t.tap(_button);
+      await settle(t, 3);
+      expect(api.requests('PUT', _put), hasLength(1));
+      api.putGate!.complete();
+      await settle(t);
+      await drain(t);
+    });
   }
 }

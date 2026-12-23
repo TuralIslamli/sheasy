@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/one_tap.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 /// The one look of every question: the main action, then a grey «Geri» of the
@@ -29,7 +32,7 @@ class ConfirmDialog extends StatelessWidget {
   final String? error;
 
   /// Null pops true.
-  final VoidCallback? onConfirm;
+  final FutureOr<void> Function()? onConfirm;
 
   @override
   Widget build(BuildContext context) {
@@ -77,43 +80,47 @@ class ConfirmDialog extends StatelessWidget {
             const SizedBox(height: AppSpace.s5),
             SizedBox(
               width: double.infinity,
-              child: FilledButton(
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(AppSize.buttonHeight),
-                  backgroundColor: fill,
-                  foregroundColor: onFill,
-                  disabledBackgroundColor: fill,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppRadius.lg)),
+              child: OneTap(
+                onTap: onConfirm ?? () => Navigator.of(context).pop(true),
+                builder: (onTap) => FilledButton(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(AppSize.buttonHeight),
+                    backgroundColor: fill,
+                    foregroundColor: onFill,
+                    disabledBackgroundColor: fill,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(AppRadius.lg)),
+                  ),
+                  onPressed: busy ? null : onTap,
+                  child: busy
+                      ? SizedBox.square(
+                          dimension: 22,
+                          child: CircularProgressIndicator(
+                              strokeWidth: 2.5, color: onFill))
+                      : Text(confirm,
+                          textAlign: TextAlign.center,
+                          style: AppTextStyles.buttonTitle()),
                 ),
-                onPressed: busy
-                    ? null
-                    : onConfirm ?? () => Navigator.of(context).pop(true),
-                child: busy
-                    ? SizedBox.square(
-                        dimension: 22,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2.5, color: onFill))
-                    : Text(confirm,
-                        textAlign: TextAlign.center,
-                        style: AppTextStyles.buttonTitle()),
               ),
             ),
             const SizedBox(height: AppSpace.s2),
             SizedBox(
               width: double.infinity,
-              child: FilledButton(
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size.fromHeight(AppSize.buttonHeight),
-                  backgroundColor: t.bgSurfaceRaised,
-                  foregroundColor: t.textPrimary,
-                  shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(AppRadius.lg)),
+              child: OneTap(
+                onTap: () => Navigator.of(context).pop(false),
+                builder: (onTap) => FilledButton(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size.fromHeight(AppSize.buttonHeight),
+                    backgroundColor: t.bgSurfaceRaised,
+                    foregroundColor: t.textPrimary,
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(AppRadius.lg)),
+                  ),
+                  onPressed: busy ? null : onTap,
+                  child: Text(AppLocalizations.of(context).back,
+                      textAlign: TextAlign.center,
+                      style: AppTextStyles.buttonTitle()),
                 ),
-                onPressed: busy ? null : () => Navigator.of(context).pop(false),
-                child: Text(AppLocalizations.of(context).back,
-                    textAlign: TextAlign.center,
-                    style: AppTextStyles.buttonTitle()),
               ),
             ),
           ]),

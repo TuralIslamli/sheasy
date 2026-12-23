@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
@@ -71,7 +73,7 @@ class SheetFooter extends StatelessWidget {
   final String label;
   final bool enabled;
   final bool busy;
-  final VoidCallback onTap;
+  final FutureOr<void> Function() onTap;
   final AppTokens t;
 
   @override
