@@ -21,6 +21,20 @@ void main() {
     }
   });
 
+  test('«e-mail» and the seconds of the resend do not break between lines', () {
+    for (final lang in ['az', 'ru', 'en']) {
+      final arb = jsonDecode(File('lib/l10n/intl_$lang.arb').readAsStringSync())
+          as Map<String, dynamic>;
+      for (final MapEntry(:key, :value) in arb.entries) {
+        if (value is String) {
+          expect(value, isNot(matches(RegExp('e-(mail|po)', caseSensitive: false))),
+              reason: '$lang $key: use \\u2011');
+        }
+      }
+      expect(arb['code_resend_in'], contains('{seconds}\u00a0'));
+    }
+  });
+
   test('TECH-80: plural texts carry the number', () {
     for (final (n, days) in [(1, '1 день'), (4, '4 дня'), (5, '5 дней')]) {
       expect(ru.wh_common_break_days('13:00', '14:00', n), '13:00 – 14:00 · $days');
