@@ -13,6 +13,7 @@ import 'package:sheasy/core/widgets/confirm_dialog.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
 import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
+import 'package:sheasy/core/widgets/sheet_constraints.dart';
 import 'package:sheasy/core/widgets/time_wheel.dart';
 import 'package:sheasy/core/widgets/unsaved_dialog.dart';
 import 'package:sheasy/features/appointment_form/presentation/client_picker.dart';
@@ -39,6 +40,7 @@ Future<void> showAppointmentForm(BuildContext context,
       barrierLabel: AppLocalizations.of(context).close,
       isScrollControlled: true,
       useSafeArea: true,
+      constraints: sheetConstraints(context),
       backgroundColor: context.tokens.bgSurface,
       // A drag closes a sheet past PopScope; ✕, the barrier and Back ask first.
       enableDrag: false,
@@ -477,6 +479,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
       barrierLabel: AppLocalizations.of(context).close,
       isScrollControlled: true,
       useSafeArea: true,
+      constraints: sheetConstraints(context),
       backgroundColor: t.bgSurface,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
