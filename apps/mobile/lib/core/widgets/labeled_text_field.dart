@@ -22,6 +22,7 @@ class LabeledTextField extends StatelessWidget {
     this.inputFormatters,
     this.textCapitalization = TextCapitalization.none,
     this.readOnly = false,
+    this.autofocus = false,
     this.prefix,
     this.maxLength,
     this.maxLengthInCodePoints = false,
@@ -39,6 +40,7 @@ class LabeledTextField extends StatelessWidget {
   final List<TextInputFormatter>? inputFormatters;
   final TextCapitalization textCapitalization;
   final bool readOnly;
+  final bool autofocus;
 
   /// Fixed prefix inside the field, e.g. `+994`.
   final Widget? prefix;
@@ -63,6 +65,7 @@ class LabeledTextField extends StatelessWidget {
     Widget field(TextEditingValue? value) => TextField(
       controller: controller,
       readOnly: readOnly,
+      autofocus: autofocus,
       maxLength: maxLength,
       maxLines: maxLines,
       minLines: 1,

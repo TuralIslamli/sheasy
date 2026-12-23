@@ -32,8 +32,6 @@ class EmailChangeScreen extends ConsumerStatefulWidget {
 class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
   final _email = TextEditingController();
   final _pin = TextEditingController();
-  // `LabeledTextField` takes no focus node: reach its field through a parent.
-  final _emailArea = FocusNode(canRequestFocus: false, skipTraversal: true);
   final _codeFocus = FocusNode();
   _Step _step = _Step.newEmail;
   String _newEmail = '';
@@ -48,14 +46,7 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
   bool _maybeDone = false;
 
   @override
-  void initState() {
-    super.initState();
-    _focusEmail();
-  }
-
-  @override
   void dispose() {
-    _emailArea.dispose();
     _email.dispose();
     _pin.dispose();
     _codeFocus.dispose();
@@ -71,12 +62,6 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
   /// After the frame: a disabled field cannot take the focus.
   void _focusCode() => WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _codeFocus.requestFocus();
-      });
-
-  void _focusEmail() => WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) {
-          _emailArea.traversalDescendants.firstOrNull?.requestFocus();
-        }
       });
 
   void _fail(ApiError e) {
@@ -239,7 +224,6 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
     } else {
       // A new step-1 code is needed to come back to the code screens.
       _pin.clear();
-      _focusEmail();
       setState(() {
         _step = _Step.newEmail;
         _message = null;
@@ -308,17 +292,15 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
             padding: const EdgeInsets.all(AppSpace.screenX),
             children: [
               if (!isCode) ...[
-                Focus(
-                  focusNode: _emailArea,
-                  child: LabeledTextField(
-                    label: l.email_label,
-                    controller: _email,
-                    hint: l.email_placeholder,
-                    keyboardType: TextInputType.emailAddress,
-                    readOnly: _busy,
-                    error: _message,
-                    onChanged: (_) => setState(() => _message = null),
-                  ),
+                LabeledTextField(
+                  label: l.email_label,
+                  controller: _email,
+                  hint: l.email_placeholder,
+                  keyboardType: TextInputType.emailAddress,
+                  autofocus: true,
+                  readOnly: _busy,
+                  error: _message,
+                  onChanged: (_) => setState(() => _message = null),
                 ),
                 if (_maybeDone) const EmailMaybeChangedHint(),
                 const SizedBox(height: AppSpace.s6),
