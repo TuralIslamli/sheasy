@@ -484,4 +484,34 @@ void main() {
       await drain(tester);
     });
   }
+
+  // TECH-69: the server counts code points (notes) and UTF-16 units (query).
+  testWidgets('TECH-69: client note of flags is cut at 1000 code points',
+      (tester) async {
+    final api = ClientsApi([leyla]);
+    await pumpDetail(tester, api);
+    await tester.tap(find.byTooltip('Redaktə et'));
+    await settle(tester, 6);
+    await tester.enterText(find.byType(TextField).last, '🇦🇿' * 501);
+    await settle(tester, 2);
+    expect(find.text('1000/1000'), findsOneWidget);
+    await tapText(tester, 'Saxla');
+    expect((api.bodies('PATCH').single as Map)['notes'], '🇦🇿' * 500);
+    await drain(tester);
+  });
+
+  for (final (name, typed, sent) in [
+    ('31 emoji', '😀' * 31, '😀' * 30),
+    ('a pair on the edge', 'a${'😀' * 30}', 'a${'😀' * 29}'),
+  ]) {
+    testWidgets('TECH-69: search of $name fits 60 UTF-16 units', (tester) async {
+      final api = ClientsApi([leyla]);
+      await pumpClients(tester, api);
+      await tester.enterText(find.byType(TextField), typed);
+      await tester.pump(const Duration(milliseconds: 350));
+      await settle(tester, 4);
+      expect(api.gets('/v1/clients').last.queryParameters['query'], sent);
+      await drain(tester);
+    });
+  }
 }

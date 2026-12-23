@@ -190,6 +190,7 @@ class _ClientEditSheetState extends ConsumerState<ClientEditSheet> {
                   controller: _notes,
                   readOnly: _busy,
                   maxLength: 1000,
+                  maxLengthInCodePoints: true,
                   maxLines: 4,
                   textCapitalization: TextCapitalization.sentences,
                   onChanged: (_) => setState(() {}),

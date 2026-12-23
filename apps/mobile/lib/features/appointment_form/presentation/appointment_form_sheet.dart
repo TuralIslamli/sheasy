@@ -472,6 +472,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                 readOnly: _busy,
                 hint: l.appt_notes_placeholder,
                 maxLength: 500,
+                maxLengthInCodePoints: true,
                 maxLines: 4,
                 textCapitalization: TextCapitalization.sentences,
                 onChanged: (_) => setState(() {}),
