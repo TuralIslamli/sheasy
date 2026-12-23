@@ -11,6 +11,7 @@ import 'package:sheasy/core/api/api_models.dart' as api;
 import 'package:sheasy/core/navigation/main_shell.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/storage/secure_cache.dart';
+import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
 import 'package:sheasy/core/widgets/state_message.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
@@ -34,7 +35,7 @@ import 'package:sheasy/features/services/presentation/services_screen.dart';
 import 'package:sheasy/features/settings/presentation/account_email_screen.dart';
 
 import '../core/api/fake_backend.dart';
-import '../core/widgets/visual_check.dart' show useTextScale;
+import '../core/widgets/visual_check.dart' show loadInter, textColor, useTextScale;
 import '../test_me.dart';
 import 'appointment_form/appointment_form_test.dart' as form;
 import 'auth/auth_harness.dart';
@@ -811,6 +812,23 @@ void main() {
     expect(button.top,
         greaterThanOrEqualTo(t.getRect(find.text(_unchecked)).bottom));
     expect(button.height, greaterThanOrEqualTo(44));
+    await drain(t);
+  });
+
+  testWidgets('at 320 three lines of the notice do not touch its edges',
+      (t) async {
+    final a = _Api()..down.add(_conflicts);
+    await pumpAuth(t, a.fake,
+        home: const ScheduleScreen(), size: const Size(320, 1600));
+    await loadInter(t);
+    final box = t.getRect(find.byType(StaleNotice));
+    final text = t.getRect(find.text(_unchecked));
+    expect(text.height, 54, reason: 'three lines');
+    expect(text.top - box.top, greaterThanOrEqualTo(8));
+    expect(box.bottom - text.bottom, greaterThanOrEqualTo(8));
+    expect(t.getRect(_noticeButton()).left, greaterThanOrEqualTo(text.right));
+    expect(textColor(t, find.text(_retry)),
+        t.element(_noticeButton()).tokens.textAccent);
     await drain(t);
   });
 

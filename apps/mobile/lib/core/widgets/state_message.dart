@@ -106,9 +106,13 @@ class StaleNotice extends StatelessWidget {
       child: Text(text ?? l.home_data_stale,
           style: AppTextStyles.bodySm().copyWith(color: t.textSecondary)),
     );
-    final button = TextButton(onPressed: onRetry, child: Text(l.cal_retry));
+    final button = TextButton(
+        style: TextButton.styleFrom(foregroundColor: t.textAccent),
+        onPressed: onRetry,
+        child: Text(l.cal_retry, style: AppTextStyles.labelLg()));
     return Container(
-      padding: const EdgeInsets.only(left: AppSpace.s4),
+      padding: const EdgeInsets.fromLTRB(
+          AppSpace.s4, AppSpace.s2, 0, AppSpace.s2),
       decoration: BoxDecoration(
         color: t.bgSurfaceRaised,
         borderRadius: BorderRadius.circular(AppRadius.md),
@@ -119,7 +123,6 @@ class StaleNotice extends StatelessWidget {
         Expanded(
           child: stacked
               ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const SizedBox(height: AppSpace.s2),
                   message,
                   button,
                 ])
