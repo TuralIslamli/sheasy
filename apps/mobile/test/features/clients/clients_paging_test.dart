@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sheasy/core/navigation/main_shell.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/features/clients/domain/clients_providers.dart';
 import 'package:sheasy/features/clients/presentation/clients_screen.dart';
 
@@ -143,6 +144,25 @@ void main() {
     await drain(t);
   });
 
+  testWidgets('rule 4: back online asks for the failed page once', (t) async {
+    final api = _Api()..broken.add(1);
+    final c = await _open(t, api);
+    await _toEnd(t);
+    final offline = c.read(offlineProvider.notifier);
+    for (final answers in [false, true]) {
+      api.asked.clear();
+      if (answers) api.broken.clear();
+      offline.state = true;
+      await settle(t);
+      expect(api.pages, isEmpty);
+      offline.state = false;
+      await settle(t);
+      expect(api.pages, [1]);
+    }
+    expect(_count(c), 40);
+    await drain(t);
+  });
+
   for (final page in [0, 1]) {
     testWidgets('AC5: page $page is empty, totalItems 45: the paging is over',
         (t) async {
@@ -203,13 +223,17 @@ void main() {
       'dropped, the new list pages by itself', (t) async {
     final api = _Api();
     final c = await _open(t, api, size: const Size(390, 2000));
-    api.gates[1] = Completer<void>();
+    final old = api.gates[1] = Completer<void>();
     c.invalidate(clientsListProvider);
     await settle(t);
     api.asked.clear();
+    api.gates[1] = Completer<void>(); // the new list's page 1
     c.read(clientsQueryProvider.notifier).state = 'Client';
     await settle(t);
     expect(api.asked, [(0, 'Client'), (1, 'Client')]);
+    old.complete();
+    await settle(t);
+    expect(_count(c), 20);
     api.gates[1]!.complete();
     await settle(t);
     expect(_count(c), 40);
