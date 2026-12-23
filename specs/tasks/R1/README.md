@@ -112,6 +112,7 @@ Not counted in the 32 tasks above and not on the critical path.
 | [TECH-88](TECH-88-appointments-auto-reload.md) | Open app re-reads appointments once a minute, a stale answer never returns a deleted client (D-217, D-220) | Ivan | S | CLIENT-02, AUD-08 | — |
 | [TECH-89](TECH-89-load-error-looks-empty.md) | A load error must not look like «empty»: five places get a message with retry (D-218, D-220) | Yuri (review Ivan) | M | TECH-75, TECH-88 | — |
 | [TECH-96](TECH-96-client-gone-elsewhere.md) | A client deleted elsewhere or after a lost answer: the card closes with a message, the list and the cache are cleaned (D-222) | Ivan | S | TECH-75, TECH-88 | — |
+| [TECH-101](TECH-101-delete-account-resend-code.md) | Account deletion: resend the code with a countdown; the three screens with an emailed code behave the same, dead end in the email change fixed (D-225) | Yuri (review Ivan) | S–M | — | yes |
 
 Batch 8 order (D-220, D-222): AUD-08 → TECH-75 and TECH-88 in parallel → TECH-89 and TECH-96 in parallel.
 
