@@ -83,13 +83,14 @@ void main() {
     await pumpSchedule(t, _both());
     await tapText(t, '24 dekabr, cümə axşamı');
     await tapText(t, 'Adi qrafikə qaytar');
+    await tapText(t, 'Qaytar');
     expect(find.text('24 dekabr, cümə axşamı'), findsNothing);
     expect(find.text('7 yanvar, cümə axşamı'), findsOneWidget);
     await drain(t);
   });
 
   for (final (row, buttons, daysOff) in [
-    ('24 dekabr, cümə axşamı', ['Adi qrafikə qaytar'], false),
+    ('24 dekabr, cümə axşamı', ['Adi qrafikə qaytar', 'Qaytar'], false),
     ('24 dekabr', ['Sil', 'Sil'], true),
   ]) {
     testWidgets('$row removed → the conflicts banner follows the server', (t) async {
