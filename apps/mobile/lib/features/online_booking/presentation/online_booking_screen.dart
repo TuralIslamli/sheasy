@@ -8,6 +8,7 @@ import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/features/clients/domain/client_format.dart';
 import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
 import 'package:sheasy/features/online_booking/presentation/widgets/buffer_picker.dart';
@@ -176,11 +177,8 @@ class _Body extends ConsumerWidget {
       await ref.read(profileNotifierProvider.notifier).updateBookingSettings(
           bookingEnabled: bookingEnabled, bufferMinutes: bufferMinutes);
     } catch (e) {
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(SnackBar(
-            content: Text(
-                e is ApiError ? apiErrorText(l, e.messageKey) : l.error_generic)));
+      showMessage(messenger,
+          e is ApiError ? apiErrorText(l, e.messageKey) : l.error_generic);
     }
   }
 
@@ -192,12 +190,8 @@ class _Body extends ConsumerWidget {
       BuildContext context, String url, AppLocalizations l10n) async {
     await Clipboard.setData(ClipboardData(text: url));
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(l10n.ob_copied),
-          duration: const Duration(seconds: 2),
-        ),
-      );
+      showMessage(ScaffoldMessenger.of(context), l10n.ob_copied,
+          duration: const Duration(seconds: 2));
     }
   }
 

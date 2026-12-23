@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
+import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
 
 /// Opens Sign-in after the local session was wiped, with an optional toast
@@ -15,5 +16,5 @@ void openSignIn(BuildContext context, {String? message}) {
     MaterialPageRoute<void>(builder: (_) => const SignInScreen()),
     (_) => false,
   );
-  if (message != null) messenger.showSnackBar(SnackBar(content: Text(message)));
+  if (message != null) showMessage(messenger, message);
 }

@@ -8,6 +8,7 @@ import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/core/widgets/confirm_dialog.dart';
+import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/core/widgets/state_message.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
@@ -90,7 +91,7 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
     _left = true;
     await _container.read(appointmentsRepositoryProvider).clearCache();
     _removeAndClose();
-    _messenger.showSnackBar(SnackBar(content: Text(_l.client_already_deleted)));
+    showMessage(_messenger, _l.client_already_deleted);
   }
 
   /// CLIENT-02 rule 23, after the cache.
@@ -314,10 +315,7 @@ class _Body extends ConsumerWidget {
                         opened = await ref.read(telLauncherProvider)(
                             Uri(scheme: 'tel', path: phone));
                       } catch (_) {}
-                      if (!opened) {
-                        messenger.showSnackBar(
-                            SnackBar(content: Text(l.error_generic)));
-                      }
+                      if (!opened) showMessage(messenger, l.error_generic);
                     },
                     icon: const Icon(LucideIcons.phone, size: AppSize.iconMd),
                     label: Text(l.client_call, style: AppTextStyles.buttonTitle()),
@@ -477,8 +475,8 @@ class _HistoryRow extends ConsumerWidget {
       await ref.read(appointmentsProvider(range).future);
     } catch (e) {
       hold.close();
-      messenger.showSnackBar(SnackBar(
-          content: Text(e is ApiError ? apiErrorText(l, e.messageKey) : l.error_generic)));
+      showMessage(messenger,
+          e is ApiError ? apiErrorText(l, e.messageKey) : l.error_generic);
       return;
     }
     if (!context.mounted) return;

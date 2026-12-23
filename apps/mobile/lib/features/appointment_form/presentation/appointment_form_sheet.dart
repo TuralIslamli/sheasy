@@ -11,6 +11,7 @@ import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/core/widgets/code_point_length_formatter.dart';
 import 'package:sheasy/core/widgets/confirm_dialog.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
+import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/core/widgets/time_wheel.dart';
 import 'package:sheasy/core/widgets/unsaved_dialog.dart';
@@ -380,7 +381,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
           : null;
       final messenger = ScaffoldMessenger.of(context);
       Navigator.of(context).popUntil((r) => r.isFirst);
-      if (other != null) messenger.showSnackBar(SnackBar(content: Text(other)));
+      if (other != null) showMessage(messenger, other);
     } catch (error) {
       if (!mounted) return;
       // The form cannot be left while saving: any failure must unlock it.

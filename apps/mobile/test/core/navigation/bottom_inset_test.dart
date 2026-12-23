@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sheasy/core/navigation/main_shell.dart';
 import 'package:sheasy/core/navigation/sheasy_fab.dart';
 import 'package:sheasy/core/time/baku_time.dart';
+import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_card.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
@@ -140,16 +141,19 @@ void main() {
       }
     });
 
-    // The place of a message, 24 above the bar, is TECH-106.
-    testWidgets('T6: inset $inset, a message moves up with the bar', (t) async {
-      await pumpShell(t, inset);
-      t.state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger)).showSnackBar(
-          const SnackBar(content: Text('x')));
-      await settle(t);
-      final box = find
-          .descendant(of: find.byType(SnackBar), matching: find.byType(Material))
-          .first;
-      expect(t.getRect(box).bottom, lessThanOrEqualTo(bar(t).top));
+    testWidgets('T6: inset $inset, a message is 24 above the bar and clear of «+»',
+        (t) async {
+      final c = await pumpShell(t, inset);
+      showMessage(
+          t.state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger)), 'x');
+      for (final (i, name) in tabs.indexed) {
+        await open(t, c, i);
+        final box = messageBox(t);
+        expect(box.bottom, bar(t).top - 24, reason: name);
+        expect((box.left, box.right), (16, 390 - 16), reason: name);
+        expect(t.getRect(fab).top - box.bottom, greaterThanOrEqualTo(7),
+            reason: name);
+      }
     });
   }
 

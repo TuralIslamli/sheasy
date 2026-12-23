@@ -5,6 +5,7 @@ import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
+import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/core/widgets/unsaved_dialog.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.dart';
@@ -16,17 +17,20 @@ import 'package:sheasy/features/schedule/presentation/days_off_text.dart';
 import 'package:sheasy/features/schedule/presentation/special_day_editor.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
-/// Dates whose appointments may now fall outside the schedule: the sheet
-/// returns them after a create or a date change (UI-31 rule 4).
+/// Dates whose appointments may now fall outside the schedule, after a create
+/// or a date change (UI-31 rule 4).
 typedef DayOffConflictRange = ({DateTime from, DateTime to});
 
-/// Add ([existing] null) or edit a day off. Returns the range to check for
-/// conflicts, or null (dismissed, deleted, label-only change).
-Future<DayOffConflictRange?> showDayOffEditorSheet(
+/// First date of the saved day off, and the range to check for conflicts (null
+/// after a label-only change).
+typedef SavedDayOff = ({DateTime start, DayOffConflictRange? check});
+
+/// Add ([existing] null) or edit a day off. Null: dismissed or deleted.
+Future<SavedDayOff?> showDayOffEditorSheet(
   BuildContext context, {
   DayOff? existing,
 }) =>
-    showModalBottomSheet<DayOffConflictRange>(
+    showModalBottomSheet<SavedDayOff>(
       context: context,
       barrierLabel: AppLocalizations.of(context).close,
       isScrollControlled: true,
@@ -112,13 +116,7 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
         if (!range) _end = _start;
       });
 
-  void _snack(String text) => ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(text),
-          behavior: SnackBarBehavior.floating,
-          margin: const EdgeInsets.fromLTRB(AppSpace.s4, 0, AppSpace.s4, 112),
-        ),
-      );
+  void _snack(String text) => showMessage(ScaffoldMessenger.of(context), text);
 
   /// `404 NOT_FOUND`: the range is gone (ended or removed elsewhere), so the
   /// list is refreshed and the sheet closes (UI-31 rule 3).
@@ -160,9 +158,12 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
       final datesChanged = old == null ||
           changes.containsKey('startDate') ||
           changes.containsKey('endDate');
-      Navigator.of(context).pop(datesChanged
-          ? (from: _start.isBefore(_today) ? _today : _start, to: _end)
-          : null);
+      Navigator.of(context).pop((
+        start: _start,
+        check: datesChanged
+            ? (from: _start.isBefore(_today) ? _today : _start, to: _end)
+            : null,
+      ));
     } catch (e) {
       final error = e is ApiError ? e : const ApiError(ApiError.unknown);
       if (!mounted || _handleGone(error)) return;
