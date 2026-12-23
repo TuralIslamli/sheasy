@@ -229,7 +229,12 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
                     _Chip(
                       label: l.duration_other,
                       selected: _other,
-                      onTap: _busy ? null : () => setState(() => _other = true),
+                      onTap: _busy
+                          ? null
+                          : () {
+                              FocusManager.instance.primaryFocus?.unfocus();
+                              setState(() => _other = true);
+                            },
                     ),
                   ]),
                   if (_other)

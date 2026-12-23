@@ -95,7 +95,7 @@ void main() {
       await pumpScreen(tester, api: api, home: HomeScreen(clock: clock));
 
       expect(find.text('Bu gün qeyd yoxdur'), findsOneWidget);
-      expect(find.text('SHEASY düyməsi ilə qeyd əlavə edin.'), findsOneWidget);
+      expect(find.text('«+» düyməsi ilə qeyd əlavə edin.'), findsOneWidget);
     });
 
     for (final (name, items, title) in [

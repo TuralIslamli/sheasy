@@ -20,9 +20,10 @@ class DaysOffSection extends ConsumerWidget {
 
   Future<void> _edit(BuildContext context, WidgetRef ref, [DayOff? d]) async {
     final range = await showDayOffEditorSheet(context, existing: d);
-    if (range != null && context.mounted) {
-      await checkScheduleConflicts(context, ref, from: range.from, to: range.to);
-    }
+    if (!context.mounted) return;
+    // Null also after a delete, which changes the conflicts.
+    if (range == null) return ref.invalidate(scheduleConflictsProvider);
+    await checkScheduleConflicts(context, ref, from: range.from, to: range.to);
   }
 
   @override

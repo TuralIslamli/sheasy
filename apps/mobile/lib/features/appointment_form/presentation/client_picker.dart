@@ -146,6 +146,7 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
   /// or stored (rule 13).
   Future<void> _pickContact() async {
     final edits = _edits;
+    FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _picking = true;
       _pickFailed = false;

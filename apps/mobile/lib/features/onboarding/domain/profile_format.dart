@@ -39,8 +39,20 @@ class AzPhoneInputFormatter extends TextInputFormatter {
   @override
   TextEditingValue formatEditUpdate(
       TextEditingValue oldValue, TextEditingValue newValue) {
-    final text = formatPhoneDigits(phoneDigits(newValue.text));
+    final digits = phoneDigits(newValue.text);
+    final text = formatPhoneDigits(digits);
+    final end = newValue.selection.end;
+    var offset = text.length;
+    if (end >= 0) {
+      final nonDigit = RegExp(r'\D');
+      final before =
+          newValue.text.substring(0, end).replaceAll(nonDigit, '').length;
+      // A pasted «994» or «0» prefix is dropped in front of the cursor.
+      final dropped = newValue.text.replaceAll(nonDigit, '').indexOf(digits);
+      final kept = (before - dropped).clamp(0, digits.length);
+      offset = formatPhoneDigits(digits.substring(0, kept)).length;
+    }
     return TextEditingValue(
-        text: text, selection: TextSelection.collapsed(offset: text.length));
+        text: text, selection: TextSelection.collapsed(offset: offset));
   }
 }
