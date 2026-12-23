@@ -62,6 +62,10 @@ class ClientsApi {
   final String? takenPhone;
   bool fail;
 
+  /// «Tarixçə» does not load: `500`, or no network when [historyOffline].
+  bool historyFail = false;
+  bool historyOffline = false;
+
   /// Answer for every PATCH instead of the in-memory update.
   final (int, Object)? patchReply;
 
@@ -93,6 +97,10 @@ class ClientsApi {
     if (segs.length >= 3 && segs[1] == 'clients') {
       final c = clients.firstWhere((x) => x['id'] == segs[2]);
       if (o.method == 'GET' && segs.length == 4) {
+        if (historyOffline) {
+          throw DioException.connectionError(requestOptions: o, reason: 'offline');
+        }
+        if (historyFail) return (500, err('INTERNAL'));
         return (200, {'items': history, 'page': 0, 'size': 100, 'totalItems': history.length});
       }
       if (o.method == 'GET') return (200, c);
@@ -246,6 +254,35 @@ void main() {
     api.fail = false;
     await tapText(tester, 'Yenidən cəhd et');
     expect(find.text('Leyla Məmmədova'), findsOneWidget);
+    await drain(tester);
+  });
+
+  for (final offline in [false, true]) {
+    testWidgets('TECH-84 E-1, E-2: history fails (offline: $offline) → message, retry',
+        (tester) async {
+      final api = ClientsApi([leyla], history: [
+        appt(id: 'h1', startsAt: '2026-12-01T08:00:00Z', endsAt: '2026-12-01T08:30:00Z',
+            clientName: 'Leyla Məmmədova', serviceName: 'Pedikür'),
+      ])
+        ..historyFail = !offline
+        ..historyOffline = offline;
+      await pumpDetail(tester, api);
+      final l = lookupAppLocalizations(const Locale('az'));
+      expect(find.text(l.client_history), findsOneWidget);
+      expect(find.text(offline ? l.err_network : l.error_generic), findsOneWidget);
+      api
+        ..historyFail = false
+        ..historyOffline = false;
+      await tapText(tester, l.retry);
+      expect(find.textContaining('Pedikür'), findsOneWidget);
+      expect(find.text(l.retry), findsNothing);
+      await drain(tester);
+    });
+  }
+
+  testWidgets('TECH-84 E-3: empty history → no section', (tester) async {
+    await pumpDetail(tester, ClientsApi([leyla]));
+    expect(find.text('Tarixçə'), findsNothing);
     await drain(tester);
   });
 
