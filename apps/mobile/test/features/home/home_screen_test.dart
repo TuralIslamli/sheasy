@@ -9,7 +9,9 @@ import 'package:sheasy/features/calendar/presentation/widgets/appointment_card.d
 import 'package:sheasy/features/home/presentation/home_screen.dart';
 import 'package:sheasy/features/home/presentation/widgets/share_booking_banner.dart';
 import 'package:sheasy/features/home/presentation/widgets/today_summary_card.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
 
+import '../../core/widgets/visual_check.dart';
 import '../../test_me.dart';
 import '../calendar/appointments_harness.dart';
 
@@ -106,6 +108,32 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(ShareBookingBanner), findsNothing);
     });
+
+    for (final dark in [true, false]) {
+      testWidgets('TECH-77: share banner colours and contrast, dark: $dark',
+          (tester) async {
+        await pumpScreen(tester,
+            api: AppointmentsApi([]), home: HomeScreen(clock: clock), dark: dark);
+        final l = lookupAppLocalizations(const Locale('az'));
+        final banner = find.byType(ShareBookingBanner);
+        final bg = (tester
+                .widget<Container>(
+                    find.descendant(of: banner, matching: find.byType(Container)).first)
+                .decoration! as BoxDecoration)
+            .color!;
+        expect(bg, Color(dark ? 0x4D1C398E : 0xFFDBEAFE));
+        final screen = Color(dark ? 0xFF030712 : 0xFFFFFFFF);
+        for (final s in [l.home_share_title, l.home_share_body, l.later]) {
+          final color = textColor(tester, find.text(s));
+          expect(color, Color(dark ? 0xFFF3F4F6 : 0xFF111827), reason: s);
+          expect(contrast(color, bg, screen), greaterThanOrEqualTo(4.5), reason: s);
+        }
+        // The button is as it was.
+        final cta = find.text(l.home_share_cta);
+        expect(boxColor(tester, cta), const Color(0xFF155DFC));
+        expect(textColor(tester, cta), const Color(0xFFFFFFFF));
+      });
+    }
 
     testWidgets('share banner hidden when profile.onlineBookingCount > 0',
         (tester) async {

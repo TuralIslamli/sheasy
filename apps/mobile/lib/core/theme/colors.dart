@@ -43,7 +43,6 @@ class AppColors {
   // Calendar (UI-02)
   static const calendarSelectedBg = Color(0xFF155DFC);
   static const dayDot = blueGradientStart;
-  static const badgeBlueBg = Color(0x331C398E);
   static const callGreen = Color(0xFF00D492);
   static const callGreenBg = Color(0x33004F3B);
   static const statusRedBg = Color(0x33FB2C36);

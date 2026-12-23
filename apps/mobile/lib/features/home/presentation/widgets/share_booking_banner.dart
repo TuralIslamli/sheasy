@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
+import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 /// «Online qeyd linkinizi paylaşın» banner (D-54). Shown until the first
@@ -24,10 +25,11 @@ class ShareBookingBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final t = context.tokens;
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: AppColors.badgeBlueBg,
+        color: t.bgAccentSubtle,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: context.surfaceBorder),
       ),
@@ -42,7 +44,7 @@ class ShareBookingBanner extends StatelessWidget {
                 child: Text(
                   ready ? l10n.home_share_title : l10n.ob_readiness_title,
                   style: AppTextStyles.cardLabel()
-                      .copyWith(color: context.textPrimary),
+                      .copyWith(color: t.textPrimary),
                 ),
               ),
             ],
@@ -50,7 +52,7 @@ class ShareBookingBanner extends StatelessWidget {
           const SizedBox(height: 8),
           Text(
             l10n.home_share_body,
-            style: AppTextStyles.bodySm().copyWith(color: context.textSecondary),
+            style: AppTextStyles.bodySm().copyWith(color: t.textPrimary),
           ),
           const SizedBox(height: 12),
           Row(
@@ -82,7 +84,7 @@ class ShareBookingBanner extends StatelessWidget {
                   child: Text(
                     l10n.later,
                     style: AppTextStyles.buttonLabel()
-                        .copyWith(color: context.textSecondary),
+                        .copyWith(color: t.textPrimary),
                   ),
                 ),
               ),
