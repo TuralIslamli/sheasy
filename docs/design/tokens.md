@@ -11,8 +11,8 @@
 | Группа | Что внутри | Откуда |
 |---|---|---|
 | `color.brand` | `blue600 #1A56DB`, `blue500 #3B82F6`, `blue400 #51A2FF`, `blue100 #DBEAFE`, `white`, `whiteA25` | BRAND_GUIDELINES + `AppColors` [наблюдение]; `whiteA25` — разделитель на градиенте [решение A] |
-| `color.dark` | `bg.screen #030712`, `bg.surface #101828`, `bg.surfaceRaised #1E2939`, `bg.accentSubtle`, `bg.overlay`; `border.default #1E2939`, `border.strong #364153`, `border.focus`; `text.primary #F3F4F6`, `text.secondary #99A1AF`, `text.tertiary #6A7282`, `text.onAccent`, `text.accent #51A2FF`; `accent.fill #1A56DB`; `status.*`; `chart.*` | Figma = `AppColors` (D-26) [наблюдение]; `status.error #FF6467` и `chart.*` [решение A] |
-| `color.light` | `bg.screen/surface #FFFFFF`, `bg.surfaceRaised #F3F4F6`, `border.default #E5E7EB`, `border.strong #D1D5DB`, `text.primary #111827`, `text.secondary #6B7280`, `text.tertiary #9CA3AF`, `text.accent #1A56DB`; `status.*` (тёмные оттенки); `chart.*` | `AppColors.light*` [наблюдение]; светлых макетов нет (Q-20); статусы и `border.strong` [решение A] |
+| `color.dark` | `bg.screen #030712`, `bg.surface #101828`, `bg.surfaceRaised #1E2939`, `bg.accentSubtle`, `bg.overlay`; `border.default #1E2939`, `border.strong #364153`, `border.focus`; `text.primary #F3F4F6`, `text.secondary #99A1AF`, `text.tertiary #6A7282`, `text.onAccent`, `text.onAccentDisabled #FFFFFF99`, `text.accent #51A2FF`; `accent.fill #1A56DB`, `accent.fillDisabled #1A56DB61`; `status.*`; `chart.*` | Figma = `AppColors` (D-26) [наблюдение]; `status.error #FF6467` и `chart.*` [решение A]; пара неактивной кнопки — нынешний вид `PrimaryButton` (TECH-117) [наблюдение] |
+| `color.light` | `bg.screen/surface #FFFFFF`, `bg.surfaceRaised #F3F4F6`, `border.default #E5E7EB`, `border.strong #D1D5DB`, `text.primary #111827`, `text.secondary #6B7280`, `text.tertiary #9CA3AF`, `text.onAccentDisabled #566174`, `text.accent #1A56DB`; `accent.fillDisabled #E5E7EB`; `status.*` (тёмные оттенки); `chart.*` | `AppColors.light*` [наблюдение]; светлых макетов нет (Q-20); статусы и `border.strong` [решение A]; пара неактивной кнопки — TECH-117 [решение A] |
 | `color.statusFill` | Заливки с белым текстом: `success #047857`, `error #DC2626` | [решение A]: белый на `#10B981` = 2.54:1 |
 | `gradient.brand` | `#1A56DB → #3B82F6`, 135° — **единственный** акцентный градиент | D-26 |
 | `font.family` | `ui`: Inter (+ SF Pro Text, Roboto, system-ui); `wordmark`: Bricolage Grotesque | D-27 |
@@ -35,6 +35,7 @@
 7. **График.** `chart.bar` ≥ 3:1 к фону карточки в обеих темах (WCAG 1.4.11). `chart.barDimmed` (не выбранные столбцы, пока один выбран) — ниже 3:1 сознательно: значение выбранного столбца всегда есть текстом, и по HIG приглушение — вспомогательный приём.
 8. **Touch target ≥ 44** — это область нажатия, а не размер визуала. Иконка 20 px получает padding до 44×44.
 9. **Bricolage Grotesque 800** — только вордмарк «Sheasy». В UI — только Inter. Шрифт кладём в `assets/fonts`, а не грузим через `google_fonts` из сети.
+10. **Неактивная главная кнопка** — `accent.fillDisabled` + `text.onAccentDisabled`, только вместе (TECH-117). На неё нажимают, чтобы узнать причину, поэтому надпись не ниже 4.5:1. `text.tertiary` для этой надписи не использовать.
 
 ## 2. Контраст (WCAG 2.x AA)
 
@@ -68,6 +69,8 @@
 | dark | status.error / bg.surfaceRaised | `#FF6467` | `#1E2939` | 5.08 | ✅ | ✅ |
 | dark | status.info / bg.surfaceRaised | `#51A2FF` | `#1E2939` | 5.56 | ✅ | ✅ |
 | dark | text.onAccent / accent.fill | `#FFFFFF` | `#1A56DB` | 6.18 | ✅ | ✅ |
+| dark | text.onAccentDisabled / accent.fillDisabled (on screen) | `#FFFFFF99` | `#0C255E` | 6.11 | ✅ | ✅ |
+| dark | text.onAccentDisabled / accent.fillDisabled (on surface) | `#FFFFFF99` | `#14306C` | 5.52 | ✅ | ✅ |
 | dark | text.accent / bg.accentSubtle (on surface) | `#51A2FF` | `#142247` | 5.90 | ✅ | ✅ |
 | dark | chart.bar / bg.surface | `#3B82F6` | `#101828` | 4.83 | — | ✅ |
 | dark | chart.barSelected / bg.surface | `#51A2FF` | `#101828` | 6.73 | — | ✅ |
@@ -99,6 +102,8 @@
 | light | status.error / bg.surfaceRaised | `#B91C1C` | `#F3F4F6` | 5.88 | ✅ | ✅ |
 | light | status.info / bg.surfaceRaised | `#1A56DB` | `#F3F4F6` | 5.62 | ✅ | ✅ |
 | light | text.onAccent / accent.fill | `#FFFFFF` | `#1A56DB` | 6.18 | ✅ | ✅ |
+| light | text.onAccentDisabled / accent.fillDisabled (on screen) | `#566174` | `#E5E7EB` | 5.05 | ✅ | ✅ |
+| light | text.onAccentDisabled / accent.fillDisabled (on surface) | `#566174` | `#E5E7EB` | 5.05 | ✅ | ✅ |
 | light | text.accent / bg.accentSubtle (on surface) | `#1A56DB` | `#DBEAFE` | 5.07 | ✅ | ✅ |
 | light | chart.bar / bg.surface | `#3B82F6` | `#FFFFFF` | 3.68 | — | ✅ |
 | light | chart.barSelected / bg.surface | `#1A56DB` | `#FFFFFF` | 6.18 | — | ✅ |
