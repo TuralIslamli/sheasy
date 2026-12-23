@@ -120,7 +120,13 @@ class _DateRangePickerState extends State<DateRangePicker> {
     final inRange = !d.isBefore(widget.start) && !d.isAfter(widget.end);
     final isToday = d == widget.today;
     final onTap = widget.onTap;
-    final tap = enabled && onTap != null ? () => onTap(d) : null;
+    final tap = enabled && onTap != null
+        ? () {
+            // A date pick closes the keyboard of the form's text field.
+            FocusManager.instance.primaryFocus?.unfocus();
+            onTap(d);
+          }
+        : null;
     return Semantics(
       button: true,
       enabled: tap != null,

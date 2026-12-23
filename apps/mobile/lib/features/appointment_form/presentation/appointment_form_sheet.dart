@@ -330,6 +330,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
   }
 
   Future<void> _pickDate() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     final today = bakuToday(widget.now);
     final t = context.tokens;
     final picked = await showModalBottomSheet<DateTime>(
@@ -584,7 +585,10 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
     );
   }
 
-  void _toggle(_Open o) => setState(() => _open = _open == o ? _Open.none : o);
+  void _toggle(_Open o) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _open = _open == o ? _Open.none : o);
+  }
 
   static String _hhmm(int m) =>
       '${(m ~/ 60).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}';
