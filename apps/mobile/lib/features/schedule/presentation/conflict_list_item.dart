@@ -33,6 +33,7 @@ class ConflictListItem extends StatelessWidget {
     final date = '${CalendarLabels(l).dayMonth(c.localDate)}, '
         '${DateFormat('EEEE', l.localeName).format(c.localDate)}';
     final time = '${formatBakuTime(c.startsAt)} – ${formatBakuTime(c.endsAt)}';
+    final client = c.clientName ?? l.client_deleted;
     final dayOff = c.reason == ConflictReason.dayOff;
     final reason =
         dayOff ? l.conflict_reason_day_off : l.conflict_reason_outside;
@@ -47,7 +48,7 @@ class ConflictListItem extends StatelessWidget {
           child: Semantics(
             button: true,
             enabled: true,
-            label: '$date, $time, ${c.clientName}, ${c.serviceName}, $reason',
+            label: '$date, $time, $client, ${c.serviceName}, $reason',
             excludeSemantics: true,
             onTap: onOpen,
             child: InkWell(
@@ -63,7 +64,7 @@ class ConflictListItem extends StatelessWidget {
                         style: AppTextStyles.labelSm()
                             .copyWith(color: t.textSecondary)),
                     const SizedBox(height: 2),
-                    Text('$time · ${c.clientName}',
+                    Text('$time · $client',
                         style: AppTextStyles.titleSm()
                             .copyWith(color: t.textPrimary)),
                     const SizedBox(height: 2),

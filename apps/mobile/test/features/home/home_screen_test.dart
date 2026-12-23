@@ -95,7 +95,46 @@ void main() {
       await pumpScreen(tester, api: api, home: HomeScreen(clock: clock));
 
       expect(find.text('Bu gün qeyd yoxdur'), findsOneWidget);
-      expect(find.text('SHEASY düyməsi ilə qeyd əlavə edin.'), findsOneWidget);
+      expect(find.text('«+» düyməsi ilə qeyd əlavə edin.'), findsOneWidget);
+    });
+
+    for (final (name, items, title) in [
+      ('all over or closed', [
+        todayAppt('a1', 5, status: 'completed'),
+        todayAppt('a2', 6),
+        todayAppt('a3', 7, status: 'no_show'),
+        todayAppt('a4', 11, status: 'completed'),
+        todayAppt('a5', 12, status: 'cancelled'),
+      ], 'Gözləyən qeyd yoxdur'),
+      ('only cancelled', [todayAppt('a1', 11, status: 'cancelled')],
+          'Bu gün qeyd yoxdur'),
+    ]) {
+      testWidgets('TECH-80: nothing pending, $name', (tester) async {
+        await pumpScreen(tester,
+            api: AppointmentsApi(items), home: HomeScreen(clock: clock));
+        // The past scheduled one sits above and pushes the empty state down.
+        await tester.scrollUntilVisible(
+            find.text('«+» düyməsi ilə qeyd əlavə edin.'), 300);
+        expect(find.text(title), findsOneWidget);
+        for (final other in ['Gözləyən qeyd yoxdur', 'Bu gün qeyd yoxdur']) {
+          if (other != title) expect(find.text(other), findsNothing);
+        }
+      });
+    }
+
+    test('TECH-84 C-1: the «+» hint and the share text in three languages', () {
+      for (final (lang, hint, share) in [
+        ('az', '«+» düyməsi ilə qeyd əlavə edin.',
+            'Müştərilər linklə özləri qeyd olunsun — qeydlər təqviminizdə görünəcək.'),
+        ('ru', 'Добавьте запись кнопкой «+».',
+            'Пусть клиенты записываются сами по ссылке — записи появятся в вашем календаре.'),
+        ('en', 'Add one with the “+” button.',
+            'Let clients book themselves via the link — bookings will appear in your calendar.'),
+      ]) {
+        final l = lookupAppLocalizations(Locale(lang));
+        expect(l.home_empty_hint, hint);
+        expect(l.home_share_body, share);
+      }
     });
 
     testWidgets('share banner shows while profile.onlineBookingCount == 0',

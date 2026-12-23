@@ -60,6 +60,27 @@ void expectOneLine(WidgetTester t, Finder text, String part) {
   expect({for (final b in boxes) b.top.round()}, hasLength(1), reason: part);
 }
 
+/// The whole [text] is one painted line inside [within], after any scaling
+/// down (TECH-81).
+void expectOneLineInside(WidgetTester t, Finder text, Finder within) {
+  final p = t.renderObject<RenderParagraph>(
+      find.descendant(of: text, matching: find.byType(RichText)));
+  final what = '«${p.text.toPlainText()}»';
+  expect(p.textSize.height, lessThanOrEqualTo(p.size.height), reason: what);
+  expect(p.getMaxIntrinsicWidth(double.infinity),
+      lessThanOrEqualTo(p.size.width + 0.01),
+      reason: what);
+  final box = t.getRect(within).inflate(0.01);
+  final r = t.getRect(text);
+  expect(box.contains(r.topLeft) && box.contains(r.bottomRight), isTrue,
+      reason: '$what $r is outside $box');
+}
+
+void useTextScale(WidgetTester t, double scale) {
+  t.platformDispatcher.textScaleFactorTestValue = scale;
+  addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
+}
+
 /// The open dialog looks as TECH-77 item 1 says.
 void expectConfirmDialog(WidgetTester t, {bool destructive = true}) {
   final buttons = find.descendant(

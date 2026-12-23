@@ -64,8 +64,8 @@ export default async function BookingPage({ params }: PageParams) {
 
   if (result.status === 'not_found') notFound();
   if (result.status === 'rate_limited' || result.status === 'error') {
-    // Friendly fallback: treat as unavailable rather than crashing (Leyla F-1).
-    return <UnavailablePage />;
+    // Friendly fallback rather than crashing, without the reason (Leyla F-1).
+    return <UnavailablePage temporary />;
   }
 
   const master = result.master;

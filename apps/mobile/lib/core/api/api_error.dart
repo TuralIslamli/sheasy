@@ -15,9 +15,12 @@ class ApiError implements Exception {
   final Duration? retryAfter;
 
   bool get isOffline => code == network;
+  bool get isNotFound => code == 'NOT_FOUND';
   String get messageKey => _rangeTooLarge
       ? 'err_range_too_large'
-      : apiErrorMessageKey(code);
+      : _notStarted
+          ? 'err_appt_not_started'
+          : apiErrorMessageKey(code);
 
   /// `details.fields` of a `VALIDATION_ERROR` as {field: code}, so a form can
   /// show the error at the field the server named. Empty for other errors.
@@ -30,6 +33,11 @@ class ApiError implements Exception {
           if (f is Map && f['field'] is String) '${f['field']}': '${f['code']}'
     };
   }
+
+  /// The server always allows cancelling a scheduled appointment and refuses
+  /// completed / no-show only before its start.
+  bool get _notStarted =>
+      code == 'INVALID_STATUS_TRANSITION' && details?['from'] == 'scheduled';
 
   /// `GET /v1/appointments` over its row cap: only `details.fields` says so.
   bool get _rangeTooLarge {
@@ -95,8 +103,11 @@ const apiErrorMessageKeys = <String, String>{
   'DAY_OFF_LIMIT': 'err_day_off_limit',
   'SERVICE_NAME_EXISTS': 'err_service_exists',
   'CLIENT_PHONE_EXISTS': 'err_client_phone_exists',
+  'CLIENT_HAS_APPOINTMENTS': 'err_client_has_appointments',
   'APPOINTMENT_OVERLAP': 'appt_overlap_confirm',
   'APPOINTMENT_LIMIT': 'err_appointment_limit',
+  'APPOINTMENT_NOT_EDITABLE': 'err_appt_not_editable',
+  'INVALID_STATUS_TRANSITION': 'err_appt_status_changed',
 };
 
 String apiErrorMessageKey(String code) =>
@@ -128,8 +139,12 @@ String apiErrorText(AppLocalizations l, String key) => switch (key) {
       'err_day_off_limit' => l.err_day_off_limit,
       'err_service_exists' => l.err_service_exists,
       'err_client_phone_exists' => l.err_client_phone_exists,
+      'err_client_has_appointments' => l.err_client_has_appointments,
       'appt_overlap_confirm' => l.appt_overlap_confirm,
       'err_appointment_limit' => l.err_appointment_limit,
       'err_range_too_large' => l.err_range_too_large,
+      'err_appt_not_editable' => l.err_appt_not_editable,
+      'err_appt_status_changed' => l.err_appt_status_changed,
+      'err_appt_not_started' => l.err_appt_not_started,
       _ => l.error_generic,
     };

@@ -21,7 +21,7 @@ public record AppointmentResponse(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant endsAt,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"scheduled", "completed", "cancelled", "no_show"}) String status,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"manual", "online"}) String source,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "Name entered by the client online, only if it differs from client.name.") String bookedName,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "Name entered by the client online, only if it differs from client.name. null after the client is deleted (CLIENT-02).") String bookedName,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, maxLength = 500) String notes,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant createdAt,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant updatedAt) {
@@ -34,6 +34,11 @@ public record AppointmentResponse(
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String name,
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, pattern = "^\\+994[0-9]{9}$") String phoneNumber) {
 
+        /** {@code null} for an appointment whose client was deleted (CLIENT-02). */
+        public static ClientRef of(UUID id, String name, String phoneNumber) {
+            return id == null ? null : new ClientRef(id, name, phoneNumber);
+        }
+
         /** Name and phone are PII (SECURITY.md): never printed. */
         @Override
         public String toString() {
@@ -42,7 +47,7 @@ public record AppointmentResponse(
     }
 
     public static AppointmentResponse of(AppointmentView view) {
-        return new AppointmentResponse(view.id(), new ClientRef(view.clientId(), view.clientName(), view.clientPhone()),
+        return new AppointmentResponse(view.id(), ClientRef.of(view.clientId(), view.clientName(), view.clientPhone()),
                 view.serviceId(), view.serviceName(), view.durationMinutes(), view.priceAmount().toPlainString(), "AZN",
                 view.startsAt(), view.endsAt(), view.status(), view.source(), view.bookedName(), view.notes(),
                 view.createdAt(), view.updatedAt());

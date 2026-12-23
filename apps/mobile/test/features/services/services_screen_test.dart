@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/features/services/domain/service_format.dart';
+import 'package:sheasy/features/services/presentation/service_edit_sheet.dart';
 import 'package:sheasy/features/services/presentation/services_screen.dart';
 import 'package:sheasy/features/services/presentation/widgets/duration_picker.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
@@ -154,6 +155,33 @@ void main() {
     await drain(tester);
   });
 
+  testWidgets('TECH-80: price without a name says why «Saxla» is off',
+      (tester) async {
+    const why = 'Ad daxil edin';
+    await pumpServices(tester, ServicesApi([svc('a', 'Manikür', 45, '30.00')]));
+    await tester.tap(find.byIcon(LucideIcons.plus).first);
+    await settle(tester, 6);
+    expect(find.text(why), findsNothing);
+    await fill(tester, price: '30');
+    expect(find.text(why), findsOneWidget);
+    expect(saveEnabled(tester), isFalse);
+    await fill(tester, name: '   ');
+    expect(find.text(why), findsOneWidget);
+    await fill(tester, name: 'Masaj');
+    expect(find.text(why), findsNothing);
+    await drain(tester);
+  });
+
+  testWidgets('TECH-80: an erased name in the edit form is explained',
+      (tester) async {
+    await pumpServices(tester, ServicesApi([svc('a', 'Manikür', 45, '30.00')]));
+    await tapText(tester, 'Manikür');
+    await fill(tester, name: '');
+    expect(find.text('Ad daxil edin'), findsOneWidget);
+    expect(saveEnabled(tester), isFalse);
+    await drain(tester);
+  });
+
   testWidgets('a non-409 save error is shown above «Saxla»; the sheet stays',
       (tester) async {
     final fake = FakeBackend((o) async => o.method == 'GET'
@@ -287,12 +315,13 @@ void main() {
     await pumpServices(tester, api);
     await tapText(tester, 'Manikür');
     await tapText(tester, 'Sil');
-    expect(find.text('Xidmət silinsin? Mövcud qeydlər dəyişməyəcək'), findsOneWidget);
+    expect(find.text('Xidmət silinsin?'), findsOneWidget);
+    expect(find.text('Mövcud qeydlər dəyişməyəcək.'), findsOneWidget);
     expectConfirmDialog(tester);
 
     await tapText(tester, 'Geri');
     expect(api.bodies('DELETE'), isEmpty);
-    expect(find.text('Xidmət silinsin? Mövcud qeydlər dəyişməyəcək'), findsNothing);
+    expect(find.text('Xidmət silinsin?'), findsNothing);
 
     await tapText(tester, 'Sil');
     await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.text('Sil')));
@@ -373,6 +402,80 @@ void main() {
         'a' * 60);
     await drain(tester);
   });
+
+  testWidgets('TECH-73 B-1: 13 family emoji → 12 whole ones are saved',
+      (tester) async {
+    final api = ServicesApi([]);
+    await pumpServices(tester, api);
+    await tapText(tester, 'İlk xidməti əlavə edin');
+    await fill(tester, name: '👩‍👩‍👧' * 13, price: '30');
+    await tapText(tester, 'Saxla');
+    expect((api.bodies('POST').single! as Map)['name'], '👩‍👩‍👧' * 12);
+    await drain(tester);
+  });
+
+  testWidgets('TECH-73 B-3: the server refuses the name → err_service_name',
+      (tester) async {
+    final api = ServicesApi([]);
+    await pumpServices(tester, api);
+    await tapText(tester, 'İlk xidməti əlavə edin');
+    await fill(tester, name: 'Masaj', price: '30');
+    api.fake.write = Completer()
+      ..complete((
+        400,
+        {
+          ...err('VALIDATION_ERROR'),
+          'details': {
+            'fields': [
+              {'field': 'name', 'code': 'too_long'}
+            ]
+          }
+        }
+      ));
+    await tapText(tester, 'Saxla');
+    expect(
+        find.text('Ad 1–60 simvoldan ibarət olmalıdır. '
+            'Bir emoji bir neçə simvol sayıla bilər'),
+        findsOneWidget);
+    expect(find.textContaining('görünməyən simvol'), findsNothing);
+    await drain(tester);
+  });
+
+  for (final lang in ['az', 'ru', 'en']) {
+    testWidgets('TECH-73 L-1: 320 pt, text ×2, $lang: err_service_name fits',
+        (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final l = lookupAppLocalizations(Locale(lang));
+      final api = ServicesApi([]);
+      await pumpAuth(tester, api.fake,
+          home: Scaffold(
+              body: Builder(
+                  builder: (context) => TextButton(
+                      onPressed: () => showServiceEditSheet(context),
+                      child: const Text('open')))),
+          locale: Locale(lang),
+          size: const Size(320, 568));
+      await tapText(tester, 'open');
+      await fill(tester, name: 'Masaj', price: '30');
+      api.fake.write = Completer()
+        ..complete((
+          400,
+          {
+            ...err('VALIDATION_ERROR'),
+            'details': {
+              'fields': [
+                {'field': 'name', 'code': 'too_long'}
+              ]
+            }
+          }
+        ));
+      await tapText(tester, l.save);
+      expect(find.text(l.err_service_name), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await drain(tester);
+    });
+  }
 
   testWidgets('audit №15: name without a price → «Qiymət daxil edin» says why '
       '«Saxla» is off', (tester) async {

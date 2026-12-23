@@ -1,12 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
-import 'package:sheasy/core/widgets/confirm_dialog.dart';
+import 'package:sheasy/core/widgets/code_point_length_formatter.dart';
+import 'package:sheasy/core/widgets/delete_dialog.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/core/widgets/unsaved_dialog.dart';
 import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
@@ -23,6 +23,7 @@ const _quickDurations = [30, 45, 60, 90, 120];
 Future<void> showServiceEditSheet(BuildContext context, {Service? service}) =>
     showModalBottomSheet<void>(
       context: context,
+      barrierLabel: AppLocalizations.of(context).close,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: context.tokens.bgSurface,
@@ -66,6 +67,7 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
   bool get _priceInvalid => _price.text.trim().isNotEmpty && _priceApi == null;
   // «Saxla» is off without a price: say so once the name is in (audit №15).
   bool get _priceMissing => _price.text.trim().isEmpty && _nameText.isNotEmpty;
+  bool get _nameMissing => _nameText.isEmpty && _price.text.trim().isNotEmpty;
   bool get _canSave =>
       _nameText.isNotEmpty && _priceApi != null && !_nameTaken;
 
@@ -82,6 +84,7 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
       };
 
   Future<void> _run(Future<void> Function() action) async {
+    if (_busy) return; // two taps in one frame
     setState(() {
       _busy = true;
       _failure = null;
@@ -135,15 +138,21 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
   }
 
   Future<void> _confirmDelete() async {
+    if (_busy) return; // «Saxla» tapped in the same frame
     final l = AppLocalizations.of(context);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (_) =>
-          ConfirmDialog(title: l.service_delete_confirm, confirm: l.delete),
+    final repo = ref.read(servicesRepositoryProvider);
+    final done = await showDeleteDialog(
+      context,
+      title: l.service_delete_title,
+      body: l.service_delete_body,
+      confirm: l.delete,
+      delete: () => repo.delete(widget.service!.id),
+      goneIsDone: true,
     );
-    if (ok == true && mounted) {
-      await _run(() => ref.read(servicesRepositoryProvider).delete(widget.service!.id));
-    }
+    if (!done || !mounted) return;
+    ref.invalidate(servicesProvider);
+    reloadReadiness(ref);
+    Navigator.of(context).pop();
   }
 
   @override
@@ -164,8 +173,9 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
         children: [
           Padding(
             padding: const EdgeInsets.only(left: AppSpace.s5, right: AppSpace.s3, top: AppSpace.s2),
-            child: SizedBox(
-              height: 52,
+            child: ConstrainedBox(
+              // Grows with large text.
+              constraints: const BoxConstraints(minHeight: 52),
               child: Row(children: [
                 Expanded(
                   child: Text(editing ? l.service_edit_title : l.service_new,
@@ -193,12 +203,14 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
                     readOnly: _busy,
                     textCapitalization: TextCapitalization.sentences,
                     // UI-23 rule 1: name 1–60, as the API.
-                    inputFormatters: [LengthLimitingTextInputFormatter(60)],
+                    inputFormatters: const [CodePointLengthFormatter(60)],
                     error: _nameTaken
                         ? l.err_service_exists
                         : _fieldErrors.containsKey('name')
-                            ? l.err_name_chars
-                            : null,
+                            ? l.err_service_name
+                            : _nameMissing
+                                ? l.err_service_name_required
+                                : null,
                     onChanged: (_) => setState(() {
                       _nameTaken = false;
                       _fieldErrors = const {};
@@ -223,7 +235,12 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
                     _Chip(
                       label: l.duration_other,
                       selected: _other,
-                      onTap: _busy ? null : () => setState(() => _other = true),
+                      onTap: _busy
+                          ? null
+                          : () {
+                              FocusManager.instance.primaryFocus?.unfocus();
+                              setState(() => _other = true);
+                            },
                     ),
                   ]),
                   if (_other)

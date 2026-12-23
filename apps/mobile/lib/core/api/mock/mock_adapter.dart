@@ -329,8 +329,8 @@ class MockAdapter implements HttpClientAdapter {
       final size = int.tryParse(o.uri.queryParameters['size'] ?? '') ?? 20;
       final seen = <String>{};
       final all = [
-        for (final a in _appointments)
-          if (seen.add((a['client'] as Map)['id'] as String)) a['client'] as Map,
+        for (final c in _clients)
+          if (seen.add(c['id'] as String)) c,
       ]
           .where((c) =>
               (c['name'] as String).toLowerCase().contains(q) ||
@@ -359,23 +359,34 @@ class MockAdapter implements HttpClientAdapter {
       final b = Map<String, Object?>.from(o.data as Map);
       final phone = b['phoneNumber'];
       if (phone != null &&
-          _appointments.any((a) {
-            final other = a['client'] as Map;
-            return other['id'] != c['id'] && other['phoneNumber'] == phone;
-          })) {
+          _clients.any((other) =>
+              other['id'] != c['id'] && other['phoneNumber'] == phone)) {
         return (409, _error('CLIENT_PHONE_EXISTS'), null);
       }
       // The same map is embedded in every appointment of the client.
-      for (final a in _appointments) {
-        final cl = a['client'] as Map;
+      for (final cl in _clients) {
         if (cl['id'] == c['id']) cl.addAll(b);
       }
       return (200, _clientJson(c), null);
     },
+    // CLIENT-02: the appointments stay without the client.
+    'DELETE /v1/clients/{id}': (o) {
+      final id = o.uri.pathSegments.last;
+      final c = _clientById(id);
+      if (c == null) return (404, _error('NOT_FOUND'), null);
+      if (_clientJson(c)['nextAppointmentAt'] != null) {
+        return (409, _error('CLIENT_HAS_APPOINTMENTS'), null);
+      }
+      for (final a in _appointments) {
+        if ((a['client'] as Map?)?['id'] != id) continue;
+        a.addAll({'client': null, 'bookedName': null, 'notes': null});
+      }
+      return (204, <String, Object>{}, null);
+    },
     'GET /v1/clients/{id}/appointments': (o) {
       final id = o.uri.pathSegments[o.uri.pathSegments.length - 2];
       final items = _appointments
-          .where((a) => (a['client'] as Map)['id'] == id)
+          .where((a) => (a['client'] as Map?)?['id'] == id)
           .toList()
         ..sort((a, b) =>
             (b['startsAt'] as String).compareTo(a['startsAt'] as String));
@@ -394,10 +405,10 @@ class MockAdapter implements HttpClientAdapter {
       final conflict = b['allowOverlap'] == true ? null : _overlap(start, end, null);
       if (conflict != null) return (409, conflict, null);
       final newClient = b['client'] as Map?;
-      final existing = _appointments
-          .map((a) => a['client'] as Map)
-          .where((c) => c['id'] == b['clientId'])
-          .firstOrNull;
+      if (b['clientId'] != null && _clientById(b['clientId']) == null) {
+        return (404, _error('CLIENT_NOT_FOUND'), null);
+      }
+      final existing = _linkedClient(b);
       final now = DateTime.now().toUtc().toIso8601String();
       final a = <String, Object?>{
         'id': '00000000-0000-0000-0000-${(900000 + _appointments.length).toString().padLeft(12, '0')}',
@@ -429,8 +440,22 @@ class MockAdapter implements HttpClientAdapter {
           .where((x) => x['id'] == o.uri.pathSegments.last)
           .firstOrNull;
       if (a == null) return (404, _error('NOT_FOUND'), null);
-      if (a['status'] != 'scheduled') return (409, _error('APPOINTMENT_NOT_EDITABLE'), null);
       final b = Map<String, Object?>.from(o.data as Map);
+      // FB-13a: the price alone can be corrected on a completed appointment.
+      if (a['status'] == 'completed' &&
+          b['priceAmount'] != null &&
+          b.keys.every({'priceAmount', 'allowOverlap'}.contains)) {
+        final problem = _priceProblem(b['priceAmount']);
+        if (problem != null) return (400, problem, null);
+        a
+          ..['priceAmount'] = _money(b['priceAmount'] as String)
+          ..['updatedAt'] = DateTime.now().toUtc().toIso8601String();
+        return (200, a, null);
+      }
+      if (a['status'] != 'scheduled') return (409, _error('APPOINTMENT_NOT_EDITABLE'), null);
+      if (b['clientId'] != null && _clientById(b['clientId']) == null) {
+        return (404, _error('CLIENT_NOT_FOUND'), null);
+      }
       final start = DateTime.parse((b['startsAt'] ?? a['startsAt']) as String);
       final dur = (b['durationMinutes'] ?? a['durationMinutes']) as int;
       final end = start.add(Duration(minutes: dur));
@@ -440,23 +465,17 @@ class MockAdapter implements HttpClientAdapter {
       for (final k in ['serviceId', 'serviceName', 'priceAmount', 'notes']) {
         if (b.containsKey(k)) a[k] = b[k];
       }
-      // TECH-56: a known number is that client, its name stays.
       // shortcut: a client left without appointments leaves the mock list
       // (built from appointments), keep a client list when that matters.
       final newClient = b['client'] as Map?;
-      final phone = newClient?['phoneNumber'];
-      final client = _appointments
-          .map((x) => x['client'] as Map)
-          .where((c) =>
-              c['id'] == b['clientId'] || (phone != null && c['phoneNumber'] == phone))
-          .firstOrNull;
+      final client = _linkedClient(b);
       if (client != null) {
         a['client'] = client;
       } else if (newClient != null) {
         a['client'] = {
           'id': 'c-edit-${++_clientSeq}',
           'name': newClient['name'],
-          'phoneNumber': phone,
+          'phoneNumber': newClient['phoneNumber'],
         };
       }
       a
@@ -471,6 +490,14 @@ class MockAdapter implements HttpClientAdapter {
       final a = _appointments.where((x) => x['id'] == id).firstOrNull;
       if (a == null) return (404, _error('NOT_FOUND'), null);
       final next = (o.data as Map)['status'] as String;
+      final price = (o.data as Map)['priceAmount'];
+      // Checked before the transition, as the server does.
+      if (price != null) {
+        final problem = next == 'completed'
+            ? _priceProblem(price)
+            : _priceError('format');
+        if (problem != null) return (400, problem, null);
+      }
       final current = a['status'] as String;
       if (!_statusAllowed(current, next, a['startsAt'] as String)) {
         return (
@@ -482,6 +509,7 @@ class MockAdapter implements HttpClientAdapter {
           null
         );
       }
+      if (price != null) a['priceAmount'] = _money(price as String);
       a
         ..['status'] = next
         ..['updatedAt'] = DateTime.now().toUtc().toIso8601String();
@@ -636,7 +664,7 @@ class MockAdapter implements HttpClientAdapter {
         () {
           final a = next[i];
           final startsAt = DateTime.parse(a['startsAt'] as String).toUtc();
-          final c = a['client'] as Map;
+          final c = a['client'] as Map?;
           final baku = startsAt.add(const Duration(hours: 4));
           String hhmm(DateTime t) =>
               '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
@@ -648,11 +676,13 @@ class MockAdapter implements HttpClientAdapter {
             'localTime': hhmm(baku),
             'serviceName': a['serviceName'],
             'source': a['source'],
-            'client': {
-              'id': c['id'],
-              'name': c['name'],
-              'phoneNumber': c['phoneNumber'],
-            },
+            'client': c == null
+                ? null
+                : {
+                    'id': c['id'],
+                    'name': c['name'],
+                    'phoneNumber': c['phoneNumber'],
+                  },
             'reason': i == 0 ? 'day_off' : 'outside_working_hours',
           };
         }(),
@@ -682,6 +712,26 @@ class MockAdapter implements HttpClientAdapter {
     };
   }
 
+  static Map<String, Object> _priceError(String code) => {
+        ..._error('VALIDATION_ERROR'),
+        'details': {
+          'fields': [
+            {'field': 'priceAmount', 'code': code}
+          ]
+        },
+      };
+
+  /// OpenAPI `Money`, 0.00–10000.00; null when fine.
+  static Map<String, Object>? _priceProblem(Object? price) {
+    if (price is! String) return _priceError('format');
+    if (!RegExp(r'^\d{1,5}(\.\d{1,2})?$').hasMatch(price)) {
+      return _priceError('pattern');
+    }
+    return double.parse(price) > 10000 ? _priceError('max') : null;
+  }
+
+  static String _money(String price) => double.parse(price).toStringAsFixed(2);
+
   // scheduled→completed|no_show (only if started), scheduled→cancelled,
   // completed↔no_show, completed|no_show→scheduled; cancelled terminal;
   // same status is a no-op (OpenAPI changeAppointmentStatus).
@@ -701,14 +751,25 @@ class MockAdapter implements HttpClientAdapter {
   // debug. Today = two scheduled (one online) in the future, one started.
   late final List<Map<String, Object?>> _appointments = _seedAppointments();
 
-  Map? _clientById(String id) => _appointments
-      .map((a) => a['client'] as Map)
-      .where((c) => c['id'] == id)
-      .firstOrNull;
+  /// One per appointment that still has a client.
+  Iterable<Map> get _clients => _appointments.map((a) => a['client']).whereType<Map>();
+
+  /// The existing client of a create or edit body. TECH-56: a known number is
+  /// that client, its name stays.
+  Map? _linkedClient(Map body) {
+    final phone = (body['client'] as Map?)?['phoneNumber'];
+    return _clients
+        .where((c) =>
+            c['id'] == body['clientId'] ||
+            (phone != null && c['phoneNumber'] == phone))
+        .firstOrNull;
+  }
+
+  Map? _clientById(Object? id) => _clients.where((c) => c['id'] == id).firstOrNull;
 
   /// OpenAPI `Client`: visits = completed, next = earliest future scheduled.
   Map<String, Object?> _clientJson(Map c) {
-    final mine = _appointments.where((a) => (a['client'] as Map)['id'] == c['id']);
+    final mine = _appointments.where((a) => (a['client'] as Map?)?['id'] == c['id']);
     final done = mine.where((a) => a['status'] == 'completed').toList();
     final now = DateTime.now().toUtc().toIso8601String();
     final upcoming = mine

@@ -22,9 +22,10 @@ class DaysOffSection extends ConsumerWidget {
 
   Future<void> _edit(BuildContext context, WidgetRef ref, [DayOff? d]) async {
     final range = await showDayOffEditorSheet(context, existing: d);
-    if (range != null && context.mounted) {
-      await checkScheduleConflicts(context, ref, from: range.from, to: range.to);
-    }
+    if (!context.mounted) return;
+    // Null also after a delete, which changes the conflicts.
+    if (range == null) return ref.invalidate(scheduleConflictsProvider);
+    await checkScheduleConflicts(context, ref, from: range.from, to: range.to);
   }
 
   @override
@@ -46,6 +47,7 @@ class DaysOffSection extends ConsumerWidget {
       ),
       const SizedBox(height: AppSpace.s3),
       async.when(
+        skipLoadingOnRefresh: !async.hasError,
         loading: () => Semantics(
           label: l.a11y_loading,
           child: _Card(children: [
@@ -187,7 +189,7 @@ class SpecialDayListItem extends StatelessWidget {
       icon: LucideIcons.clock,
       iconColor: t.statusWarning,
       plateColor: t.statusWarningSubtle,
-      title: CalendarLabels(l).dayMonthWeekday(day.date),
+      title: CalendarLabels(l).fullDate(day.date),
       subtitle: l.special_list_hours(
           day.hours.start.toHHmm(), day.hours.end.toHHmm()),
       last: last,

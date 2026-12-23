@@ -7,6 +7,7 @@ import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/phone_field.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/core/widgets/state_message.dart';
 import 'package:sheasy/core/widgets/text_context_menu.dart';
@@ -34,8 +35,10 @@ class ProfileEditScreen extends ConsumerStatefulWidget {
 
 class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
   final _name = TextEditingController();
-  final _phone = TextEditingController();
-  final _phoneFocus = FocusNode();
+  final _nameFocus = FocusNode();
+  final _nameKey = GlobalKey();
+  final _phone = PhoneController();
+  final _phoneKey = GlobalKey();
   final _address = TextEditingController();
   final _addressFocus = FocusNode();
   final _addressKey = GlobalKey();
@@ -51,7 +54,6 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
   final _sectors = <String>{};
   Set<String> _initialSectors = const {};
   String _initialName = '';
-  String _initialDigits = '';
 
   /// The form starts from the saved profile: saving from an empty one would
   /// replace the sectors with only the new choice (audit: «Bərbər» lost).
@@ -59,7 +61,6 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
 
   bool _saving = false;
   bool _nameTouched = false;
-  bool _phoneTouched = false;
   String? _nameServerError;
   String? _phoneServerError;
 
@@ -82,7 +83,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     _initialSectors = {...profile.sectors};
     _sectors.addAll(_initialSectors);
     // Strip the fixed +994 so the editable field holds the 9 national digits.
-    _phone.text = formatPhoneDigits(phoneDigits(profile.contactPhone ?? ''));
+    _phone.fill(phoneDigits(profile.contactPhone ?? ''));
     _address.text = profile.address ?? '';
     _initialAddress = _addressText;
     _lastLength = _initialAddress.runes.length;
@@ -90,10 +91,10 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     _initialPublic = _serverPublic && _initialAddress.isNotEmpty;
     _public = _initialPublic;
     _initialName = _nameText;
-    _initialDigits = _digits;
+    _phone.saved = _digits;
     if (widget.focusPhone) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _phoneFocus.requestFocus();
+        if (mounted) _phone.focus.requestFocus();
       });
     }
   }
@@ -102,40 +103,51 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
   void dispose() {
     _name.dispose();
     _phone.dispose();
-    _phoneFocus.dispose();
+    _nameFocus.dispose();
     _address.dispose();
     _addressFocus.dispose();
     super.dispose();
   }
 
   String get _nameText => _name.text.trim();
-  String get _digits => phoneDigits(_phone.text);
+  String get _digits => _phone.digits;
   bool get _nameOk => _nameText.isEmpty || isNameValid(_nameText);
-  bool get _phoneOk => _digits.isEmpty || _digits.length == 9;
   String get _addressText => normalizeAddress(_address.text);
   bool get _canSave =>
       _filled &&
       _nameOk &&
-      _phoneOk &&
+      !_phone.incomplete &&
       _addressServerError == null &&
       addressError(_address.text) == null &&
       !_saving;
   bool get _addressChanged => _addressText != _initialAddress;
   bool get _publicChanged => _public != _initialPublic;
   bool get _nameChanged => _nameText != _initialName;
-  bool get _phoneChanged => _digits != _initialDigits;
+  bool get _phoneChanged => _digits != _phone.saved;
   bool get _sectorsChanged => !(_sectors.length == _initialSectors.length &&
       _sectors.containsAll(_initialSectors));
+
+  void _showReason() {
+    setState(() {
+      _nameTouched = true;
+      _addressLeft = true;
+      _phone.ask(first: _nameOk && _phone.incomplete);
+    });
+    !_nameOk
+        ? goToField(_nameFocus, _nameKey)
+        : _phone.incomplete
+            ? goToField(_phone.focus, _phoneKey)
+            : goToField(_addressFocus, _addressKey);
+  }
 
   Future<void> _save() async {
     setState(() {
       _nameTouched = true;
-      _phoneTouched = true;
       _nameServerError = null;
       _phoneServerError = null;
       _addressServerError = null;
     });
-    if (!_nameOk || !_phoneOk || addressError(_address.text) != null) return;
+    if (!_nameOk || _phone.incomplete || addressError(_address.text) != null) return;
 
     // Only changed fields (D-100 p.3): an unchanged `displayName` would still
     // regenerate a not-yet-customized slug, i.e. the public link.
@@ -189,6 +201,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
           }
           if (fields.containsKey('contactPhone')) {
             _phoneServerError = l.err_phone_invalid;
+            _phone.refused = false;
           }
           if (fields.containsKey('address')) {
             _addressServerError = addressErrorFromCode(fields['address']!);
@@ -236,9 +249,6 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
 
     final nameError = _nameServerError ??
         (_nameTouched && !_nameOk ? l.err_name_invalid : null);
-    final phoneError = _phoneServerError ??
-        (_phoneTouched && !_phoneOk ? l.err_phone_incomplete : null);
-    final phoneComplete = _digits.length == 9 && phoneError == null;
 
     return PopScope(
       canPop: !(_saving ||
@@ -272,10 +282,11 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
             // Name
-            _FieldLabel(l.onb_name_label),
+            _FieldLabel(l.onb_name_label, key: _nameKey),
             const SizedBox(height: AppSpace.s2),
             TextField(
               controller: _name,
+              focusNode: _nameFocus,
               enabled: !_saving,
               keyboardType: TextInputType.name,
               textCapitalization: TextCapitalization.words,
@@ -292,50 +303,16 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
             const SizedBox(height: AppSpace.s5),
 
             // Phone
-            _FieldLabel(l.onb_phone_label),
-            const SizedBox(height: AppSpace.s2),
-            TextField(
+            PhoneField(
+              key: _phoneKey,
+              label: l.onb_phone_label,
               controller: _phone,
-              focusNode: _phoneFocus,
-              enabled: !_saving,
-              keyboardType: TextInputType.phone,
-              contextMenuBuilder: flutterTextContextMenu,
-              inputFormatters: [AzPhoneInputFormatter()],
-              onChanged: (_) => setState(() {
-                _phoneTouched = true;
-                _phoneServerError = null;
-              }),
-              style: AppTextStyles.bodyMd().copyWith(color: t.textPrimary),
-              decoration: _decoration(
-                context,
-                hint: '50 123-45-67',
-                error: phoneError != null,
-                success: phoneComplete,
-                prefix: Padding(
-                  padding:
-                      const EdgeInsets.only(left: AppSpace.s4, right: AppSpace.s3),
-                  child: Row(mainAxisSize: MainAxisSize.min, children: [
-                    Text('+994',
-                        style: AppTextStyles.bodyMd()
-                            .copyWith(color: t.textPrimary)),
-                    const SizedBox(width: AppSpace.s3),
-                    Container(width: 1, height: 24, color: t.borderStrong),
-                  ]),
-                ),
-                suffix: phoneComplete
-                    ? Icon(LucideIcons.check,
-                        size: AppSize.iconMd, color: t.statusSuccess)
-                    : null,
-              ),
+              readOnly: _saving,
+              error: _phoneServerError,
+              help: l.onb_phone_hint,
+              showComplete: true,
+              onChanged: () => setState(() => _phoneServerError = null),
             ),
-            if (phoneError != null)
-              _ErrorText(phoneError)
-            else ...[
-              const SizedBox(height: AppSpace.s2),
-              Text(l.onb_phone_hint,
-                  style:
-                      AppTextStyles.bodySm().copyWith(color: t.textSecondary)),
-            ],
             const SizedBox(height: AppSpace.s5),
 
             AddressSection(
@@ -391,6 +368,13 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
               label: l.save,
               busy: _saving,
               onPressed: _canSave ? _save : null,
+              onBlocked: _showReason,
+              blockedReason: !_nameOk
+                  ? l.err_name_invalid
+                  : _phone.incomplete
+                      ? l.err_phone_incomplete
+                      : addressErrorText(
+                          l, _addressServerError ?? addressError(_address.text)),
             ),
           ),
         ]),
@@ -408,7 +392,10 @@ class _NotLoaded extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final e = me.error;
-    if (e == null) return const Center(child: CircularProgressIndicator());
+    // A retry keeps the old error: `isLoading` tells it apart.
+    if (e == null || me.isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
     return Padding(
       padding: const EdgeInsets.all(AppSpace.screenX),
       child: StateMessage(
@@ -425,7 +412,7 @@ class _NotLoaded extends ConsumerWidget {
 }
 
 class _FieldLabel extends StatelessWidget {
-  const _FieldLabel(this.text);
+  const _FieldLabel(this.text, {super.key});
   final String text;
   @override
   Widget build(BuildContext context) {
@@ -443,8 +430,17 @@ class _ErrorText extends StatelessWidget {
     final t = context.tokens;
     return Padding(
       padding: const EdgeInsets.only(top: AppSpace.s2),
-      child: Text(text,
-          style: AppTextStyles.bodySm().copyWith(color: t.statusError)),
+      child: Semantics(
+        liveRegion: true,
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(LucideIcons.circleAlert, size: AppSize.iconSm, color: t.statusError),
+          const SizedBox(width: AppSpace.s1),
+          Expanded(
+            child: Text(text,
+                style: AppTextStyles.labelSm().copyWith(color: t.statusError)),
+          ),
+        ]),
+      ),
     );
   }
 }
@@ -453,20 +449,13 @@ InputDecoration _decoration(
   BuildContext context, {
   required String hint,
   bool error = false,
-  bool success = false,
-  Widget? prefix,
-  Widget? suffix,
 }) {
   final t = context.tokens;
   OutlineInputBorder b(Color c, double w) => OutlineInputBorder(
         borderRadius: BorderRadius.circular(AppRadius.lg),
         borderSide: BorderSide(color: c, width: w),
       );
-  final border = error
-      ? t.statusError
-      : success
-          ? t.statusSuccess
-          : t.borderStrong;
+  final border = error ? t.statusError : t.borderStrong;
   return InputDecoration(
     hintText: hint,
     hintStyle: AppTextStyles.bodyMd().copyWith(color: t.textTertiary),
@@ -475,8 +464,6 @@ InputDecoration _decoration(
     constraints: const BoxConstraints(minHeight: AppSize.buttonHeight),
     contentPadding:
         const EdgeInsets.symmetric(horizontal: AppSpace.s4, vertical: 18),
-    prefixIcon: prefix,
-    suffixIcon: suffix,
     enabledBorder: b(error ? t.statusError : t.borderDefault, error ? 2 : 1),
     focusedBorder: b(border, 2),
     disabledBorder: b(t.borderDefault, 1),

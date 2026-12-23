@@ -1,0 +1,26 @@
+/* FB-16 «Linza». Circles, gradients and outer shadows only: each layer is one Flutter BoxDecoration. Values: tokens.json, group fab. */
+.fab.linza { width: var(--fab-box); height: var(--fab-box); top: var(--fab-top); background: none; border: 0; box-shadow: none; color: var(--fab-icon); touch-action: manipulation; }
+.linza i { position: absolute; display: block; border-radius: 50%; transition: transform var(--fab-press) ease-out, opacity var(--fab-press) ease-out, box-shadow var(--fab-press) ease-out; }
+.linza svg { position: relative; transition: transform var(--fab-press) ease-out; filter: drop-shadow(0 1px 1px var(--fab-iconShadow)); }
+.linza .ring { inset: var(--fab-ring-inset); background: linear-gradient(180deg, var(--fab-ring-top), var(--fab-ring-bottom)); box-shadow: var(--fab-shadow-rest); }
+.linza .groove { inset: var(--fab-grooveInset); background: var(--fab-ring-groove); }
+.linza .lens { inset: var(--fab-lensInset); background: radial-gradient(circle 35px at 50% 35%, var(--fab-rest-center) 0%, var(--fab-rest-mid) 50%, var(--fab-rest-edge) 100%); }
+.linza .reflection { inset: var(--fab-lensInset); background: radial-gradient(circle 20px at 50% 104%, var(--fab-reflection) 0%, rgb(from var(--fab-reflection) r g b / 0) 100%); }
+.linza .gloss { left: 15px; top: 7px; width: 30px; height: 13px; background: linear-gradient(180deg, var(--fab-gloss-top), var(--fab-gloss-bottom)); }
+.linza.pressed .ring { box-shadow: var(--fab-shadow-pressed); }
+.linza.pressed .lens { background: radial-gradient(circle 35px at 50% 70%, var(--fab-pressed-center) 0%, var(--fab-pressed-mid) 50%, var(--fab-pressed-edge) 100%); }
+.linza.pressed .lens, .linza.pressed svg { transform: scale(var(--fab-scale)); }
+.linza.pressed .reflection { opacity: 0; }
+.linza.pressed .gloss { opacity: .25; transform: translateY(1px); }
+@media (prefers-reduced-motion: reduce) {
+  .linza i, .linza svg { transition: none; }
+  .linza.pressed i, .linza.pressed svg { transform: none !important; }
+}
+.noicon .linza svg { visibility: hidden; } /* contrast sampling in check_fab.py */
+.phone:has(.w320) { width: 320px; }
+.phone:has(.sheet3) { height: 412px; }
+.sheet3 { padding: 28px 20px; }
+.sheet3 .big { display: grid; grid-template-columns: 1fr 1fr; }
+.sheet3 .z { position: relative; height: 212px; background: var(--bg-surface); border: 1px solid var(--border-default); }
+.sheet3 .z .fab { zoom: 3; left: 50%; top: 4px; }
+.sheet3 .bar { position: relative; height: 118px; margin: 24px -20px 0; }

@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Sheasy API
-  version: 0.9.1
+  version: 0.9.2
   description: |
     Source-of-truth API contract for Sheasy. Version 0.9.x = Release 1 (R1) scope, see `specs/release-1.md`.
 
@@ -52,6 +52,16 @@ info:
     - `MeResponse`: `phoneNumber` removed; `email`, `emailIsPrivateRelay`, `signInMethods` added. `MasterProfile.contactPhone` (not verified) and
       `UpdateProfileRequest.contactPhone`; readiness item `contact_phone` (D-56, D-44).
     - `PHONE_NOT_ALLOWED` now applies only to the client phone of an online booking.
+
+    Changes vs 0.9.1 (2026-12-23, CLIENT-02):
+    - New `DELETE /v1/clients/{clientId}` (`204`, `404 NOT_FOUND`, `409 CLIENT_HAS_APPOINTMENTS`). New error code `CLIENT_HAS_APPOINTMENTS`.
+    - `Appointment.client` and `ScheduleConflict.client` are nullable: `null` when the client was deleted. Not additive for a consumer that
+      treats `client` as non-null; no consumer is published yet, the mobile app ships together with this change.
+    - Description update 2026-12-23 (TECH-101; documentation of existing server behaviour, no schema change, no new codes): `429` of
+      `POST /v1/me/deletion-code` lists `OTP_ATTEMPTS_EXCEEDED`; `429` of `POST /v1/me/email/confirm` and of the code variant of
+      `DELETE /v1/me` lists `RATE_LIMITED` (wrong codes per IP).
+    - Behaviour update 2026-12-23 (FB-13b; no schema change, no new codes): `ChangeStatusRequest.priceAmount` is also accepted with
+      `status: scheduled`, so undo restores the price in one request. With `cancelled` or `no_show` it stays `400`.
 
     Changes vs 0.9.0 (2026-12-23, TECH-56; additive, clients generated from 0.9.0 stay valid):
     - `UpdateAppointmentRequest.client` (`NewClientInput`, optional): `PATCH /v1/appointments/{appointmentId}` replaces the client of a scheduled
@@ -491,7 +501,7 @@ paths:
         "409":
           $ref: "#/components/responses/DeleteLockedRecentEmailChange"
         "429":
-          description: OTP_ATTEMPTS_EXCEEDED (code variant) | RATE_LIMITED (Apple variant, `SOCIAL_IP_15MIN` bucket)
+          description: OTP_ATTEMPTS_EXCEEDED (code variant) | RATE_LIMITED (code variant, `OTP_VERIFY_IP_HOURLY` wrong codes per IP; Apple variant, `SOCIAL_IP_15MIN` bucket)
           headers:
             Retry-After:
               $ref: "#/components/headers/RetryAfter"
@@ -533,7 +543,7 @@ paths:
         "409":
           $ref: "#/components/responses/DeleteLockedRecentEmailChange"
         "429":
-          description: OTP_RESEND_TOO_EARLY | OTP_SEND_LIMIT | RATE_LIMITED
+          description: OTP_RESEND_TOO_EARLY | OTP_SEND_LIMIT | OTP_ATTEMPTS_EXCEEDED (account address locked for this purpose) | RATE_LIMITED
           headers:
             Retry-After:
               $ref: "#/components/headers/RetryAfter"
@@ -738,7 +748,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "429":
-          description: OTP_ATTEMPTS_EXCEEDED
+          description: OTP_ATTEMPTS_EXCEEDED | RATE_LIMITED (`OTP_VERIFY_IP_HOURLY` wrong codes per IP)
           headers:
             Retry-After:
               $ref: "#/components/headers/RetryAfter"
@@ -1408,8 +1418,8 @@ paths:
       description: |
         Allowed: scheduled→completed|no_show (only if startsAt ≤ now), scheduled→cancelled, completed↔no_show, completed|no_show→scheduled.
         cancelled is terminal. Setting the current status again returns 200 without changes.
-        `priceAmount` (only with `status: completed`, Tural 22.12, AUD-02) sets the final price in the same request, also when the
-        appointment is already completed (then only the price changes).
+        `priceAmount` (only with `status: completed`, Tural 22.12, AUD-02, or `status: scheduled`, FB-13b) sets the price in the same
+        request, also when the appointment already has this status (then only the price changes).
       requestBody:
         required: true
         content:
@@ -1507,6 +1517,28 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           description: CLIENT_PHONE_EXISTS (details.clientId of the other client)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      tags: [Clients]
+      summary: Permanently delete a client
+      operationId: deleteClient
+      description: |
+        Irreversible (CLIENT-02). The client row (name, phone, notes) is deleted. The client's appointments stay with service, time, price and
+        status, so earned amounts do not change; their `client`, `bookedName` and `notes` become `null`. A client with a future scheduled
+        appointment (`nextAppointmentAt` is not null) is not deleted → 409 CLIENT_HAS_APPOINTMENTS. The phone number is free right away: the
+        next appointment or online booking with it creates a new client. Repeating the request → 404 NOT_FOUND.
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: CLIENT_HAS_APPOINTMENTS (a scheduled appointment with startsAt > now; no details)
           content:
             application/json:
               schema:
@@ -1916,7 +1948,7 @@ components:
             DELETE_LOCKED_RECENT_EMAIL_CHANGE,
             INVALID_REFRESH_TOKEN, LEGAL_VERSION_MISMATCH,
             SLUG_INVALID, SLUG_RESERVED, SLUG_TAKEN, SLUG_CHANGE_LIMIT, WORKING_HOURS_INVALID, DAY_OFF_INVALID, DAY_OFF_OVERLAP, DAY_OFF_LIMIT,
-            SERVICE_NAME_EXISTS, SERVICE_NOT_FOUND, CLIENT_NOT_FOUND, CLIENT_PHONE_EXISTS,
+            SERVICE_NAME_EXISTS, SERVICE_NOT_FOUND, CLIENT_NOT_FOUND, CLIENT_PHONE_EXISTS, CLIENT_HAS_APPOINTMENTS,
             APPOINTMENT_OVERLAP, APPOINTMENT_NOT_EDITABLE, APPOINTMENT_LIMIT, INVALID_STATUS_TRANSITION,
             MASTER_NOT_FOUND, BOOKING_UNAVAILABLE, SLOT_UNAVAILABLE, BOOKING_LIMIT_REACHED, BOOKING_REJECTED, CONSENT_REQUIRED, CAPTCHA_INVALID, IDEMPOTENCY_CONFLICT.
         message:
@@ -2524,7 +2556,10 @@ components:
         source:
           $ref: "#/components/schemas/AppointmentSource"
         client:
-          $ref: "#/components/schemas/ClientRef"
+          allOf:
+            - $ref: "#/components/schemas/ClientRef"
+          nullable: true
+          description: null when the client was deleted (CLIENT-02).
         reason:
           $ref: "#/components/schemas/ScheduleConflictReason"
     ScheduleConflictsResponse:
@@ -2645,7 +2680,10 @@ components:
           type: string
           format: uuid
         client:
-          $ref: "#/components/schemas/ClientRef"
+          allOf:
+            - $ref: "#/components/schemas/ClientRef"
+          nullable: true
+          description: null when the client was deleted (CLIENT-02).
         serviceId:
           type: string
           format: uuid
@@ -2675,7 +2713,7 @@ components:
         bookedName:
           type: string
           nullable: true
-          description: Name entered by the client online, only if it differs from client.name.
+          description: Name entered by the client online, only if it differs from client.name. null after the client is deleted (CLIENT-02).
         notes:
           type: string
           nullable: true
@@ -2777,7 +2815,7 @@ components:
         priceAmount:
           allOf:
             - $ref: "#/components/schemas/Money"
-          description: "Optional, only with status completed: the price actually paid (replaces priceAmount). With another status → 400 VALIDATION_ERROR {field: priceAmount, code: format}."
+          description: "Optional, replaces priceAmount. Accepted with status completed (the price actually paid) and scheduled (the price that undo restores). With cancelled or no_show → 400 VALIDATION_ERROR {field: priceAmount, code: format}."
     AppointmentPage:
       type: object
       required: [items, page, size, totalItems]

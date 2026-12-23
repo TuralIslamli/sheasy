@@ -301,6 +301,16 @@ void main() {
   });
 
   group('«Adi qrafikə qaytar» (rule 28)', () {
+    testWidgets('two taps in one frame → one DELETE', (t) async {
+      final api = ScheduleApi(specialDays: [specialDay('2026-12-24')]);
+      await openDate(t, api, thursday);
+      await t.tap(find.text(_back));
+      await t.tap(find.text(_back));
+      await settle(t);
+      expect(api.writes, ['DELETE /v1/me/special-days/2026-12-24']);
+      await drain(t);
+    });
+
     testWidgets('special day → DELETE, conflicts check, toast', (t) async {
       final api = ScheduleApi(specialDays: [specialDay('2026-12-24')]);
       await openDate(t, api, thursday);

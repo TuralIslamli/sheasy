@@ -29,6 +29,7 @@ Not drawn. **New prototype required from Aleksandra**: `docs/design/prototypes/s
 5. `ScheduleScreen` open → `GET /v1/me/schedule-conflicts` (default range) → banner when `total > 0`.
 6. Conflicts are informational: no cancel/move from the sheet itself; actions happen in the appointment detail (UI-25). After returning from the detail, the sheet re-fetches conflicts.
 7. Calendar day-off marking uses `GET /v1/me/days-off`, cached for the session and refreshed after any day-off write and on pull-to-refresh.
+   Load errors: replaced by [TECH-89](TECH-89-load-error-looks-empty.md) rules 13–17 (D-220 п. 5) — a failed load is shown, not silent.
 8. Dates are shown in the app locale: AZ `20 dekabr`, RU `20 декабря`, EN `20 December`; ranges «20 dekabr – 5 yanvar»; times `HH:mm` in Asia/Baku.
 9. Labels and client data in this feature are never logged (release builds have no network logging, UI-20).
 

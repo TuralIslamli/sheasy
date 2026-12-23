@@ -12,6 +12,8 @@ import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/providers/locale_provider.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
+import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/calendar_screen.dart';
 import 'package:sheasy/features/clients/presentation/clients_screen.dart';
 import 'package:sheasy/features/home/presentation/home_screen.dart';
@@ -37,13 +39,20 @@ class MainShell extends ConsumerStatefulWidget {
 /// Opened without `/v1/me` (no answer at the start or after sign-in), it asks
 /// again until the profile is in; while offline it checks for the server, and
 /// the screens reload what failed ([onBackOnline]) (TECH-60).
-class _MainShellState extends ConsumerState<MainShell> {
+class _MainShellState extends ConsumerState<MainShell>
+    with WidgetsBindingObserver {
   static const _retryEvery = Duration(seconds: 10);
   late final Timer _retry;
+
+  /// Runs only while the app is on screen (TECH-88).
+  Timer? _minute;
 
   /// `/v1/me` said that onboarding is not finished; it opens once nothing is
   /// open above the shell (D-181).
   bool _onboardingDue = false;
+
+  /// Keeps «+» on the top edge of the bar, wherever the bar is.
+  final _barLink = LayerLink();
 
   @override
   void initState() {
@@ -52,20 +61,44 @@ class _MainShellState extends ConsumerState<MainShell> {
       final app = WidgetsBinding.instance.lifecycleState;
       if (app == null || app == AppLifecycleState.resumed) _tick();
     });
+    WidgetsBinding.instance.addObserver(this);
+    didChangeAppLifecycleState(
+        WidgetsBinding.instance.lifecycleState ?? AppLifecycleState.resumed);
+  }
+
+  /// The screens reload at once on resume; the minute starts over.
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _minute?.cancel();
+    if (state != AppLifecycleState.resumed) return;
+    _minute = Timer.periodic(const Duration(seconds: 60), (_) {
+      final onAppointments = ref.read(mainTabIndexProvider) <= 1; // Home, Calendar
+      if (onAppointments &&
+          ModalRoute.isCurrentOf(context) != false &&
+          !ref.read(offlineProvider)) {
+        ref.read(appointmentsTickProvider.notifier).state++;
+      }
+    });
   }
 
   @override
   void dispose() {
     _retry.cancel();
+    _minute?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
   void _tick() {
-    if (ref.read(currentMeProvider) == null) return _loadMissingMe();
-    // Not through [meProvider]: a failed check must not put it in error.
-    if (ref.read(offlineProvider)) {
-      ref.read(apiClientProvider).get<Object>('/v1/me').ignore();
+    final missing = ref.read(currentMeProvider) == null;
+    if (missing ? ref.read(meProvider).isLoading : !ref.read(offlineProvider)) {
+      return;
     }
+    // Not through [meProvider]: a failed check must neither put it in error nor
+    // blink the error on a screen that waits for the profile.
+    ref.read(apiClientProvider).get<Object>('/v1/me').then((_) {
+      if (mounted) _loadMissingMe();
+    }).ignore();
   }
 
   void _loadMissingMe() {
@@ -104,17 +137,33 @@ class _MainShellState extends ConsumerState<MainShell> {
     }
     final index = ref.watch(mainTabIndexProvider);
 
-    return Scaffold(
-      backgroundColor: context.screenBg,
-      body: SafeArea(
-        bottom: false,
-        child: IndexedStack(
-          index: index,
-          children: MainShell.tabs,
+    // «+» sticks out of the bar and must take taps there too: a parent passes
+    // no taps to a child outside its bounds, so it lies over the Scaffold.
+    return Stack(
+      children: [
+        Scaffold(
+          backgroundColor: context.screenBg,
+          body: SafeArea(
+            bottom: false,
+            child: IndexedStack(
+              index: index,
+              children: MainShell.tabs,
+            ),
+          ),
+          extendBody: true,
+          bottomNavigationBar: CompositedTransformTarget(
+            link: _barLink,
+            child: const _BottomNavBar(),
+          ),
         ),
-      ),
-      extendBody: true,
-      bottomNavigationBar: const _BottomNavBar(),
+        CompositedTransformFollower(
+          link: _barLink,
+          targetAnchor: Alignment.topCenter,
+          followerAnchor: Alignment.topCenter,
+          offset: const Offset(0, AppSize.borderWidth + AppFab.top),
+          child: const SheasyFab(),
+        ),
+      ],
     );
   }
 }
@@ -133,52 +182,41 @@ class _BottomNavBar extends ConsumerWidget {
         color: context.surface,
         border: Border(top: BorderSide(color: context.surfaceBorder)),
       ),
-      child: Stack(
-        clipBehavior: Clip.none,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              _NavItem(
-                key: const ValueKey('nav_tab_home'),
-                icon: LucideIcons.house,
-                label: l10n.nav_home,
-                active: selected == 0,
-                onTap: () =>
-                    ref.read(mainTabIndexProvider.notifier).state = 0,
-              ),
-              _NavItem(
-                key: const ValueKey('nav_tab_calendar'),
-                icon: LucideIcons.calendar,
-                label: l10n.nav_calendar,
-                active: selected == 1,
-                onTap: () =>
-                    ref.read(mainTabIndexProvider.notifier).state = 1,
-              ),
-              const SizedBox(width: 80),
-              _NavItem(
-                key: const ValueKey('nav_tab_clients'),
-                icon: LucideIcons.users,
-                label: l10n.nav_clients,
-                active: selected == 2,
-                onTap: () =>
-                    ref.read(mainTabIndexProvider.notifier).state = 2,
-              ),
-              _NavItem(
-                key: const ValueKey('nav_tab_settings'),
-                icon: LucideIcons.settings,
-                label: l10n.nav_settings,
-                active: selected == 3,
-                onTap: () =>
-                    ref.read(mainTabIndexProvider.notifier).state = 3,
-              ),
-            ],
+          _NavItem(
+            key: const ValueKey('nav_tab_home'),
+            icon: LucideIcons.house,
+            label: l10n.nav_home,
+            active: selected == 0,
+            onTap: () =>
+                ref.read(mainTabIndexProvider.notifier).state = 0,
           ),
-          const Positioned(
-            top: -16,
-            left: 0,
-            right: 0,
-            child: Center(child: SheasyFab()),
+          _NavItem(
+            key: const ValueKey('nav_tab_calendar'),
+            icon: LucideIcons.calendar,
+            label: l10n.nav_calendar,
+            active: selected == 1,
+            onTap: () =>
+                ref.read(mainTabIndexProvider.notifier).state = 1,
+          ),
+          const SizedBox(width: 80),
+          _NavItem(
+            key: const ValueKey('nav_tab_clients'),
+            icon: LucideIcons.users,
+            label: l10n.nav_clients,
+            active: selected == 2,
+            onTap: () =>
+                ref.read(mainTabIndexProvider.notifier).state = 2,
+          ),
+          _NavItem(
+            key: const ValueKey('nav_tab_settings'),
+            icon: LucideIcons.settings,
+            label: l10n.nav_settings,
+            active: selected == 3,
+            onTap: () =>
+                ref.read(mainTabIndexProvider.notifier).state = 3,
           ),
         ],
       ),
@@ -203,24 +241,38 @@ class _NavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = active ? context.accentBlue : context.textSecondary;
+    // As the iOS tab bar: the label grows only up to ×1.3 (D-215).
+    final scaler =
+        MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3);
     return Expanded(
-      child: InkResponse(
+      child: Semantics(
+        button: true,
+        selected: active,
+        label: label,
+        excludeSemantics: true,
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              Icon(icon, size: 22, color: color),
-              const SizedBox(height: 2),
-              if (active)
-                Text(
-                  label,
-                  style: AppTextStyles.navLabel().copyWith(color: color),
-                )
-              else
-                const SizedBox(height: 13),
-            ],
+        child: InkResponse(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Icon(icon, size: 22, color: color),
+                const SizedBox(height: 2),
+                if (active)
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      textScaler: scaler,
+                      style: AppTextStyles.navLabel().copyWith(color: color),
+                    ),
+                  )
+                else
+                  SizedBox(height: scaler.scale(13)),
+              ],
+            ),
           ),
         ),
       ),

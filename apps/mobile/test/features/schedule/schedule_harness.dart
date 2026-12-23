@@ -52,7 +52,7 @@ Map<String, Object?> specialDay(String date,
 /// One OpenAPI `ScheduleConflict` (starts 12:00 Baku on [date]).
 Map<String, Object?> conflict(
   String id, {
-  String name = 'Səbinə Quliyeva',
+  String? name = 'Səbinə Quliyeva',
   String? phone = '+994502221409',
   String reason = 'day_off',
   String date = '2026-12-15',
@@ -66,7 +66,8 @@ Map<String, Object?> conflict(
       'localTime': '12:00',
       'serviceName': service,
       'source': 'manual',
-      'client': {'id': 'c-$id', 'name': name, 'phoneNumber': phone},
+      'client':
+          name == null ? null : {'id': 'c-$id', 'name': name, 'phoneNumber': phone},
       'reason': reason,
     };
 

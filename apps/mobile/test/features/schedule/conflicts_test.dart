@@ -95,6 +95,32 @@ void main() {
     });
   });
 
+  for (final left in [0, 1]) {
+    testWidgets('TECH-84 A: a day off deleted → the banner shows $left', (tester) async {
+      final api = ScheduleApi(daysOff: [dayOff('d1', '2026-12-15', '2026-12-15')]);
+      api.conflictsFn = () => conflictsBody([
+            if (api.daysOff.isNotEmpty) conflict('a1'),
+            for (var i = 0; i < left; i++) conflict('b$i', date: '2026-12-16'),
+          ]);
+      await pumpSchedule(tester, api);
+      expect(find.text('${1 + left} qeyd qrafikdən kənardadır'), findsOneWidget);
+      await tester.ensureVisible(find.text('15 dekabr'));
+      await tapText(tester, '15 dekabr');
+      await tester.ensureVisible(find.text('Sil'));
+      await tapText(tester, 'Sil');
+      await tester.tap(find.descendant(
+          of: find.byType(ConfirmDialog), matching: find.text('Sil')));
+      await settle(tester, 10);
+      expect(api.daysOff, isEmpty);
+      expect(find.byType(ConflictsBanner),
+          left == 0 ? findsNothing : findsOneWidget);
+      if (left > 0) {
+        expect(find.text('$left qeyd qrafikdən kənardadır'), findsOneWidget);
+      }
+      await drain(tester);
+    });
+  }
+
   testWidgets('AC7: tap opens the appointment; after cancelling, 1 item less',
       (tester) async {
     final appts = [

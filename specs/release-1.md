@@ -1,12 +1,12 @@
 # Release 1 (R1) — Specification
 
-Status: draft for review · Author: Sergei (System & Business Analyst) · Created 2026-11-28 · Updated 2026-11-29 (D-56…D-60; security review of passwordless sign-in F-01…F-14, `docs/security/R1-auth-passwordless-review.md`, accepted by Nigar) · Updated 2026-12-22 (§6.4 rule 5a D-83 and rule 8 as built; §6.5 rule 1, §6.11 rules 4 and 9, §6.13 rule 1 — person-name rule D-123; §6.9.2–§6.9.3 days-off PATCH and conflicts range; §6.15 rule 4 as built; §6.20 rule 4 and diagram — D-84; §9 keys of A2-sign-in, A-onboarding, `weekday_full_names`, key notes) · Updated 2026-12-23 (DOC-04, decisions D-136…D-184: special hours on a date §3, §6.9, §6.12; onboarding break §4 US-M-02, §6.9.1 rule 6; price of a completed appointment §6.10 rule 7; client-name rule 9b after TECH-64; master address §3.1; public page without cache §6.6 rule 10, §7 E12, §8 rule 2, diagram §5.2) · Updated 2026-12-23 (batch 5, TECH-69: §6.20 rule 8 and §9 `email_change_maybe_done`, TECH-68)
+Status: draft for review · Author: Sergei (System & Business Analyst) · Created 2026-11-28 · Updated 2026-11-29 (D-56…D-60; security review of passwordless sign-in F-01…F-14, `docs/security/R1-auth-passwordless-review.md`, accepted by Nigar) · Updated 2026-12-22 (§6.4 rule 5a D-83 and rule 8 as built; §6.5 rule 1, §6.11 rules 4 and 9, §6.13 rule 1 — person-name rule D-123; §6.9.2–§6.9.3 days-off PATCH and conflicts range; §6.15 rule 4 as built; §6.20 rule 4 and diagram — D-84; §9 keys of A2-sign-in, A-onboarding, `weekday_full_names`, key notes) · Updated 2026-12-23 (DOC-04, decisions D-136…D-184: special hours on a date §3, §6.9, §6.12; onboarding break §4 US-M-02, §6.9.1 rule 6; price of a completed appointment §6.10 rule 7; client-name rule 9b after TECH-64; master address §3.1; public page without cache §6.6 rule 10, §7 E12, §8 rule 2, diagram §5.2) · Updated 2026-12-23 (batch 5, TECH-69: §6.20 rule 8 and §9 `email_change_maybe_done`, TECH-68) · Updated 2026-12-23 (CLIENT-02: §6.11 rule 10, API 0.9.2)
 Backlog: `docs/product/backlog.md` → R1-01 · Product vision: `docs/product/vision.md`
 Decisions applied: D-20, D-25, D-28…D-35, D-41, D-43 (schedule), D-44 (client never cancels), D-45 (no commercial limits), D-46 (immediate deletion), D-47 (domain `sheasy.az`), D-48 (security review R1-02), **D-56 (sign-in by email code, Google, Apple; no SMS, no password), D-57 + D-60 («Zəng et» / «Mesaj» → WhatsApp with a reminder text), D-58 (no closed beta, iOS + Android at once), D-59 (business workspace, entitlements, events)** — `docs/product/decisions.md`. D-22 (password rules) and D-03 (SMS OTP 5 min) no longer apply (replaced by D-56). Security requirements: `docs/SECURITY.md`, reviews `docs/security/R1-spec-review.md` and `docs/security/R1-auth-passwordless-review.md`.
 
 Related contracts (must stay consistent with this document):
 
-- API: `specs/api.openapi.yaml` (version 0.9.1)
+- API: `specs/api.openapi.yaml` (version 0.9.2)
 - Data model: `specs/data-models.md`
 - Push: `specs/push-matrix.md`
 - Tasks: `specs/tasks/R1/README.md`
@@ -538,6 +538,14 @@ A special day is always a working day: its own working period and 0–3 breaks, 
    - Rejected: «Leyla 050 123 45 67», «Leyla 050-123-45-67», «(050) 123-45-67» (the part `123-45-67` has 7 digits), «Aysel 1234567», «Aysel 123 4567».
    - Allowed: «Leyla 15.30-16.00», «Aysel 12 34 56», «Leyla (3-cü mərtəbə) 2».
    - In the master's app (rule 9b alone) every name in both lists is allowed.
+10. **Delete a client** (CLIENT-02, D-211, D-219; full rules in `specs/tasks/R1/CLIENT-02-delete-client.md`). Free and Pro: identical. `DELETE /v1/clients/{clientId}` → `204`; permanent, no trash.
+    1. The client row is removed: name, phone, notes. The client's appointments stay with service, duration, price, time and status, so day and month amounts do not change. Their `client` becomes `null`, `bookedName` and `notes` are erased; the phone hash of the client's online bookings is erased, the consent record stays.
+    2. At least one `scheduled` appointment with `startsAt > now` → `409 CLIENT_HAS_APPOINTMENTS`, nothing changes. `completed`, `no_show`, `cancelled` and past `scheduled` appointments do not block.
+    3. Unknown or another master's `clientId` → `404 NOT_FOUND`.
+    4. The phone is free at once: the next appointment with it creates a new client (rule 2). `clientId` of a deleted client in an appointment → `404 CLIENT_NOT_FOUND`.
+    5. `Appointment.client` and `ScheduleConflict.client` are nullable. An appointment without a client keeps its time busy, can be completed, edited and given a client. The app shows `client_deleted` («Silinmiş müştəri») instead of the name, without phone and contact buttons.
+    6. One `client.deleted` event with `entity_id` = `clientId` and no client data; name, phone and notes never go to logs.
+    7. The app treats `204` and `404 NOT_FOUND` as success and clears the appointment cache on the phone. A `404` without the code `NOT_FOUND` is an error (PO decision, security review pending).
 
 ### 6.12 Free slot calculation (online booking)
 
@@ -848,7 +856,9 @@ sequenceDiagram
 | `onb_name_placeholder` | Məs.: Aynur Məmmədova | Напр.: Айнур Мамедова | E.g.: Aynur Mammadova |
 | `onb_name_hint` | Müştərilər sizi bu adla görəcək | Клиенты увидят вас под этим именем | Clients will see you by this name |
 | `err_name_invalid` | Ad 2–60 hərfdən ibarət olmalıdır | Имя: от 2 до 60 букв | Name must be 2–60 letters |
-| `err_phone_incomplete` | Nömrə 9 rəqəmdən ibarət olmalıdır | Номер должен состоять из 9 цифр | The number must have 9 digits |
+| `err_phone_incomplete` (text changed by TECH-107) | Nömrə tam deyil. Nümunə: 50 123-45-67 | Номер неполный. Пример: 50 123-45-67 | The number is incomplete. Example: 50 123-45-67 |
+| `phone_format_hint` (TECH-107) | 9 rəqəm yazın. Nümunə: 50 123-45-67 | Введите 9 цифр. Пример: 50 123-45-67 | Enter 9 digits. Example: 50 123-45-67 |
+| `onb_name_or_phone` (TECH-107) | Adınızı və ya nömrənizi yazın, ya da «Keç» düyməsinə basın | Введите имя или номер либо нажмите «Пропустить» | Enter your name or number, or tap “Skip” |
 | `err_phone_invalid` | Bu nömrəni yadda saxlamaq olmur. Yoxlayıb yenidən cəhd edin | Не удаётся сохранить этот номер. Проверьте и попробуйте снова | This number can't be saved. Check it and try again |
 | `onb_continue` | Davam et | Продолжить | Continue |
 | `onb_hours_title` | İş saatları | Рабочие часы | Working hours |
@@ -993,3 +1003,4 @@ None: Q-57…Q-59 were closed by D-49; Q-57 was changed by D-136 (§10.1).
 | 2026-12-22 | Name rules (D-139, D-140; AUD-02, PR #200): §6.11 rule 9 split into 9a master `displayName` (strict, unchanged), 9b client names (any visible characters, 2 visible characters to 60 code points) and 9c public booking (`://`, `www.`, `@`, phone number `\p{Nd}(?:[\s\p{Pd}]*\p{Nd}){6,}` after NFKC → `format`); §6.5 rule 1, §6.11 rule 4, §6.13 rule 1 updated |
 | 2026-12-23 | DOC-04, synchronisation with decisions D-136…D-184 (Sergei): special hours on one date in scope (§3.1, §3.2, §6.9, §6.12; D-136, D-152; Q-57 closed); onboarding common break 13:00–14:00 (US-M-02, §6.9.1 rule 6; D-147); master address (§3.1, §6.5 rule 9; D-137, D-138, D-162, D-166); price of a completed appointment (§6.10 rule 7; D-146); client-name rule 9b after TECH-64 B-1…B-3 (U+200D between emoji, three tag flags, blank symbols) and 9c note (D-154, D-178); public page without cache (§5.2, §6.6 rules 10–11, §7 E12, §8 rule 2; TECH-62, TECH-65); API version 0.9.0 |
 | 2026-12-23 | Batch 5 (TECH-69, Sergei): §6.20 rule 8 — the app shows the hint `email_change_maybe_done` after an uncertain result of step 3, and the empty sign-in field, no server change (TECH-68, D-187, D-190, D-193); §9 key `email_change_maybe_done` (EN «email», as built). |
+| 2026-12-23 | CLIENT-02 (Sergei): §6.11 rule 10 — a master deletes a client, appointments and amounts stay (D-211, D-219); API version 0.9.2 (`DELETE /v1/clients/{clientId}`, `CLIENT_HAS_APPOINTMENTS`, nullable `client`) |

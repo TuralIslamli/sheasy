@@ -59,14 +59,14 @@ class MonthGrid extends StatelessWidget {
               final weekday = col + 1;
               return Expanded(
                 child: DayCell(
-                  dayNumber: dayNumber,
+                  day: day,
                   isSelected: day == selectedDay,
                   isToday: day == today,
                   isWeekend: weekday >= 6,
                   dotCount: dotCounts[day] ?? 0,
                   onTap: () => onSelect(day),
                   isDayOff: isDayOff?.call(day) ?? false,
-                  specialDate: (isSpecial?.call(day) ?? false) ? day : null,
+                  isSpecial: isSpecial?.call(day) ?? false,
                   isFailed: isFailed?.call(day) ?? false,
                 ),
               );

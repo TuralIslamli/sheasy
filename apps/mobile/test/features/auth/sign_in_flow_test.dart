@@ -321,6 +321,50 @@ void main() {
       await drain(tester);
     });
 
+    testWidgets('TECH-81: the keyboard stays during verify and resend; typing '
+        'then sends nothing', (tester) async {
+      Completer<void>? hold;
+      final fake = await toCode(tester, start: (_) async {
+        await hold?.future;
+        return (202, challenge);
+      }, verify: (_) async {
+        await hold?.future;
+        return (400, {...err('OTP_INVALID'), 'details': {'attemptsLeft': 2}});
+      });
+      final pin = tester.widget<Pinput>(find.byType(Pinput));
+      Future<void> check(Future<void> Function() act) async {
+        final wait = hold = Completer<void>();
+        tester.testTextInput.log.clear();
+        await act();
+        final (sent, code) = (fake.requests.length, pin.controller!.text);
+        for (final typed in ['9', '999999']) {
+          tester.testTextInput.enterText(typed);
+          await settle(tester, 2);
+        }
+        expect(pin.controller!.text, code);
+        expect(fake.requests.length, sent);
+        expect(pin.focusNode!.hasFocus, isTrue);
+        wait.complete();
+        await settle(tester, 12);
+        expect(pin.controller!.text, isEmpty);
+        expect(pin.focusNode!.hasFocus, isTrue);
+        expect(tester.testTextInput.isVisible, isTrue);
+        expect(
+            tester.testTextInput.log.map((c) => c.method),
+            isNot(anyOf(contains('TextInput.hide'),
+                contains('TextInput.clearClient'))));
+      }
+
+      await check(() => typeCode(tester, '000000'));
+      await tester.pump(const Duration(seconds: 61));
+      await tester.pump();
+      await check(() async {
+        await tester.tap(find.text('Kodu yenidən göndər'));
+        await settle(tester, 2);
+      });
+      await drain(tester);
+    });
+
     testWidgets('3 wrong codes → input disabled, 10:00 countdown, '
         'err_otp_attempts', (tester) async {
       var wrong = 0;
@@ -476,6 +520,78 @@ void main() {
       expect(fake.count('/v1/auth/email/start'), 2);
       expect(textContaining('Çox sayda'), findsNothing);
       expect(textContaining('sonra yenidən göndərmək olar'), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('TECH-101 AC4: two taps on «Kodu göndər» in one frame → one '
+        'request', (tester) async {
+      final fake = backend();
+      await pumpAuth(tester, fake,
+          secure: {SessionStore.lastEmailKey: 'aynur@salon.az'});
+      await openEmail(tester);
+      await tester.tap(find.text(sendBtn));
+      await tester.tap(find.text(sendBtn));
+      await settle(tester);
+      expect(fake.count('/v1/auth/email/start'), 1);
+      expect(find.byType(EmailCodeScreen), findsOneWidget);
+      await drain(tester);
+    });
+
+    for (final onEntry in [true, false]) {
+      testWidgets('TECH-101 rule 20: attempts exceeded on '
+          '${onEntry ? 'the address' : 'the code'} → the error is announced, '
+          'its countdown is not', (tester) async {
+        final semantics = tester.ensureSemantics();
+        final exceeded = (429, err('OTP_ATTEMPTS_EXCEEDED'));
+        await toCode(tester,
+            start: (_) async => onEntry ? exceeded : (202, challenge),
+            verify: (_) async => exceeded);
+        if (!onEntry) await typeCode(tester, '123456');
+        final text =
+            lookupAppLocalizations(const Locale('az')).err_otp_attempts;
+        expect(tester.getSemantics(find.text(text)),
+            containsSemantics(label: text, isLiveRegion: true));
+        expect(tester.getSemantics(find.textContaining(RegExp(r'\d+:\d\d'))),
+            isNot(containsSemantics(isLiveRegion: true)));
+        semantics.dispose();
+        await drain(tester);
+      });
+    }
+
+    testWidgets('TECH-101 AC4: two taps on resend in one frame → one request',
+        (tester) async {
+      final fake = await toCode(tester, verify: (_) async => (200, session()));
+      await tester.pump(const Duration(seconds: 61));
+      await settle(tester, 2);
+      await tester.tap(find.text('Kodu yenidən göndər'));
+      await tester.tap(find.text('Kodu yenidən göndər'));
+      await settle(tester);
+      expect(fake.count('/v1/auth/email/start'), 2);
+      await drain(tester);
+    });
+
+    testWidgets('TECH-101 AC18: resend gets a body off contract → '
+        'error_generic, no spinner', (tester) async {
+      var starts = 0;
+      final fake = await toCode(tester,
+          verify: (_) async => (200, session()),
+          start: (_) async =>
+              ++starts == 1 ? (202, challenge) : (202, <String, Object>{}));
+      await tester.pump(const Duration(seconds: 61));
+      await settle(tester, 2);
+      await tester.tap(find.text('Kodu yenidən göndər'));
+      await settle(tester);
+      expect(fake.count('/v1/auth/email/start'), 2);
+      expect(
+          find.text(lookupAppLocalizations(const Locale('az')).error_generic),
+          findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(
+          tester
+              .widget<TextButton>(find.widgetWithText(
+                  TextButton, 'Kodu yenidən göndər'))
+              .onPressed,
+          isNotNull);
       await drain(tester);
     });
 

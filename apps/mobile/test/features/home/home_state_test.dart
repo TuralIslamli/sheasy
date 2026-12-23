@@ -200,7 +200,58 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(find.byKey(const ValueKey('p-today')), findsOneWidget);
-      expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsOneWidget);
+      expect(find.text('Qeydin statusu artıq dəyişib. Yeni statusa baxın'), findsOneWidget);
+    });
+
+    testWidgets('TECH-73 A-7: cancelled elsewhere → its text, the row leaves',
+        (tester) async {
+      final api = AppointmentsApi(unclosedItems());
+      await pumpScreen(tester,
+          api: api,
+          overrides: [bookedMe],
+          size: tall,
+          home: HomeScreen(clock: clock));
+
+      api.items.first['status'] = 'cancelled';
+      api.fake.write = Completer()
+        ..complete((
+          409,
+          {
+            'code': 'INVALID_STATUS_TRANSITION',
+            'message': 'x',
+            'traceId': 't',
+            'details': {'from': 'cancelled', 'to': 'completed'},
+          }
+        ));
+      await tester.tap(completeOn('p-today'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Qeydin statusu artıq dəyişib. Yeni statusa baxın'), findsOneWidget);
+      expect(find.byKey(const ValueKey('p-today')), findsNothing);
+      expect(find.byKey(const ValueKey('p-yesterday')), findsOneWidget);
+    });
+
+    testWidgets('TECH-73 A-16: no network → err_network, the row stays',
+        (tester) async {
+      final api = AppointmentsApi(unclosedItems());
+      await pumpScreen(tester,
+          api: api,
+          overrides: [bookedMe],
+          size: tall,
+          home: HomeScreen(clock: clock));
+
+      api
+        ..writeOffline = true
+        ..offline = true; // the reload after it fails too
+      await tester.tap(completeOn('p-today'));
+      await tester.pumpAndSettle();
+
+      expect(
+          find.descendant(
+              of: find.byType(SnackBar),
+              matching: find.text('İnternet bağlantısı yoxdur')),
+          findsOneWidget);
+      expect(find.byKey(const ValueKey('p-today')), findsOneWidget);
     });
   });
 

@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -8,6 +9,8 @@ import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
+import 'package:sheasy/features/auth/presentation/widgets/countdown.dart';
+import 'package:sheasy/features/auth/presentation/widgets/resend_code.dart';
 import 'package:sheasy/features/clients/domain/client_format.dart';
 import 'package:sheasy/features/settings/domain/account_providers.dart';
 import 'package:sheasy/features/settings/presentation/session_exit.dart';
@@ -29,6 +32,13 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
   final _codeFocus = FocusNode();
   String? _challengeId;
   bool _busy = false;
+  bool _resending = false;
+
+  /// Before this the server refuses a new code.
+  DateTime? _resendAt;
+
+  /// Set after the 3rd wrong code.
+  DateTime? _lockedUntil;
   bool _codeError = false;
   String? _message;
 
@@ -38,11 +48,6 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
     _codeFocus.dispose();
     super.dispose();
   }
-
-  /// After the frame: a disabled field cannot take the focus.
-  void _focusCode() => WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _codeFocus.requestFocus();
-      });
 
   String _errorText(AppLocalizations l, ApiError e) {
     if (e.isOffline) return l.err_network;
@@ -57,6 +62,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
   }
 
   Future<void> _sendCode() async {
+    if (_busy) return; // two taps in one frame: one request
     final l = AppLocalizations.of(context);
     setState(() {
       _busy = true;
@@ -70,16 +76,86 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
       setState(() {
         _busy = false;
         _challengeId = c.challengeId;
+        _resendAt = _after(c.resendAvailableInSeconds);
       });
     } on ApiError catch (e) {
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _message = _errorText(l, e);
+        if (e.code == 'OTP_RESEND_TOO_EARLY') {
+          _resendAt = _retryAt(e);
+        } else {
+          _message = _errorText(l, e);
+        }
       });
     } catch (_) {
       _failed(l);
     }
+  }
+
+  DateTime _after(int seconds) => clock.now().add(Duration(seconds: seconds));
+
+  DateTime _retryAt(ApiError e) =>
+      retryDeadline(e.retryAfter, const Duration(seconds: 60));
+
+  /// Only by a tap: every request spends the daily limit of codes.
+  Future<void> _resend() async {
+    if (_busy || _resending) return;
+    final l = AppLocalizations.of(context);
+    setState(() {
+      _resending = true;
+      _codeError = false;
+      _message = null;
+    });
+    try {
+      final c = await ref
+          .read(accountRepositoryProvider)
+          .requestDeletionCode(ref.read(localeProvider).languageCode);
+      if (!mounted) return;
+      _code.clear(); // the old code is dead now
+      _codeFocus.requestFocus();
+      setState(() {
+        _resending = false;
+        _challengeId = c.challengeId;
+        _resendAt = _after(c.resendAvailableInSeconds);
+      });
+    } on ApiError catch (e) {
+      if (!mounted) return;
+      // The previous code may still work: the id and the digits stay.
+      setState(() {
+        _resending = false;
+        if (e.code == 'OTP_RESEND_TOO_EARLY') {
+          _resendAt = _retryAt(e);
+        } else if (e.code != 'OTP_ATTEMPTS_EXCEEDED') {
+          _message = _errorText(l, e);
+        }
+      });
+      if (e.code == 'OTP_ATTEMPTS_EXCEEDED') _lock(l, e);
+    } catch (_) {
+      _failed(l);
+    }
+  }
+
+  void _lock(AppLocalizations l, ApiError e) {
+    _code.clear();
+    _codeFocus.unfocus();
+    setState(() {
+      _busy = false;
+      _lockedUntil = retryDeadline(e.retryAfter, const Duration(minutes: 10));
+      _message = l.err_otp_attempts;
+    });
+  }
+
+  /// The code is dead: a new one can be asked for at once.
+  void _expire(AppLocalizations l) {
+    _code.clear();
+    _codeFocus.unfocus();
+    setState(() {
+      _busy = false;
+      _lockedUntil = null;
+      _resendAt = clock.now();
+      _message = l.err_otp_expired;
+    });
   }
 
   /// Not the server: the phone failed (e.g. it could not wipe the cache).
@@ -87,11 +163,13 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
     if (!mounted) return;
     setState(() {
       _busy = false;
+      _resending = false;
       _message = l.error_generic;
     });
   }
 
   Future<void> _delete() async {
+    if (_busy || _resending) return;
     final l = AppLocalizations.of(context);
     setState(() {
       _busy = true;
@@ -110,10 +188,12 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
       openSignIn(context, message: l.account_deleted);
     } on ApiError catch (e) {
       if (!mounted) return;
+      if (e.code == 'OTP_ATTEMPTS_EXCEEDED') return _lock(l, e);
+      if (e.code == 'OTP_EXPIRED') return _expire(l);
       final left = e.details?['attemptsLeft'];
       if (e.code == 'OTP_INVALID') {
         _code.clear();
-        _focusCode();
+        _codeFocus.requestFocus();
       }
       setState(() {
         _busy = false;
@@ -133,7 +213,10 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
     final t = context.tokens;
     final email = ref.watch(currentMeProvider)?.email ?? '';
     final codeStage = _challengeId != null;
-    final ready = _code.text.length == 6 && !_busy;
+    final ready = _code.text.length == 6 && !_busy && !_resending;
+    final locked = _lockedUntil != null;
+    // Left the screen and came back: the server still refuses a new code.
+    final waiting = !codeStage && (_resendAt?.isAfter(clock.now()) ?? false);
 
     return Scaffold(
       backgroundColor: t.bgScreen,
@@ -172,7 +255,8 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                     child: CodeField(
                       controller: _code,
                       focusNode: _codeFocus,
-                      enabled: !_busy,
+                      enabled: !locked,
+                      busy: _busy || _resending,
                       error: _codeError,
                       onChanged: (_) => setState(() {
                         _codeError = false;
@@ -184,20 +268,59 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                 if (_message != null)
                   Padding(
                     padding: const EdgeInsets.only(top: AppSpace.s4),
-                    child: Semantics(
-                      liveRegion: true,
-                      child: Row(children: [
-                        Icon(LucideIcons.circleAlert,
-                            size: AppSize.iconSm, color: t.statusError),
-                        const SizedBox(width: AppSpace.s1),
-                        Expanded(
-                          child: Text(_message!,
-                              style: AppTextStyles.labelSm()
-                                  .copyWith(color: t.statusError)),
-                        ),
-                      ]),
-                    ),
+                    child: Row(
+                        crossAxisAlignment: locked
+                            ? CrossAxisAlignment.start
+                            : CrossAxisAlignment.center,
+                        children: [
+                          Icon(
+                              locked
+                                  ? LucideIcons.lock
+                                  : LucideIcons.circleAlert,
+                              size: AppSize.iconSm,
+                              color: t.statusError),
+                          const SizedBox(width: AppSpace.s1),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Semantics(
+                                  container: true,
+                                  liveRegion: true,
+                                  child: Text(_message!,
+                                      style: AppTextStyles.labelSm()
+                                          .copyWith(color: t.statusError)),
+                                ),
+                                // Outside the live region, which is a node of
+                                // its own (`container`): ticks are silent.
+                                if (locked)
+                                  Countdown(
+                                    deadline: _lockedUntil!,
+                                    onDone: () => _expire(l),
+                                    builder: (_, left) => Text(
+                                      formatRetryTime(l, left),
+                                      style: AppTextStyles.labelSmStrong()
+                                          .copyWith(color: t.statusError),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ]),
                   ),
+                if (codeStage && !locked) ...[
+                  const SizedBox(height: AppSpace.s4),
+                  ResendCode(
+                    resendAt: _resendAt,
+                    sending: _resending,
+                    onResend: _busy ? null : _resend,
+                  ),
+                ],
+                if (waiting) ...[
+                  const SizedBox(height: AppSpace.s4),
+                  ResendCountdown(
+                      deadline: _resendAt!, onDone: () => setState(() {})),
+                ],
               ],
             ),
           ),
@@ -220,7 +343,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                     ? null
                     : codeStage
                         ? (ready ? _delete : null)
-                        : _sendCode,
+                        : (waiting ? null : _sendCode),
                 child: _busy
                     ? const SizedBox.square(
                         dimension: 22,

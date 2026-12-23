@@ -2,17 +2,24 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_native_contact_picker/flutter_native_contact_picker.dart';
 import 'package:flutter_native_contact_picker/model/contact.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/api/api_models.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/info_line.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
+import 'package:sheasy/core/widgets/phone_field.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/clients/domain/client_format.dart';
+import 'package:sheasy/features/clients/domain/clients_providers.dart';
+import 'package:sheasy/features/clients/domain/phone_check.dart';
 import 'package:sheasy/features/onboarding/domain/profile_format.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
@@ -21,7 +28,8 @@ import 'package:sheasy/l10n/app_localizations.dart';
 final contactPickerProvider = Provider<Future<Contact?> Function()>(
     (ref) => FlutterNativeContactPicker().selectPhoneNumber);
 
-/// What the master chose in the «Müştəri» block.
+/// What is in the «Müştəri» block; `null` = the search field is empty and the
+/// search has not started.
 sealed class ClientChoice {
   const ClientChoice();
 }
@@ -31,6 +39,16 @@ class ExistingClient extends ClientChoice {
   final ClientRef client;
 }
 
+/// The search of the text in the field. It is over in [found] and [nobody];
+/// [failed] is never «nobody».
+enum ClientSearch { running, found, nobody, failed }
+
+/// Text in the search field, nobody chosen yet.
+class ClientQuery extends ClientChoice {
+  const ClientQuery(this.search);
+  final ClientSearch search;
+}
+
 /// Inline new client: name 2–60 + optional `+994` phone (UI-26 rule 4).
 class NewClient extends ClientChoice {
   const NewClient(this.name, this.phoneDigits);
@@ -38,11 +56,11 @@ class NewClient extends ClientChoice {
   final String phoneDigits;
 
   bool get nameOk => isClientNameValid(name);
-  bool get phoneOk => phoneDigits.isEmpty || phoneDigits.length == 9;
+  bool get phoneOk => phoneDigits.isEmpty || isPhoneComplete(phoneDigits);
   bool get isValid => nameOk && phoneOk;
 }
 
-/// M4 §1: search (debounce 300 ms) → result rows + «Yeni müştəri: «q»»;
+/// M4 §1: search (debounce 300 ms) → «Yeni müştəri: «q»» + result rows;
 /// a selected client is a row with ✕; new client = name + phone card.
 class ClientPicker extends ConsumerStatefulWidget {
   const ClientPicker({
@@ -59,27 +77,57 @@ class ClientPicker extends ConsumerStatefulWidget {
   final ValueChanged<ClientChoice?> onChanged;
   final String? error;
 
-  /// Errors under the new client's name and phone fields.
+  /// Errors under the new client's name and phone fields; an unfinished number
+  /// is said by the phone field itself.
   final String? nameError;
   final String? phoneError;
   final bool enabled;
 
   @override
-  ConsumerState<ClientPicker> createState() => _ClientPickerState();
+  ConsumerState<ClientPicker> createState() => ClientPickerState();
 }
 
-class _ClientPickerState extends ConsumerState<ClientPicker> {
+/// Public for the form: «Saxla» opens the new client card and waits for the
+/// phone check.
+class ClientPickerState extends ConsumerState<ClientPicker> {
   final _query = TextEditingController();
   final _name = TextEditingController();
-  final _phone = TextEditingController();
+  final _phone = PhoneController();
   Timer? _debounce;
   List<ClientRef> _results = const [];
   int _requestSeq = 0;
   bool _picking = false;
 
+  /// Why the last search failed, and whether «retry» is running.
+  Object? _searchError;
+  bool _retrying = false;
+
   /// Counts the master's edits: a contact found after one is dropped.
   int _edits = 0;
-  bool _phoneHint = false;
+
+  /// «Saxla» opened the card: the master is asked to look at it.
+  bool _checkLine = false;
+
+  late final _phoneCheck = PhoneCheck(
+      (digits) => ref.read(clientsRepositoryProvider).findByPhone(digits),
+      onTaken: () => setState(() {}));
+
+  final _nameKey = GlobalKey();
+  final _phoneKey = GlobalKey();
+  final _rowKey = GlobalKey();
+
+  BuildContext? get nameContext => _nameKey.currentContext;
+  BuildContext? get phoneContext => _phoneKey.currentContext;
+
+  /// The number in the card is another client's.
+  bool get phoneTaken => _phoneCheck.takenBy != null;
+
+  Future<void> phoneChecked() => _phoneCheck.done();
+
+  /// «Saxla» found an error at the phone: it replaces `err_phone_not_az`.
+  void showPhoneError() => setState(() => _phone
+    ..ask()
+    ..refused = false);
 
   /// Shown in the picker: a SnackBar is drawn under the form sheet.
   bool _pickFailed = false;
@@ -90,13 +138,14 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
     final v = widget.value;
     if (v is NewClient) {
       _name.text = v.name;
-      _phone.text = formatPhoneDigits(v.phoneDigits);
+      _phone.fill(v.phoneDigits);
     }
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
+    _phoneCheck.dispose();
     _query.dispose();
     _name.dispose();
     _phone.dispose();
@@ -105,40 +154,115 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
 
   void _change(ClientChoice? v) {
     _edits++;
+    if (v is! NewClient) _phoneCheck.update('');
     widget.onChanged(v);
   }
 
-  void _onQuery(String q) {
-    _edits++;
-    _debounce?.cancel();
-    setState(() => _pickFailed = false);
-    final query = q.trim();
-    if (query.isEmpty) {
-      setState(() => _results = const []);
-      return;
-    }
-    _debounce = Timer(const Duration(milliseconds: 300), () async {
-      final seq = ++_requestSeq;
-      try {
-        final found = await ref
-            .read(appointmentsRepositoryProvider)
-            .searchClients(cutSearchQuery(query));
-        if (mounted && seq == _requestSeq) setState(() => _results = found);
-      } catch (_) {
-        if (mounted && seq == _requestSeq) setState(() => _results = const []);
-      }
-    });
+  /// A choice removes the text field it was made at, and Flutter would give the
+  /// focus back to the field focused before it (the price).
+  void _choose(ClientChoice? v) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    _stopSearch();
+    _query.clear();
+    _change(v);
   }
 
-  void _newClient() {
+  void _stopSearch() {
+    _debounce?.cancel();
+    _requestSeq++; // an answer on its way is dropped
+    _results = const [];
+    _retrying = false;
+  }
+
+  void _onQuery(String q) {
+    _debounce?.cancel();
+    final seq = ++_requestSeq;
+    _pickFailed = false;
+    _retrying = false;
+    final query = q.trim();
+    if (query.isEmpty) {
+      _results = const [];
+      return _change(null);
+    }
+    _change(const ClientQuery(ClientSearch.running));
+    _debounce = Timer(
+        const Duration(milliseconds: 300), () => _search(query, seq));
+  }
+
+  Future<void> _search(String query, int seq) async {
+    List<ClientRef>? found;
+    Object? error;
+    try {
+      found = await ref
+          .read(appointmentsRepositoryProvider)
+          .searchClients(cutSearchQuery(query));
+    } catch (e) {
+      // [found] stays null: failed.
+      error = e;
+    }
+    if (!mounted || seq != _requestSeq) return;
+    _retrying = false;
+    _searchError = error;
+    _results = found ?? const [];
+    widget.onChanged(ClientQuery(found == null
+        ? ClientSearch.failed
+        : found.isEmpty
+            ? ClientSearch.nobody
+            : ClientSearch.found));
+  }
+
+  /// The failed search of the text in the field, again; the message stays.
+  void _retrySearch() {
+    if (_retrying || !widget.enabled) return;
+    setState(() => _retrying = true);
+    _search(_query.text.trim(), ++_requestSeq);
+  }
+
+  /// Text of the search field → the new client card. [bySave]: opened by
+  /// «Saxla», not by the row.
+  void openNewClient({bool bySave = false}) {
     final q = _query.text.trim();
-    final digits = phoneDigits(q);
     // A typed number goes to the phone field, a typed name to the name field.
-    final isPhone = RegExp(r'^[\d\s+()-]+$').hasMatch(q) && digits.length >= 3;
-    _name.text = isPhone ? '' : q;
-    _phone.text = isPhone ? formatPhoneDigits(digits) : '';
-    _phoneHint = false;
-    _emitNew();
+    final isPhone = looksLikePhone(q);
+    final digits = isPhone ? parseAzPhone(q) : '';
+    _fillNew(isPhone ? '' : q, digits);
+    _checkLine = bySave;
+    _choose(NewClient(_name.text, digits ?? ''));
+    if (bySave) _focusReader(_nameKey);
+  }
+
+  /// [digits] null: the number is not Azerbaijani (rules 34 and 39).
+  void _fillNew(String name, String? digits, {bool phoneKnown = false}) {
+    _name.text = name;
+    _phone.fill(digits);
+    _checkLine = false;
+    _phoneCheck.update(digits ?? '', now: true, known: phoneKnown);
+  }
+
+  /// «Mövcuddan seç»: what was typed goes back to the search (rule 4).
+  void _backToSearch() {
+    final name = _name.text.trim();
+    final text = name.isEmpty ? _phone.text : name;
+    _choose(null);
+    _query.text = text;
+    if (text.isNotEmpty) _onQuery(text);
+  }
+
+  void _useTaken(ClientRef client) {
+    _choose(ExistingClient(client));
+    _focusReader(_rowKey);
+  }
+
+  /// Moves the screen reader, not the keyboard focus (rule 32).
+  void _focusReader(GlobalKey key) {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      var target = key.currentContext;
+      // A text field is its own node inside the labelled block.
+      void visit(Element e) =>
+          e.widget is EditableText ? target = e : e.visitChildren(visit);
+      target?.visitChildElements(visit);
+      target?.findRenderObject()?.sendSemanticsEvent(const FocusSemanticEvent());
+    });
   }
 
   /// FB-06: contact → existing client with the same phone, else a prefilled
@@ -146,6 +270,7 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
   /// or stored (rule 13).
   Future<void> _pickContact() async {
     final edits = _edits;
+    FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _picking = true;
       _pickFailed = false;
@@ -169,16 +294,17 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
     if (name.characters.length > 60) name = name.characters.take(60).toString();
     final digits = azPhoneFromContact(contact.selectedPhoneNumber ?? '');
 
+    var searched = false;
     if (digits != null) {
       try {
-        final found = await ref.read(appointmentsRepositoryProvider).searchClients(digits);
-        final match = found.where((c) => c.phoneNumber == '+994$digits').firstOrNull;
+        final match = await ref.read(clientsRepositoryProvider).findByPhone(digits);
+        searched = true;
         if (match != null) {
           if (!mounted) return;
           setState(() => _picking = false);
           // The form is being saved (D-189) or the master went on.
           if (!widget.enabled || _edits != edits) return;
-          return _change(ExistingClient(match));
+          return _choose(ExistingClient(match));
         }
       } catch (_) {
         // Rule 8: offline → new client; backend find-or-create links by phone.
@@ -186,74 +312,95 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
       if (!mounted) return;
       if (!widget.enabled || _edits != edits) return setState(() => _picking = false);
     }
-    setState(() {
-      _picking = false;
-      _phoneHint = digits == null;
-    });
-    _name.text = name;
-    _phone.text = formatPhoneDigits(digits ?? '');
-    _emitNew();
+    _picking = false;
+    _fillNew(name, digits, phoneKnown: searched);
+    _choose(NewClient(name, digits ?? ''));
   }
 
-  void _emitNew() =>
-      _change(NewClient(_name.text, phoneDigits(_phone.text)));
+  /// The master edited the card.
+  void _onCard() {
+    _checkLine = false;
+    final digits = _phone.digits;
+    _phoneCheck.update(digits);
+    _change(NewClient(_name.text, digits));
+  }
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final t = context.tokens;
     final v = widget.value;
+    final failed = v is ClientQuery && v.search == ClientSearch.failed;
+    onBackOnline(ref, () {
+      final now = widget.value;
+      if (now is ClientQuery && now.search == ClientSearch.failed) _retrySearch();
+    });
 
     final Widget body;
     if (v is ExistingClient) {
       body = _Card(children: [
-        _ClientRow(
-          client: v.client,
-          trailing: IconButton(
-            tooltip: l.close,
-            icon: Icon(LucideIcons.x, size: AppSize.iconMd, color: t.textSecondary),
-            onPressed: widget.enabled ? () => _change(null) : null,
+        Semantics(
+          key: _rowKey,
+          container: true,
+          child: _ClientRow(
+            client: v.client,
+            trailing: IconButton(
+              tooltip: l.close,
+              icon: Icon(LucideIcons.x, size: AppSize.iconMd, color: t.textSecondary),
+              onPressed: widget.enabled ? () => _change(null) : null,
+            ),
           ),
         ),
       ]);
     } else if (v is NewClient) {
+      final takenBy = _phoneCheck.takenBy;
+      final showTaken =
+          takenBy != null && !_phone.refused && widget.phoneError == null;
+      final phoneError = widget.phoneError ??
+          (takenBy == null ? null : l.err_client_phone_exists_name(takenBy.name));
       body = _Card(padding: const EdgeInsets.all(AppSpace.s4), children: [
         LabeledTextField(
+          key: _nameKey,
           label: l.appt_new_client,
           controller: _name,
           readOnly: !widget.enabled,
           textCapitalization: TextCapitalization.words,
           error: widget.nameError,
-          onChanged: (_) => _emitNew(),
+          onChanged: (_) => _onCard(),
         ),
         const SizedBox(height: AppSpace.s2),
-        LabeledTextField(
+        PhoneField(
+          key: _phoneKey,
           label: l.appt_phone_optional,
           controller: _phone,
           readOnly: !widget.enabled,
-          hint: '50 123-45-67',
-          error: widget.phoneError,
-          keyboardType: TextInputType.phone,
-          inputFormatters: [AzPhoneInputFormatter()],
-          onChanged: (_) {
-            if (_phoneHint) setState(() => _phoneHint = false);
-            _emitNew();
-          },
-          prefix: Padding(
-            padding: const EdgeInsets.only(left: AppSpace.s4, right: AppSpace.s3),
-            child: Text('+994',
-                style: AppTextStyles.bodyMd().copyWith(color: t.textPrimary)),
-          ),
+          error: phoneError,
+          onRefused: () => setState(() {}),
+          onChanged: _onCard,
         ),
-        if (_phoneHint)
-          Padding(
-            padding: const EdgeInsets.only(top: AppSpace.s1),
-            child: Semantics(
-              liveRegion: true,
-              child: Text(l.contacts_phone_not_az,
-                  style: AppTextStyles.labelSm().copyWith(color: t.textSecondary)),
+        if (showTaken)
+          Semantics(
+            label: '${l.appt_use_client}: ${takenBy.name}',
+            button: true,
+            excludeSemantics: true,
+            onTap: widget.enabled ? () => _useTaken(takenBy) : null,
+            child: TextButton.icon(
+              style: TextButton.styleFrom(
+                padding: EdgeInsets.zero,
+                minimumSize: const Size(0, AppSize.touchTargetMin),
+                foregroundColor: t.textAccent,
+              ),
+              onPressed: widget.enabled ? () => _useTaken(takenBy) : null,
+              icon: const Icon(LucideIcons.userCheck, size: AppSize.iconMd),
+              label: Text(l.appt_use_client, style: AppTextStyles.labelLg()),
             ),
           ),
+        if (_checkLine &&
+            v.isValid &&
+            !_phone.refused &&
+            phoneError == null &&
+            widget.nameError == null)
+          Semantics(liveRegion: true, child: InfoLine(l.appt_new_client_check)),
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton(
@@ -262,7 +409,7 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
               minimumSize: const Size(0, AppSize.touchTargetMin),
               foregroundColor: t.textAccent,
             ),
-            onPressed: widget.enabled ? () => _change(null) : null,
+            onPressed: widget.enabled ? _backToSearch : null,
             child: Text(l.appt_pick_existing, style: AppTextStyles.labelLg()),
           ),
         ),
@@ -270,26 +417,34 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
     } else {
       final q = _query.text.trim();
       body = Column(children: [
-        TextField(
-          controller: _query,
-          enabled: widget.enabled,
-          onChanged: _onQuery,
-          style: AppTextStyles.bodyMd().copyWith(color: t.textPrimary),
-          decoration: InputDecoration(
-            hintText: l.appt_client_search,
-            hintStyle: AppTextStyles.bodyMd().copyWith(color: t.textSecondary),
-            prefixIcon: Icon(LucideIcons.search, size: AppSize.iconMd, color: t.textSecondary),
-            filled: true,
-            fillColor: t.bgSurface,
-            enabledBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppRadius.lg),
-              borderSide: BorderSide(
-                  color: widget.error != null ? t.statusError : t.borderStrong,
-                  width: widget.error != null ? 2 : 1),
-            ),
-            focusedBorder: OutlineInputBorder(
-              borderRadius: BorderRadius.circular(AppRadius.lg),
-              borderSide: BorderSide(color: t.borderFocus, width: 2),
+        Semantics(
+          label: '${l.appt_client}, ${l.appt_client_search}',
+          child: TextField(
+            controller: _query,
+            enabled: widget.enabled,
+            onChanged: _onQuery,
+            style: AppTextStyles.bodyMd().copyWith(color: t.textPrimary),
+            decoration: InputDecoration(
+              // Read from the label above, which stays when the hint is cut.
+              hint: ExcludeSemantics(
+                child: Text(l.appt_client_search,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTextStyles.bodyMd().copyWith(color: t.textSecondary)),
+              ),
+              prefixIcon: Icon(LucideIcons.search, size: AppSize.iconMd, color: t.textSecondary),
+              filled: true,
+              fillColor: t.bgSurface,
+              enabledBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(AppRadius.lg),
+                borderSide: BorderSide(
+                    color: widget.error != null ? t.statusError : t.borderStrong,
+                    width: widget.error != null ? 2 : 1),
+              ),
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(AppRadius.lg),
+                borderSide: BorderSide(color: t.borderFocus, width: 2),
+              ),
             ),
           ),
         ),
@@ -316,28 +471,45 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
         if (q.isNotEmpty) ...[
           const SizedBox(height: AppSpace.s2),
           _Card(children: [
-            for (final c in _results)
-              InkWell(
-                onTap: () => _change(ExistingClient(c)),
-                child: _ClientRow(client: c),
-              ),
-            InkWell(
-              onTap: _newClient,
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 52),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: AppSpace.s4),
-                  child: Row(children: [
-                    Icon(LucideIcons.plus, size: AppSize.iconMd, color: t.textAccent),
-                    const SizedBox(width: AppSpace.s3),
-                    Expanded(
-                      child: Text(l.appt_new_client_q(q),
-                          style: AppTextStyles.labelLg().copyWith(color: t.textAccent)),
-                    ),
-                  ]),
+            Semantics(
+              container: true,
+              button: true,
+              child: InkWell(
+                onTap: openNewClient,
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(minHeight: 52),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpace.s4, vertical: AppSpace.s2),
+                    child: Row(children: [
+                      Icon(LucideIcons.plus, size: AppSize.iconMd, color: t.textAccent),
+                      const SizedBox(width: AppSpace.s3),
+                      Expanded(
+                        child: Text(l.appt_new_client_q(q),
+                            style: AppTextStyles.labelLg().copyWith(color: t.textAccent)),
+                      ),
+                    ]),
+                  ),
                 ),
               ),
             ),
+            if (failed && _searchError != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpace.s4),
+                child: loadError(context, _searchError!,
+                    _retrying || !widget.enabled ? null : _retrySearch),
+              ),
+            for (final c in _results) ...[
+              Divider(height: 1, thickness: 1, color: t.borderDefault),
+              Semantics(
+                container: true,
+                button: true,
+                child: InkWell(
+                  onTap: () => _choose(ExistingClient(c)),
+                  child: _ClientRow(client: c),
+                ),
+              ),
+            ],
           ]),
         ],
       ]);
@@ -348,6 +520,27 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
       if (widget.error != null) FieldError(widget.error!),
     ]);
   }
+}
+
+/// A load that failed: why, and «retry» (null while it runs). TECH-89.
+Widget loadError(BuildContext context, Object error, VoidCallback? onRetry) {
+  final l = AppLocalizations.of(context);
+  return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    FieldError(error is! ApiError
+        ? l.error_generic
+        : error.isOffline
+            ? l.err_network
+            : apiErrorText(l, error.messageKey)),
+    TextButton(
+      style: TextButton.styleFrom(
+        padding: EdgeInsets.zero,
+        minimumSize: const Size(0, AppSize.touchTargetMin),
+        foregroundColor: context.tokens.textAccent,
+      ),
+      onPressed: onRetry,
+      child: Text(l.retry, style: AppTextStyles.labelLg()),
+    ),
+  ]);
 }
 
 /// Error line under a block: icon + text, live region.

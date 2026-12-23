@@ -11,6 +11,7 @@ import 'package:google_fonts/google_fonts.dart';
 import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/api/mock/mock_adapter.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
+import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/features/online_booking/data/online_booking_repository.dart';
 import 'package:sheasy/features/online_booking/presentation/online_booking_screen.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
@@ -257,6 +258,32 @@ void main() {
     });
   }
 
+  testWidgets('TECH-73 C-1, C-2, C-3: the limit hint', (t) async {
+    const limit = 'Linki 30 gündə 3 dəfədən çox dəyişmək olmaz';
+    final fake = await open(t,
+        (s) async => (200, _answer(s, reason: s == 'basqa' ? 'taken' : null)));
+    Color? color() => t.widget<Text>(find.text(limit)).style!.color;
+    final secondary = t.element(find.byType(TextField)).tokens.textSecondary;
+    expect(find.text(limit), findsOneWidget);
+    expect(color(), secondary);
+
+    await type(t, 'basqa');
+    expect(find.text('Bu link artıq tutulub'), findsOneWidget);
+    expect(color(), secondary);
+
+    await type(t, 'yeni-link');
+    fake.write = Completer()..complete((429, err('SLUG_CHANGE_LIMIT')));
+    await t.tap(find.widgetWithText(FilledButton, 'Saxla'));
+    await settle(t);
+    expect(find.text(limit), findsOneWidget);
+    expect(color(), t.element(find.byType(TextField)).tokens.statusError);
+
+    await type(t, 'yeni-link-2');
+    expect(find.text(limit), findsOneWidget);
+    expect(color(), secondary);
+    await drain(t);
+  });
+
   for (final (width, lang, lines) in [
     (375.0, 'az', 2),
     (375.0, 'ru', 2),
@@ -285,6 +312,34 @@ void main() {
       expect(p.didExceedMaxLines, isFalse);
       expect(p.size.height / 18, lines);
       expect(t.takeException(), isNull);
+      await drain(t);
+    });
+  }
+
+  for (final lang in ['az', 'ru', 'en']) {
+    testWidgets('TECH-73 L-1: 320×568 with the keyboard, $lang: the hint and '
+        '«Saxla» are reachable', (t) async {
+      await pumpAuth(t, bookingBackend(meInitial: readyMe),
+          home: const OnlineBookingScreen(),
+          size: const Size(320, 568),
+          locale: Locale(lang));
+      await t.runAsync(() => GoogleFonts.pendingFonts());
+      await settle(t);
+      await t.ensureVisible(find.byKey(const Key('slug_edit_btn')));
+      await t.tap(find.byKey(const Key('slug_edit_btn')));
+      await settle(t);
+      t.view.viewInsets = const FakeViewPadding(bottom: 253);
+      await type(t, 'ali--m');
+      expect(t.takeException(), isNull);
+      final l = lookupAppLocalizations(Locale(lang));
+      for (final f in [
+        find.text(l.err_slug_limit),
+        find.widgetWithText(FilledButton, l.save),
+      ]) {
+        await t.ensureVisible(f);
+        await settle(t);
+        expect(f.hitTestable(), findsOneWidget);
+      }
       await drain(t);
     });
   }

@@ -142,12 +142,19 @@ class _Header extends StatelessWidget {
       return SizedBox(width: double.infinity, child: text);
     }
 
+    final l10n = AppLocalizations.of(context);
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        _ArrowButton(icon: LucideIcons.chevronLeft, onTap: onPrevMonth),
+        _ArrowButton(
+            icon: LucideIcons.chevronLeft,
+            label: l10n.a11y_prev_month,
+            onTap: onPrevMonth),
         text,
-        _ArrowButton(icon: LucideIcons.chevronRight, onTap: onNextMonth),
+        _ArrowButton(
+            icon: LucideIcons.chevronRight,
+            label: l10n.a11y_next_month,
+            onTap: onNextMonth),
       ],
     );
   }
@@ -155,18 +162,26 @@ class _Header extends StatelessWidget {
 
 class _ArrowButton extends StatelessWidget {
   final IconData icon;
+  final String label;
   final VoidCallback onTap;
 
-  const _ArrowButton({required this.icon, required this.onTap});
+  const _ArrowButton(
+      {required this.icon, required this.label, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.all(4),
-        child: Icon(icon, size: 18, color: context.textSecondary),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: Icon(icon, size: 18, color: context.textSecondary),
+        ),
       ),
     );
   }

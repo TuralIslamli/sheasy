@@ -26,6 +26,7 @@ Future<void> showScheduleConflictsSheet(
 }) =>
     showModalBottomSheet<void>(
       context: context,
+      barrierLabel: AppLocalizations.of(context).close,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: context.tokens.bgSurface,
@@ -101,11 +102,12 @@ class _ScheduleConflictsSheetState
         _data = next;
         _loading = false;
       });
-    } on ApiError catch (e) {
+    } catch (e) {
+      // Not only [ApiError]: an answer that does not parse must not spin forever.
       if (!mounted) return;
       setState(() {
         _loading = false;
-        _failure = e;
+        _failure = e is ApiError ? e : const ApiError(ApiError.unknown);
       });
     }
   }
@@ -176,7 +178,10 @@ class _ScheduleConflictsSheetState
                 action: SecondaryButton(
                     label: l.retry,
                     icon: LucideIcons.refreshCw,
-                    onPressed: _reload),
+                    // Two taps in one frame: one request.
+                    onPressed: () {
+                      if (!_loading) _reload();
+                    }),
               )
             else ...[
               if (_data.total > 0)
@@ -236,8 +241,9 @@ class _ScheduleConflictsSheetState
 
 /// Asks the server which appointments fall outside the schedule in
 /// [from]…[to] (default range when null) and opens the sheet if there are
-/// any. The check is best effort: a failed request shows nothing. Returns true
-/// once an opened sheet is closed again.
+/// any. A failed check opens nothing; the banner's provider asks again and
+/// says so if it fails too (TECH-89 rule 16). Returns true once an opened
+/// sheet is closed again.
 Future<bool> checkScheduleConflicts(
   BuildContext context,
   WidgetRef ref, {
@@ -247,7 +253,8 @@ Future<bool> checkScheduleConflicts(
   ScheduleConflicts found;
   try {
     found = await ref.read(daysOffRepositoryProvider).conflicts(from: from, to: to);
-  } on ApiError {
+  } catch (_) {
+    if (context.mounted) ref.invalidate(scheduleConflictsProvider);
     return false;
   }
   if (!context.mounted) return false;

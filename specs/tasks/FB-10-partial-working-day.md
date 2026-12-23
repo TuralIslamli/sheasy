@@ -1,17 +1,17 @@
 ## 🎫 TASK: [FB-10] Особые часы на дату: свои часы работы на одну дату
 
-Статус: принято PO 23.12.2026 (D-212); backend в сборке приёмки (PR #206); mobile делается до выбора точки входа, см. «Решение PO» · Автор: Sergei · 22.12.2026
+Статус: принято PO 23.12.2026 (D-212, D-216); точка входа выбрана Tural 23.12.2026: из Календаря (D-227). Backend в сборке приёмки (PR #206); mobile — код готов, ветка `feat/FB-10-special-days-mobile` · Автор: Sergei · 22.12.2026, обновлено 23.12.2026
 Источник: замечание Tural №4 на приёмке 22.12.2026; D-136 (делаем до релиза 1, снимает Q-57); D-152 (модель «особые часы на дату»).
-Дизайн: Aleksandra, ветка `design/AUD-07-variants`, прототип `docs/design/prototypes/aud-22-12/partial-day.html` + `README.md`. Точка входа — вариант A или B, выбирает Tural.
+Дизайн: Aleksandra, ветка `design/AUD-07-variants`, прототип `docs/design/prototypes/aud-22-12/partial-day.html` + `README.md`. Точка входа — вариант B прототипа, «Из Календаря» (D-227).
 Исполнители (предложение): backend **Rufat** (схема, слоты, конфликты) · mobile **Ivan** (редактор, список, Календарь; рутину можно отдать Yuri) · web — кода нет, только регресс · QA **Idrak**.
 Сложность: backend **M**, mobile **M**, web **—**.
 OpenAPI 0.9.0: `GET /v1/me/special-days`, `PUT` и `DELETE /v1/me/special-days/{date}`, схемы `SpecialDay` и `SpecialDayRequest`; дополнены описания `POST` / `PATCH /v1/me/days-off`, слотов и конфликтов. Модель данных: `specs/data-models.md` §6.4–6.5.
 
 ### Решение PO (D-212, 23.12.2026)
 
-1. **Mobile начинается, не дожидаясь выбора точки входа.** От выбора Tural зависит только навигация (раздел «Навигация»). Редактор даты, сохранение, список «Xüsusi günlər», отметка и строка часов в Календаре, проверка конфликтов (правила 23–36) делаются сейчас.
-2. **Точка входа.** В ветке делается вариант B (рекомендация Aleksandra и PO): кнопка `special_change` в строке «İş saatları» Календаря и подсказка `special_hint_calendar` под списком. Это отдельный последний коммит ветки, чтобы его можно было заменить вариантом A без переделки остального.
-3. **Ветка не вливается в сборку приёмки, пока Tural не выбрал точку входа** (D-149). После выбора B — проверка Idrak и вливание; после выбора A — замена последнего коммита и уточнение у Aleksandra по допущению из раздела «Навигация».
+1. **Mobile сделан до выбора точки входа.** От неё зависела только навигация (раздел «Навигация»); редактор даты, сохранение, список «Xüsusi günlər», отметка и строка часов в Календаре, проверка конфликтов (правила 23–36) — нет.
+2. **Точка входа — из Календаря** (Tural, D-227): кнопка `special_change` в строке «İş saatları» Календаря и подсказка `special_hint_calendar` под списком. В ветке это уже сделано, менять ничего не нужно.
+3. **Ветку можно вливать** в сборку приёмки после слияния с текущей сборкой, критерия AC23 задачи TECH-89 и повторной проверки Idrak (D-227).
 4. **Тексты** из раздела Localization приняты, включая строки с пометкой «Sergei».
 5. Вопросы 3 и 4 раздела «Discrepancies / Open Questions» остаются закрытыми: лист конфликтов — существующий (UI-31), пометки «İş saatlarından kənar» на карточках записей нет.
 
@@ -72,7 +72,7 @@ OpenAPI 0.9.0: `GET /v1/me/special-days`, `PUT` и `DELETE /v1/me/special-days/{
 ### Scope
 
 1. Backend: таблицы `special_days` и `special_day_breaks`, миграция, три эндпоинта, взаимодействие с выходными, движок слотов и повторная проверка онлайн-записи, конфликты, событие.
-2. Mobile: редактор даты (лист дня недели `DayEditorSheet` в «режиме даты» по прототипу), список «Xüsusi günlər» в «İş qrafiki», отметка и строка часов в Календаре, проверка конфликтов после сохранения, одна из двух точек входа.
+2. Mobile: редактор даты (лист дня недели `DayEditorSheet` в «режиме даты» по прототипу), список «Xüsusi günlər» в «İş qrafiki», отметка и строка часов в Календаре, проверка конфликтов после сохранения, вход из Календаря (правила 37, 38).
 3. Web: кода нет. Страница записи получает слоты от сервера; нужен регресс.
 
 ### Flow (пример из прототипа)
@@ -165,7 +165,7 @@ OpenAPI 0.9.0: `GET /v1/me/special-days`, `PUT` и `DELETE /v1/me/special-days/{
 **Список «Xüsusi günlər»** — секция выходных в «İş qrafiki» получает заголовок `special_days_title` и показывает оба вида исключений
 
 31. Один список, по первой дате: особый день — иконка часов, «24 dekabr, cümə axşamı» и `special_list_hours` («Xüsusi saatlar · 10:00 – 17:00»); однодневный выходной — «31 dekabr» и `special_list_closed` («Bütün gün bağlı»), с подписью, если она есть; диапазон — «1 – 5 yanvar» и подпись · «bütün gün bağlı», как в UI-31 (идущий — «Davam edir»). Пустой список → `special_days_empty` и существующая подсказка `days_off_empty_hint`.
-32. Тап по особому дню → редактор даты. Тап по выходному, однодневному или диапазону, → существующий `DayOffEditorSheet` (UI-31); изменено решением D-216, раньше однодневный выходной открывал редактор даты. Отпуск-диапазон добавляется существующей кнопкой «İstirahət günü əlavə et» (в варианте A — «Tarix əlavə et», см. ниже).
+32. Тап по особому дню → редактор даты. Тап по выходному, однодневному или диапазону, → существующий `DayOffEditorSheet` (UI-31); изменено решением D-216, раньше однодневный выходной открывал редактор даты. Отпуск-диапазон добавляется существующей кнопкой «İstirahət günü əlavə et» (`days_off_add`).
 33. Если в `DayOffEditorSheet` выбранный диапазон покрывает даты с особыми часами, под датами видна подсказка `special_removed_by_day_off` с этими датами. Отдельного подтверждения нет.
 
 **Календарь**
@@ -174,11 +174,12 @@ OpenAPI 0.9.0: `GET /v1/me/special-days`, `PUT` и `DELETE /v1/me/special-days/{
 35. У выбранной даты (сегодня или будущей) под заголовком дня — строка `wh_hours_label` («İş saatları») с эффективным временем: «10:00 – 17:00 · fasilə 13:00 – 15:00» и подписью `special_custom_hours` для особого дня; для закрытой даты — `special_list_closed`. У прошедших дат строки нет: прошедшие особые дни API не отдаёт.
 36. Данные — `GET /v1/me/special-days`, `GET /v1/me/days-off`, `GET /v1/me/working-hours` (кэш сессии; обновление после любой записи и по pull-to-refresh).
 
-**Навигация — выбирает Tural.** Всё остальное (API, редактор, сохранение, список, отметки, конфликты) от выбора не зависит.
+**Навигация**
 
-- **Вариант B — из Календаря** (рекомендация Aleksandra). Təqvim → дата (сегодня или будущая) → строка «İş saatları» с кнопкой `special_change` («Dəyiş») → редактор даты. В «İş qrafiki» список «Xüsusi günlər» служит для обзора и правки, под ним подсказка `special_hint_calendar`.
-- **Вариант A — из «İş qrafiki»**. В секции «Xüsusi günlər» кнопка `special_add_date` («Tarix əlavə et») открывает лист с переключателем `special_mode_closed` / `special_mode_hours`. «Xüsusi saatlar» — календарь месяца на одну дату (сегодня … +365, прошлые неактивны), карточка «Seçilmiş gün» (`days_off_selected_day`) и ниже то же тело редактора (правила 23–30). «Bütün gün bağlı» — подсказка `special_closed_note` и тело существующего листа выходного UI-31 («Gün / Tarix aralığı», календарь, подпись): так закрывается и одна дата, и диапазон. В Календаре — отметка и строка «İş saatları» без «Dəyiş».
-  ⚠️ Assumption (needs confirmation): в прототипе варианта A не показано, где выбирается «Tarix aralığı», хотя подсказка на него ссылается. Предложение выше — переиспользовать лист UI-31. Подтвердить у Aleksandra, если Tural выберет A.
+37. Вход один: Təqvim → дата (сегодня или будущая) → строка «İş saatları» → кнопка `special_change` («Dəyiş») → редактор даты. У прошедшей даты строки и кнопки нет (правило 35).
+38. В «İş qrafiki» список «Xüsusi günlər» служит для обзора и правки (правило 32). Добавить особую дату там нельзя; под списком подсказка `special_hint_calendar`, она называет Календарь.
+
+Не выбрано (D-227): вариант A, вход кнопкой в «İş qrafiki» с переключателем «закрыто весь день / особые часы». Не делается, его тексты из таблицы убраны.
 
 ### Edge cases
 
@@ -206,7 +207,7 @@ OpenAPI 0.9.0: `GET /v1/me/special-days`, `PUT` и `DELETE /v1/me/special-days/{
 ### ⚠️ Discrepancies / Open Questions
 
 1. Устаревшие места — release-1 §3.2, §6.9, §6.12; D-49 «особых часов на дату в R1 нет»; Q-57; UI-31 и M-schedule (секция «İstirahət günləri») — записаны в задачу DOC-04 и здесь не правятся.
-2. Точка входа: вариант A или B — вопрос Tural, уже задан.
+2. Закрыто (Tural, 23.12.2026, D-227): точка входа — из Календаря.
 3. Закрыто (Nigar, 22.12): лист конфликтов — существующий лист UI-31 без новых текстов. Заголовок прототипа «Yeni saatlara düşməyən qeyd» и дата в родительном падеже («24 dekabrın») не делаются.
 4. Закрыто (Nigar, 22.12): пометка «İş saatlarından kənar» на карточках записей в Календаре (состояние `custom` прототипа) до релиза 1 не добавляется.
 
@@ -266,6 +267,7 @@ OpenAPI 0.9.0: `GET /v1/me/special-days`, `PUT` и `DELETE /v1/me/special-days/{
 - [ ] Given special days and days off, when «İş qrafiki» opens, then «Xüsusi günlər» shows both kinds in one list sorted by date, the special day as «Xüsusi saatlar · 10:00 – 17:00».
 - [ ] Given a special day on 2026-12-24, when the Calendar shows that week or month, then 24 has the special-day marker; when 24 is selected, then the row reads «10:00 – 17:00 · fasilə 13:00 – 15:00» with `special_custom_hours`.
 - [ ] Given a past date is selected in the Calendar, then there is no «İş saatları» row.
+- [ ] When «Dəyiş» in the «İş saatları» row of today or a future date is tapped, then the date editor opens for that date. «İş qrafiki» has no control that adds custom hours; `special_hint_calendar` stands under the list «Xüsusi günlər» (rules 37, 38).
 - [ ] Given the day-off sheet with a range that covers 2026-12-24 with special hours, then the hint `special_removed_by_day_off` names 24 dekabr.
 
 ### Definition of Done (mobile)
@@ -329,7 +331,6 @@ CREATE INDEX special_day_breaks_by_day ON special_day_breaks (business_id, local
 ### 📎 Dependencies
 
 - В `main`: PROFILE-03 (недельные часы и валидатор), PROFILE-05 (выходные, конфликты), BOOKING-01/02 (слоты, `ScheduleService.effectiveIntervals`, `ScheduleConflictService`), UI-24 (`DayEditorSheet`), UI-25 (Календарь), UI-31 (выходные, лист конфликтов, отметки).
-- Выбор точки входа (Tural).
 - Переход mobile на новый день после полуночи (аудит Idrak №3, исправлен в ветке исправлений) — нужен для особого дня «на сегодня».
 
 ### 🚫 Out of Scope
@@ -347,20 +348,16 @@ CREATE INDEX special_day_breaks_by_day ON special_day_breaks (business_id, local
 | Key | AZ | RU | EN |
 |---|---|---|---|
 | `special_days_title` | Xüsusi günlər | Особые дни | Special days |
-| `special_add_date` (A) | Tarix əlavə et | Добавить дату | Add a date |
-| `special_mode_closed` (A) | Bütün gün bağlı | Закрыто весь день | Closed all day |
-| `special_mode_hours` (A) | Xüsusi saatlar | Особые часы | Custom hours |
-| `special_closed_note` (A; RU/EN — Sergei) | Bu tarixdə online qeyd tam bağlı olacaq. Bir neçə gün üçün «Tarix aralığı» seçin | В эту дату онлайн-запись будет полностью закрыта. Для нескольких дней выберите «Диапазон дат» | Online booking will be fully closed on this date. For several days, choose «Date range» |
 | `special_list_hours` | Xüsusi saatlar · {from} – {to} | Особые часы · {from} – {to} | Custom hours · {from} – {to} |
 | `special_list_closed` | Bütün gün bağlı | Закрыто весь день | Closed all day |
 | `special_usual` | Adi qrafik ({weekday}): {hours} | Обычный график ({weekday}): {hours} | Usual schedule ({weekday}): {hours} |
 | `special_only_this_date` | Yalnız bu tarix üçün. Həftəlik qrafik dəyişmir | Только на эту дату. Недельный график не меняется | This date only. Your weekly schedule stays the same |
 | `special_custom_hours` | Bu gün üçün xüsusi saatlar | Особые часы на этот день | Custom hours for this day |
-| `special_change` (B) | Dəyiş | Изменить | Change |
+| `special_change` | Dəyiş | Изменить | Change |
 | `special_back_to_usual` | Adi qrafikə qaytar | Вернуть обычный график | Back to usual schedule |
 | `special_closed_caption` | Bu tarix bütün gün bağlı — online qeyd yoxdur | Эта дата закрыта весь день — онлайн-записи нет | Closed all day on this date — no online booking |
 | `special_saved` | Yadda saxlanıldı. Online qeyd yeni saatlarla açıqdır | Сохранено. Онлайн-запись открыта по новым часам | Saved. Online booking is open with the new hours |
-| `special_hint_calendar` (B) | Bir günün saatlarını dəyişmək üçün Təqvimdə həmin günü açın | Чтобы изменить часы одного дня, откройте этот день в Календаре | To change one day's hours, open that day in Calendar |
+| `special_hint_calendar` | Bir günün saatlarını dəyişmək üçün Təqvimdə həmin günü açın | Чтобы изменить часы одного дня, откройте этот день в Календаре | To change one day's hours, open that day in Calendar |
 | `special_in_vacation` (Sergei) | Bu tarix istirahət günlərinə daxildir: {range}. Dəyişmək üçün İş qrafiki → Xüsusi günlər bölməsində onu açın | Эта дата входит в выходные: {range}. Чтобы изменить, откройте их в «График работы» → «Особые дни» | This date is part of your days off: {range}. To change it, open them in Work schedule → Special days |
 | `special_removed_by_day_off` (Sergei) | Bu tarixlərdəki xüsusi saatlar silinəcək: {dates} | Особые часы на эти даты будут удалены: {dates} | Custom hours on these dates will be removed: {dates} |
 | `special_days_empty` (Sergei) | Hələ xüsusi gün yoxdur | Особых дней пока нет | No special days yet |

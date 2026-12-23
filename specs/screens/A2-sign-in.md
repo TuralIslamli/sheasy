@@ -70,7 +70,7 @@ Only one banner at a time; a new error replaces the previous one. The banner app
 1. Status bar; app bar 56 with Back (44 × 44, «Geri») → SignInScreen. No title in the bar.
 2. `space.4`, title `email_title` `titleXl` `text.primary`.
 3. `space.2`, hint `email_hint` `bodyMd` `text.secondary`.
-4. `space.6` (24), banner slot (states), then the field: label `email_label` (`labelSm`, uppercase, `text.secondary`), input 56 high, `radius.lg`, `bg.surface`, 1 pt `border.strong`; focus — `border.focus` + 1 pt ring; keyboard `TextInputType.emailAddress`, `autofillHints: [AutofillHints.email]`, `textInputAction: send` (keyboard «Send» = «Kodu göndər»), autocorrect off, capitalisation none; placeholder `email_placeholder` (`aynur@gmail.com`) when empty. Under the field, always: the hint line (`labelSm`) — the format example `email_example` when the address passes, otherwise the first failed reason of FB-14 rule 2 (`email_need_input`, `email_bad_char`, `email_bad_char_invisible`, `email_need_at`, `email_one_at`, `email_need_name`, `email_need_domain`, `email_too_long`, `err_email_invalid`). Neutral (`text.secondary`, info icon) until the master leaves the field or tries to send; then the same reason as an error (`status.error`, alert icon, field border `status.error`). The line is never cut and wraps to as many lines as needed (D-165).
+4. `space.6` (24), banner slot (states), then the field: label `email_label` (`labelSm`, uppercase, `text.secondary`), input 56 high, `radius.lg`, `bg.surface`, 1 pt `border.strong`; focus — `border.focus` + 1 pt ring; keyboard `TextInputType.emailAddress`, `autofillHints: [AutofillHints.email]`, `textInputAction: send` (keyboard «Send» = «Kodu göndər»), autocorrect off, capitalisation none; placeholder `email_placeholder` (`tural@sheasy.az`) when empty. Under the field, always: the hint line (`labelSm`) — the format example `email_example` when the address passes, otherwise the first failed reason of FB-14 rule 2 (`email_need_input`, `email_bad_char`, `email_bad_char_invisible`, `email_need_at`, `email_one_at`, `email_need_name`, `email_need_domain`, `email_too_long`, `err_email_invalid`, `email_is_example`). The example address itself is not accepted as input (TECH-119): the same states as for any invalid address. Neutral (`text.secondary`, info icon) until the master leaves the field or tries to send; then the same reason as an error (`status.error`, alert icon, field border `status.error`). The line is never cut and wraps to as many lines as needed (D-165).
 5. Primary button «Kodu göndər» full width 56, pinned to the bottom above the keyboard (`space.screenX` sides, 16 above keyboard / safe area).
 Field gets focus on open; keyboard opens.
 
@@ -147,9 +147,9 @@ New keys (to add to release-1 §9 and the `.arb` files — Sergei / Yuri):
 |---|---|---|---|
 | `auth_slogan` | Siz — peşəkar. Qalanı bizdə. | Вы — профессионал. Остальное — на нас. | You're the pro. We handle the rest. |
 | `email_label` | E-poçt | E-mail | Email |
-| `email_placeholder` (changed 22.12.2026, FB-14: the old `ad@nümunə.az` does not pass release-1 §6.2 rule 1, ASCII only) | aynur@gmail.com | aynur@gmail.com | aynur@gmail.com |
-| `email_example` (FB-14) | Nümunə: aynur@gmail.com | Пример: aynur@gmail.com | Example: aynur@gmail.com |
-| `email_need_input` (FB-14) | E-poçt ünvanınızı yazın. Nümunə: aynur@gmail.com | Введите e-mail. Пример: aynur@gmail.com | Enter your email. Example: aynur@gmail.com |
+| `email_placeholder` (changed 22.12.2026, FB-14: the old `ad@nümunə.az` does not pass release-1 §6.2 rule 1, ASCII only; the example address was chosen by Tural on 23.12.2026, D-227) | tural@sheasy.az | tural@sheasy.az | tural@sheasy.az |
+| `email_example` (FB-14) | Nümunə: tural@sheasy.az | Пример: tural@sheasy.az | Example: tural@sheasy.az |
+| `email_need_input` (FB-14) | E-poçt ünvanınızı yazın. Nümunə: tural@sheasy.az | Введите e-mail. Пример: tural@sheasy.az | Enter your email. Example: tural@sheasy.az |
 | `email_bad_char` (FB-14) | «{char}» simvolu ünvanda ola bilməz. Yalnız latın hərfləri, rəqəmlər və . _ - + | Символ «{char}» нельзя использовать. Только латинские буквы, цифры и . _ - + | «{char}» can't be used. Only Latin letters, digits and . _ - + |
 | `email_char_space` (FB-14) | boşluq | пробел | space |
 | `email_bad_char_invisible` (D-183; new, added by TECH-64 M-12, `f6ebbcc`) | Ünvanda görünməyən simvol var. Silib yenidən yazın | В адресе есть невидимый символ. Сотрите и введите заново | The address has an invisible character. Delete it and type again |
@@ -158,10 +158,13 @@ New keys (to add to release-1 §9 and the `.arb` files — Sergei / Yuri):
 | `email_need_name` (FB-14) | @ işarəsindən əvvəl adı yazın | Введите имя перед @ | Enter the name before @ |
 | `email_need_domain` (FB-14) | @ işarəsindən sonra domeni yazın, məsələn: gmail.com | После @ введите домен, например: gmail.com | After @ enter the domain, e.g. gmail.com |
 | `email_too_long` (FB-14; also for more than 64 characters before `@`, D-165) | Ünvan çox uzundur | Адрес слишком длинный | The address is too long |
+| `email_is_example` (TECH-119) | Bu ünvan nümunədir. Öz e-poçtunuzu yazın | Это адрес из примера. Введите свой e-mail | This is the example address. Enter your own email |
 | `retry_in` | {time} sonra yenidən cəhd edin | Повторите через {time} | Try again in {time} |
 | `err_otp_attempts_left` | Kod yanlışdır. {count} cəhd qaldı | Неверный код. Осталось попыток: {count} | Incorrect code. {count, plural, one{1 attempt} other{# attempts}} left |
 | `a11y_loading` | Yüklənir | Загрузка | Loading |
 | `a11y_verifying` | Yoxlanılır | Проверяем | Checking |
+
+After TECH-119 the example address is one constant in the code: the key `email_placeholder` is removed, `email_example` and `email_need_input` take the address as `{email}`. The visible texts stay as in the table.
 
 `auth_slogan` replaces the hard-coded tagline in `splash_screen.dart` (the Splash shows it upper-case; here sentence case). `err_otp_attempts_left` replaces the use of `err_otp_invalid` on this screen (`err_otp_invalid` stays for other flows). RU form «Осталось попыток: {count}» avoids plural forms.
 

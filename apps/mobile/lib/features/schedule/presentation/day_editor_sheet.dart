@@ -25,6 +25,7 @@ Future<DayState?> showDayEditorSheet(
 }) =>
     showModalBottomSheet<DayState>(
       context: context,
+      barrierLabel: AppLocalizations.of(context).close,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: context.tokens.bgSurface,
@@ -118,6 +119,7 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
   }
 
   Future<void> _send(DayState day) async {
+    if (_busy) return; // two taps in one frame: one request
     setState(() {
       _busy = true;
       _open = null; // the wheel would still change what is being saved
@@ -237,7 +239,7 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
     final labels = CalendarLabels(l);
     final title = date == null
         ? fullNames[widget.weekdayIndex]
-        : labels.dayMonthWeekday(date.date);
+        : labels.fullDate(date.date);
     final longDayOff = _longDayOff;
     // Only a working weekday has old values to show.
     final usual = date != null && date.usual.isWorking ? date.usual : null;

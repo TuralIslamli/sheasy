@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/time/baku_time.dart';
+import 'package:sheasy/core/widgets/state_message.dart';
 import 'package:sheasy/features/calendar/presentation/calendar_screen.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/day_cell.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/day_hours_row.dart';
@@ -29,7 +30,7 @@ void main() {
 
   Set<int> marked(WidgetTester t) => {
         for (final c in t.widgetList<DayCell>(find.byType(DayCell)))
-          if (c.specialDate != null) c.dayNumber
+          if (c.isSpecial) c.dayNumber
       };
 
   Future<void> select(WidgetTester t, int day) async {
@@ -44,10 +45,10 @@ void main() {
     final handle = t.ensureSemantics();
     await pumpScreen(t, api: api(), home: CalendarScreen(clock: clock));
     expect(marked(t), {24});
-    expect(find.bySemanticsLabel('24 dekabr, xüsusi saatlar'), findsWidgets);
+    expect(find.bySemanticsLabel('24 dekabr, cümə axşamı, xüsusi saatlar'), findsWidgets);
     await t.tap(find.text('Ayı göstər'));
     await t.pumpAndSettle();
-    expect(find.bySemanticsLabel('24 dekabr, xüsusi saatlar'), findsWidgets);
+    expect(find.bySemanticsLabel('24 dekabr, cümə axşamı, xüsusi saatlar'), findsWidgets);
     expect(marked(t), {24});
     handle.dispose();
   });
@@ -79,6 +80,7 @@ void main() {
     await pumpScreen(t, api: api()..week = null, home: CalendarScreen(clock: clock));
     expect(marked(t), {24});
     expect(find.byType(DayHoursRow), findsNothing);
+    expect(find.byType(StaleNotice), findsOneWidget);
   });
 
   // Entry point B.

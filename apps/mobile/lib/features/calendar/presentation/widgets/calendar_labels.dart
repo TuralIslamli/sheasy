@@ -11,10 +11,12 @@ class CalendarLabels {
       : weekdaysShort = l10n.cal_weekday_short.split(','),
         months = l10n.cal_month_names.split(','),
         _dayMonth = DateFormat('d MMMM', l10n.localeName),
-        _weekday = DateFormat('EEEE', l10n.localeName);
+        _weekday = DateFormat('EEEE', l10n.localeName),
+        _fullDate = DateFormat('d MMMM, EEEE', l10n.localeName);
 
   final DateFormat _dayMonth;
   final DateFormat _weekday;
+  final DateFormat _fullDate;
 
   String monthName(int month) => months[month - 1];
 
@@ -29,5 +31,5 @@ class CalendarLabels {
   String weekday(DateTime d) => _weekday.format(d);
 
   /// «24 dekabr, cümə axşamı».
-  String dayMonthWeekday(DateTime d) => '${dayMonth(d)}, ${weekday(d)}';
+  String fullDate(DateTime d) => _fullDate.format(d);
 }

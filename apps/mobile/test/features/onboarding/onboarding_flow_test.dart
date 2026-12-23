@@ -220,11 +220,11 @@ void main() {
       await tester.enterText(field(NameStep, 1), '50 123 45');
       await settle(tester, 2);
       expect(enabled(tester, 'Davam et'), isFalse);
-      expect(find.text('Nömrə 9 rəqəmdən ibarət olmalıdır'), findsNothing,
+      expect(find.text('Nömrə tam deyil. Nümunə: 50 123-45-67'), findsNothing,
           reason: 'no error while typing');
       await tester.tap(field(NameStep, 0));
       await settle(tester, 2);
-      expect(find.text('Nömrə 9 rəqəmdən ibarət olmalıdır'), findsOneWidget);
+      expect(find.text('Nömrə tam deyil. Nümunə: 50 123-45-67'), findsOneWidget);
       await drain(tester);
     });
 
@@ -278,7 +278,7 @@ void main() {
       await pumpAuth(tester, fake,
           home: const OnboardingFlow(), me: blankMe, size: const Size(390, 1000));
       await tapText(tester, 'Keç');
-      await tester.enterText(field(NameStep, 1), '000000000');
+      await tester.enterText(field(NameStep, 1), '501234567');
       await settle(tester, 2);
       await tapText(tester, 'Davam et');
       expect(find.text('Bu nömrəni yadda saxlamaq olmur. Yoxlayıb yenidən cəhd edin'),

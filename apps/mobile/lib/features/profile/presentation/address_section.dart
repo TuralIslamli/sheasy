@@ -8,6 +8,15 @@ import 'package:sheasy/core/widgets/text_context_menu.dart';
 import 'package:sheasy/features/profile/domain/address.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
+String? addressErrorText(AppLocalizations l, AddressError? error) =>
+    switch (error) {
+      null => null,
+      AddressError.format => l.err_address_format,
+      AddressError.link => l.err_address_link,
+      AddressError.tooLong => l.err_address_long,
+      AddressError.tooShort => l.err_address_short,
+    };
+
 /// M11-settings → Profile: the address field and the «Hamı görsün» card.
 class AddressSection extends StatelessWidget {
   const AddressSection({
@@ -35,13 +44,7 @@ class AddressSection extends StatelessWidget {
     final t = context.tokens;
     final value = normalizeAddress(controller.text);
     final length = value.runes.length;
-    final errorText = switch (error) {
-      null => null,
-      AddressError.format => l.err_address_format,
-      AddressError.link => l.err_address_link,
-      AddressError.tooLong => l.err_address_long,
-      AddressError.tooShort => l.err_address_short,
-    };
+    final errorText = addressErrorText(l, error);
     OutlineInputBorder border(Color c, double w) => OutlineInputBorder(
           borderRadius: BorderRadius.circular(AppRadius.lg),
           borderSide: BorderSide(color: c, width: w),

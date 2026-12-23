@@ -1,9 +1,13 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/intl.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/navigation/main_tab.dart';
+import 'package:sheasy/core/navigation/sheasy_fab.dart';
 import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
 import 'package:sheasy/core/time/baku_time.dart';
+import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/calendar_screen.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_card.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
@@ -157,28 +161,38 @@ void main() {
     expect(inSummary('90,75'), findsNothing); // completed + pending
   });
 
-  testWidgets('«+ Qeyd» opens the form on the selected day (audit №6)',
-      (tester) async {
-    final api = AppointmentsApi([]);
-    await pumpScreen(tester, api: api, home: CalendarScreen(clock: clock));
+  for (final dayOff in [false, true]) {
+    testWidgets('«+» opens the form on the selected day (audit №6), '
+        'day off: $dayOff (AUD-08 AC11)', (tester) async {
+      final api = AppointmentsApi([], daysOff: [
+        if (dayOff) {'id': 'd', 'startDate': '2026-04-24', 'endDate': '2026-04-24'}
+      ]);
+      await pumpScreen(tester,
+          api: api,
+          home: Column(children: [
+            Expanded(child: CalendarScreen(clock: clock)),
+            const SheasyFab(),
+          ]),
+          overrides: [mainTabIndexProvider.overrideWith((ref) => 1)]);
 
-    // The week strip and the month grid both hold a 24; tap the visible one.
-    await tester.tap(find
-        .byWidgetPredicate((w) => w is DayCell && w.dayNumber == 24)
-        .hitTestable());
-    await tester.pumpAndSettle();
-    await tester.tap(find.descendant(
-        of: find.byType(DaySummary), matching: find.text('Qeyd')));
-    await tester.pumpAndSettle();
+      // The week strip and the month grid both hold a 24; tap the visible one.
+      await tester.tap(find
+          .byWidgetPredicate((w) => w is DayCell && w.dayNumber == 24)
+          .hitTestable());
+      await tester.pumpAndSettle();
+      expect(tester.widget<DaySummary>(find.byType(DaySummary)).isDayOff, dayOff);
+      await tester.tap(find.byType(SheasyFab));
+      await tester.pumpAndSettle();
 
-    final form = find.byType(AppointmentFormSheet);
-    expect(form, findsOneWidget);
-    String day(int d) => DateFormat('d MMMM', 'az').format(DateTime(2026, 4, d));
-    expect(find.descendant(of: form, matching: find.text(day(24))),
-        findsOneWidget);
-    expect(find.descendant(of: form, matching: find.text(day(23))),
-        findsNothing);
-  });
+      final form = find.byType(AppointmentFormSheet);
+      expect(form, findsOneWidget);
+      String day(int d) => DateFormat('d MMMM', 'az').format(DateTime(2026, 4, d));
+      expect(find.descendant(of: form, matching: find.text(day(24))),
+          findsOneWidget);
+      expect(find.descendant(of: form, matching: find.text(day(23))),
+          findsNothing);
+    });
+  }
 
   testWidgets('month arrow selects the 1st, or today in the current month '
       '(CAL-01, D-207)', (tester) async {
@@ -220,17 +234,11 @@ void main() {
 
     await tapIcon(LucideIcons.chevronLeft); // March
     expect(summary().selectedDay, DateTime(2026, 3, 1));
-    await tester.tap(
-        find.descendant(of: find.byType(DaySummary), matching: find.text('Qeyd')));
-    await tester.pumpAndSettle();
+    // The day the central «+» opens the form on.
     expect(
-        tester
-            .widget<AppointmentFormSheet>(find.byType(AppointmentFormSheet))
-            .day,
+        ProviderScope.containerOf(tester.element(find.byType(DaySummary)))
+            .read(calendarFocusDayProvider),
         DateTime(2026, 3, 1));
-    Navigator.of(tester.element(find.byType(AppointmentFormSheet))).pop();
-    await tester.pumpAndSettle();
-
     await tapIcon(LucideIcons.chevronUp); // the week of 1 March
     final q = api.lastListRequest!.uri.queryParameters;
     expect((q['from'], q['to']), ('2026-02-23', '2026-03-01'));

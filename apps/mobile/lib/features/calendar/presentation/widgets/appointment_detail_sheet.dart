@@ -1,6 +1,10 @@
+import 'dart:async';
+
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
@@ -14,6 +18,8 @@ import 'package:sheasy/features/calendar/presentation/widgets/appointment_status
 import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/contact_actions.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/online_badge.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/price_sheet.dart';
+import 'package:sheasy/features/clients/domain/client_format.dart';
 import 'package:sheasy/features/services/domain/service_format.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
@@ -28,6 +34,7 @@ Future<void> showAppointmentDetail(
 }) {
   return showModalBottomSheet<void>(
     context: context,
+    barrierLabel: AppLocalizations.of(context).close,
     isScrollControlled: true,
     backgroundColor: context.surface,
     shape: const RoundedRectangleBorder(
@@ -61,13 +68,52 @@ class AppointmentDetailSheet extends ConsumerStatefulWidget {
       _AppointmentDetailSheetState();
 }
 
-class _AppointmentDetailSheetState
-    extends ConsumerState<AppointmentDetailSheet> {
+class _AppointmentDetailSheetState extends ConsumerState<AppointmentDetailSheet>
+    with WidgetsBindingObserver {
+  /// Rebuilds the open sheet at the start time of the appointment.
+  Timer? _startTimer;
+  DateTime? _timerFor;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void dispose() {
+    _startTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // The timer may not have run in the background.
+    if (state == AppLifecycleState.resumed) setState(() => _timerFor = null);
+  }
+
+  void _armStartTimer(Appointment? a, DateTime now) {
+    final at = a != null &&
+            a.status == AppointmentStatus.scheduled &&
+            !a.hasStarted(now)
+        ? a.startsAt
+        : null;
+    if (at == _timerFor && at != null) return;
+    _startTimer?.cancel();
+    _timerFor = at;
+    // Forgotten when it fires: a timer may run a fraction early.
+    _startTimer = at == null
+        ? null
+        : Timer(at.difference(now), () => setState(() => _timerFor = null));
+  }
+
   bool _busy = false;
   bool _showCancelHint = false;
 
-  /// The last action failed; shown in the sheet, a SnackBar is drawn under it.
-  bool _failed = false;
+  /// Why the last action failed; shown in the sheet, a SnackBar is drawn
+  /// under it.
+  String? _error;
 
   Appointment? _current(List<Appointment>? list) {
     if (list == null) return widget.appointment;
@@ -82,31 +128,63 @@ class _AppointmentDetailSheetState
     if (_busy) return false;
     setState(() {
       _busy = true;
-      _failed = false;
+      _error = null;
     });
     final l10n = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
-    final ok = await ref
+    final e = await ref
         .read(appointmentsProvider(widget.range).notifier)
         .changeStatus(widget.appointment.id, status);
-    if (!mounted) return ok;
+    if (mounted) _settle(e, l10n, messenger);
+    return e == null;
+  }
+
+  void _settle(
+      ApiError? e, AppLocalizations l10n, ScaffoldMessengerState messenger) {
+    final text = e == null ? null : apiErrorText(l10n, e.messageKey);
     setState(() {
       _busy = false;
-      _failed = !ok;
+      _error = text;
     });
     // The reload dropped the appointment: the sheet closes, so the page shows it.
-    if (!ok &&
+    if (text != null &&
         _current(ref.read(appointmentsProvider(widget.range)).valueOrNull) ==
             null) {
-      messenger.showSnackBar(SnackBar(content: Text(l10n.error_generic)));
+      messenger.showSnackBar(SnackBar(content: Text(text)));
     }
-    return ok;
+  }
+
+  /// The price sheet is open: two taps in one frame open one.
+  bool _pricing = false;
+
+  /// «Tamamlandı» asks for the price first; a completed appointment's price row
+  /// corrects it (FB-13a, D-212, D-213).
+  Future<void> _openPrice(Appointment a, {required bool complete}) async {
+    if (_busy || _pricing) return;
+    _pricing = true;
+    setState(() => _error = null);
+    final l10n = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final conflict = await showPriceSheet(context,
+        appointment: a, range: widget.range, complete: complete);
+    _pricing = false;
+    if (!mounted || conflict == null) return;
+    setState(() => _busy = true);
+    // Changed on another device: reload, then say why.
+    invalidateAppointmentData(ref.invalidate);
+    try {
+      await ref.read(appointmentsProvider(widget.range).future);
+    } catch (_) {
+      // The error below is shown anyway.
+    }
+    if (mounted) _settle(conflict, l10n, messenger);
   }
 
   Future<void> _confirmCancel(Appointment a) async {
     final l10n = AppLocalizations.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
+      barrierLabel: AppLocalizations.of(context).close,
       builder: (_) => ConfirmDialog(
         title: l10n.appt_cancel_confirm,
         body: l10n.appt_cancel_body,
@@ -122,15 +200,19 @@ class _AppointmentDetailSheetState
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final labels = CalendarLabels(l10n);
-    final now = widget.clock ?? DateTime.now();
+    final now = widget.clock ?? clock.now();
 
     final list = ref.watch(appointmentsProvider(widget.range)).valueOrNull;
     final a = _current(list);
-    // If the appointment vanished (e.g. reload after a conflict), close.
+    _armStartTimer(a, now);
+    // If the appointment vanished (e.g. reload after a conflict), close. Not
+    // while a form is on top: maybePop would close that one instead.
     if (a == null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) Navigator.of(context).maybePop();
-      });
+      if (ModalRoute.isCurrentOf(context) != false) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) Navigator.of(context).maybePop();
+        });
+      }
       return const SizedBox.shrink();
     }
 
@@ -165,7 +247,9 @@ class _AppointmentDetailSheetState
                   appointment: a,
                   layout: ContactActionsLayout.row,
                   onResult: (ok) {
-                    if (mounted) setState(() => _failed = !ok);
+                    if (mounted) {
+                      setState(() => _error = ok ? null : l10n.error_generic);
+                    }
                   },
                 ),
               ],
@@ -187,19 +271,37 @@ class _AppointmentDetailSheetState
                 label: l10n.appt_row_duration,
                 value: formatDuration(l10n, a.durationMinutes),
               ),
-              _Row(label: l10n.appt_row_price, value: formatMoney(a.priceAmount)),
+              if (a.status == AppointmentStatus.completed)
+                _EditRow(
+                  label: l10n.appt_row_price,
+                  value: formatMoney(a.priceAmount),
+                  action: l10n.appt_change_price,
+                  onTap:
+                      _busy ? null : () => _openPrice(a, complete: false),
+                )
+              else
+                _Row(
+                    label: l10n.appt_row_price,
+                    value: formatMoney(a.priceAmount)),
               if (a.notes != null && a.notes!.isNotEmpty)
                 _Row(label: l10n.appt_row_note, value: a.notes!),
-              if (_showCancelHint && a.isOnline) ...[
+              // Without a client there is nobody to tell.
+              if (_showCancelHint && a.isOnline && a.clientName != null) ...[
                 const SizedBox(height: 16),
                 _CancelOnlineHint(phone: a.clientPhone),
               ],
-              const SizedBox(height: 20),
+              if (a.status == AppointmentStatus.scheduled &&
+                  !a.hasStarted(now)) ...[
+                const SizedBox(height: AppSpace.s4),
+                const _NotStartedHint(),
+                const SizedBox(height: AppSpace.s3),
+              ] else
+                const SizedBox(height: 20),
               _Actions(
                 appointment: a,
                 now: now,
                 busy: _busy,
-                onComplete: () => _change(AppointmentStatus.completed),
+                onComplete: () => _openPrice(a, complete: true),
                 onNoShow: () => _change(AppointmentStatus.noShow),
                 onBackToScheduled: () => _change(AppointmentStatus.scheduled),
                 onCancel: () => _confirmCancel(a),
@@ -209,7 +311,7 @@ class _AppointmentDetailSheetState
         ),
         ),
         // Outside the scroll view: visible at any scroll position.
-        if (_failed) FieldError(l10n.error_generic),
+        if (_error != null) FieldError(_error!),
         ]),
       ),
     );
@@ -222,6 +324,7 @@ class _Head extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final name = appointment.clientName;
     final hasPhone =
         appointment.clientPhone != null && appointment.clientPhone!.isNotEmpty;
     return Row(
@@ -235,10 +338,13 @@ class _Head extends StatelessWidget {
             color: context.tokens.bgSurfaceRaised,
             border: Border.all(color: context.surfaceBorder),
           ),
-          child: Text(
-            appointment.initials,
-            style: AppTextStyles.statValue()
-                .copyWith(color: context.tokens.textPrimary),
+          child: ExcludeSemantics(
+            excluding: name == null, // «?» says nothing
+            child: Text(
+              appointment.initials,
+              style: AppTextStyles.statValue()
+                  .copyWith(color: context.tokens.textPrimary),
+            ),
           ),
         ),
         const SizedBox(width: 12),
@@ -247,15 +353,17 @@ class _Head extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                appointment.clientName,
+                name ?? AppLocalizations.of(context).client_deleted,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: AppTextStyles.titleSm()
-                    .copyWith(color: context.textPrimary),
+                style: AppTextStyles.titleSm().copyWith(
+                    color: name == null
+                        ? context.textSecondary
+                        : context.textPrimary),
               ),
               if (hasPhone)
                 Text(
-                  appointment.clientPhone!,
+                  formatClientPhone(appointment.clientPhone!),
                   style: AppTextStyles.bodySm()
                       .copyWith(color: context.textSecondary),
                 ),
@@ -298,7 +406,10 @@ class _Pills extends StatelessWidget {
 class _Row extends StatelessWidget {
   final String label;
   final String value;
-  const _Row({required this.label, required this.value});
+
+  /// After the value, e.g. the pencil of an editable row.
+  final Widget? trailing;
+  const _Row({required this.label, required this.value, this.trailing});
 
   @override
   Widget build(BuildContext context) {
@@ -323,8 +434,72 @@ class _Row extends StatelessWidget {
                   AppTextStyles.labelLg().copyWith(color: context.textPrimary),
             ),
           ),
+          if (trailing != null) ...[
+            const SizedBox(width: AppSpace.s2),
+            trailing!,
+          ],
         ],
       ),
+    );
+  }
+}
+
+/// A [_Row] that is one button as a whole, with a pencil. null [onTap]: busy.
+class _EditRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final String action;
+  final VoidCallback? onTap;
+  const _EditRow({
+    required this.label,
+    required this.value,
+    required this.action,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      enabled: onTap != null,
+      excludeSemantics: true,
+      label: '$label: $value. $action',
+      onTap: onTap,
+      child: InkWell(
+        onTap: onTap,
+        child: _Row(
+          label: label,
+          value: value,
+          trailing: Opacity(
+            opacity: onTap == null ? 0.6 : 1,
+            child: Icon(LucideIcons.pencil,
+                size: AppSize.iconSm, color: context.tokens.textAccent),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Why «Tamamlandı» and «Gəlmədi» are not here yet (AUD-08).
+class _NotStartedHint extends StatelessWidget {
+  const _NotStartedHint();
+
+  @override
+  Widget build(BuildContext context) {
+    final color = context.textSecondary;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Icon(LucideIcons.clock, size: AppSize.iconSm, color: color),
+        const SizedBox(width: AppSpace.s2),
+        Expanded(
+          child: Text(
+            AppLocalizations.of(context).appt_not_started_hint,
+            style: AppTextStyles.bodySm().copyWith(color: color),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -404,90 +579,90 @@ class _Actions extends StatelessWidget {
         return Column(
           children: [
             if (started) ...[
-              Row(
-                children: [
-                  Expanded(
-                    child: _Btn.fill(
-                      icon: LucideIcons.check,
-                      label: l10n.appt_complete,
-                      bg: AppColors.statusFillSuccess,
-                      onTap: busy ? null : onComplete,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _Btn.secondary(
-                      label: l10n.appt_no_show,
-                      onTap: busy ? null : onNoShow,
-                    ),
-                  ),
-                ],
+              _Pair(
+                _Btn.fill(
+                  icon: LucideIcons.check,
+                  label: l10n.appt_complete,
+                  bg: AppColors.statusFillSuccess,
+                  onTap: busy ? null : onComplete,
+                ),
+                _Btn.secondary(
+                  label: l10n.appt_no_show,
+                  onTap: busy ? null : onNoShow,
+                ),
               ),
               const SizedBox(height: 8),
             ],
-            Row(
-              children: [
-                Expanded(
-                  child: _Btn.secondary(
-                    icon: LucideIcons.pencil,
-                    label: l10n.appt_edit,
-                    // UI-26: edit only while scheduled (rule 3).
-                    onTap: busy
-                        ? null
-                        : () => showAppointmentForm(context, appointment: appointment),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: _Btn.outline(
-                    label: l10n.appt_cancel,
-                    color: context.statusError,
-                    onTap: busy ? null : onCancel,
-                  ),
-                ),
-              ],
+            _Pair(
+              _Btn.secondary(
+                icon: LucideIcons.pencil,
+                label: l10n.appt_edit,
+                // UI-26: edit only while scheduled (rule 3).
+                onTap: busy
+                    ? null
+                    : () => showAppointmentForm(context, appointment: appointment),
+              ),
+              _Btn.outline(
+                label: l10n.appt_cancel,
+                color: context.statusError,
+                onTap: busy ? null : onCancel,
+              ),
             ),
           ],
         );
       case AppointmentStatus.completed:
-        return Row(
-          children: [
-            Expanded(
-              child: _Btn.secondary(
-                label: l10n.appt_back_to_scheduled,
-                onTap: busy ? null : onBackToScheduled,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _Btn.secondary(
-                label: l10n.appt_no_show,
-                onTap: busy ? null : onNoShow,
-              ),
-            ),
-          ],
+        return _Pair(
+          _Btn.secondary(
+            label: l10n.appt_back_to_scheduled,
+            onTap: busy ? null : onBackToScheduled,
+          ),
+          _Btn.secondary(
+            label: l10n.appt_no_show,
+            onTap: busy ? null : onNoShow,
+          ),
         );
       case AppointmentStatus.noShow:
-        return Row(
-          children: [
-            Expanded(
-              child: _Btn.secondary(
-                label: l10n.appt_back_to_scheduled,
-                onTap: busy ? null : onBackToScheduled,
-              ),
-            ),
-            const SizedBox(width: 8),
-            Expanded(
-              child: _Btn.secondary(
-                label: l10n.appt_complete,
-                onTap: busy ? null : onComplete,
-              ),
-            ),
-          ],
+        return _Pair(
+          _Btn.secondary(
+            label: l10n.appt_back_to_scheduled,
+            onTap: busy ? null : onBackToScheduled,
+          ),
+          _Btn.secondary(
+            label: l10n.appt_complete,
+            onTap: busy ? null : onComplete,
+          ),
         );
       case AppointmentStatus.cancelled:
         return const SizedBox.shrink();
     }
+  }
+}
+
+/// Two buttons in halves; if either label does not fit its half on one line,
+/// one under the other at full width.
+class _Pair extends StatelessWidget {
+  final _Btn first;
+  final _Btn second;
+  const _Pair(this.first, this.second);
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        final half = (box.maxWidth - AppSpace.s2) / 2;
+        if (first.width(context) <= half && second.width(context) <= half) {
+          return Row(children: [
+            Expanded(child: first),
+            const SizedBox(width: AppSpace.s2),
+            Expanded(child: second),
+          ]);
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [first, const SizedBox(height: AppSpace.s2), second],
+        );
+      },
+    );
   }
 }
 
@@ -532,6 +707,24 @@ class _Btn extends StatelessWidget {
   }) =>
       _Btn._(kind: _BtnKind.outline, label: label, color: color, onTap: onTap);
 
+  /// Width of the button with its label on one line: text, icon, padding and
+  /// the 1 px border on both sides.
+  double width(BuildContext context) {
+    var style =
+        DefaultTextStyle.of(context).style.merge(AppTextStyles.buttonLabel());
+    if (MediaQuery.boldTextOf(context)) {
+      style = style.copyWith(fontWeight: FontWeight.bold);
+    }
+    final painter = TextPainter(
+      text: TextSpan(text: label, style: style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final text = painter.width;
+    painter.dispose();
+    return text + (icon == null ? 0 : 16 + 6) + 2 * AppSpace.s2 + 2;
+  }
+
   @override
   Widget build(BuildContext context) {
     final Color fg;
@@ -558,7 +751,7 @@ class _Btn extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Container(
-          height: 44,
+          constraints: const BoxConstraints(minHeight: 44),
           alignment: Alignment.center,
           decoration: BoxDecoration(
             color: background,
@@ -566,7 +759,7 @@ class _Btn extends StatelessWidget {
             border: border,
           ),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 8),
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
               mainAxisSize: MainAxisSize.min,
@@ -578,8 +771,7 @@ class _Btn extends StatelessWidget {
                 Flexible(
                   child: Text(
                     label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
                     style: AppTextStyles.buttonLabel().copyWith(color: fg),
                   ),
                 ),

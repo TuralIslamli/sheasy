@@ -508,6 +508,12 @@ class AccountDeletionTest extends AuthIntegrationTest {
                 appointment, business, client, service);
         jdbc.update("INSERT INTO online_bookings (appointment_id, business_id, client_phone_hash, locale, consent_accepted_at, "
                 + "privacy_policy_version) VALUES (?, ?, repeat('a', 64), 'az', now(), '2026-12-01')", appointment, business);
+        // CLIENT-02 S21: an online appointment whose client was deleted.
+        UUID withoutClient = UUID.randomUUID();
+        jdbc.update("INSERT INTO appointments (id, business_id, service_name, duration_minutes, starts_at, ends_at, source) "
+                + "VALUES (?, ?, 'Manicure', 30, '2026-11-01T10:00:00Z', '2026-11-01T10:30:00Z', 'online')", withoutClient, business);
+        jdbc.update("INSERT INTO online_bookings (appointment_id, business_id, locale, consent_accepted_at, privacy_policy_version) "
+                + "VALUES (?, ?, 'az', now(), '2026-12-01')", withoutClient, business);
         jdbc.update("INSERT INTO business_entitlements (business_id, feature_key, source) VALUES (?, 'seats', 'grant')", business);
         jdbc.update("INSERT INTO domain_events (id, business_id, actor_user_id, event_type) VALUES (?, ?, ?, 'onboarding.completed')",
                 UUID.randomUUID(), business, a.id());

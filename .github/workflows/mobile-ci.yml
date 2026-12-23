@@ -100,8 +100,29 @@ jobs:
       - run: flutter pub get --enforce-lockfile
       - run: flutter gen-l10n
       - run: dart run build_runner build --delete-conflicting-outputs
+      # CI-06: Maven Central rate-limits (429) the runners, so Gradle downloads are cached.
+      - name: Restore Gradle downloads
+        id: gradle-cache
+        uses: actions/cache/restore@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: gradle-android-${{ hashFiles('apps/mobile/android/**/*.gradle.kts', 'apps/mobile/android/gradle.properties', 'apps/mobile/android/gradle/wrapper/gradle-wrapper.properties', 'apps/mobile/pubspec.lock') }}
+          restore-keys: |
+            gradle-android-${{ hashFiles('apps/mobile/android/**/*.gradle.kts', 'apps/mobile/android/gradle.properties', 'apps/mobile/android/gradle/wrapper/gradle-wrapper.properties', 'apps/mobile/pubspec.lock') }}-partial-
+            gradle-android-
       - run: flutter build apk --release
       - run: flutter build apk --debug
+      # Also after a failed build, under a «-partial-» key: the next run continues from there instead of from zero.
+      - name: Save Gradle downloads
+        if: ${{ !cancelled() && steps.gradle-cache.outputs.cache-primary-key != '' && steps.gradle-cache.outputs.cache-hit != 'true' }}
+        uses: actions/cache/save@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper/dists
+          key: ${{ steps.gradle-cache.outputs.cache-primary-key }}${{ job.status == 'failure' && format('-partial-{0}-{1}', github.run_id, github.run_attempt) || '' }}
       # MOB-11: gradlew and gradle-wrapper.jar are not in git (Flutter generates them
       # during the build), so the wrapper is validated after the build, not on checkout.
       - name: Gradle wrapper checksum (official Gradle release)

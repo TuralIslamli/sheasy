@@ -200,7 +200,7 @@ void main() {
       final (fake, other) = await gap(t);
       for (final f in [
         find.text('Pedikür'),
-        find.text('+ Başqa xidmət'),
+        find.text('Başqa xidmət'),
         find.text('Tarix'),
         find.text('Vaxt'),
         find.text('Müddət'),
@@ -287,7 +287,7 @@ void main() {
     final fake = FakeBackend((o) async {
       if (o.uri.queryParameters['query'] != '501112233') return inner.handler(o);
       await byPhone.future;
-      return (200, {'items': <Object>[]});
+      return (200, form.clientPage(const []));
     });
     await form.pumpEdit(t, fake, overrides: [
       contactPickerProvider.overrideWithValue(() async =>
@@ -336,11 +336,9 @@ void main() {
         await byPhone.future;
         return (
           200,
-          {
-            'items': [
-              {'id': 'c9', 'name': 'Aysel', 'phoneNumber': '+994501112233'}
-            ]
-          }
+          form.clientPage([
+            {'id': 'c9', 'name': 'Aysel', 'phoneNumber': '+994501112233'}
+            ])
         );
       }
       return inner.handler(o);
@@ -376,11 +374,9 @@ void main() {
         await byPhone.future;
         return (
           200,
-          {
-            'items': [
-              {'id': 'c9', 'name': 'Aysel', 'phoneNumber': '+994501112233'}
-            ]
-          }
+          form.clientPage([
+            {'id': 'c9', 'name': 'Aysel', 'phoneNumber': '+994501112233'}
+            ])
         );
       });
       await form.pumpForm(t, fake, overrides: [

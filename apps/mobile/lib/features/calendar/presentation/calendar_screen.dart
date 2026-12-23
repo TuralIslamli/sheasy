@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
-import 'package:sheasy/core/navigation/sheasy_fab.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
@@ -64,6 +63,34 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
   bool _isMonthView = false;
   CalendarFilter _filter = CalendarFilter.all;
 
+  /// Ranges whose «retry» is running.
+  final _retrying = <DateRange>{};
+
+  /// What the day and its hours are drawn from, besides the appointments.
+  static final List<
+      (ProviderBase<AsyncValue<Object?>>, Refreshable<Future<Object?>>)
+      > _scheduleParts = [
+    (daysOffProvider, daysOffProvider.future),
+    (specialDaysProvider, specialDaysProvider.future),
+    (workingHoursProvider, workingHoursProvider.future),
+  ];
+
+  /// Reloads what failed: the appointments, the parts of the schedule, or both
+  /// (TECH-89).
+  Future<void> _retry(DateRange range) async {
+    if (_retrying.contains(range)) return;
+    final appointments = appointmentsProvider(range);
+    final failed = ref.read(appointments).hasError;
+    setState(() => _retrying.add(range));
+    await Future.wait([
+      if (failed) ref.read(appointments.notifier).refresh(),
+      for (final (part, future) in _scheduleParts)
+        if (ref.read(part).hasError && !ref.read(part).isLoading)
+          ref.refresh(future).then<void>((_) {}, onError: (_) {}),
+    ]);
+    if (mounted) setState(() => _retrying.remove(range));
+  }
+
   @override
   void initState() {
     super.initState();
@@ -96,6 +123,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
       if (_selectedDay == _today) _selectedDay = today;
       _today = today;
     });
+    ref.read(calendarFocusDayProvider.notifier).state = _selectedDay;
     return range != _range;
   }
 
@@ -123,6 +151,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
 
   void _selectDay(DateTime day) {
     setState(() => _selectedDay = day);
+    ref.read(calendarFocusDayProvider.notifier).state = day;
   }
 
   void _toggleView() {
@@ -162,18 +191,18 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
         : async.valueOrNull ?? [...?cached?.values.expand((day) => day)];
     bool isLoaded(DateTime d) =>
         !tooLarge && (async.hasValue || (cached?.containsKey(d) ?? false));
-    // UI-31 rule 7: days off cached for the session; a failed load just
-    // shows no markers.
+    // Days off are cached for the session. A failed load keeps the marks it
+    // has and says they may be old (TECH-89 rule 13).
     final daysOff = ref.watch(daysOffProvider).valueOrNull ?? const <DayOff>[];
+    final scheduleFailed =
+        _scheduleParts.map((p) => ref.watch(p.$1).hasError).contains(true);
+    ref.listen(appointmentsTickProvider, (_, __) =>
+        ref.read(appointmentsProvider(_range).notifier).refreshQuietly());
     onBackOnline(ref, () {
       final p = appointmentsProvider(_range);
       if (ref.read(p).hasError) ref.invalidate(p);
-      if (ref.read(daysOffProvider).hasError) ref.invalidate(daysOffProvider);
-      if (ref.read(specialDaysProvider).hasError) {
-        ref.invalidate(specialDaysProvider);
-      }
-      if (ref.read(workingHoursProvider).hasError) {
-        ref.invalidate(workingHoursProvider);
+      for (final (part, _) in _scheduleParts) {
+        if (ref.read(part).hasError) ref.invalidate(part);
       }
     });
     bool isDayOff(DateTime d) =>
@@ -196,8 +225,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
         child: _CalendarBody(
           all: isLoaded(_selectedDay) ? all : null,
           error: async.error,
-          onRetry: () =>
-              ref.read(appointmentsProvider(range).notifier).refresh(),
+          scheduleFailed: scheduleFailed,
+          retrying: _retrying.contains(range),
+          onRetry: () => _retry(range),
           dots: _dots(all ?? const []),
           selectedDay: _selectedDay,
           today: _today,
@@ -213,13 +243,14 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
           isDayOff: isDayOff,
           isSpecial: special.contains,
           // FB-10 rule 35: the API does not tell past special days.
-          schedule: _selectedDay.isBefore(_today) ? null : schedule,
+          schedule: scheduleFailed || _selectedDay.isBefore(_today)
+              ? null
+              : schedule,
           // Beyond the horizon of the API the save would always be refused.
           onChangeHours: _selectedDay.isAfter(addDays(_today, 365))
               ? null
               : () => showSpecialDayEditor(context, ref, _selectedDay),
           isFailed: (d) => async.hasError && !isLoaded(d),
-          onAdd: () => openAddAppointmentSheet(context, day: _selectedDay),
           onOpen: (a) => showAppointmentDetail(
             context,
             appointment: a,
@@ -240,6 +271,8 @@ bool _tooLarge(Object? e) =>
 class _CalendarBody extends StatelessWidget {
   final List<Appointment>? all;
   final Object? error;
+  final bool scheduleFailed;
+  final bool retrying;
   final VoidCallback onRetry;
   final Map<DateTime, int> dots;
   final DateTime selectedDay;
@@ -253,7 +286,6 @@ class _CalendarBody extends StatelessWidget {
   final VoidCallback onPrevMonth;
   final VoidCallback onNextMonth;
   final ValueChanged<CalendarFilter> onFilterChanged;
-  final VoidCallback onAdd;
   final ValueChanged<Appointment> onOpen;
   final bool Function(DateTime day) isDayOff;
   final bool Function(DateTime day) isSpecial;
@@ -266,6 +298,8 @@ class _CalendarBody extends StatelessWidget {
   const _CalendarBody({
     required this.all,
     required this.error,
+    required this.scheduleFailed,
+    required this.retrying,
     required this.onRetry,
     required this.dots,
     required this.selectedDay,
@@ -279,7 +313,6 @@ class _CalendarBody extends StatelessWidget {
     required this.onPrevMonth,
     required this.onNextMonth,
     required this.onFilterChanged,
-    required this.onAdd,
     required this.onOpen,
     required this.isDayOff,
     required this.isSpecial,
@@ -323,12 +356,12 @@ class _CalendarBody extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         if (all == null)
-          error == null
+          error == null || retrying
               ? const _DaySkeleton()
               : _CalendarError(error: error, onRetry: onRetry)
         else ...[
-          if (error != null) ...[
-            StaleNotice(onRetry: onRetry),
+          if (error != null || scheduleFailed) ...[
+            StaleNotice(onRetry: retrying ? null : onRetry),
             const SizedBox(height: 12),
           ],
           DaySummary(
@@ -339,7 +372,6 @@ class _CalendarBody extends StatelessWidget {
                 .where((a) => a.status != AppointmentStatus.cancelled)
                 .length,
             sumLabel: sumLabel,
-            onAddTap: onAdd,
           ),
           if (schedule != null) ...[
             const SizedBox(height: 12),
@@ -349,10 +381,16 @@ class _CalendarBody extends StatelessWidget {
           StatusTabs(current: filter, onChanged: onFilterChanged),
           const SizedBox(height: 12),
           if (dayAppointments.isEmpty)
-            const CalendarEmptyState()
+            // «Tap +» only when the list would show every appointment.
+            CalendarEmptyState(showHint: filter == CalendarFilter.all)
           else
             for (final a in dayAppointments) ...[
-              AppointmentCard(appointment: a, onTap: () => onOpen(a)),
+              AppointmentCard(
+                // A new one above does not move the screen reader's focus.
+                key: ValueKey(a.id),
+                appointment: a,
+                onTap: () => onOpen(a),
+              ),
               if (a != dayAppointments.last) const SizedBox(height: 12),
             ],
         ],

@@ -40,6 +40,7 @@ public class DomainEventPublisher {
             entry("day_off.created", Map.of("days", PropertyRule.INTEGER)),
             entry("special_day.saved", Map.of("breaks", PropertyRule.INTEGER)),
             entry("service.created", Map.of("durationMinutes", PropertyRule.INTEGER, "priceAmount", PropertyRule.MONEY)),
+            entry("client.deleted", Map.of()),
             entry("appointment.created", Map.of("source", PropertyRule.oneOf("manual"), "durationMinutes", PropertyRule.INTEGER)),
             entry("appointment.status_changed", Map.of("from", PropertyRule.STATUS, "to", PropertyRule.STATUS,
                     "source", PropertyRule.oneOf("manual", "online"))),

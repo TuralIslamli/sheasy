@@ -11,7 +11,9 @@ Status: draft for approval (Nigar) · Author: Aleksandra · 29.11.2026, quick ac
 2. «Bu gün»: two tiles «Qeydlər» (count of today's non-cancelled appointments) and «Məbləğ» (sum ₼ of `priceAmount` of today's appointments with status «Tamamlandı» only, Asia/Baku date; money appears after the appointment is completed, not when it is created — D-142, Tural 22.12.2026). The Calendar day total uses the same rule (D-143). The Figma tiles «Maliyyə / Müştərilər» are replaced. Wallet plate = `status.successSubtle` as in Figma.
 3. Appointment cards: initials avatar (no photos in R1), name, service, time (`text.accent`), pill «Online» (globe icon) when `source=online`. The ⋮ menu is removed: the whole card opens the detail. This fixes R-21 (17 pt target).
 4. Bottom nav R1: Əsas · Təqvim · SHEASY · **Müştərilər** (users icon) · Ayarlar (D-41). The label shows only on the active tab (as in code; 💡 P-6 suggests showing all labels).
-5. Banner «Online qeyd linkinizi paylaşın» (`bg.accentSubtle` card, CTA «Paylaş» → Online qeyd, «Sonra» hides it for the session). It shows until the first online booking arrives. Updated 2026-12-23 (D-196, TECH-69 M-6): when `bookingReadiness.ready = false` the card asks to turn the page on — title «Online qeydi aktivləşdirin» (`ob_readiness_title`), CTA «Aktiv et» / «Включить» / «Turn on» (`home_activate_cta`) → Online qeyd with its checklist; body and «Sonra» as above. Back from Online qeyd opened from the card → Home reads `GET /v1/me` once and the card follows the new readiness. Without a master name the greeting has no trailing comma, there is no name line and the avatar circle shows a person icon (`user`, 20 pt). UI-28 marks it ⚠️; I recommend keeping it, because it drives the R1 success signal.
+5. Banner «Online qeyd linkinizi paylaşın» (`bg.accentSubtle` card, CTA «Paylaş» → Online qeyd, «Sonra» hides it for the session). It shows until the first online booking arrives. Updated 2026-12-23 (D-196, TECH-69 M-6): when `bookingReadiness.ready = false` the card asks to turn the page on — title «Online qeydi aktivləşdirin» (`ob_readiness_title`), CTA «Aktiv et» / «Включить» / «Turn on» (`home_activate_cta`) → Online qeyd with its checklist; body and «Sonra» as above. TECH-102 (D-226): when the only entry in `missing` is `booking_disabled`, the card is not shown: the master switched bookings off on purpose. Back from Online qeyd opened from the card → Home reads `GET /v1/me` once and the card follows the new readiness. Without a master name the greeting has no trailing comma, there is no name line and the avatar circle shows a person icon (`user`, 20 pt). UI-28 marks it ⚠️; I recommend keeping it, because it drives the R1 success signal.
+
+6. Block «Bağlanmamış qeydlər» (FB-13b, D-144, D-145, D-227: variant A «List»): one card above «Bu gün», shown only when there are appointments that ended within the last 30 days and are still «Gözlənilir». Up to 3 rows (client; service · price; date, time) with «Tamamlandı» and «⋯»; more than three → «Hamısı ({n})» opens the full list. Rules 13–20 and 26–30, texts and states: `specs/tasks/FB-13-unclosed-appointments-and-completed-price.md`.
 
 ## Quick actions on appointment cards (UI-32, D-60, D-102)
 
@@ -32,7 +34,7 @@ Applies to every appointment card: Home «Gözləyən qeydlər» and the Calenda
 
 ## States
 
-data · new master (banner + empty) · empty day («Bu gün qeyd yoxdur», «SHEASY düyməsi ilə qeyd əlavə edin.») · loading (skeleton tiles + cards) · foreground push banner (UI-29; tap → appointment detail). Greeting without a name: «Sabahınız xeyir!» (D-20).
+data · new master (banner + empty) · empty day («Bu gün qeyd yoxdur», ««+» düyməsi ilə qeyd əlavə edin.») · loading (skeleton tiles + cards) · foreground push banner (UI-29; tap → appointment detail). Greeting without a name: «Sabahınız xeyir!» (D-20).
 
 ## New texts
 
@@ -40,8 +42,8 @@ data · new master (banner + empty) · empty day («Bu gün qeyd yoxdur», «SHE
 |---|---|---|---|
 | `home_tile_count` / `home_tile_sum` | Qeydlər / Məbləğ | Записи / Сумма | Appointments / Amount |
 | `home_share_title` | Online qeyd linkinizi paylaşın | Поделитесь ссылкой онлайн-записи | Share your booking link |
-| `home_share_body` | Müştərilər linklə özləri qeyd olunsun — siz bildiriş alacaqsınız. | Пусть клиенты записываются сами по ссылке — вы получите уведомление. | Let clients book themselves via the link — you'll get a notification. |
-| `home_empty_hint` | SHEASY düyməsi ilə qeyd əlavə edin. | Добавьте запись кнопкой SHEASY. | Add one with the SHEASY button. |
+| `home_share_body` (TECH-84) | Müştərilər linklə özləri qeyd olunsun — qeydlər təqviminizdə görünəcək. | Пусть клиенты записываются сами по ссылке — записи появятся в вашем календаре. | Let clients book themselves via the link — bookings will appear in your calendar. |
+| `home_empty_hint` (TECH-84) | «+» düyməsi ilə qeyd əlavə edin. | Добавьте запись кнопкой «+». | Add one with the “+” button. |
 | `later` | Sonra | Позже | Later |
 | `appt_call` (release-1 §9) | Zəng et | Позвонить | Call |
 | `appt_message` (release-1 §9) | Mesaj | Написать | Message |

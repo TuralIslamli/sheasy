@@ -52,7 +52,7 @@ final dateScheduleProvider =
 });
 
 /// Conflicts in the default range, for the banner on «İş qrafiki».
-/// The banner is informational: a failed request just hides it.
+/// A failed request shows a notice with retry in its place (TECH-89).
 final scheduleConflictsProvider =
     FutureProvider.autoDispose<ScheduleConflicts>(
         (ref) => ref.watch(daysOffRepositoryProvider).conflicts());

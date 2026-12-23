@@ -100,9 +100,9 @@ class ScheduleConflict {
     required this.endsAt,
     required this.localDate,
     required this.serviceName,
-    required this.clientName,
     required this.reason,
     this.clientId,
+    this.clientName,
     this.clientPhone,
   });
 
@@ -112,23 +112,25 @@ class ScheduleConflict {
   final DateTime localDate;
   final String serviceName;
   final String? clientId;
-  final String clientName;
+
+  /// Null: the client was deleted (CLIENT-02).
+  final String? clientName;
   final String? clientPhone;
   final ConflictReason reason;
 
   factory ScheduleConflict.fromJson(Map<String, dynamic> j) {
-    final c = j['client'] as Map<String, dynamic>;
+    final c = j['client'] as Map<String, dynamic>?;
     return ScheduleConflict(
       appointmentId: j['appointmentId'] as String,
       startsAt: DateTime.parse(j['startsAt'] as String),
       endsAt: DateTime.parse(j['endsAt'] as String),
       localDate: parseYmd(j['localDate'] as String),
       serviceName: j['serviceName'] as String,
-      clientId: c['id'] as String?,
-      clientName: c['name'] as String,
-      clientPhone: (c['phoneNumber'] as String?)?.isEmpty ?? true
+      clientId: c?['id'] as String?,
+      clientName: c?['name'] as String?,
+      clientPhone: (c?['phoneNumber'] as String?)?.isEmpty ?? true
           ? null
-          : c['phoneNumber'] as String,
+          : c?['phoneNumber'] as String?,
       reason: ConflictReason.fromApi(j['reason'] as String),
     );
   }

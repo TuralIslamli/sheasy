@@ -4,7 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
-import 'package:sheasy/core/widgets/confirm_dialog.dart';
+import 'package:sheasy/core/widgets/delete_dialog.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/core/widgets/unsaved_dialog.dart';
@@ -28,6 +28,7 @@ Future<DayOffConflictRange?> showDayOffEditorSheet(
 }) =>
     showModalBottomSheet<DayOffConflictRange>(
       context: context,
+      barrierLabel: AppLocalizations.of(context).close,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: context.tokens.bgSurface,
@@ -130,7 +131,7 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
   }
 
   Future<void> _save() async {
-    if (_localError != null) return;
+    if (_busy || _localError != null) return; // two taps in one frame
     final repo = ref.read(daysOffRepositoryProvider);
     final old = widget.existing;
     final changes = <String, Object?>{
@@ -176,35 +177,30 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
   }
 
   Future<void> _delete() async {
+    if (_busy) return; // «Saxla» tapped in the same frame
     final l = AppLocalizations.of(context);
     final text = dayOffRangeText(
         CalendarLabels(l), widget.existing!.start, widget.existing!.end);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (_) => ConfirmDialog(
-        title: l.days_off_delete_confirm,
-        body: l.days_off_delete_body(text),
-        confirm: l.days_off_delete,
-      ),
+    final repo = ref.read(daysOffRepositoryProvider);
+    final done = await showDeleteDialog(
+      context,
+      title: l.days_off_delete_confirm,
+      body: l.days_off_delete_body(text),
+      confirm: l.days_off_delete,
+      delete: () async {
+        try {
+          await repo.delete(widget.existing!.id);
+        } catch (e) {
+          // M-19: an unreadable answer may mean it is deleted.
+          if (e is! ApiError && mounted) reloadDateExceptions(ref);
+          rethrow;
+        }
+      },
+      goneIsDone: true,
     );
-    if (ok != true || !mounted) return;
-    setState(() {
-      _busy = true;
-      _failure = null;
-    });
-    try {
-      await ref.read(daysOffRepositoryProvider).delete(widget.existing!.id);
-      reloadDateExceptions(ref);
-      if (mounted) Navigator.of(context).pop();
-    } catch (e) {
-      final error = e is ApiError ? e : const ApiError(ApiError.unknown);
-      if (!mounted || _handleGone(error)) return;
-      if (e is! ApiError) reloadDateExceptions(ref); // may be deleted
-      setState(() {
-        _busy = false;
-        _failure = error;
-      });
-    }
+    if (!done || !mounted) return;
+    reloadDateExceptions(ref);
+    Navigator.of(context).pop();
   }
 
   String _dayOffErrorText(AppLocalizations l, DayOffError e) => switch (e) {
@@ -259,8 +255,9 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
         const SizedBox(height: AppSpace.s2),
         Padding(
           padding: const EdgeInsets.only(left: AppSpace.s5, right: AppSpace.s3),
-          child: SizedBox(
-            height: 52,
+          child: ConstrainedBox(
+            // Grows with large text.
+            constraints: const BoxConstraints(minHeight: 52),
             child: Row(children: [
               Expanded(
                 child: Text(_editing ? l.edit : l.days_off_add,

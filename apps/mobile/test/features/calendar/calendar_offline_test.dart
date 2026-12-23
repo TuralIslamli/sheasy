@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/storage/secure_cache.dart';
 import 'package:sheasy/core/time/baku_time.dart';
@@ -182,6 +183,8 @@ void main() {
         of: find.byType(AppointmentDetailSheet),
         matching: find.text('Tamamlandı')));
     await tester.pumpAndSettle();
+    await tester.tap(find.byType(PrimaryButton)); // the price sheet
+    await tester.pumpAndSettle();
     expect(api.statusBodies(), hasLength(1));
     expect(find.byType(AppointmentDetailSheet), findsOneWidget);
     Navigator.of(tester.element(find.byType(AppointmentDetailSheet))).pop();
@@ -198,7 +201,7 @@ void main() {
     expect(number('28'), const Color(0xFF99A1AF));
     expect(number('18'), const Color(0xFFFF6467).withValues(alpha: 0.85));
     expect(tester.widget<DayCell>(cell('22')).isFailed, isFalse);
-    expect(find.bySemanticsLabel(RegExp('$failed\\s+28')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^28 aprel, .*$failed')), findsOneWidget);
     await tester.tap(cell('28'));
     await tester.pumpAndSettle();
     expect(find.text(failed), findsOneWidget);
