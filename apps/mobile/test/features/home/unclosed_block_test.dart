@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:clock/clock.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -230,7 +231,14 @@ final _toast = find.byType(SnackBar);
 Finder _said(String text) => find.descendant(of: _toast, matching: find.text(text));
 
 void main() {
-  setUpAll(initBakuTime);
+  setUpAll(() async {
+    initBakuTime();
+    // The message at the bottom is in the font of the system; the square test
+    // font in its place is wider than the phone.
+    await (FontLoader('Roboto')
+          ..addFont(rootBundle.load('assets/google_fonts/Inter-Regular.ttf')))
+        .load();
+  });
 
   group('what and where', () {
     _test('B1: one request; above «Bu gün»; the newest first', (t) async {
@@ -751,6 +759,11 @@ void main() {
               await _tap(t, _close('m0'));
               expect(find.text(l.undo), findsOneWidget);
               await check('message');
+              if (scale > 1) {
+                // Under the text, or a word of it does not fit on a line.
+                expect(t.getTopLeft(find.text(l.undo)).dy,
+                    greaterThan(t.getBottomLeft(find.descendant(of: _toast, matching: find.textContaining('Gülnarə'))).dy));
+              }
             }
             await t.pumpWidget(const SizedBox());
           }
