@@ -61,6 +61,7 @@
   "home_unclosed_title": "Незакрытые записи",
   "home_data_stale": "Данные могли устареть",
   "home_empty_title": "Сегодня записей нет",
+  "home_pending_empty": "Ожидающих записей нет",
   "home_empty_hint": "Добавьте запись кнопкой SHEASY.",
   "home_share_title": "Поделитесь ссылкой онлайн-записи",
   "home_share_body": "Пусть клиенты записываются сами по ссылке — вы получите уведомление.",
@@ -278,7 +279,7 @@
   "a11y_time_picker": "Выбор времени, шаг 15 минут",
   "wh_common_break": "Общий перерыв",
   "wh_common_break_none": "Не задан",
-  "wh_common_break_days": "{start} – {end} · {n, plural, one{# день} few{# дня} many{# дней} other{# дня}}",
+  "wh_common_break_days": "{start} – {end} · {n, plural, one{{n} день} few{{n} дня} many{{n} дней} other{{n} дня}}",
   "@wh_common_break_days": {"placeholders": {"start": {"type": "String"}, "end": {"type": "String"}, "n": {"type": "int"}}},
   "wh_common_break_no_days": "Сначала выберите рабочие дни",
   "wh_common_break_hint": "Добавится в выбранные рабочие дни. Потом каждый день можно изменить отдельно.",
@@ -335,6 +336,7 @@
   "err_client_name": "Имя: от 2 до 60 символов",
   "err_name_chars": "В имени есть невидимый символ. Сотрите и введите заново",
   "err_price_required": "Укажите цену",
+  "err_service_name_required": "Укажите название",
   "appt_notes_placeholder": "Напр.: выбор цвета, пожелание",
   "nav_clients": "Клиенты",
   "clients_title": "Клиенты",
@@ -436,5 +438,5 @@
   "a11y_prev_month": "Предыдущий месяц",
   "a11y_next_month": "Следующий месяц",
   "calendar_day_off": "Выходной",
-  "calendar_day_off_info": "Выходной — онлайн-запись закрыта. На этот день {count, plural, one{осталась # запись, она не отменена} few{осталось # записи, они не отменены} many{осталось # записей, они не отменены} other{осталось # записи, они не отменены}}."
+  "calendar_day_off_info": "Выходной — онлайн-запись закрыта. На этот день {count, plural, one{осталась {count} запись, она не отменена} few{осталось {count} записи, они не отменены} many{осталось {count} записей, они не отменены} other{осталось {count} записи, они не отменены}}."
 }

@@ -154,6 +154,33 @@ void main() {
     await drain(tester);
   });
 
+  testWidgets('TECH-80: price without a name says why «Saxla» is off',
+      (tester) async {
+    const why = 'Ad daxil edin';
+    await pumpServices(tester, ServicesApi([svc('a', 'Manikür', 45, '30.00')]));
+    await tester.tap(find.byIcon(LucideIcons.plus).first);
+    await settle(tester, 6);
+    expect(find.text(why), findsNothing);
+    await fill(tester, price: '30');
+    expect(find.text(why), findsOneWidget);
+    expect(saveEnabled(tester), isFalse);
+    await fill(tester, name: '   ');
+    expect(find.text(why), findsOneWidget);
+    await fill(tester, name: 'Masaj');
+    expect(find.text(why), findsNothing);
+    await drain(tester);
+  });
+
+  testWidgets('TECH-80: an erased name in the edit form is explained',
+      (tester) async {
+    await pumpServices(tester, ServicesApi([svc('a', 'Manikür', 45, '30.00')]));
+    await tapText(tester, 'Manikür');
+    await fill(tester, name: '');
+    expect(find.text('Ad daxil edin'), findsOneWidget);
+    expect(saveEnabled(tester), isFalse);
+    await drain(tester);
+  });
+
   testWidgets('a non-409 save error is shown above «Saxla»; the sheet stays',
       (tester) async {
     final fake = FakeBackend((o) async => o.method == 'GET'
