@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
@@ -6,8 +8,11 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/features/auth/domain/email_format.dart';
 import 'package:sheasy/features/auth/presentation/email_entry_screen.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
 
 import '../../core/api/fake_backend.dart';
+import '../../core/widgets/visual_check.dart';
+import '../phone_input.dart';
 import 'auth_harness.dart';
 
 const sendBtn = 'Kodu göndər';
@@ -18,6 +23,7 @@ const needName = '@ işarəsindən əvvəl adı yazın';
 const needDomain = '@ işarəsindən sonra domeni yazın, məsələn: gmail.com';
 const oneAt = 'Ünvanda yalnız bir @ ola bilər';
 const invalid = 'E\u2011poçt ünvanı düzgün deyil';
+const isExample = 'Bu ünvan nümunədir. Öz e\u2011poçtunuzu yazın';
 String badChar(String c) =>
     '«$c» simvolu ünvanda ola bilməz. Yalnız latın hərfləri, rəqəmlər və . _ - +';
 
@@ -35,14 +41,22 @@ final edgeCases = <(String, EmailIssueKind?, String)>[
   ('aynur@@gmail.com', EmailIssueKind.manyAt, oneAt),
   ('@gmail.com', EmailIssueKind.noName, needName),
   ('aynur@gmail..com', EmailIssueKind.invalid, invalid),
+  // TECH-119: only the whole address of the example.
+  ('tural@sheasy.az', EmailIssueKind.example, isExample),
+  ('Tural@Sheasy.AZ', EmailIssueKind.example, isExample),
+  (' tural@sheasy.az ', EmailIssueKind.example, isExample),
+  ('tural@sheasy.az.com', null, example),
+  ('xtural@sheasy.az', null, example),
+  ('tural+1@sheasy.az', null, example),
 ];
 
 Future<void> pumpEmail(WidgetTester tester, FakeBackend fake,
-        {bool dark = true,
+        {String initial = '',
+        bool dark = true,
         Locale locale = const Locale('az'),
         Size size = const Size(390, 844)}) =>
     pumpAuth(tester, fake,
-        home: const EmailEntryScreen(initialEmail: ''),
+        home: EmailEntryScreen(initialEmail: initial),
         dark: dark,
         locale: locale,
         size: size);
@@ -129,8 +143,13 @@ void main() {
     });
   }
 
-  for (final how in ['tap on the disabled button', 'keyboard «Send»']) {
-    testWidgets('$how: focus, error look, haptic, no request', (tester) async {
+  for (final (how, input, reason) in [
+    ('tap on the disabled button', 'aynur', needAt),
+    ('keyboard «Send»', 'aynur', needAt),
+    ('tap on the disabled button', exampleEmail, isExample),
+    ('keyboard «Send»', exampleEmail, isExample),
+  ]) {
+    testWidgets('$how, «$input»: focus, error look, haptic, no request', (tester) async {
       final haptics = <Object?>[];
       tester.binding.defaultBinaryMessenger
           .setMockMethodCallHandler(SystemChannels.platform, (call) async {
@@ -143,7 +162,9 @@ void main() {
           .setMockMethodCallHandler(SystemChannels.platform, null));
       final fake = backend();
       await pumpEmail(tester, fake);
-      await type(tester, 'aynur');
+      await type(tester, input);
+      expectLook(tester, reason, error: false);
+      expect(enabled(tester), isFalse);
       if (how.startsWith('tap')) {
         // Leave the field first, so that the focus is taken back by the tap.
         FocusManager.instance.primaryFocus!.unfocus();
@@ -155,13 +176,97 @@ void main() {
       await settle(tester, 2);
 
       expect(field(tester).focusNode!.hasFocus, isTrue);
-      expectLook(tester, needAt, error: true);
+      expectLook(tester, reason, error: true);
       expect(haptics, ['HapticFeedbackType.selectionClick']);
       expect(fake.requests.where((r) => r.path == '/v1/auth/email/start'),
           isEmpty);
       await drain(tester);
     });
   }
+
+  for (final pasted in [true, false]) {
+    testWidgets('TECH-119 AC3: the example ${pasted ? 'pasted' : 'pre-filled'}',
+        (tester) async {
+      final fake = backend();
+      await pumpEmail(tester, fake, initial: pasted ? '' : exampleEmail);
+      if (pasted) await insertAt(tester, find.byType(TextField), exampleEmail);
+      expectLook(tester, isExample, error: false);
+      expect(enabled(tester), isFalse);
+      await tester.tap(find.text(sendBtn));
+      await settle(tester, 2);
+      expect(field(tester).focusNode!.hasFocus, isTrue);
+      expectLook(tester, isExample, error: true);
+      expect(fake.count('/v1/auth/email/start'), 0);
+      await drain(tester);
+    });
+  }
+
+  testWidgets('TECH-119 AC4: one more part of the domain → accepted',
+      (tester) async {
+    final fake = backend();
+    await pumpEmail(tester, fake);
+    await type(tester, exampleEmail);
+    expect(find.text(isExample), findsOneWidget);
+    await insertAt(tester, find.byType(TextField), '.com');
+    expect(find.text(isExample), findsNothing);
+    expect(enabled(tester), isTrue);
+    await tester.tap(find.text(sendBtn));
+    await settle(tester);
+    final sent =
+        fake.requests.where((r) => r.path == '/v1/auth/email/start').toList();
+    expect(sent, hasLength(1));
+    expect((sent.single.data as Map)['email'], 'tural@sheasy.az.com');
+    await drain(tester);
+  });
+
+  for (final lang in ['az', 'ru', 'en']) {
+    final l = lookupAppLocalizations(Locale(lang));
+
+    testWidgets('TECH-119 AC6: the hints show the constant, $lang',
+        (tester) async {
+      await pumpEmail(tester, backend(), locale: Locale(lang));
+      expect(field(tester).decoration!.hintText, exampleEmail);
+      expect(l.email_need_input(exampleEmail), endsWith(exampleEmail));
+      expect(find.text(l.email_need_input(exampleEmail)), findsOneWidget);
+      await type(tester, 'aynur@gmail.com');
+      expect(l.email_example(exampleEmail), endsWith(exampleEmail));
+      expect(find.text(l.email_example(exampleEmail)), findsOneWidget);
+      expect(File('lib/l10n/intl_$lang.arb').readAsStringSync(),
+          isNot(contains(exampleEmail)));
+      await drain(tester);
+    });
+
+    for (final dark in [false, true]) {
+      testWidgets('TECH-119 AC7: 320, text ×2, $lang, dark: $dark',
+          (tester) async {
+        useTextScale(tester, 2);
+        await pumpEmail(tester, backend(),
+            locale: Locale(lang), dark: dark, size: const Size(320, 568));
+        await loadInter(tester);
+        await type(tester, exampleEmail);
+        await tester.ensureVisible(find.text(l.email_is_example));
+        await settle(tester, 2);
+        expectNotCut(tester, find.byType(Scaffold));
+        expect(find.text(l.email_is_example).hitTestable(), findsOneWidget);
+        expect(find.byType(FilledButton).hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await drain(tester);
+      });
+    }
+  }
+
+  testWidgets('TECH-119 AC8: the reason is live and read with the button',
+      (tester) async {
+    final handle = tester.ensureSemantics();
+    await pumpEmail(tester, backend());
+    await type(tester, exampleEmail);
+    expect(tester.getSemantics(find.text(isExample)),
+        containsSemantics(label: isExample, isLiveRegion: true));
+    expect(tester.getSemantics(find.text(sendBtn)),
+        containsSemantics(label: sendBtn, hint: isExample, isEnabled: false));
+    handle.dispose();
+    await drain(tester);
+  });
 
   testWidgets('400 VALIDATION_ERROR on email → err_email_invalid at the field',
       (tester) async {

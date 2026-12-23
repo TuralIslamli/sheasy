@@ -18,6 +18,7 @@ import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/providers/locale_provider.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/time/baku_time.dart';
+import 'package:sheasy/features/auth/domain/email_format.dart';
 import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
 import 'package:sheasy/features/auth/presentation/widgets/email_maybe_changed_hint.dart';
@@ -1861,6 +1862,81 @@ void resendTests() {
       if (second) await enterCode(tester, '123456');
       return a;
     }
+
+    const changePath = '/v1/me/email/change';
+
+    testWidgets('TECH-119 AC5: the example is refused before any tap; other '
+        'wrong addresses after it', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final api = AccountApi();
+      await pumpAccount(tester, api, home: const EmailChangeScreen());
+      final field = find.byType(TextField);
+      for (final typed in [exampleEmail, 'Tural@Sheasy.AZ']) {
+        await tester.enterText(field, typed);
+        await tester.pump();
+        expect(tester.getSemantics(find.text(_l.email_is_example)),
+            containsSemantics(isLiveRegion: true)); // AC8
+        await tapText(tester, 'Kodu göndər');
+        expect(find.text(_l.email_is_example), findsOneWidget);
+        expect(find.text(_l.err_email_invalid), findsNothing);
+        expect(find.byType(Pinput), findsNothing);
+      }
+      await tester.enterText(field, '$exampleEmail.com');
+      await tester.pump();
+      expect(find.text(_l.email_is_example), findsNothing);
+      expect(find.text(_l.err_email_invalid), findsNothing);
+
+      await tester.enterText(field, 'aynur@gmail');
+      await tester.pump();
+      expect(find.text(_l.err_email_invalid), findsNothing);
+      await tapText(tester, 'Kodu göndər');
+      expect(find.text(_l.err_email_invalid), findsOneWidget);
+      expect(api.fake.count(changePath), 0);
+      semantics.dispose();
+      await drain(tester);
+    });
+
+    for (final locale in ['az', 'ru', 'en']) {
+      for (final dark in [false, true]) {
+        testWidgets('TECH-119 AC7: 320, text ×2, $locale, dark: $dark',
+            (tester) async {
+          useTextScale(tester, 2);
+          final l = lookupAppLocalizations(Locale(locale));
+          await pumpAccount(tester, AccountApi(),
+              home: const EmailChangeScreen(),
+              dark: dark,
+              locale: Locale(locale));
+          tester.view.physicalSize = const Size(320, 568);
+          await settle(tester);
+          await loadInter(tester);
+          await tester.enterText(find.byType(TextField), exampleEmail);
+          await settle(tester, 2);
+          expect(find.text(l.email_is_example), findsOneWidget);
+          await tester.ensureVisible(find.byType(FilledButton));
+          await settle(tester, 2);
+          expectNotCut(tester, find.byType(ListView));
+          expect(find.byType(FilledButton).hitTestable(), findsOneWidget);
+          expect(tester.takeException(), isNull);
+          await drain(tester);
+        });
+      }
+    }
+
+    testWidgets('TECH-119 AC9: the current address is the example: codes for '
+        'it are still sent', (tester) async {
+      final api = AccountApi();
+      api.me = {...api.me, 'email': exampleEmail};
+      await openStep(tester, api: api);
+      expect(api.fake.count(changePath), 1);
+      expect(find.text(_l.email_change_code_current(exampleEmail)),
+          findsOneWidget);
+      await drain(tester);
+
+      await _openCode(tester, api);
+      expect(api.fake.count(_codePath), 1);
+      expect(find.byType(Pinput), findsOneWidget);
+      await drain(tester);
+    });
 
     testWidgets('AC4: address step, two taps in one frame → one request',
         (tester) async {

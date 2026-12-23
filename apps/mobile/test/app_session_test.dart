@@ -18,6 +18,7 @@ import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/core/navigation/main_shell.dart';
 import 'package:sheasy/core/navigation/sheasy_fab.dart';
 import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
+import 'package:sheasy/features/auth/domain/email_format.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
 import 'package:hive/hive.dart';
 import 'package:pinput/pinput.dart';
@@ -132,6 +133,15 @@ void main() {
       await tester.pump(const Duration(milliseconds: 300));
       expect(ring().colors, colors);
     }
+    await _drain(tester);
+  });
+
+  testWidgets('TECH-119 AC9: a master signed in with the example address stays '
+      'signed in', (tester) async {
+    await _pumpApp(tester, _NoDiskCache(),
+        me: onboardedMe.copyWith(email: exampleEmail));
+    expect(find.byType(MainShell), findsOneWidget);
+    expect(find.byType(SignInScreen), findsNothing);
     await _drain(tester);
   });
 
@@ -393,6 +403,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       expect(header('Əli'), findsOneWidget);
       await _drain(tester);
+      await tester.pump(const Duration(milliseconds: 500)); // the last answer
     });
 
     testWidgets('the first /v1/me fails, the next one succeeds: the header '
@@ -418,6 +429,79 @@ void main() {
       await _drain(tester);
       await _drain(tester);
       expect(api.count('/v1/me'), asked);
+    });
+
+    testWidgets('TECH-111 AC6: one check of the profile at a time; after a '
+        'failure the next one on schedule, then one load', (tester) async {
+      online = true; // no back-online reload in between
+      var hang = false, up = false;
+      var wire = Completer<void>();
+      final api = server((o) async {
+        if (hang) await wire.future;
+        return up ? (200, account()) : (500, err('INTERNAL'));
+      });
+      await _pumpApp(tester, _NoDiskCache(), api: api);
+      final asked = api.count('/v1/me');
+      hang = true;
+      while (api.count('/v1/me') == asked) {
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+      for (final _ in [10, 20, 30]) {
+        await _drain(tester);
+        expect(api.count('/v1/me'), asked + 1);
+      }
+      wire.complete();
+      wire = Completer();
+      await tester.pump(const Duration(seconds: 5));
+      expect(api.count('/v1/me'), asked + 1);
+      await tester.pump(const Duration(seconds: 5));
+      expect(api.count('/v1/me'), asked + 2);
+
+      up = true;
+      hang = false;
+      wire.complete();
+      await _drain(tester);
+      expect(header('Əli'), findsOneWidget);
+      expect(api.count('/v1/me'), asked + 3); // the check, then the load
+      await _drain(tester);
+    });
+
+    testWidgets('TECH-111: the check gets through within the pause → the '
+        'profile loads at the end of the pause', (tester) async {
+      var up = false;
+      final api = server((o) async {
+        if (!up) {
+          throw DioException.connectionError(requestOptions: o, reason: 'offline');
+        }
+        return (200, account());
+      });
+      final container = await _pumpApp(tester, _NoDiskCache(), api: api);
+      var asked = api.count('/v1/me');
+      while (api.count('/v1/me') == asked) {
+        await tester.pump(const Duration(milliseconds: 500));
+      }
+      await tester.pump(const Duration(seconds: 6));
+      // Back for one request only: the first reload, the profile fails again.
+      online = true;
+      unawaited(container.read(apiClientProvider).get<Object>('/v1/services'));
+      await tester.pump(const Duration(milliseconds: 500));
+      online = false;
+      container.read(apiClientProvider).get<Object>('/v1/services').ignore();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(container.read(offlineProvider), isTrue);
+      up = online = true;
+      asked = api.count('/v1/me');
+      await tester.pump(const Duration(seconds: 4)); // the check, on schedule
+      await tester.pump(const Duration(seconds: 1));
+      expect(container.read(offlineProvider), isFalse);
+      expect(api.count('/v1/me'), asked + 1);
+      expect(header('Əli'), findsNothing);
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(header('Əli'), findsOneWidget);
+      expect(api.count('/v1/me'), asked + 2);
+      await _drain(tester);
     });
 
     testWidgets('in the background it does not ask', (tester) async {

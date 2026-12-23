@@ -2,6 +2,10 @@
 final _email =
     RegExp(r'^[a-z0-9._%+-]{1,64}@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$');
 
+/// The address the hints show. Not accepted as input: a code must not go to
+/// someone else's mailbox (TECH-119).
+const exampleEmail = 'tural@sheasy.az';
+
 String normalizeEmail(String raw) => raw.trim().toLowerCase();
 
 final _badChar = RegExp(r'[^a-zA-Z0-9._%+@-]', unicode: true);
@@ -18,6 +22,7 @@ enum EmailIssueKind {
   noDomain,
   tooLong,
   invalid,
+  example,
 }
 
 /// FB-14 rule 2: the first check that fails, `null` for a good address.
@@ -43,6 +48,7 @@ enum EmailIssueKind {
   }
   if (e.length > 254) return issue(EmailIssueKind.tooLong);
   if (!_email.hasMatch(e)) return issue(EmailIssueKind.invalid);
+  if (e == exampleEmail) return issue(EmailIssueKind.example);
   return null;
 }
 
