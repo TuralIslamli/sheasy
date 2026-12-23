@@ -18,8 +18,10 @@ class AppTokens {
     required this.textSecondary,
     required this.textTertiary,
     required this.textOnAccent,
+    required this.textOnAccentDisabled,
     required this.textAccent,
     required this.accentFill,
+    required this.accentFillDisabled,
     required this.statusSuccess,
     required this.statusSuccessSubtle,
     required this.statusError,
@@ -41,8 +43,10 @@ class AppTokens {
   final Color textSecondary;
   final Color textTertiary;
   final Color textOnAccent;
+  final Color textOnAccentDisabled;
   final Color textAccent;
   final Color accentFill;
+  final Color accentFillDisabled;
   final Color statusSuccess;
   final Color statusSuccessSubtle;
   final Color statusError;
@@ -66,8 +70,10 @@ class AppTokens {
     textSecondary: Color(0xFF99A1AF),
     textTertiary: Color(0xFF6A7282),
     textOnAccent: Color(0xFFFFFFFF),
+    textOnAccentDisabled: Color(0x99FFFFFF),
     textAccent: Color(0xFF51A2FF),
     accentFill: Color(0xFF1A56DB),
+    accentFillDisabled: Color(0x611A56DB),
     statusSuccess: Color(0xFF10B981),
     statusSuccessSubtle: Color(0x33004F3B),
     statusError: Color(0xFFFF6467),
@@ -92,8 +98,10 @@ class AppTokens {
     textSecondary: Color(0xFF6B7280),
     textTertiary: Color(0xFF9CA3AF),
     textOnAccent: Color(0xFFFFFFFF),
+    textOnAccentDisabled: Color(0xFF566174),
     textAccent: Color(0xFF1A56DB),
     accentFill: Color(0xFF1A56DB),
+    accentFillDisabled: Color(0xFFE5E7EB),
     statusSuccess: Color(0xFF047857),
     statusSuccessSubtle: Color(0xFFD1FAE5),
     statusError: Color(0xFFB91C1C),

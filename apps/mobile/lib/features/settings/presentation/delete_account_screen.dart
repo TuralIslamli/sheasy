@@ -336,6 +336,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                       codeStage ? AppStatusFill.error : t.accentFill,
                   foregroundColor:
                       codeStage ? AppStatusFill.onFill : t.textOnAccent,
+                  disabledForegroundColor: t.textOnAccentDisabled,
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(AppRadius.lg)),
                 ),
