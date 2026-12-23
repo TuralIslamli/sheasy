@@ -65,13 +65,13 @@ class DaySummary extends StatelessWidget {
                         padding:
                             const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                         decoration: BoxDecoration(
-                          color: AppColors.todayPillBg,
+                          color: context.tokens.bgAccentSubtle,
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: Text(
                           '●',
                           style: AppTextStyles.pillBadge()
-                              .copyWith(color: AppColors.badgeBlueText),
+                              .copyWith(color: context.tokens.textAccent),
                         ),
                       ),
                   ],

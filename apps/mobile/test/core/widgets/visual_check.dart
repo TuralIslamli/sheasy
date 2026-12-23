@@ -25,6 +25,13 @@ Color textColor(WidgetTester t, Finder text) => t
     .style!
     .color!;
 
+/// Fill of the nearest box around [text].
+Color boxColor(WidgetTester t, Finder text) => (t
+        .widget<Container>(
+            find.ancestor(of: text, matching: find.byType(Container)).first)
+        .decoration! as BoxDecoration)
+    .color!;
+
 /// Real Inter glyphs instead of the square test font.
 Future<void> loadInter(WidgetTester t) async {
   await t.runAsync(GoogleFonts.pendingFonts);
@@ -61,4 +68,44 @@ void expectConfirmDialog(WidgetTester t, {bool destructive = true}) {
   expect(back.height, greaterThanOrEqualTo(56));
   expect((back.left, back.right), (main.left, main.right));
   expect(back.top - main.bottom, 8);
+}
+
+/// [text] and its box have exactly these colours and enough contrast.
+void expectPill(WidgetTester t, Finder text, Color color, Color bg,
+    {required bool dark, double atLeast = 4.5}) {
+  final what = '$text';
+  expect(textColor(t, text), color, reason: what);
+  expect(boxColor(t, text), bg, reason: what);
+  final surface = Color(dark ? 0xFF101828 : 0xFFFFFFFF);
+  expect(contrast(color, bg, surface), greaterThanOrEqualTo(atLeast), reason: what);
+}
+
+const statusLabels = {
+  'scheduled': 'Gözlənilir',
+  'completed': 'Tamamlandı',
+  'no_show': 'Gəlmədi',
+  'cancelled': 'Ləğv edildi',
+};
+
+/// Every status pill (or [only] one) as in the TECH-77 table.
+void expectStatusPills(WidgetTester t, {required bool dark, String? only}) {
+  final (Color, Color) Function(String) pair = dark
+      ? (s) => switch (s) {
+            'scheduled' => (const Color(0xFF51A2FF), const Color(0x331C398E)),
+            'completed' => (const Color(0xFF10B981), const Color(0x33004F3B)),
+            'no_show' => (const Color(0xFFF59E0B), const Color(0x26F59E0B)),
+            _ => (const Color(0xFFFF6467), const Color(0x33FB2C36)),
+          }
+      : (s) => switch (s) {
+            'scheduled' => (const Color(0xFF1A56DB), const Color(0xFFDBEAFE)),
+            'completed' => (const Color(0xFF047857), const Color(0xFFD1FAE5)),
+            'no_show' => (const Color(0xFFB45309), const Color(0xFFFEF3C7)),
+            _ => (const Color(0xFFB91C1C), const Color(0xFFFEE2E2)),
+          };
+  for (final MapEntry(:key, :value) in statusLabels.entries) {
+    if (only != null && key != only) continue;
+    final (color, bg) = pair(key);
+    // On the detail sheet a button may have the same text: the pill is first.
+    expectPill(t, find.text(value).first, color, bg, dark: dark);
+  }
 }
