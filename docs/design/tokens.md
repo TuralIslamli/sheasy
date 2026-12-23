@@ -20,7 +20,8 @@
 | `font.style` | 15 стилей: `wordmark`, `amountLg`, `titleXl`, `titleLg`, `titleMd`, `titleSm`, `labelLg`, `labelMd`, `bodyMd`, `bodySm`, `labelSmStrong`, `labelSm`, `caption`, `micro`, `navLabel` | `text_styles.dart` [наблюдение]; `titleXl` 24/32 — новый (заголовок вкладки, как «Analitika» в Figma) [решение A] |
 | `spacing` | Шкала 0, 2, 4, 6, 8, 12, 16, 20, 24, 32, 40, 48 + семантика: `screenX 20`, `screenTop 32`, `cardPadding 16`, `cardPaddingLg 20`, `sectionGap 24`, `itemGap 12`, `scrollBottomInset 112` | Частотность `EdgeInsets`/`SizedBox` в коде [наблюдение] |
 | `radius` | `xs 4`, `sm 8`, `md 12`, `lg 16` (карточки, поля, кнопки), `xl 20`, `2xl 24` (bottom sheet), `3xl 28`, `full 999` | Частотность `circular()` в коде [наблюдение] |
-| `shadow` | `card` и `cardRaised` (dark/light), `elevated`, `fab` (свечение бренда + контактная тень) | Код [наблюдение]; светлые тени [решение A] |
+| `shadow` | `card` и `cardRaised` (dark/light), `elevated`, `fab` (старая «+», заменяет группа `fab`) | Код [наблюдение]; светлые тени [решение A] |
+| `fab` | Центральная кнопка «+» «Linza» (FB-16): `size`, `motion`, `ring` и `shadow` (light/dark), `gloss`, `free`, `pro` (предварительно) | Выбор Tural 23.12.2026; спека `specs/screens/C-bottom-bar-fab.md`. `pro` [решение A] |
 | `size` | `touchTargetMin 44`, иконки 16/20/22/26, `fab 56`, `navBarHeight 72`, `buttonHeight 56`, `buttonHeightSm 36`, `segmentedHeight 44`, аватары 36/48/64, `borderWidth 1`, `focusRingWidth 2` | Код [наблюдение]; 44 — HIG (Material рекомендует 48) |
 
 ### Правила использования (то, что не видно из одних значений)
@@ -143,9 +144,9 @@
 | T-06 | `app_theme.dart` input dark | fill `#1F2937`, border `#374151` | fill `bg.surfaceRaised #1E2939`, border `border.strong #364153` | R-17 |
 | T-07 | `app_theme.dart` `light.colorScheme.surface` | `#F9FAFB` | `bg.surface #FFFFFF` | Совпадение с `AppColors.lightSurface`. Нужно решение: в light поля белые с рамкой (как сейчас) или серые `surfaceRaised`. В токенах — `surfaceRaised` [решение A], можно вернуть белые |
 | T-08 | `colors.dart` `weeklyGradient` | `#2B7FFF → #0092B8` | `gradient.brand` | D-26 |
-| T-09 | `colors.dart` `fabGradient` | 3 стопа `#60A5FA / #3B82F6 / #1D4ED8` | `gradient.brand` | D-26 |
+| T-09 | `colors.dart` `fabGradient` | 3 стопа `#60A5FA / #3B82F6 / #1D4ED8` | группа `fab` | FB-16, выбор Tural 23.12.2026 |
 | T-10 | `auth_gradients.dart` `blue / purple / green` | `#155DFC→#00B8DB`, `#7F22FE→#615FFF`, `#00BC7D→#00D5BE` | `gradient.brand` для всех шагов. Финальный «успех» — `statusFill.success` или бренд | D-26, контраст (белый на зелёном 1.9–2.5:1) |
-| T-11 | `colors.dart` `proFabGradient` (amber) | есть | нет токена | D-25: Pro отложен; Q-08 открыт |
+| T-11 | `colors.dart` `proFabGradient` (amber) | есть | `fab.pro` (предварительно) | FB-16. D-25: Pro отложен; Q-08 открыт |
 | T-12 | `colors.dart` `calendarSelectedBg` | `#155DFC` | `accent.fill #1A56DB` | Один синий бренда |
 | T-13 | `colors.dart` `weekdayLabel` | `#6A7282` | `text.secondary #99A1AF` | 3.67:1 на карточке, не AA |
 | T-14 | `colors.dart` `blueLight` как текст на градиенте (`weekly_stats_card`) | `#DBEAFE` | `text.onAccent #FFFFFF` | 3.01:1 на конце градиента |
