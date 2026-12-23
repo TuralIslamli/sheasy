@@ -10,6 +10,7 @@ import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/navigation/main_tab.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/core/widgets/state_message.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
@@ -114,8 +115,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     // Only the last one can be undone.
     messenger.removeCurrentSnackBar();
     if (closed?.status == AppointmentStatus.cancelled) return;
-    messenger.showSnackBar(SnackBar(
-      content: Text(switch (closed) {
+    showMessage(
+      messenger,
+      switch (closed) {
         null => o.error!.isOffline
             ? l.err_network
             : apiErrorText(l, o.error!.messageKey),
@@ -123,15 +125,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           l.home_unclosed_no_show(name),
         (status: _, :final price) =>
           l.home_unclosed_completed(name, formatMoney(price!)),
-      }),
-      duration: closed == null
-          ? const Duration(seconds: 4)
-          : const Duration(seconds: 5),
-      // Flutter measures «Geri al» without the text size of the phone.
-      actionOverflowThreshold:
-          MediaQuery.textScalerOf(context).scale(14) > 14 * 1.3 ? 0 : null,
-      // With a screen reader five seconds are too few to reach «Geri al».
-      persist: closed != null && MediaQuery.accessibleNavigationOf(context),
+      },
+      duration: Duration(seconds: closed == null ? 4 : 5),
       action: closed == null
           ? null
           : SnackBarAction(
@@ -142,7 +137,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     .read(unclosedActionsProvider.notifier)
                     .undo(_unclosed.value, o);
               }),
-    ));
+    );
   }
 
   bool _retrying = false;

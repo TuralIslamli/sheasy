@@ -5,6 +5,7 @@ import 'package:sheasy/core/navigation/main_shell.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/core/widgets/two_anchors_icon.dart';
 import 'package:sheasy/features/onboarding/domain/onboarding_providers.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
@@ -49,12 +50,12 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
     final name = widget.firstName;
     return PopScope(
       canPop: false,
-      child: Scaffold(
+      child: MessageAboveBlock(
+        child: Scaffold(
         backgroundColor: t.bgScreen,
         body: SafeArea(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(
-                AppSpace.screenX, 0, AppSpace.screenX, AppSpace.s4),
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.screenX),
             child: Column(children: [
               Expanded(
                 child: Center(
@@ -77,11 +78,17 @@ class _WelcomeScreenState extends ConsumerState<WelcomeScreen> {
                   ]),
                 ),
               ),
-              PrimaryButton(label: l.welcome_cta, busy: _sending, onPressed: _start),
+              PinnedBlock(
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: AppSpace.s4),
+                  child: PrimaryButton(
+                      label: l.welcome_cta, busy: _sending, onPressed: _start),
+                ),
+              ),
             ]),
           ),
         ),
-      ),
+      )),
     );
   }
 }

@@ -10,6 +10,7 @@ import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/confirm_dialog.dart';
 import 'package:sheasy/core/widgets/fade_swap.dart';
+import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/core/widgets/one_tap.dart';
 import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
 import 'package:sheasy/features/appointment_form/presentation/client_picker.dart'
@@ -152,7 +153,7 @@ class _AppointmentDetailSheetState extends ConsumerState<AppointmentDetailSheet>
     if (text != null &&
         _current(ref.read(appointmentsProvider(widget.range)).valueOrNull) ==
             null) {
-      messenger.showSnackBar(SnackBar(content: Text(text)));
+      showMessage(messenger, text);
     }
   }
 

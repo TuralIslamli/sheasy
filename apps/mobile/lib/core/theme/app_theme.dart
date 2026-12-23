@@ -17,6 +17,7 @@ class AppTheme {
           error: Color(0xFFEF4444),
         ),
         inputDecorationTheme: _inputTheme(isDark: true),
+        snackBarTheme: _snackBarTheme,
         switchTheme: _switchTheme(AppTokens.dark),
       ));
 
@@ -31,6 +32,7 @@ class AppTheme {
           error: Color(0xFFEF4444),
         ),
         inputDecorationTheme: _inputTheme(isDark: false),
+        snackBarTheme: _snackBarTheme,
         switchTheme: _switchTheme(AppTokens.light),
       ));
 
@@ -54,6 +56,14 @@ class AppTheme {
                     : t.textSecondary),
         trackOutlineWidth: const WidgetStatePropertyAll(AppSize.borderWidth),
       );
+
+  /// The bottom inset is from the bottom bar, the keyboard or the safe area:
+  /// clear of «+», which sticks out of the bar (TECH-106).
+  static const _snackBarTheme = SnackBarThemeData(
+    behavior: SnackBarBehavior.floating,
+    insetPadding:
+        EdgeInsets.fromLTRB(AppSpace.s4, 0, AppSpace.s4, AppSpace.s6),
+  );
 
   static InputDecorationTheme _inputTheme({required bool isDark}) =>
       InputDecorationTheme(

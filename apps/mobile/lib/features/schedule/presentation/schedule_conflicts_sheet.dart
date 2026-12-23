@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/core/widgets/state_message.dart';
 import 'package:sheasy/features/appointment_form/presentation/client_picker.dart'
     show FieldError;
@@ -90,12 +91,7 @@ class _ScheduleConflictsSheetState
         final closed = AppLocalizations.of(context).conflicts_none_left;
         Navigator.of(context).pop();
         // D-180: say why the sheet closed after a row could not be opened.
-        if (_missing) {
-          // Not queued behind «Saxlanıldı» of the save that opened the sheet.
-          messenger
-            ..removeCurrentSnackBar()
-            ..showSnackBar(SnackBar(content: Text(closed)));
-        }
+        if (_missing) showMessage(messenger, closed);
         return;
       }
       setState(() {

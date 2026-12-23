@@ -343,6 +343,10 @@ final _cases = <String, _Case>{
           of: find.byType(Dialog), matching: find.byType(FilledButton)).first),
 };
 
+/// The cases outside a sheet or a dialog that report a failure in a message.
+final _onPage =
+    RegExp(r'^(onboarding|profile|home: undo|online booking: (switch|break))');
+
 /// A press by a finger, or by a screen reader.
 void Function() _presser(WidgetTester t, Finder button, bool reader) {
   if (reader) {
@@ -392,12 +396,9 @@ void main() {
         expect(_writes(fake), [c.request]);
         answer.complete((500, err('INTERNAL')));
         await settle(t, 6);
+        // TECH-106 AC13: a message would be drawn under the sheet.
+        expect(find.byType(SnackBar), _onPage.hasMatch(name) ? findsOne : findsNothing);
         if (c.retry) {
-          // It covers the button of the onboarding and of the profile.
-          t
-              .state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger).first)
-              .removeCurrentSnackBar();
-          await t.pump();
           if (c.button.evaluate().isEmpty) await c.to?.call(t);
           _presser(t, c.button, reader)();
           await settle(t, 6);
@@ -714,7 +715,7 @@ void main() {
         await t.tap(_main);
         await settle(t);
         fake.write = Completer();
-        // The snackbar covers the button: not from a finger.
+        // From the keyboard: the button has the focus, not the message.
         Focus.of(t.element(find.descendant(of: _main, matching: find.byType(Text))))
             .requestFocus();
         await t.pump();
