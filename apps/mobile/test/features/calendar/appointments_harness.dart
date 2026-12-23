@@ -28,11 +28,12 @@ class _NoCache extends SecureCache {
 }
 
 /// A single OpenAPI `Appointment` with sensible defaults; override as needed.
+/// [clientName] null: the client was deleted (CLIENT-02).
 Map<String, Object?> appt({
   required String id,
   required String startsAt,
   required String endsAt,
-  String clientName = 'Könül Rəhimova',
+  String? clientName = 'Könül Rəhimova',
   String? phone = '+994502221409',
   String serviceName = 'Manikür',
   int durationMinutes = 45,
@@ -44,7 +45,9 @@ Map<String, Object?> appt({
 }) =>
     {
       'id': id,
-      'client': {'id': 'c-$id', 'name': clientName, 'phoneNumber': phone},
+      'client': clientName == null
+          ? null
+          : {'id': 'c-$id', 'name': clientName, 'phoneNumber': phone},
       'serviceId': null,
       'serviceName': serviceName,
       'durationMinutes': durationMinutes,

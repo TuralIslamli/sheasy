@@ -178,7 +178,7 @@ class Appointment with _$Appointment {
 
   const factory Appointment({
     required String id,
-    required ClientRef client,
+    ClientRef? client, // null: the client was deleted (CLIENT-02)
     String? serviceId,
     required String serviceName,
     required int durationMinutes,

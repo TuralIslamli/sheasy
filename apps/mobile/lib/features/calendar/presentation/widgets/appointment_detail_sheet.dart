@@ -242,7 +242,8 @@ class _AppointmentDetailSheetState
                     value: formatMoney(a.priceAmount)),
               if (a.notes != null && a.notes!.isNotEmpty)
                 _Row(label: l10n.appt_row_note, value: a.notes!),
-              if (_showCancelHint && a.isOnline) ...[
+              // Without a client there is nobody to tell.
+              if (_showCancelHint && a.isOnline && a.clientName != null) ...[
                 const SizedBox(height: 16),
                 _CancelOnlineHint(phone: a.clientPhone),
               ],
@@ -274,6 +275,7 @@ class _Head extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final name = appointment.clientName;
     final hasPhone =
         appointment.clientPhone != null && appointment.clientPhone!.isNotEmpty;
     return Row(
@@ -287,10 +289,13 @@ class _Head extends StatelessWidget {
             color: context.tokens.bgSurfaceRaised,
             border: Border.all(color: context.surfaceBorder),
           ),
-          child: Text(
-            appointment.initials,
-            style: AppTextStyles.statValue()
-                .copyWith(color: context.tokens.textPrimary),
+          child: ExcludeSemantics(
+            excluding: name == null, // «?» says nothing
+            child: Text(
+              appointment.initials,
+              style: AppTextStyles.statValue()
+                  .copyWith(color: context.tokens.textPrimary),
+            ),
           ),
         ),
         const SizedBox(width: 12),
@@ -299,11 +304,13 @@ class _Head extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                appointment.clientName,
+                name ?? AppLocalizations.of(context).client_deleted,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: AppTextStyles.titleSm()
-                    .copyWith(color: context.textPrimary),
+                style: AppTextStyles.titleSm().copyWith(
+                    color: name == null
+                        ? context.textSecondary
+                        : context.textPrimary),
               ),
               if (hasPhone)
                 Text(

@@ -152,7 +152,7 @@ class _PriceSheetState extends ConsumerState<PriceSheet> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
-                    '${a.clientName} · ${a.serviceName} · '
+                    '${a.clientName ?? l.client_deleted} · ${a.serviceName} · '
                     '${CalendarLabels(l).dayMonth(a.day)}, '
                     '${formatBakuTime(a.startsAt)}',
                     style: AppTextStyles.bodySm()
