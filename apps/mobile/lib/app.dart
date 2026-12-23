@@ -31,9 +31,11 @@ class SheasyApp extends ConsumerWidget {
         MaterialPageRoute<void>(builder: (_) => const SignInScreen()),
         (_) => false,
       );
-      _messengerKey.currentState?.showSnackBar(SnackBar(
-        content: Text(lookupAppLocalizations(locale).session_expired),
-      ));
+      _messengerKey.currentState
+        ?..clearSnackBars() // «Geri al» of the account that is leaving
+        ..showSnackBar(SnackBar(
+          content: Text(lookupAppLocalizations(locale).session_expired),
+        ));
     });
 
     return MaterialApp(

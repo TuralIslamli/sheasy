@@ -67,7 +67,7 @@ void main() {
         as List).single as Map;
 
     // Before the transition check: cancelled → cancelled would be allowed.
-    for (final next in ['cancelled', 'no_show', 'scheduled']) {
+    for (final next in ['cancelled', 'no_show']) {
       final r = await status({'status': next, 'priceAmount': '10.00'});
       expect(r.statusCode, 400);
       expect(field(r), {'field': 'priceAmount', 'code': 'format'});
@@ -90,6 +90,19 @@ void main() {
     expect(r.statusCode, 200);
     expect(r.data!['priceAmount'], '30.00');
     expect(r.data!['status'], 'completed');
+
+    // FB-13b: undo brings back the price too; the filter knows the status.
+    r = await status({'status': 'scheduled', 'priceAmount': '20'});
+    expect((r.data!['status'], r.data!['priceAmount']), ('scheduled', '20.00'));
+    final day = (past['startsAt'] as String).substring(0, 10);
+    Future<Iterable> ids(String status) async => ((await dio.get<Map>(
+            '/v1/appointments',
+            queryParameters: {'from': day, 'to': day, 'status': status}))
+        .data!['items'] as List)
+        .map((a) => a['id']);
+    expect(await ids('scheduled'), contains(past['id']));
+    expect(await ids('completed'), isNot(contains(past['id'])));
+    r = await status({'status': 'completed', 'priceAmount': '30'});
 
     r = await patch({'priceAmount': '40.00', 'notes': 'x'});
     expect(r.statusCode, 409);

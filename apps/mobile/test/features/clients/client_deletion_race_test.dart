@@ -47,7 +47,8 @@ class _Appointments extends AppointmentsRepository {
   var _n = 0;
 
   @override
-  Future<List<Appointment>> list(DateTime from, DateTime to) async {
+  Future<List<Appointment>> list(DateTime from, DateTime to,
+      {AppointmentStatus? status}) async {
     final json = appt(id: 'a1', startsAt: '2026-06-05T07:00:00Z', endsAt: '2026-06-05T08:00:00Z');
     final row = Appointment.fromApi(
         api.Appointment.fromJson(deleted ? {...json, 'client': null} : json));

@@ -98,10 +98,11 @@ void main() {
           dark: dark,
           size: tall,
           home: HomeScreen(clock: clock));
-      expect(find.byType(AppointmentCard), findsNWidgets(2));
-      for (var i = 0; i < 2; i++) {
-        expectDeleted(tester, find.byType(AppointmentCard).at(i));
-      }
+      expectDeleted(tester, find.byType(AppointmentCard));
+      expect(
+          find.descendant(
+              of: find.byKey(const ValueKey('past')), matching: find.text(deleted)),
+          findsOneWidget);
       // Not dimmed: the income is real.
       expect(
           find.descendant(
@@ -166,7 +167,7 @@ void main() {
     await tester.pump(const Duration(seconds: 2));
     await tester.pumpAndSettle();
     expect(api.statusBodies(), [
-      {'status': 'completed'}
+      {'status': 'completed', 'priceAmount': '40.50'}
     ]);
     expect(
         find.descendant(
