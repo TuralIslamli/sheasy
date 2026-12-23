@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Sheasy API
-  version: 0.9.0
+  version: 0.9.1
   description: |
     Source-of-truth API contract for Sheasy. Version 0.9.x = Release 1 (R1) scope, see `specs/release-1.md`.
 
@@ -52,6 +52,11 @@ info:
     - `MeResponse`: `phoneNumber` removed; `email`, `emailIsPrivateRelay`, `signInMethods` added. `MasterProfile.contactPhone` (not verified) and
       `UpdateProfileRequest.contactPhone`; readiness item `contact_phone` (D-56, D-44).
     - `PHONE_NOT_ALLOWED` now applies only to the client phone of an online booking.
+
+    Changes vs 0.9.0 (2026-12-23, TECH-56; additive, clients generated from 0.9.0 stay valid):
+    - `UpdateAppointmentRequest.client` (`NewClientInput`, optional): `PATCH /v1/appointments/{appointmentId}` replaces the client of a scheduled
+      appointment with a new one, found by phone or created as in `POST /v1/appointments`. At most one of `clientId` / `client`; both →
+      `400 VALIDATION_ERROR` with `{field: client, code: format}`. No new error codes.
 
     Changes vs 0.8.0 (2026-12-22, FB-10 and FB-11 — Tural's decisions at the R1 acceptance, D-136, D-137, D-138, D-152; additive, clients
     generated from 0.8.0 stay valid):
@@ -1354,6 +1359,10 @@ paths:
         Only a scheduled appointment can be edited. Exception (Tural 22.12, AUD-02): a completed appointment accepts a body with
         `priceAmount` only (`allowOverlap` is ignored) to correct the price actually paid; client totals follow it. Any other
         property on a completed appointment, and any edit of a no_show or cancelled one → 409 APPOINTMENT_NOT_EDITABLE.
+        `client` (TECH-56) replaces the client: a `phoneNumber` that already belongs to a client of the master links that client and keeps its
+        name; otherwise a new client is created. Repeating the request is safe: without `phoneNumber`, when the appointment's current client
+        has no phone and the same name (after normalization), that client stays and no new one is created. If the request fails, no client is
+        created. The previous client stays in the client list.
       requestBody:
         required: true
         content:
@@ -2727,10 +2736,13 @@ components:
     UpdateAppointmentRequest:
       type: object
       minProperties: 1
+      description: "Partial update: an absent property is unchanged. At most one of `clientId` / `client`; both → 400 VALIDATION_ERROR {field: client, code: format}. `clientId: null` or `client: null` → 400 VALIDATION_ERROR {code: required} on that field."
       properties:
         clientId:
           type: string
           format: uuid
+        client:
+          $ref: "#/components/schemas/NewClientInput"
         serviceId:
           type: string
           format: uuid

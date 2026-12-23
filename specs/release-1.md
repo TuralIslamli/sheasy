@@ -6,7 +6,7 @@ Decisions applied: D-20, D-25, D-28…D-35, D-41, D-43 (schedule), D-44 (client 
 
 Related contracts (must stay consistent with this document):
 
-- API: `specs/api.openapi.yaml` (version 0.9.0)
+- API: `specs/api.openapi.yaml` (version 0.9.1)
 - Data model: `specs/data-models.md`
 - Push: `specs/push-matrix.md`
 - Tasks: `specs/tasks/R1/README.md`
