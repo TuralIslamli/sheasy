@@ -82,15 +82,13 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
       }
     });
 
-    // TECH-113: no page is asked for during a reload, and the end reached then
-    // brings no new scroll event: look again once the new list is laid out.
-    ref.listen(clientsListProvider, (prev, next) {
-      if (prev != null && prev.isLoading && prev.hasValue) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          if (mounted) _loadMoreAtEnd();
-        });
-      }
-    });
+    // TECH-113: a change of the list or of the screen size brings no scroll
+    // event, so look after every build. Not on a hidden tab (IndexedStack).
+    if (Visibility.of(context)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _loadMoreAtEnd();
+      });
+    }
 
     // AC: the first page loads whenever the tab opens.
     ref.listen<int>(mainTabIndexProvider, (prev, next) {
@@ -146,6 +144,8 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
                       onPressed: () => ref.invalidate(clientsListProvider)),
                 ),
                 data: (d) {
+                  // A page that was on the way when a reload began is dropped.
+                  final loadingMore = d.loadingMore && !list.isLoading;
                   if (d.items.isEmpty) {
                     return query.isEmpty
                         ? StateMessage(
@@ -166,13 +166,13 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
                         for (var i = 0; i < d.items.length; i++)
                           ClientListItem(
                             client: d.items[i],
-                            last: i == d.items.length - 1 && !d.loadingMore,
+                            last: i == d.items.length - 1 && !loadingMore,
                             onTap: () => Navigator.of(context).push(
                                 MaterialPageRoute<void>(
                                     builder: (_) =>
                                         ClientDetailScreen(clientId: d.items[i].id))),
                           ),
-                        if (d.loadingMore) const _SkeletonRow(last: true),
+                        if (loadingMore) const _SkeletonRow(last: true),
                       ]),
                     ),
                     // A reload of the list starts the pages anew.
