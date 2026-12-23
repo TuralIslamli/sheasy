@@ -36,12 +36,13 @@ void main() {
         of: find.byType(StatusTabs), matching: find.text(text));
 
     for (final lang in langs) {
-      for (final width in [320.0, 393.0]) {
-        testWidgets('AC9, AC10: $lang, $width: no add button, the new hint',
+      for (final (width, dark) in [(320.0, false), (393.0, true)]) {
+        testWidgets('AC9, AC10, AC28: $lang, $width: no add button, the new hint',
             (t) async {
           await pumpScreen(t,
               api: AppointmentsApi([]),
               locale: Locale(lang),
+              dark: dark,
               size: Size(width, 1100),
               home: CalendarScreen(clock: day));
           expect(
@@ -50,7 +51,11 @@ void main() {
                   matching: find.byIcon(LucideIcons.plus)),
               findsNothing);
           expect(t.getSize(find.byType(DaySummary)).width, width - 40);
-          expect(find.text(l10n(lang).cal_empty_hint), findsOneWidget);
+          final hint = find.text(l10n(lang).cal_empty_hint);
+          expect(hint, findsOneWidget);
+          final surface = t.element(hint).surface;
+          expect(contrast(textColor(t, hint), surface, surface),
+              greaterThanOrEqualTo(4.5));
           expect(t.takeException(), isNull);
         });
       }
@@ -193,6 +198,31 @@ void main() {
       expect(find.byIcon(LucideIcons.clock), findsOneWidget);
       await t.pump(const Duration(seconds: 61));
       expectBeforeStart(false);
+    });
+
+    testWidgets('rule 15: a moved start moves the timer', (t) async {
+      var now = DateTime.utc(2026, 4, 23, 6);
+      await withClock(Clock(() => now), () async {
+        // Earlier: the old timer would fire too late.
+        final item = json(now.add(const Duration(minutes: 3)));
+        final api = await openCard(t, item);
+        final moved = now.add(const Duration(minutes: 1));
+        api.items.single['startsAt'] = moved.toIso8601String();
+        ProviderScope.containerOf(t.element(find.byType(AppointmentDetailSheet)))
+            .invalidate(appointmentsProvider(range));
+        // The reload schedules no frame until it answers.
+        for (var i = 0; i < 5; i++) {
+          await t.pump(const Duration(milliseconds: 100));
+        }
+        final time = Appointment.fromApi(
+                models.Appointment.fromJson(api.items.single))
+            .timeLabel;
+        expect(inSheet(time), findsOneWidget);
+        expectBeforeStart(true);
+        now = moved;
+        await t.pump(const Duration(minutes: 1));
+        expectBeforeStart(false);
+      });
     });
 
     testWidgets('AC15: started → no hint, both buttons', (t) async {
@@ -347,6 +377,38 @@ void main() {
         for (final (a, b) in pairs) {
           expectPair(t, a, b, stacked: false);
         }
+      });
+    }
+
+    // The computed width of a button must follow its real layout.
+    for (final dark in [false, true]) {
+      testWidgets('rule 22: halves exactly while both labels fit, dark: $dark',
+          (t) async {
+        await openCard(t, json(clock.now(), status: 'completed'),
+            lang: 'ru', dark: dark, size: const Size(320, 852));
+        final l = l10n('ru');
+        final labels = [l.appt_back_to_scheduled, l.appt_no_show];
+        RenderBox box(String text) => t.renderObject<RenderBox>(find
+            .ancestor(of: inSheet(text), matching: find.byType(Container))
+            .first);
+        final seen = <bool>{};
+        for (var width = 380.0; width <= 420; width++) {
+          t.view.physicalSize = Size(width, 852);
+          await t.pumpAndSettle();
+          final half = (width - 40 - 8) / 2;
+          final need = labels
+              .map((s) => box(s).getMaxIntrinsicWidth(double.infinity))
+              .reduce((a, b) => a > b ? a : b);
+          final halves = box(labels.first).size.width == half;
+          seen.add(halves);
+          // Dark has no border: up to 2 px of slack is counted anyway.
+          if (halves) {
+            expect(need, lessThanOrEqualTo(half), reason: '$width');
+          } else {
+            expect(need + 2, greaterThan(half), reason: '$width');
+          }
+        }
+        expect(seen, {true, false});
       });
     }
 
