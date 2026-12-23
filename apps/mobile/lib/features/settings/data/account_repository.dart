@@ -24,15 +24,25 @@ class AccountRepository {
   Future<void> logoutAll() =>
       apiCall(() => _dio.post<Object>('/v1/auth/logout-all'));
 
-  String? _sendingLocale;
+  String? _locale;
 
+  /// One request at a time (TECH-114): a language chosen meanwhile is sent
+  /// after the answer, the last one only.
   Future<void> setLocale(String locale) async {
-    if (locale == _sendingLocale) return; // chosen again while it is sent
-    _sendingLocale = locale;
+    final sending = _locale != null;
+    _locale = locale;
+    if (sending) return;
     try {
-      await apiCall(() => _dio.patch<Object>('/v1/me', data: {'locale': locale}));
+      for (String? sent; sent != _locale;) {
+        sent = _locale;
+        try {
+          await apiCall(() => _dio.patch<Object>('/v1/me', data: {'locale': sent}));
+        } on ApiError catch (_) {
+          if (sent == _locale) rethrow;
+        }
+      }
     } finally {
-      if (_sendingLocale == locale) _sendingLocale = null;
+      _locale = null;
     }
   }
 

@@ -112,7 +112,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     // D-54: the share banner hides once the first online booking arrives.
     final me = ref.watch(currentMeProvider);
     final onlineBookings = me?.profile.onlineBookingCount ?? 0;
-    final showBanner = onlineBookings == 0 && !_bannerDismissed;
+    // TECH-102: the master switched booking off themselves: nothing to ask.
+    final missing = me?.bookingReadiness.missing ?? const [];
+    final switchedOff =
+        missing.length == 1 && missing.first == 'booking_disabled';
+    final showBanner =
+        onlineBookings == 0 && !_bannerDismissed && !switchedOff;
 
     return Container(
       color: context.screenBg,
@@ -122,7 +127,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           return ref.read(appointmentsProvider(_range).notifier).refresh();
         },
         child: ListView(
-          padding: const EdgeInsets.only(bottom: 112),
+          // 40 above the bottom bar (TECH-121).
+          padding: EdgeInsets.only(
+              bottom: MediaQuery.paddingOf(context).bottom + 40),
           children: [
             HomeHeader(now: now),
             Padding(

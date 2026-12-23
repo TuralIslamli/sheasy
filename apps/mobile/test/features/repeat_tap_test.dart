@@ -8,7 +8,9 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:pinput/pinput.dart';
+import 'package:sheasy/core/providers/locale_provider.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
 import 'package:sheasy/features/auth/presentation/email_entry_screen.dart';
@@ -37,6 +39,7 @@ import 'appointment_form/appointment_form_test.dart' as form;
 import 'auth/auth_harness.dart';
 import 'calendar/appointments_harness.dart';
 import 'clients/clients_test.dart' as clients;
+import 'onboarding/onboarding_flow_test.dart' as onboarding;
 import 'online_booking/online_booking_harness.dart';
 import 'schedule/schedule_harness.dart';
 import 'services/services_screen_test.dart' as services;
@@ -246,11 +249,11 @@ final _cases = <String, _Case>{
   }),
   'online booking: switch':
       _case('PATCH /v1/me/profile', _booking, button: find.byType(Switch)),
-  'online booking: «turn on» of the list': _case('PATCH /v1/me/profile', (t) async {
+  'online booking: switch under the steps': _case('PATCH /v1/me/profile', (t) async {
     final fake = bookingBackend(meInitial: notReadyMe);
     await pumpBookingScreen(t, fake);
     return fake;
-  }, button: find.text('Online qeydi aktiv edin')),
+  }, button: find.text('Online qeyd qəbulu')),
   'online booking: break':
       _case('PATCH /v1/me/profile', _booking, button: find.text('15 dəq')),
   'online booking: link': _case('PUT /v1/me/profile/slug', (t) async {
@@ -446,6 +449,72 @@ void main() {
       expect(find.byType(AppointmentDetailSheet), findsOneWidget);
       await drain(t);
     });
+  });
+
+  // The answer is there at once; the second tap of a double tap comes on what
+  // has replaced the pressed button.
+  group('rule 3: the second tap after a quick answer', () {
+    Future<void> twice(WidgetTester t, Finder button, {bool still = false}) async {
+      if (still) {
+        t.platformDispatcher.accessibilityFeaturesTestValue =
+            const FakeAccessibilityFeatures(disableAnimations: true);
+        addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+        await t.pump();
+      }
+      final press = _presser(t, button, false);
+      press();
+      for (var i = 0; i < 5; i++) {
+        await t.pump(const Duration(milliseconds: 30));
+      }
+      press();
+      await settle(t, 8);
+    }
+
+    for (final still in [false, true]) {
+      testWidgets('onboarding: one step at a time, reduced motion: $still',
+          (t) async {
+        final fake = await onboarding.pumpFlow(t, initialName: 'Leyla');
+        await _tapText(t, 'Bərbər');
+        await twice(t, _main, still: still);
+        expect(_writes(fake), hasLength(1));
+        expect(find.text('Adınız').hitTestable(), findsOneWidget);
+        await twice(t, _main);
+        expect(_writes(fake), hasLength(2));
+        expect(find.byType(HoursStep).hitTestable(), findsOneWidget);
+        await t.tap(_main);
+        await settle(t);
+        expect(_writes(fake), hasLength(3));
+        await drain(t);
+      });
+
+      testWidgets('onboarding: «Keç» twice skips one step, reduced motion: '
+          '$still', (t) async {
+        await onboarding.pumpFlow(t);
+        await twice(t, find.text('Keç').hitTestable(), still: still);
+        expect(find.byType(NameStep).hitTestable(), findsOneWidget);
+        await t.tap(find.text('Keç').hitTestable());
+        await settle(t, 8);
+        expect(find.byType(HoursStep).hitTestable(), findsOneWidget);
+        await drain(t);
+      });
+
+      for (final (status, button) in [
+        ('scheduled', 'Gəlmədi'),
+        ('completed', 'Gəlmədi'),
+        ('completed', 'Gözlənilir et'),
+        ('no_show', 'Gözlənilir et'),
+      ]) {
+        testWidgets('card, $status: «$button» twice, reduced motion: $still',
+            (t) async {
+          final fake = await _detail(t, status);
+          await twice(t, find.text(button), still: still);
+          expect(_writes(fake), ['POST /v1/appointments/a1/status']);
+          expect(find.byType(PriceSheet), findsNothing);
+          expect(find.byType(AppointmentDetailSheet), findsOneWidget);
+          await drain(t);
+        });
+      }
+    }
   });
 
   group('AC7: one press closes one window', () {
@@ -664,6 +733,30 @@ void main() {
       await drain(t);
     });
   }
+
+  testWidgets('settings: other languages while one is sent: the screen changes '
+      'at once, the last one is sent after the answer', (t) async {
+    final fake = await _settings(t);
+    final answer = fake.write = Completer();
+    for (final name in ['Русский', 'English', 'Azərbaycanca', 'English']) {
+      await t.tap(find.byIcon(LucideIcons.globe));
+      await settle(t, 6);
+      await _tapText(t, name);
+    }
+    final c = ProviderScope.containerOf(t.element(find.byType(MaterialApp)));
+    expect(c.read(localeProvider).languageCode, 'en');
+    expect(_writes(fake), ['PATCH /v1/me']);
+    answer.complete((500, err('INTERNAL')));
+    await settle(t);
+    expect([
+      for (final r in fake.requests)
+        if (r.method != 'GET') r.data
+    ], [
+      {'locale': 'ru'},
+      {'locale': 'en'}
+    ]);
+    await drain(t);
+  });
 
   testWidgets('settings: the same language again while it is sent', (t) async {
     final fake = await _settings(t);

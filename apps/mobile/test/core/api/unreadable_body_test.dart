@@ -25,6 +25,7 @@ import 'package:sheasy/features/services/data/services_repository.dart';
 import 'package:sheasy/features/settings/data/account_repository.dart';
 
 import '../../features/calendar/appointments_harness.dart' show appt;
+import '../../test_me.dart';
 import 'fake_backend.dart';
 
 final _day = DateTime(2026, 12, 24);
@@ -55,6 +56,7 @@ final _reads = <String, Future<Object?> Function(Dio)>{
   'days off': (d) => DaysOffRepository(d).list(),
   'new day off': (d) => DaysOffRepository(d).create(_day, _day, null),
   'day off': (d) => DaysOffRepository(d).update('d', {'label': 'A'}),
+  'special days': (d) => DaysOffRepository(d).specialDays(),
   'conflicts': (d) => DaysOffRepository(d).conflicts(),
   'clients': (d) => ClientsRepository(d).list(),
   'client by phone': (d) => ClientsRepository(d).findByPhone('501112233'),
@@ -87,6 +89,10 @@ final _writes = <String, Future<void> Function(Dio)>{
   'DELETE account': (d) => AccountRepository(d).deleteAccount('c', '123456'),
   'DELETE service': (d) => ServicesRepository(d).delete('s'),
   'DELETE day off': (d) => DaysOffRepository(d).delete('d'),
+  'POST day off, one date': (d) => DaysOffRepository(d).closeDay(_day),
+  'PUT special day': (d) =>
+      DaysOffRepository(d).putSpecialDay(_day, mockWeekState().first),
+  'DELETE special day': (d) => DaysOffRepository(d).deleteSpecialDay(_day),
   'DELETE client': (d) => ClientsRepository(d).delete('c'),
 };
 
@@ -159,14 +165,19 @@ void main() {
       });
 
       test('AC7: a profile saved with it does not stay loading', () async {
+        Object answer = body;
         final c = ProviderContainer(overrides: [
-          apiClientProvider.overrideWithValue(dio((_) async => (200, body))),
+          apiClientProvider.overrideWithValue(dio((_) async => (200, answer))),
         ]);
         addTearDown(c.dispose);
         final notifier = c.read(profileNotifierProvider.notifier);
         await pumpEventQueue();
         await expectLater(notifier.updateProfile(displayName: 'A'), _unknown);
         expect(c.read(profileNotifierProvider).isLoading, isFalse);
+        // The switch and the break in «Online qeyd» react (TECH-102).
+        answer = onboardedMe.toJson();
+        await notifier.updateBookingSettings(bookingEnabled: true);
+        expect(c.read(profileNotifierProvider).me, onboardedMe);
       });
     });
   }

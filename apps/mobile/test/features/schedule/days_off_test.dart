@@ -69,8 +69,8 @@ void main() {
   group('list', () {
     testWidgets('empty: text and hint, add button', (tester) async {
       await pumpSchedule(tester, ScheduleApi());
-      expect(find.text('İstirahət günləri'), findsOneWidget);
-      expect(find.text('Hələ istirahət günü yoxdur'), findsOneWidget);
+      expect(find.text('Xüsusi günlər'), findsOneWidget);
+      expect(find.text('Hələ xüsusi gün yoxdur'), findsOneWidget);
       expect(find.textContaining('online qeyd bağlı olacaq'), findsOneWidget);
       expect(find.text('İstirahət günü əlavə et'), findsOneWidget);
       await drain(tester);
@@ -86,9 +86,10 @@ void main() {
           ]));
       expect(find.byType(DayOffListItem), findsNWidgets(3));
       expect(find.text('20 noyabr – 10 dekabr'), findsOneWidget);
-      expect(find.text('Məzuniyyət'), findsOneWidget);
+      expect(find.text('Məzuniyyət · bütün gün bağlı'), findsOneWidget);
+      expect(find.text('Bütün gün bağlı'), findsOneWidget);
       expect(find.text('31 dekabr'), findsOneWidget);
-      expect(find.text('10 yanvar – 12 yanvar'), findsOneWidget);
+      expect(find.text('10 – 12 yanvar'), findsOneWidget);
       // Only the range that started before today is «Davam edir».
       expect(find.text('Davam edir'), findsOneWidget);
       await drain(tester);
@@ -97,12 +98,12 @@ void main() {
     testWidgets('loading: skeleton until the list arrives', (tester) async {
       final gate = Completer<(int, Object)>();
       await pumpSchedule(tester, ScheduleApi()..daysOffGate = gate);
-      expect(find.text('Hələ istirahət günü yoxdur'), findsNothing);
+      expect(find.text('Hələ xüsusi gün yoxdur'), findsNothing);
       expect(find.byType(DayOffListItem), findsNothing);
       expect(find.text('İstirahət günü əlavə et'), findsNothing);
       gate.complete((200, {'items': <Object>[]}));
       await settle(tester);
-      expect(find.text('Hələ istirahət günü yoxdur'), findsOneWidget);
+      expect(find.text('Hələ xüsusi gün yoxdur'), findsOneWidget);
       await drain(tester);
     });
 
@@ -115,7 +116,7 @@ void main() {
       await tester.tap(find.text('Yenidən cəhd et'));
       await settle(tester);
       expect(api.requests('GET', '/v1/me/days-off'), hasLength(2));
-      expect(find.text('Hələ istirahət günü yoxdur'), findsOneWidget);
+      expect(find.text('Hələ xüsusi gün yoxdur'), findsOneWidget);
       await drain(tester);
     });
 
@@ -146,7 +147,7 @@ void main() {
         await tapText(tester, '31 dekabr');
         expectToday(tester, gridDay(6), dark: dark);
         await close();
-        await tapText(tester, '1 dekabr – 10 dekabr');
+        await tapText(tester, '1 – 10 dekabr');
         expectToday(tester, gridDay(6), dark: dark, inStrip: true);
         await close();
         // A new day off starts today.
@@ -177,7 +178,7 @@ void main() {
         'label': 'Məzuniyyət',
       });
       expect(find.text('20 dekabr – 5 yanvar'), findsOneWidget);
-      expect(find.text('Məzuniyyət'), findsOneWidget);
+      expect(find.text('Məzuniyyət · bütün gün bağlı'), findsOneWidget);
       await drain(tester);
     });
 
@@ -331,7 +332,7 @@ void main() {
 
       expect(api.requests('DELETE', '/v1/me/days-off/d2'), hasLength(1));
       expect(api.rangedConflictChecks, isEmpty);
-      expect(find.text('Hələ istirahət günü yoxdur'), findsOneWidget);
+      expect(find.text('Hələ xüsusi gün yoxdur'), findsOneWidget);
       await drain(tester);
     });
 

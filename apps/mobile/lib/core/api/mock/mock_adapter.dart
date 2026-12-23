@@ -148,6 +148,8 @@ class MockAdapter implements HttpClientAdapter {
     'GET /v1/me/days-off': (_) => (200, {'items': _daysOff}, null),
     'POST /v1/me/days-off': (o) {
       final b = Map<String, Object?>.from(o.data as Map);
+      final invalid = _dayOffInvalid(b['startDate'] as String, b['endDate'] as String);
+      if (invalid != null) return (400, invalid, null);
       if (_dayOffOverlaps(b['startDate'] as String, b['endDate'] as String, null)) {
         return (409, _error('DAY_OFF_OVERLAP'), null);
       }
@@ -163,6 +165,7 @@ class MockAdapter implements HttpClientAdapter {
       _daysOff
         ..add(d)
         ..sort((x, y) => (x['startDate'] as String).compareTo(y['startDate'] as String));
+      _dropSpecialDays(b['startDate'] as String, b['endDate'] as String);
       return (201, d, null);
     },
     'PATCH /v1/me/days-off/{id}': (o) {
@@ -171,12 +174,15 @@ class MockAdapter implements HttpClientAdapter {
       final b = Map<String, Object?>.from(o.data as Map);
       final start = (b['startDate'] ?? d['startDate']) as String;
       final end = (b['endDate'] ?? d['endDate']) as String;
+      final invalid = _dayOffInvalid(start, end, startKept: start == d['startDate']);
+      if (invalid != null) return (400, invalid, null);
       if (_dayOffOverlaps(start, end, d['id'] as String)) {
         return (409, _error('DAY_OFF_OVERLAP'), null);
       }
       d
         ..addAll(b)
         ..['updatedAt'] = DateTime.now().toUtc().toIso8601String();
+      _dropSpecialDays(start, end);
       return (200, d, null);
     },
     'DELETE /v1/me/days-off/{id}': (o) {
@@ -185,7 +191,82 @@ class MockAdapter implements HttpClientAdapter {
       _daysOff.removeWhere((x) => x['id'] == id);
       return (204, <String, Object>{}, null);
     },
-    'GET /v1/me/schedule-conflicts': (_) => (200, _scheduleConflicts(), null),
+    // FB-10: rules and their order as in `SpecialDayController` / `-Service`.
+    'GET /v1/me/special-days': (_) => (
+          200,
+          {
+            'items': [
+              for (final d in _specialDays)
+                if ((d['date'] as String).compareTo(_bakuDay()) >= 0) d,
+            ],
+          },
+          null
+        ),
+    'PUT /v1/me/special-days/{date}': (o) {
+      final date = o.uri.pathSegments.last;
+      if (!_isYmd(date)) return (400, _invalidFields({'date': 'format'}), null);
+      if (date.compareTo(_bakuDay()) < 0) {
+        return (400, _invalidFields({'date': 'min'}), null);
+      }
+      if (date.compareTo(_bakuDay(365)) > 0) {
+        return (400, _invalidFields({'date': 'max'}), null);
+      }
+      final b = Map<String, Object?>.from(o.data as Map);
+      final shape = _hoursShape(b);
+      if (shape.isNotEmpty) return (400, _invalidFields(shape), null);
+      final breaks = [
+        for (final p in b['breaks'] as List) Map<String, Object?>.from(p as Map),
+      ]..sort((x, y) => (x['start'] as String).compareTo(y['start'] as String));
+      final invalid = _hoursInvalid(b['start'] as String, b['end'] as String, breaks);
+      if (invalid != null) {
+        return (400, {
+          ..._error('WORKING_HOURS_INVALID'),
+          'details': {'weekday': DateTime.parse(date).weekday, ...invalid},
+        }, null);
+      }
+      final dayOff = _daysOff
+          .where((x) =>
+              (x['startDate'] as String).compareTo(date) <= 0 &&
+              (x['endDate'] as String).compareTo(date) >= 0)
+          .firstOrNull;
+      if (dayOff != null && dayOff['startDate'] != dayOff['endDate']) {
+        return (409, {
+          ..._error('DAY_OFF_OVERLAP'),
+          'details': {'conflictingDayOffId': dayOff['id']},
+        }, null);
+      }
+      _daysOff.remove(dayOff);
+      final now = DateTime.now().toUtc().toIso8601String();
+      final d = <String, Object?>{
+        'date': date,
+        'start': b['start'],
+        'end': b['end'],
+        'breaks': breaks,
+        'createdAt': now,
+        'updatedAt': now,
+      };
+      _dropSpecialDays(date, date);
+      _specialDays
+        ..add(d)
+        ..sort((x, y) => (x['date'] as String).compareTo(y['date'] as String));
+      return (200, d, null);
+    },
+    'DELETE /v1/me/special-days/{date}': (o) {
+      final date = o.uri.pathSegments.last;
+      if (!_isYmd(date)) return (400, _invalidFields({'date': 'format'}), null);
+      if (date.compareTo(_bakuDay()) < 0 ||
+          !_specialDays.any((d) => d['date'] == date)) {
+        return (404, _error('NOT_FOUND'), null);
+      }
+      _dropSpecialDays(date, date);
+      return (204, <String, Object>{}, null);
+    },
+    'GET /v1/me/schedule-conflicts': (o) => (
+          200,
+          _scheduleConflicts(o.uri.queryParameters['from'] ?? _bakuDay(),
+              o.uri.queryParameters['to'] ?? _bakuDay(365)),
+          null
+        ),
     'POST /v1/auth/refresh': (_) => (200, _tokens, null),
     'GET /v1/services': (_) => (200, {'items': _services}, null),
     'POST /v1/services': (o) {
@@ -438,10 +519,104 @@ class MockAdapter implements HttpClientAdapter {
 
   late final List<Map<String, Object?>> _daysOff = _seedDaysOff();
   int _dayOffSeq = 2;
+  final List<Map<String, Object?>> _specialDays = [];
   int _clientSeq = 0;
 
   static String _ymd(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  /// Today + [days] in Asia/Baku.
+  static String _bakuDay([int days = 0]) =>
+      _ymd(DateTime.now().toUtc().add(Duration(days: days, hours: 4)));
+
+  /// `DateTime` rolls 2026-02-30 over to March: the text must survive.
+  static bool _isYmd(String s) =>
+      RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(s) &&
+      _ymd(DateTime.parse('${s}T00:00:00Z')) == s;
+
+  static Map<String, Object> _invalidFields(Map<String, String> fields) => {
+        ..._error('VALIDATION_ERROR'),
+        'details': {
+          'fields': [
+            for (final e in fields.entries) {'field': e.key, 'code': e.value},
+          ],
+        },
+      };
+
+  /// `SpecialDayRequest.checkShape`: every wrong field with its code.
+  static Map<String, String> _hoursShape(Map<String, Object?> b) {
+    String? time(Object? v) => v == null
+        ? 'required'
+        : RegExp(r'^([01][0-9]|2[0-3]):[0-5][0-9]$').hasMatch('$v')
+            ? null
+            : 'pattern';
+    final breaks = b['breaks'] as List?;
+    final codes = {
+      'start': time(b['start']),
+      'end': time(b['end']),
+      'breaks': breaks == null ? 'required' : null,
+      for (final (i, p) in (breaks ?? const []).indexed) ...{
+        'breaks[$i]': p == null ? 'required' : null,
+        if (p is Map) ...{
+          'breaks[$i].start': time(p['start']),
+          'breaks[$i].end': time(p['end']),
+        },
+      },
+    };
+    return {
+      for (final e in codes.entries)
+        if (e.value != null) e.key: e.value!,
+    };
+  }
+
+  /// `WorkingHoursValidator.validateHours`: the first error as `details`.
+  /// [breaks] are sorted by start; `HH:mm` compares as text.
+  static Map<String, Object>? _hoursInvalid(
+      String start, String end, List<Map<String, Object?>> breaks) {
+    bool onGrid(String t) => int.parse(t.substring(3)) % 15 == 0;
+    if (!onGrid(start) || !onGrid(end)) return {'reason': 'not_on_grid'};
+    if (start.compareTo(end) >= 0) return {'reason': 'start_not_before_end'};
+    if (breaks.length > 3) return {'reason': 'too_many_breaks'};
+    for (final (i, p) in breaks.indexed) {
+      final from = p['start'] as String, to = p['end'] as String;
+      final reason = !onGrid(from) || !onGrid(to)
+          ? 'not_on_grid'
+          : from.compareTo(to) >= 0
+              ? 'break_start_not_before_end'
+              : from.compareTo(start) <= 0 || to.compareTo(end) >= 0
+                  ? 'break_outside_hours'
+                  : i > 0 && (breaks[i - 1]['end'] as String).compareTo(from) > 0
+                      ? 'break_overlap'
+                      : null;
+      if (reason != null) return {'reason': reason, 'breakIndex': i};
+    }
+    return null;
+  }
+
+  /// `DayOffService.checkRange`.
+  static Map<String, Object>? _dayOffInvalid(String start, String end,
+      {bool startKept = false}) {
+    final days = DateTime.parse('${end}T00:00:00Z')
+        .difference(DateTime.parse('${start}T00:00:00Z'))
+        .inDays;
+    final reason = !startKept && start.compareTo(_bakuDay()) < 0
+        ? 'start_in_past'
+        : days < 0
+            ? 'end_before_start'
+            : days > 365
+                ? 'too_long'
+                : end.compareTo(_bakuDay(365)) > 0
+                    ? 'beyond_horizon'
+                    : null;
+    return reason == null
+        ? null
+        : {..._error('DAY_OFF_INVALID'), 'details': {'reason': reason}};
+  }
+
+  /// A day off or a new special day replaces the special days of its dates.
+  void _dropSpecialDays(String from, String to) => _specialDays.removeWhere((d) =>
+      (d['date'] as String).compareTo(from) >= 0 &&
+      (d['date'] as String).compareTo(to) <= 0);
 
   /// Ongoing vacation «Məzuniyyət» (started 3 days ago) and a single day.
   static List<Map<String, Object?>> _seedDaysOff() {
@@ -468,13 +643,20 @@ class MockAdapter implements HttpClientAdapter {
       (x['startDate'] as String).compareTo(end) <= 0 &&
       (x['endDate'] as String).compareTo(start) >= 0);
 
-  /// The first two future scheduled appointments, one per reason.
-  Map<String, Object?> _scheduleConflicts() {
+  /// The first two future scheduled appointments of the dates, one per reason.
+  /// shortcut: not compared with the hours; do it when a demo needs real ones.
+  Map<String, Object?> _scheduleConflicts(String from, String to) {
     final now = DateTime.now().toUtc();
     final next = _appointments
         .where((a) =>
             a['status'] == 'scheduled' &&
             DateTime.parse(a['startsAt'] as String).isAfter(now))
+        .where((a) {
+          final day = _ymd(DateTime.parse(a['startsAt'] as String)
+              .toUtc()
+              .add(const Duration(hours: 4)));
+          return day.compareTo(from) >= 0 && day.compareTo(to) <= 0;
+        })
         .take(2)
         .toList();
     final items = <Object>[
@@ -506,8 +688,8 @@ class MockAdapter implements HttpClientAdapter {
         }(),
     ];
     return {
-      'from': _ymd(DateTime.now().toUtc().add(const Duration(hours: 4))),
-      'to': _ymd(DateTime.now().toUtc().add(const Duration(days: 365, hours: 4))),
+      'from': from,
+      'to': to,
       'total': items.length,
       'items': items,
     };
@@ -818,6 +1000,8 @@ class MockAdapter implements HttpClientAdapter {
     final path = options.uri.path
         .replaceFirst(RegExp(r'^/v1/services/[^/]+$'), '/v1/services/{id}')
         .replaceFirst(RegExp(r'^/v1/me/days-off/[^/]+$'), '/v1/me/days-off/{id}')
+        .replaceFirst(
+            RegExp(r'^/v1/me/special-days/[^/]+$'), '/v1/me/special-days/{date}')
         .replaceFirst(
             RegExp(r'^/v1/appointments/[^/]+/status$'),
             '/v1/appointments/{id}/status')

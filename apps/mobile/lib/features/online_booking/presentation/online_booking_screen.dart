@@ -77,7 +77,22 @@ class _Body extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final notifier = ref.read(profileNotifierProvider.notifier);
     final profile = me.profile;
-    final isReady = me.bookingReadiness.ready;
+    // TECH-102: the switch is its own thing, not a step (`ready` mixes them).
+    final missing = [
+      for (final key in me.bookingReadiness.missing)
+        if (key != 'booking_disabled') key
+    ];
+    final enabled = profile.bookingEnabled;
+    final switchRow = _SwitchRow(
+      label: l10n.ob_booking_enabled,
+      caption: missing.isEmpty
+          ? (enabled ? null : l10n.ob_booking_off_sub)
+          : (enabled
+              ? l10n.ob_booking_wait_sub
+              : l10n.ob_booking_off_missing_sub),
+      value: enabled,
+      onChanged: (v) => _save(context, ref, bookingEnabled: v),
+    );
 
     return RefreshIndicator(
       onRefresh: () => notifier.refresh(),
@@ -90,8 +105,8 @@ class _Body extends ConsumerWidget {
             const SizedBox(height: AppSpace.s5),
           ],
 
-          if (isReady) ...[
-            // --- READY STATE ---
+          if (missing.isEmpty) ...[
+            // --- NO STEPS LEFT ---
             ShareLinkCard(
               publicUrl: profile.publicUrl,
               onCopy: () => _copyLink(context, profile.publicUrl, l10n),
@@ -120,11 +135,7 @@ class _Body extends ConsumerWidget {
             const SizedBox(height: AppSpace.s5),
 
             // Booking enabled switch
-            _SwitchRow(
-              label: l10n.ob_booking_enabled,
-              value: profile.bookingEnabled,
-              onChanged: (v) => _save(context, ref, bookingEnabled: v),
-            ),
+            switchRow,
             const SizedBox(height: AppSpace.s5),
 
             // Buffer picker
@@ -140,16 +151,17 @@ class _Body extends ConsumerWidget {
               onTap: () => _navigateToSchedule(context),
             ),
           ] else ...[
-            // --- NOT READY STATE ---
+            // --- STEPS LEFT ---
             ReadinessChecklist(
               // Only asked for when «services» is missing; unknown = false.
-              servicesHidden:
-                  me.bookingReadiness.missing.contains('services') &&
+              servicesHidden: missing.contains('services') &&
                       (ref.watch(servicesProvider).valueOrNull ?? const [])
                           .any((s) => s.isActive),
-              missing: me.bookingReadiness.missing,
+              missing: missing,
               onItem: (key) => _handleChecklistItem(context, ref, key),
             ),
+            const SizedBox(height: AppSpace.s5),
+            switchRow,
           ],
         ],
       ),
@@ -231,9 +243,6 @@ class _Body extends ConsumerWidget {
                 ref.read(profileNotifierProvider.notifier).refresh());
       case 'working_hours':
         _navigateToSchedule(context);
-      case 'booking_disabled':
-        // scroll to the switch — for now toggle it
-        _save(context, ref, bookingEnabled: true);
     }
   }
 }
@@ -247,30 +256,58 @@ class _SwitchRow extends StatelessWidget {
     required this.label,
     required this.value,
     required this.onChanged,
+    this.caption,
   });
 
   final String label;
+  final String? caption;
   final bool value;
   final ValueChanged<bool> onChanged;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    return Row(
-      children: [
-        Expanded(
-          child: Text(
-            label,
-            style: AppTextStyles.labelLg().copyWith(color: t.textPrimary),
+    // One node for a screen reader; the whole row is the tap target.
+    return MergeSemantics(
+      child: InkWell(
+        onTap: () => onChanged(!value),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 56),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      label,
+                      style: AppTextStyles.labelLg()
+                          .copyWith(color: t.textPrimary),
+                    ),
+                    if (caption case final caption?) ...[
+                      const SizedBox(height: AppSpace.s1),
+                      Text(
+                        caption,
+                        style: AppTextStyles.labelSm()
+                            .copyWith(color: t.textSecondary),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              const SizedBox(width: AppSpace.s3),
+              ExcludeFocus(
+                child: Switch(
+                  value: value,
+                  onChanged: onChanged,
+                  activeThumbColor: t.textOnAccent,
+                  activeTrackColor: t.accentFill,
+                ),
+              ),
+            ],
           ),
         ),
-        Switch(
-          value: value,
-          onChanged: onChanged,
-          activeThumbColor: t.textOnAccent,
-          activeTrackColor: t.accentFill,
-        ),
-      ],
+      ),
     );
   }
 }

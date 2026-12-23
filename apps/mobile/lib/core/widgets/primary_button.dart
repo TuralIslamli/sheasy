@@ -45,8 +45,8 @@ class PrimaryButton extends StatelessWidget {
             minimumSize: const Size.fromHeight(AppSize.buttonHeight),
             backgroundColor: t.accentFill,
             foregroundColor: t.textOnAccent,
-            disabledBackgroundColor: t.accentFill.withValues(alpha: 0.38),
-            disabledForegroundColor: t.textOnAccent.withValues(alpha: 0.6),
+            disabledBackgroundColor: t.accentFillDisabled,
+            disabledForegroundColor: t.textOnAccentDisabled,
             shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(AppRadius.lg)),
           ),
