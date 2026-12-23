@@ -105,7 +105,7 @@ void main() {
     await tester.tap(closeOf('b'));
     await tester.pumpAndSettle();
     expect(api.statusBodies(), hasLength(2));
-    expect(find.text('Bağlanmamış qeydlər'), findsNothing);
+    expect(find.textContaining('Bağlanmamış qeydlər'), findsNothing);
     expect(inSummary('30,75'), findsOneWidget);
   });
 
@@ -127,7 +127,7 @@ void main() {
           builder: (_, c, __) => HomeScreen(clock: c),
         ));
     expect(inSummary('40,50'), findsOneWidget);
-    expect(find.text('Bağlanmamış qeydlər'), findsNothing);
+    expect(find.textContaining('Bağlanmamış qeydlər'), findsNothing);
 
     clockN.value = DateTime.utc(2026, 6, 5, 20, 0, 1);
     await tester.pump();
@@ -150,7 +150,9 @@ void main() {
           ref.watch(apiClientProvider), ref.watch(secureCacheProvider), [seed])),
     ]);
     expect(inSummary('40,50'), findsOneWidget);
-    expect(find.text('Yenidən cəhd et'), findsOneWidget);
+    // One for the old data, one in place of the unclosed ones: they are not
+    // kept on the phone.
+    expect(find.text('Yenidən cəhd et'), findsNWidgets(2));
   });
 
   testWidgets('closing on Home reloads the client list, card and history',

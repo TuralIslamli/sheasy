@@ -101,6 +101,29 @@ Future<FakeBackend> _detail(WidgetTester t, String status,
   return api.fake;
 }
 
+/// Home with one unclosed appointment.
+Future<FakeBackend> _home(WidgetTester t) async {
+  final api = AppointmentsApi([
+    appt(
+        id: 'a1', startsAt: '2026-06-05T06:00:00Z', endsAt: '2026-06-05T07:00:00Z')
+  ]);
+  await pumpScreen(t,
+      api: api,
+      overrides: [bookedMe],
+      size: const Size(390, 1600),
+      home: HomeScreen(clock: _clock));
+  return api.fake;
+}
+
+/// «Tamamlandı», and «Təkrar» in its place after a failure.
+final _homeClose = find.descendant(
+    of: find.byKey(const ValueKey('a1')), matching: find.byType(FilledButton));
+
+Future<void> _homeMore(WidgetTester t) async {
+  await t.tap(find.byIcon(LucideIcons.ellipsisVertical));
+  await settle(t, 6);
+}
+
 Future<void> _tapText(WidgetTester t, String text) async {
   await t.tap(find.text(text).last);
   await settle(t, 6);
@@ -204,18 +227,28 @@ final _cases = <String, _Case>{
     await settle(t, 2);
     return fake;
   }),
-  'home: complete': _case('POST /v1/appointments/a1/status', (t) async {
-    final api = AppointmentsApi([
-      appt(
-          id: 'a1', startsAt: '2026-06-05T06:00:00Z', endsAt: '2026-06-05T07:00:00Z')
-    ]);
-    await pumpScreen(t,
-        api: api,
-        overrides: [bookedMe],
-        size: const Size(390, 1600),
-        home: HomeScreen(clock: _clock));
-    return api.fake;
-  }, to: (t) => settle(t, 8), button: find.text('Tamamlandı')),
+  'home: complete': _case('POST /v1/appointments/a1/status', _home,
+      to: (t) => settle(t, 12), button: _homeClose),
+  'home: no-show': _case('POST /v1/appointments/a1/status', _home,
+      to: _homeMore, button: find.text('Gəlmədi'), retry: false),
+  'home: cancel': _case('POST /v1/appointments/a1/status', _home, to: (t) async {
+    await _homeMore(t);
+    await _tapText(t, 'Ləğv et');
+  }, button: _inDialog('Ləğv et'), retry: false),
+  'home: change the price and complete':
+      _case('POST /v1/appointments/a1/status', (t) async {
+    final fake = await _home(t);
+    await _homeMore(t);
+    await _tapText(t, 'Qiyməti dəyiş və tamamla');
+    return fake;
+  }),
+  'home: undo': _case('POST /v1/appointments/a1/status', (t) async {
+    final fake = await _home(t);
+    await t.tap(_homeClose);
+    await settle(t, 20);
+    fake.requests.clear();
+    return fake;
+  }, button: find.text('Geri al'), retry: false),
   'schedule: day': _case(
       'PUT /v1/me/working-hours', (t) => _schedule(t, 'Bazar ertəsi')),
   'schedule: common break': _case(

@@ -226,14 +226,23 @@ Future<void> _twice(WidgetTester t, Finder f) async {
   await settle(t, 4);
 }
 
-/// The retry of [path] is held: one request, and after it [done].
+/// The retry of [path] is held: one request for each of the [lists] on the
+/// screen, and after it [done].
 Future<void> _oneRetry(WidgetTester t, _Api a, String path, Finder button,
-    {required void Function() running, required void Function() done}) async {
+    {int lists = 1,
+    required void Function() running,
+    required void Function() done}) async {
   final before = a.gets(path);
   a.down.remove(path);
   final gate = a.gates[path] = Completer<void>();
   await _twice(t, button);
-  expect(a.gets(path), before + 1, reason: 'one request');
+  final asked = a.fake.requests
+      .where((r) => r.method == 'GET' && r.uri.path == path)
+      .skip(before)
+      .map((r) => r.uri)
+      .toList();
+  expect(asked, hasLength(lists), reason: 'one request for each list');
+  expect(asked.toSet(), hasLength(lists), reason: 'no list asked twice');
   running();
   gate.complete();
   await settle(t, 8);
@@ -976,11 +985,11 @@ void main() {
     /// One full-screen or block error: loading instead of it, one request.
     void screen(String name, String path, Widget Function() home,
         Finder Function() shown,
-        {Finder Function()? loading}) {
+        {Finder Function()? loading, int lists = 1}) {
       testWidgets('AC28: $name', (t) async {
         final a = _Api()..down.add(path);
         await _pump(t, a, home());
-        await _oneRetry(t, a, path, _retryButton, running: () {
+        await _oneRetry(t, a, path, _retryButton, lists: lists, running: () {
           expect(_retryButton, findsNothing);
           if (loading != null) expect(loading(), findsWidgets);
         }, done: () {
@@ -1010,7 +1019,8 @@ void main() {
         () => find.text('İstirahət günü əlavə et'),
         loading: () => find.bySemanticsLabel('Yüklənir'));
     screen('Home, full error', _appts, () => _tab(HomeScreen(clock: _clock)),
-        () => find.textContaining('Könül'));
+        () => find.textContaining('Könül'),
+        lists: 2); // the day and the unclosed ones (FB-13)
     screen(
         'Calendar, full error',
         _appts,
@@ -1023,7 +1033,7 @@ void main() {
       a.down.add(_appts);
       await t.fling(find.byType(ListView).first, const Offset(0, 500), 1000);
       await settle(t, 20);
-      await _oneRetry(t, a, _appts, _noticeButton(), running: () {
+      await _oneRetry(t, a, _appts, _noticeButton(), lists: 2, running: () {
         expect(_noticeTap(t), isNull);
       }, done: () {
         expect(find.byType(StaleNotice), findsNothing);
