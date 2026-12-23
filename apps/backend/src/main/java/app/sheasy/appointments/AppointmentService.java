@@ -266,6 +266,8 @@ public class AppointmentService {
         repository.setStatus(businessId, id, to, now);
         if (to == AppointmentStatus.completed) {
             clients.onAppointmentCompleted(businessId, current.clientId(), current.startsAt());
+        } else if (from == AppointmentStatus.completed) {
+            clients.onAppointmentUncompleted(businessId, current.clientId());
         }
         events.publish(businessId, actorUserId, "appointment.status_changed", id,
                 Map.of("from", from.name(), "to", to.name(), "source", current.source()));
