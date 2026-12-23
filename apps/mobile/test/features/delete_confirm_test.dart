@@ -4,9 +4,12 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sheasy/core/theme/app_theme.dart';
 import 'package:sheasy/core/widgets/confirm_dialog.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
 
 import '../core/api/fake_backend.dart';
+import '../core/widgets/visual_check.dart';
 import 'auth/auth_harness.dart';
 import 'schedule/schedule_harness.dart';
 import 'services/services_screen_test.dart' show ServicesApi, pumpServices, svc;
@@ -314,6 +317,38 @@ void main() {
           expect(find.byType(Dialog), findsNothing);
           await drain(tester);
         });
+      }
+    });
+  }
+
+  for (final lang in ['az', 'ru', 'en']) {
+    testWidgets('the service question at 320, text ×2, $lang: whole, no break '
+        'inside a word', (tester) async {
+      useTextScale(tester, 2);
+      tester.view
+        ..physicalSize = const Size(320, 568)
+        ..devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final l = lookupAppLocalizations(Locale(lang));
+      await tester.pumpWidget(MaterialApp(
+        theme: AppTheme.light,
+        locale: Locale(lang),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: ConfirmDialog(
+            title: l.service_delete_title,
+            body: l.service_delete_body,
+            confirm: l.delete),
+      ));
+      await loadInter(tester);
+      await tester.pumpAndSettle();
+      expectNotCut(tester, _dialog);
+      for (final text in [l.service_delete_title, l.service_delete_body]) {
+        final p = tester.renderObject<RenderParagraph>(find.descendant(
+            of: find.text(text), matching: find.byType(RichText)));
+        expect(p.getMinIntrinsicWidth(double.infinity),
+            lessThanOrEqualTo(p.constraints.maxWidth),
+            reason: text);
       }
     });
   }

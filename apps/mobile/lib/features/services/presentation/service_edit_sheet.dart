@@ -143,7 +143,8 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
     final repo = ref.read(servicesRepositoryProvider);
     final done = await showDeleteDialog(
       context,
-      title: l.service_delete_confirm,
+      title: l.service_delete_title,
+      body: l.service_delete_body,
       confirm: l.delete,
       delete: () => repo.delete(widget.service!.id),
       goneIsDone: true,
