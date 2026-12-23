@@ -188,7 +188,7 @@ void main() {
     expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsNothing);
   });
 
-  testWidgets('409: the sheet closes, the list reloads, the common error',
+  testWidgets('409: the sheet closes, the list reloads, the status text',
       (tester) async {
     final api = await open(tester);
     api.statusError = true;
@@ -196,8 +196,35 @@ void main() {
     await submit(tester);
     expect(find.byType(PriceSheet), findsNothing);
     expect(api.getCount, greaterThan(lists));
-    expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsOneWidget);
+    expect(find.text('Qeydin statusu artıq dəyişib. Yeni statusa baxın'), findsOneWidget);
   });
+
+  for (final (name, complete, code, from, text) in [
+    ('A-17', true, 'INVALID_STATUS_TRANSITION', 'scheduled',
+        'Qeydin vaxtı hələ çatmayıb'),
+    ('A-18', false, 'APPOINTMENT_NOT_EDITABLE', null,
+        'Qeydin statusu dəyişib. Onu redaktə etmək olmaz'),
+  ]) {
+    testWidgets('TECH-73 $name: 409 $code → its text in the card',
+        (tester) async {
+      final api = await open(tester, complete: complete);
+      if (!complete) await type(tester, '30');
+      api.fake.write = Completer()
+        ..complete((
+          409,
+          {
+            ...err(code),
+            if (from != null) 'details': {'from': from, 'to': 'completed'},
+          }
+        ));
+      final lists = api.getCount;
+      await submit(tester);
+      expect(find.byType(PriceSheet), findsNothing);
+      expect(api.getCount, greaterThan(lists));
+      expect(find.text(text), findsOneWidget);
+      expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsNothing);
+    });
+  }
 
   testWidgets('completed: «Saxla» waits for a change, one PATCH of the price',
       (tester) async {
