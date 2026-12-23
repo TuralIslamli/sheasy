@@ -46,10 +46,13 @@ class ConfiguredBookingLimitsTest extends BookingTestBase {
         for (int i = 0; i < 11; i++) {
             honeypot(m, ip);
         }
-        limited(book(m.slug(), body(m, WEDNESDAY_10), uniqueKey(), uniqueKey(), ip), "L4", output);
+        for (int i = 0; i < 3; i++) {
+            limited(book(m.slug(), body(m, WEDNESDAY_10), uniqueKey(), uniqueKey(), ip), "L4", output);
+        }
 
-        // A new hour: 12 attempts are in the daily window, so the 13th passes and the 14th does not.
+        // A new hour: the 3 refused attempts did not spend the daily window, so 2 of 13 are left.
         redis.delete("rl:public:post:" + hasher.hash(ip) + ":h");
+        honeypot(m, ip);
         honeypot(m, ip);
         limited(book(m.slug(), body(m, WEDNESDAY_10), uniqueKey(), uniqueKey(), ip), "L4", output);
     }

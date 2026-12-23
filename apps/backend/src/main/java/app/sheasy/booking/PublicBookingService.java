@@ -85,10 +85,10 @@ public class PublicBookingService {
         PublicBookingConfirmation confirmation;
         try {
             String ipHash = hasher.hash(limitIp);
-            // L4 counts every attempt in both windows.
-            boolean hourly = rateLimiter.hit("rl:public:post:" + ipHash + ":h", limits.l4IpHourly, Duration.ofHours(1)).allowed();
-            boolean daily = rateLimiter.hit("rl:public:post:" + ipHash + ":d", limits.l4IpDaily, Duration.ofHours(24)).allowed();
-            if (!hourly || !daily) {
+            // L4 counts every attempt; one refused by the hourly window does not spend the daily one (TECH-137).
+            boolean allowed = rateLimiter.hit("rl:public:post:" + ipHash + ":h", limits.l4IpHourly, Duration.ofHours(1)).allowed()
+                    && rateLimiter.hit("rl:public:post:" + ipHash + ":d", limits.l4IpDaily, Duration.ofHours(24)).allowed();
+            if (!allowed) {
                 throw new BookingLimitReached("L4");
             }
             if (booking.website() != null && !booking.website().isEmpty()) {
