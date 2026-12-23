@@ -46,7 +46,9 @@ void main() {
     // 2. Ready state: ShareLinkCard and phone line visible
     // -----------------------------------------------------------------------
     testWidgets('ready state shows ShareLinkCard and phone info', (tester) async {
-      final fake = bookingBackend(meInitial: readyMe);
+      final fake = bookingBackend(
+          meInitial: readyMe.copyWith(
+              profile: readyMe.profile.copyWith(contactPhone: '+994501234567')));
       await pumpBookingScreen(tester, fake);
       await tester.pump(const Duration(milliseconds: 500));
       await tester.pump(const Duration(milliseconds: 500));
@@ -55,6 +57,7 @@ void main() {
       expect(find.text('https://sheasy.az/ali-m'), findsOneWidget);
       // phone shown label
       expect(find.textContaining('qeydiyyatdan'), findsOneWidget);
+      expect(find.text('+994 50 123-45-67'), findsOneWidget);
     });
 
     // -----------------------------------------------------------------------

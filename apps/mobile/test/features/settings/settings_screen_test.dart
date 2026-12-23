@@ -5,6 +5,7 @@ import 'package:sheasy/features/services/presentation/services_screen.dart';
 import 'package:sheasy/features/settings/presentation/settings_screen.dart';
 
 import '../../core/api/fake_backend.dart';
+import '../../test_me.dart';
 import '../auth/auth_harness.dart';
 
 void main() {
@@ -15,6 +16,17 @@ void main() {
     await settle(tester, 8);
     expect(find.byType(ServicesScreen), findsOneWidget);
     expect(fake.requests.single.path, '/v1/services');
+    await drain(tester);
+  });
+
+  testWidgets('the phone in the profile row is grouped', (tester) async {
+    final fake = FakeBackend((o) async => (200, {'items': <Object>[]}));
+    await pumpAuth(tester, fake,
+        home: const Scaffold(body: SettingsScreen()),
+        me: onboardedMe.copyWith(
+            profile: onboardedMe.profile
+                .copyWith(contactPhone: '+994501234567')));
+    expect(find.textContaining('+994 50 123-45-67'), findsOneWidget);
     await drain(tester);
   });
 

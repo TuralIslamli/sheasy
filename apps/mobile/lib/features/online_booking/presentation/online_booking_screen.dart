@@ -8,6 +8,7 @@ import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/features/clients/domain/client_format.dart';
 import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
 import 'package:sheasy/features/online_booking/presentation/widgets/buffer_picker.dart';
 import 'package:sheasy/features/online_booking/presentation/widgets/readiness_checklist.dart';
@@ -111,7 +112,7 @@ class _Body extends ConsumerWidget {
             _InfoRow(
               label: l10n.ob_phone_shown,
               value: profile.contactPhone != null
-                  ? _formatPhone(profile.contactPhone!)
+                  ? formatClientPhone(profile.contactPhone!)
                   : '—',
               onTap: () =>
                   _navigateToProfileEdit(context, ref, focusPhone: true),
@@ -198,14 +199,6 @@ class _Body extends ConsumerWidget {
     };
     // Opens the native share sheet with the localized text + publicUrl.
     Share.share(text);
-  }
-
-  String _formatPhone(String phone) {
-    // +994501234567 → +994 50 123-45-67
-    if (phone.startsWith('+994') && phone.length == 13) {
-      return '+994 ${phone.substring(4, 6)} ${phone.substring(6, 9)}-${phone.substring(9, 11)}-${phone.substring(11)}';
-    }
-    return phone;
   }
 
   Future<void> _navigateToProfileEdit(BuildContext context, WidgetRef ref,

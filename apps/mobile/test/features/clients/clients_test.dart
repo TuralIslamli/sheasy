@@ -461,7 +461,7 @@ void main() {
     expect(api.gets('/v1/appointments').length, greaterThan(before));
     expect(find.text('Aysel Hüseynova'), findsOneWidget);
     await tapText(tester, 'Aysel Hüseynova');
-    expect(find.textContaining('+994502221409'), findsOneWidget);
+    expect(find.text('+994 50 222-14-09'), findsOneWidget);
     await drain(tester);
   });
 
