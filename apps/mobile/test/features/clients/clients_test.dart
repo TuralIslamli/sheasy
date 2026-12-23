@@ -456,6 +456,84 @@ void main() {
     await drain(tester);
   });
 
+  group('TECH-75: the number is checked before the save', () {
+    const taken = 'Bu nömrə ilə başqa müştəri var: Aysel';
+    final phone = find.byType(TextField).at(1);
+    Map<String, Object?> aysel() => client('c9', 'Aysel', phone: '+994501234567');
+
+    Future<ClientsApi> open(WidgetTester tester, [ClientsApi? api]) async {
+      final a = api ?? ClientsApi([leyla, aysel()]);
+      await pumpDetail(tester, a);
+      await tester.tap(find.byTooltip('Redaktə et'));
+      await settle(tester, 6);
+      return a;
+    }
+
+    int asked(ClientsApi a) => a.fake.count('/v1/clients');
+
+    testWidgets('AC30: taken → the name, «Saxla» off, no choice', (tester) async {
+      final api = await open(tester);
+      await tester.enterText(phone, '501234567');
+      await tester.pump();
+      expect(saveEnabled(tester), isTrue);
+      await settle(tester, 6);
+      expect(find.text(taken), findsOneWidget);
+      expect(saveEnabled(tester), isFalse);
+      expect(find.text('Bu müştərini seç'), findsNothing);
+      expect(asked(api), 1);
+      await tester.enterText(phone, '50 123-45-6');
+      await tester.pump();
+      expect(find.text(taken), findsNothing);
+      await drain(tester);
+    });
+
+    testWidgets('AC31: her own number, erased and typed again', (tester) async {
+      final api = await open(tester);
+      await tester.enterText(phone, '');
+      await tester.enterText(phone, '559876543');
+      await tester.enterText(find.byType(TextField).first, 'Leyla M.');
+      await settle(tester, 6);
+      expect(asked(api), 0);
+      expect(find.textContaining('başqa müştəri'), findsNothing);
+      await tapText(tester, 'Saxla');
+      expect(api.bodies('PATCH'), [
+        {'name': 'Leyla M.'}
+      ]);
+      await drain(tester);
+    });
+
+    for (final isTaken in [true, false]) {
+      testWidgets('rule 28: «Saxla» in the pause waits for one check; '
+          'taken: $isTaken', (tester) async {
+        final api = await open(
+            tester, ClientsApi([leyla, if (isTaken) aysel()]));
+        await tester.enterText(phone, '501234567');
+        await tester.pump();
+        await tester.tap(find.text('Saxla'));
+        await tester.pump();
+        expect(find.byType(CircularProgressIndicator), findsOneWidget);
+        await settle(tester, 6);
+        expect(asked(api), greaterThanOrEqualTo(1));
+        expect(api.bodies('PATCH'), hasLength(isTaken ? 0 : 1));
+        expect(find.text(taken), isTaken ? findsOneWidget : findsNothing);
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+        await drain(tester);
+      });
+    }
+
+    testWidgets('AC32: the check failed, 409 → without a name', (tester) async {
+      final api = await open(
+          tester, ClientsApi([leyla], takenPhone: '+994501234567', fail: true));
+      await tester.enterText(phone, '501234567');
+      await settle(tester, 6);
+      expect(asked(api), 1);
+      expect(saveEnabled(tester), isTrue);
+      await tapText(tester, 'Saxla');
+      expect(find.text('Bu nömrə ilə başqa müştəri var'), findsOneWidget);
+      await drain(tester);
+    });
+  });
+
   testWidgets('edit sends only changed fields; empty phone → null; short name blocks',
       (tester) async {
     final api = ClientsApi([leyla]);

@@ -278,7 +278,7 @@ void main() {
       await pumpAuth(tester, fake,
           home: const OnboardingFlow(), me: blankMe, size: const Size(390, 1000));
       await tapText(tester, 'Keç');
-      await tester.enterText(field(NameStep, 1), '000000000');
+      await tester.enterText(field(NameStep, 1), '501234567');
       await settle(tester, 2);
       await tapText(tester, 'Davam et');
       expect(find.text('Bu nömrəni yadda saxlamaq olmur. Yoxlayıb yenidən cəhd edin'),
