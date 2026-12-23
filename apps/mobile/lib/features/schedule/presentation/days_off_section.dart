@@ -93,6 +93,13 @@ class DaysOffSection extends ConsumerWidget {
                       ),
                   },
               ]),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                  AppSpace.s1, AppSpace.s2, AppSpace.s1, 0),
+              child: Text(l.special_hint_calendar,
+                  style:
+                      AppTextStyles.caption().copyWith(color: t.textSecondary)),
+            ),
             const SizedBox(height: AppSpace.s3),
             SecondaryButton(
               label: l.days_off_add,

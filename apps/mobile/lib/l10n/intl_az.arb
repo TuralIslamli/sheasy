@@ -435,6 +435,8 @@
   "@special_usual": {"placeholders": {"weekday": {"type": "String"}, "hours": {"type": "String"}}},
   "special_only_this_date": "Yalnız bu tarix üçün. Həftəlik qrafik dəyişmir",
   "special_custom_hours": "Bu gün üçün xüsusi saatlar",
+  "special_change": "Dəyiş",
+  "special_hint_calendar": "Bir günün saatlarını dəyişmək üçün Təqvimdə həmin günü açın",
   "special_back_to_usual": "Adi qrafikə qaytar",
   "special_closed_caption": "Bu tarix bütün gün bağlı — online qeyd yoxdur",
   "special_saved": "Yadda saxlanıldı. Online qeyd yeni saatlarla açıqdır",

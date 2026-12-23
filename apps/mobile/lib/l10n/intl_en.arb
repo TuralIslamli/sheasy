@@ -423,6 +423,8 @@
   "@special_usual": {"placeholders": {"weekday": {"type": "String"}, "hours": {"type": "String"}}},
   "special_only_this_date": "This date only. Your weekly schedule stays the same",
   "special_custom_hours": "Custom hours for this day",
+  "special_change": "Change",
+  "special_hint_calendar": "To change one day's hours, open that day in Calendar",
   "special_back_to_usual": "Back to usual schedule",
   "special_closed_caption": "Closed all day on this date — no online booking",
   "special_saved": "Saved. Online booking is open with the new hours",

@@ -33,6 +33,9 @@ void main() {
   testWidgets('both kinds in one list by the first date', (t) async {
     await pumpSchedule(t, _both());
     expect(find.text('Xüsusi günlər'), findsOneWidget);
+    expect(
+        find.text('Bir günün saatlarını dəyişmək üçün Təqvimdə həmin günü açın'),
+        findsOneWidget);
     final rows = find.byWidgetPredicate(
         (w) => w is SpecialDayListItem || w is DayOffListItem);
     expect([

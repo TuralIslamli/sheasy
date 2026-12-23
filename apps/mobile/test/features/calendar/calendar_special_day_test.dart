@@ -1,13 +1,18 @@
 // FB-10 rules 34–36: the marker and the hours row in the Calendar.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/features/calendar/presentation/calendar_screen.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/day_cell.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/day_hours_row.dart';
+import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
 
 import '../../core/widgets/visual_check.dart';
+import '../auth/auth_harness.dart';
 import '../schedule/schedule_harness.dart' hide conflict;
+import '../schedule/special_day_harness.dart';
 import 'appointments_harness.dart';
 
 void main() {
@@ -74,6 +79,56 @@ void main() {
     await pumpScreen(t, api: api()..week = null, home: CalendarScreen(clock: clock));
     expect(marked(t), {24});
     expect(find.byType(DayHoursRow), findsNothing);
+  });
+
+  // Entry point B.
+  testWidgets('«Dəyiş» → the editor of the day → the marker and the hours',
+      (t) async {
+    final handle = t.ensureSemantics();
+    final backend = ScheduleApi();
+    await pumpAuth(t, backend.fake,
+        home: Scaffold(body: CalendarScreen(clock: testToday)),
+        size: const Size(390, 1600),
+        overrides: [
+          bakuTodayProvider.overrideWithValue(testToday),
+          secureCacheProvider.overrideWithValue(NoCache()),
+        ]);
+    await tapText(t, 'Ayı göstər');
+    await select(t, 24);
+    final row = find.byType(DayHoursRow);
+    expect(t.getSize(row).height, greaterThanOrEqualTo(44));
+    expect(
+        t.getSemantics(find.text('Dəyiş')),
+        matchesSemantics(
+            label: '10:00 – 19:00 · fasilə 13:00 – 14:00\nİş saatları\nDəyiş',
+            isButton: true,
+            isFocusable: true,
+            hasTapAction: true,
+            hasFocusAction: true));
+    await tapText(t, 'Dəyiş');
+    expect(find.text('24 dekabr, cümə axşamı'), findsOneWidget);
+    await shortenThursday(t);
+    await tapText(t, 'Saxla');
+    expect(backend.writes, ['PUT /v1/me/special-days/2026-12-24']);
+    expect(find.text('10:00 – 17:00 · fasilə 13:00 – 15:00'), findsOneWidget);
+    expect(marked(t), {24});
+    handle.dispose();
+    await drain(t);
+  });
+
+  testWidgets('past 365 days: the hours without «Dəyiş»', (t) async {
+    await pumpScreen(t, api: api(), home: CalendarScreen(clock: clock));
+    await t.tap(find.text('Ayı göstər'));
+    await t.pumpAndSettle();
+    for (var i = 0; i < 12; i++) {
+      await t.tap(find.byIcon(LucideIcons.chevronRight).first);
+      await t.pumpAndSettle();
+    }
+    await select(t, 22); // 22.12.2027 = today + 365
+    expect(find.text('Dəyiş'), findsOneWidget);
+    await select(t, 23);
+    expect(find.byType(DayHoursRow), findsOneWidget);
+    expect(find.text('Dəyiş'), findsNothing);
   });
 
   testWidgets('pull-to-refresh asks for the week and both lists again', (t) async {

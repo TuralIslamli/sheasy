@@ -23,6 +23,7 @@ import 'package:sheasy/features/schedule/domain/days_off_models.dart';
 import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
 import 'package:sheasy/features/schedule/domain/special_days.dart';
 import 'package:sheasy/features/schedule/domain/working_hours_providers.dart';
+import 'package:sheasy/features/schedule/presentation/special_day_editor.dart';
 import 'package:sheasy/features/services/domain/service_format.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
@@ -213,6 +214,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
           isSpecial: special.contains,
           // FB-10 rule 35: the API does not tell past special days.
           schedule: _selectedDay.isBefore(_today) ? null : schedule,
+          // Beyond the horizon of the API the save would always be refused.
+          onChangeHours: _selectedDay.isAfter(addDays(_today, 365))
+              ? null
+              : () => showSpecialDayEditor(context, ref, _selectedDay),
           isFailed: (d) => async.hasError && !isLoaded(d),
           onAdd: () => openAddAppointmentSheet(context, day: _selectedDay),
           onOpen: (a) => showAppointmentDetail(
@@ -255,6 +260,7 @@ class _CalendarBody extends StatelessWidget {
 
   /// Hours of [selectedDay]; null = no row.
   final DateSchedule? schedule;
+  final VoidCallback? onChangeHours;
   final bool Function(DateTime day) isFailed;
 
   const _CalendarBody({
@@ -278,6 +284,7 @@ class _CalendarBody extends StatelessWidget {
     required this.isDayOff,
     required this.isSpecial,
     required this.schedule,
+    required this.onChangeHours,
     required this.isFailed,
   });
 
@@ -336,7 +343,7 @@ class _CalendarBody extends StatelessWidget {
           ),
           if (schedule != null) ...[
             const SizedBox(height: 12),
-            DayHoursRow(schedule: schedule),
+            DayHoursRow(schedule: schedule, onChange: onChangeHours),
           ],
           const SizedBox(height: 12),
           StatusTabs(current: filter, onChanged: onFilterChanged),

@@ -423,6 +423,8 @@
   "@special_usual": {"placeholders": {"weekday": {"type": "String"}, "hours": {"type": "String"}}},
   "special_only_this_date": "Только на эту дату. Недельный график не меняется",
   "special_custom_hours": "Особые часы на этот день",
+  "special_change": "Изменить",
+  "special_hint_calendar": "Чтобы изменить часы одного дня, откройте этот день в Календаре",
   "special_back_to_usual": "Вернуть обычный график",
   "special_closed_caption": "Эта дата закрыта весь день — онлайн-записи нет",
   "special_saved": "Сохранено. Онлайн-запись открыта по новым часам",
