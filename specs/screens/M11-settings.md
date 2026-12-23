@@ -163,7 +163,8 @@ All texts of the screen. The first group already exists in the app.
 | `err_name_reserved` | Bu ad istifadə edilə bilməz. Başqa ad yazın | Это имя нельзя использовать. Укажите другое | This name can't be used. Choose another one |
 | `onb_phone_label` | Telefon nömrəniz | Ваш номер телефона | Your phone number |
 | `onb_phone_hint` | Müştərilər qeydiyyatdan sonra bu nömrəyə zəng edəcək | Клиенты будут звонить на этот номер после записи | Clients will call this number after booking |
-| `err_phone_incomplete` | Nömrə 9 rəqəmdən ibarət olmalıdır | Номер должен состоять из 9 цифр | The number must have 9 digits |
+| `err_phone_incomplete` (text changed by TECH-107) | Nömrə tam deyil. Nümunə: 50 123-45-67 | Номер неполный. Пример: 50 123-45-67 | The number is incomplete. Example: 50 123-45-67 |
+| `phone_format_hint` (TECH-107) | 9 rəqəm yazın. Nümunə: 50 123-45-67 | Введите 9 цифр. Пример: 50 123-45-67 | Enter 9 digits. Example: 50 123-45-67 |
 | `err_phone_invalid` | Bu nömrəni yadda saxlamaq olmur. Yoxlayıb yenidən cəhd edin | Не удаётся сохранить этот номер. Проверьте и попробуйте снова | This number can't be saved. Check it and try again |
 | `profile_sectors` | İxtisas | Специализация | Specialisation |
 | `sector_manicure` | Manikür / Pedikür | Маникюр / Педикюр | Manicure / Pedicure |

@@ -112,8 +112,43 @@ Not counted in the 32 tasks above and not on the critical path.
 | [TECH-88](TECH-88-appointments-auto-reload.md) | Open app re-reads appointments once a minute, a stale answer never returns a deleted client (D-217, D-220) | Ivan | S | CLIENT-02, AUD-08 | — |
 | [TECH-89](TECH-89-load-error-looks-empty.md) | A load error must not look like «empty»: five places get a message with retry (D-218, D-220) | Yuri (review Ivan) | M | TECH-75, TECH-88 | — |
 | [TECH-96](TECH-96-client-gone-elsewhere.md) | A client deleted elsewhere or after a lost answer: the card closes with a message, the list and the cache are cleaned (D-222) | Ivan | S | TECH-75, TECH-88 | — |
+| [TECH-101](TECH-101-delete-account-resend-code.md) | Account deletion: resend the code with a countdown; the three screens with an emailed code behave the same, dead end in the email change fixed (D-225) | Yuri (review Ivan) | S–M | — | yes |
+| [TECH-102](TECH-102-online-booking-switched-off.md) | «Online qeyd» with bookings switched off: the switch and the link stay, the screen says what clients see; no «turn it on» card on Home (D-226) | Yuri (review Ivan) | M | TECH-89 | — |
+| [TECH-103](TECH-103-delete-asks-first.md) | Every deletion sent to the server asks first: a question for the common break; service and day off delete inside the dialog, like a client (D-225, D-226) | Yuri (review Ivan) | S–M | — | — |
+| [TECH-105](TECH-105-off-day-hours-text.md) | Two texts on «İş qrafiki» promised what the server does not do: hours of a switched-off day, deleting a day off; new texts only (D-226) | Yuri (review Ivan) | S | — | — |
+| [TECH-106](TECH-106-snackbar-position.md) | All bottom messages: one place clear of the «+» and pinned buttons, one at a time, the changed row stays visible (D-226) | Ivan (checked by Idrak and Aleksandra, no code review) | M | TECH-101, 102, 103, 107 | — |
+| [TECH-107](TECH-107-phone-hint-and-inactive-button.md) | One look and one line of help for the four phone fields; a tap on the inactive main button shows what is missing (D-226) | Ivan (checked by Idrak and Aleksandra, no code review) | M | TECH-75, TECH-89 | — |
 
 Batch 8 order (D-220, D-222): AUD-08 → TECH-75 and TECH-88 in parallel → TECH-89 and TECH-96 in parallel.
+
+### Batch 9: order and shared files
+
+Starts from the head of batch 8 with TECH-89 and `fix/batch8-review` merged. Two developers, two parallel lines, then one last task:
+
+| Developer | 1 | 2 | 3 |
+|---|---|---|---|
+| Yuri | TECH-101 | TECH-103 + TECH-105 (one after the other, one branch or two) | TECH-102 |
+| Ivan | TECH-107 | **TECH-106, only after TECH-101, 102, 103 and 107 are merged** | |
+
+Shared files (`apps/mobile/lib/`; ● = the task changes the file):
+
+| File | 101 | 102 | 103 | 105 | 106 | 107 |
+|---|---|---|---|---|---|---|
+| `l10n/intl_{az,ru,en}.arb` | | ● | ● | ● | | ● |
+| `features/settings/presentation/email_change_screen.dart` | ● | | | | ● | |
+| `features/online_booking/presentation/online_booking_screen.dart` | | ● | | | ● | |
+| `features/home/presentation/home_screen.dart` | | ● | | | ● | |
+| `features/schedule/presentation/day_off_editor_sheet.dart` | | | ● | | ● | |
+| `features/onboarding/presentation/widgets/onboarding_shell.dart` | | | | | ● | ● |
+| `features/profile/presentation/profile_edit_screen.dart` | | | | | ● | ● |
+| `features/appointment_form/presentation/appointment_form_sheet.dart` | | | | | ● | ● |
+| `test/features/schedule/days_off_test.dart` | | | ● | ● | ● | |
+| `test/features/settings/account_test.dart` | ● | | ● | | | |
+
+- Between the two parallel lines (101, 103, 105, 102 against 107) the only shared files are `intl_*.arb`: different keys, conflicts are resolved by keeping both sides, then `flutter gen-l10n`.
+- TECH-107 also changes the shared `core/widgets/primary_button.dart`. The sheets of TECH-103 only use it: new parameters are optional, no conflict.
+- TECH-106 touches 14 files that call a message, so it goes last. If Ivan is free earlier, he can check assumption A1 of TECH-106 (test renders, no code to merge).
+- Files changed by one task only are in the «Files» section of each spec.
 
 ## Order and critical path
 
