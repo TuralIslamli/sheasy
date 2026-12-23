@@ -299,7 +299,7 @@ All keys of these screens (new ones marked):
 | `a11y_step` (new) | Addım {n} / {total} | Шаг {n} из {total} | Step {n} of {total} |
 | `onb_sector_title` (new; replaces `reg_title_step4`) | İxtisasınız nədir? | Ваша специализация? | Your specialization? |
 | `onb_sector_hint` (**value changed** 18.12.2026, FB-03) | Lazım olan qədər sahə seçin. Müştərilər bunu səhifənizdə görəcək | Выберите сколько нужно. Клиенты увидят это на вашей странице | Pick as many as you need. Clients will see this on your page |
-| `onb_preview_url` (new, FB-03) | sheasy.az/sizin-adiniz | sheasy.az/ваше-имя | sheasy.az/your-name |
+| `onb_preview_url` (new, FB-03) | sheasy.az/sizin-adiniz | sheasy.az/vashe-imya | sheasy.az/your-name |
 | `onb_preview_title` (new, FB-03) | Sizin səhifəniz | Ваша страница | Your page |
 | `onb_preview_empty` (new, FB-03) | İxtisas seçin — burada görünəcək | Выберите специализацию — она появится здесь | Pick a specialization — it will show here |
 | `a11y_preview` (new, FB-03) | Online qeyd səhifənizin önbaxışı | Предпросмотр вашей страницы онлайн-записи | Preview of your booking page |
