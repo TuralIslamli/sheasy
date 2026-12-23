@@ -18,6 +18,7 @@ import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.dart';
 import 'package:sheasy/features/clients/domain/client_format.dart';
+import 'package:sheasy/features/clients/domain/clients_providers.dart';
 import 'package:sheasy/features/schedule/domain/days_off_models.dart' show addDays;
 import 'package:sheasy/features/schedule/presentation/date_range_picker.dart';
 import 'package:sheasy/features/schedule/presentation/sheet_helpers.dart' show SheetHeader;
@@ -149,6 +150,8 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
   void _pickService(Service s) => setState(() {
         _custom = false;
         _serviceId = s.id;
+        _clearField('serviceId');
+        _clearField('serviceName');
         // Prefill from the service; both stay editable (UI-26 AC3).
         _duration = s.durationMinutes;
         _price.text = moneyToInput(s.priceAmount);
@@ -235,6 +238,31 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
         if (anyway) return _save(allowOverlap: true);
         setState(() => _busy = false);
         return;
+      }
+      // Deleted elsewhere: drop the choice, say so at it, reload the list.
+      final gone = switch (e.code) {
+        'SERVICE_NOT_FOUND' => 'serviceId',
+        'CLIENT_NOT_FOUND' => 'clientId',
+        _ => null,
+      };
+      if (gone != null) {
+        ref.invalidate(
+            gone == 'serviceId' ? servicesProvider : clientsListProvider);
+        setState(() {
+          _busy = false;
+          if (gone == 'serviceId') {
+            _serviceId = null;
+          } else {
+            _client = null;
+          }
+          _fieldErrors = {gone: 'not_found'};
+          _failure = null;
+        });
+        return;
+      }
+      // Changed on another device: the lists under the form are stale.
+      if (e.code == 'APPOINTMENT_NOT_EDITABLE') {
+        invalidateAppointmentData(ref.invalidate);
       }
       final fields = e.fieldErrors;
       // Errors the fields show need no line under the form.
@@ -366,7 +394,11 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
               ClientPicker(
                 value: _client,
                 enabled: !_busy,
-                error: _showErrors && client == null ? l.err_appt_client : null,
+                error: _fieldErrors.containsKey('clientId')
+                    ? l.err_client_gone
+                    : _showErrors && client == null
+                        ? l.err_appt_client
+                        : null,
                 nameError: serverName != null
                     ? clientNameError(l, serverName)
                     : _showErrors && client is NewClient && !client.nameOk
@@ -379,6 +411,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                         : null,
                 onChanged: (c) => setState(() {
                   _client = c;
+                  _clearField('clientId');
                   _clearField('client.name');
                   _clearField('client.phoneNumber');
                 }),
@@ -401,6 +434,8 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                       : () => setState(() {
                             _custom = true;
                             _serviceId = null;
+                            _clearField('serviceId');
+                            _clearField('serviceName');
                           }),
                 ),
               ]),
@@ -416,7 +451,10 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                   onChanged: (_) => setState(() => _clearField('serviceName')),
                 ),
               ],
-              if ((_showErrors && !_serviceOk) || _fieldErrors.containsKey('serviceName'))
+              if (_fieldErrors.containsKey('serviceId'))
+                FieldError(l.err_service_gone)
+              else if ((_showErrors && !_serviceOk) ||
+                  _fieldErrors.containsKey('serviceName'))
                 FieldError(l.err_appt_service),
               const SizedBox(height: AppSpace.s5),
               Row(children: [

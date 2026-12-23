@@ -15,15 +15,15 @@ import 'package:sheasy/features/services/presentation/widgets/money_field.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 /// The price sheet (FB-13a): [complete] closes the appointment with the final
-/// price, otherwise it corrects the price of a completed one. Returns true when
-/// the server answered 409: the caller reloads and shows the error.
-Future<bool?> showPriceSheet(
+/// price, otherwise it corrects the price of a completed one. Returns the error
+/// when the server answered 409: the caller reloads and shows it.
+Future<ApiError?> showPriceSheet(
   BuildContext context, {
   required Appointment appointment,
   required DateRange range,
   required bool complete,
 }) =>
-    showModalBottomSheet<bool>(
+    showModalBottomSheet<ApiError>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
@@ -83,7 +83,7 @@ class _PriceSheetState extends ConsumerState<PriceSheet> {
       if (!mounted) return;
       final e = error is ApiError ? error : const ApiError(ApiError.unknown);
       if (e.status == 409) {
-        Navigator.of(context).pop(true);
+        Navigator.of(context).pop(e);
         return;
       }
       setState(() {

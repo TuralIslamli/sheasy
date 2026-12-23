@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/features/calendar/data/appointments_repository.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
@@ -90,16 +91,21 @@ class AppointmentsNotifier
     state = await AsyncValue.guard(() => _repo.list(arg.from, arg.to));
   }
 
-  /// `POST /status`. On success replaces the item in place; on
-  /// `409 INVALID_STATUS_TRANSITION` the caller shows `error_generic` and we
-  /// reload the range (business rule 3). Returns true on success.
-  Future<bool> changeStatus(String id, AppointmentStatus status) async {
+  /// `POST /status`. On success replaces the item in place and returns null;
+  /// otherwise reloads the range (business rule 3) and returns the error for
+  /// the caller to show. `INVALID_STATUS_TRANSITION` means another device
+  /// changed the appointment, so every screen reloads.
+  Future<ApiError?> changeStatus(String id, AppointmentStatus status) async {
     try {
       _apply(await _repo.changeStatus(id, status));
-      return true;
-    } catch (_) {
+      return null;
+    } catch (error) {
+      final e = error is ApiError ? error : const ApiError(ApiError.unknown);
       await refresh();
-      return false;
+      if (e.code == 'INVALID_STATUS_TRANSITION') {
+        invalidateAppointmentData(ref.invalidate);
+      }
+      return e;
     }
   }
 
