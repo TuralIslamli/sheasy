@@ -10,6 +10,7 @@ import 'package:sheasy/core/providers/theme_provider.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/confirm_dialog.dart';
+import 'package:sheasy/core/widgets/one_tap.dart';
 import 'package:sheasy/features/clients/domain/client_format.dart';
 import 'package:sheasy/features/legal/domain/legal_document.dart';
 import 'package:sheasy/features/legal/presentation/legal_document_screen.dart';
@@ -49,13 +50,17 @@ class SettingsScreen extends ConsumerWidget {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const SizedBox(height: AppSpace.s2),
           for (final (code, name) in _languages)
-            ListTile(
-              minTileHeight: 56,
-              title: Text(name),
-              trailing: ref.read(localeProvider).languageCode == code
-                  ? const Icon(LucideIcons.check)
-                  : null,
+            OneTap(
+              // Twice would close the screen under the sheet too.
               onTap: () => Navigator.of(context).pop(code),
+              builder: (onTap) => ListTile(
+                minTileHeight: 56,
+                title: Text(name),
+                trailing: ref.read(localeProvider).languageCode == code
+                    ? const Icon(LucideIcons.check)
+                    : null,
+                onTap: onTap,
+              ),
             ),
         ]),
       ),

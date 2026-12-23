@@ -39,6 +39,7 @@ void main() {
       ),
     ));
     await t.tap(find.text('open'));
+    await t.pump(); // the dialog starts to come in
     await t.pump(const Duration(milliseconds: 400));
     await loadInter(t);
     return popped;

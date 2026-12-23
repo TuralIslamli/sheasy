@@ -18,8 +18,20 @@ import 'phone_input.dart';
 
 const notAz = 'Azərbaycan nömrəsi lazımdır: +994 və 9 rəqəm';
 const hint994 = 'Ölkə kodu +994 artıq yazılıb. Nömrəni yoxlayın';
-const format = '9 rəqəm yazın. Nümunə: 50 123-45-67';
-const incomplete = 'Nömrə tam deyil. Nümunə: 50 123-45-67';
+const format = '9 rəqəm yazın. Nümunə: 50\u00a0123-45-67';
+const incomplete = 'Nömrə tam deyil. Nümunə: 50\u00a0123-45-67';
+
+/// The example number in [text] is on one line.
+void expectNumberWhole(WidgetTester t, String text) {
+  const number = '50\u00a0123-45-67';
+  final at = text.indexOf(number);
+  final boxes = t
+      .renderObject<RenderParagraph>(find.descendant(
+          of: find.text(text), matching: find.byType(RichText)))
+      .getBoxesForSelection(
+          TextSelection(baseOffset: at, extentOffset: at + number.length));
+  expect(boxes.map((b) => b.top.round()).toSet(), hasLength(1), reason: text);
+}
 
 typedef Open = Future<void> Function(WidgetTester t, FakeBackend fake,
     {Locale locale, Size size, bool dark});
@@ -509,6 +521,9 @@ void main() {
                 }
                 await t.pump();
                 if (says != null) expect(find.text(says), findsOneWidget);
+                if (says case final text? when text.contains('123-45-67')) {
+                  expectNumberWhole(t, text);
+                }
                 expectNotCut(t, find.byType(PhoneField));
                 expect(t.takeException(), isNull);
               }
