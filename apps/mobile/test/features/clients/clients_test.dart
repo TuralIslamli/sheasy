@@ -64,6 +64,7 @@ class ClientsApi {
 
   /// «Tarixçə» does not load: `500`, or no network when [historyOffline].
   bool historyFail = false;
+  (int, Object) historyError = (500, err('INTERNAL'));
   bool historyOffline = false;
 
   /// Answer for every PATCH instead of the in-memory update.
@@ -100,7 +101,7 @@ class ClientsApi {
         if (historyOffline) {
           throw DioException.connectionError(requestOptions: o, reason: 'offline');
         }
-        if (historyFail) return (500, err('INTERNAL'));
+        if (historyFail) return historyError;
         return (200, {'items': history, 'page': 0, 'size': 100, 'totalItems': history.length});
       }
       if (o.method == 'GET') return (200, c);
@@ -133,12 +134,13 @@ Future<void> pumpDetail(WidgetTester tester, ClientsApi api,
     {List<Uri>? launched,
     Future<bool> Function(Uri)? launch,
     String id = 'c1',
+    Size size = const Size(390, 1200),
     bool dark = true}) async {
   await pumpAuth(
     tester,
     api.fake,
     dark: dark,
-    size: const Size(390, 1200),
+    size: size,
     home: ClientDetailScreen(clientId: id),
     overrides: [
       secureCacheProvider.overrideWithValue(_NoCache()),
@@ -279,6 +281,32 @@ void main() {
       await drain(tester);
     });
   }
+
+  testWidgets('TECH-84 E-1: a known error has its own text, as in the list',
+      (tester) async {
+    final api = ClientsApi([leyla])..historyFail = true;
+    api.historyError = (429, err('RATE_LIMITED'));
+    await pumpDetail(tester, api);
+    expect(find.text('Çox sayda sorğu. Sonra yenidən cəhd edin'), findsOneWidget);
+    await drain(tester);
+  });
+
+  testWidgets('TECH-84 E-1: the error fits 320×568 with text ×2', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final semantics = tester.ensureSemantics();
+    await pumpDetail(tester, ClientsApi([leyla])..historyFail = true,
+        size: const Size(320, 568));
+    final l = lookupAppLocalizations(const Locale('az'));
+    await tester.ensureVisible(find.text(l.retry));
+    await settle(tester, 4);
+    expect(tester.takeException(), isNull);
+    expect(find.bySemanticsLabel(l.error_generic), findsOneWidget);
+    expect(tester.getSemantics(find.text(l.retry)),
+        containsSemantics(label: l.retry, isButton: true, hasTapAction: true));
+    semantics.dispose();
+    await drain(tester);
+  });
 
   testWidgets('TECH-84 E-3: empty history → no section', (tester) async {
     await pumpDetail(tester, ClientsApi([leyla]));
