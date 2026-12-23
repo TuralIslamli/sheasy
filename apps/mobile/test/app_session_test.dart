@@ -313,7 +313,7 @@ void main() {
     }
 
     await startApp();
-    await tester.tap(find.text('E-poçt ilə davam et'));
+    await tester.tap(find.text('E\u2011poçt ilə davam et'));
     await wait();
     await tester.enterText(find.byType(TextField), 'new@salon.az');
     await tester.pump();

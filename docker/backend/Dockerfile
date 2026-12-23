@@ -3,14 +3,19 @@
 # Non-root runtime, healthcheck on /actuator/health/liveness, no secrets baked in:
 # all configuration comes from environment variables at runtime.
 
+# Optional warm Maven cache, empty by default. CI replaces this stage with --build-context m2=$HOME/.m2 (CI-06).
+FROM scratch AS m2
+
 FROM eclipse-temurin:21-jdk AS build
 WORKDIR /src
+COPY --from=m2 / /root/.m2/
 COPY .mvn/ .mvn/
 COPY mvnw pom.xml ./
-# mvnw downloads Maven here (the CI cache does not reach the build): retry once so a network blip does not fail it.
+# Without a warm cache mvnw downloads Maven here: retry once so a network blip does not fail it.
+# With one, go-offline is skipped: it would fetch plugins that the build never runs.
 RUN chmod +x mvnw \
  && { ./mvnw -B -q --version || { sleep 20; ./mvnw -B -q --version; }; } \
- && ./mvnw -B -q dependency:go-offline
+ && { [ -d /root/.m2/repository ] || ./mvnw -B -q dependency:go-offline; }
 COPY src/ src/
 RUN ./mvnw -B -q -DskipTests package \
  && cp target/*.jar /src/app.jar
