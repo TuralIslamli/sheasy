@@ -1,16 +1,30 @@
 # M-online-booking — «Online qeyd» screen + push pre-prompt
 
-Status: draft for approval (Nigar) · Author: Aleksandra · 29.11.2026 · Tasks: UI-28, UI-29 (pre-prompt, foreground banner) · Decisions: D-29, D-32, D-44, D-47, D-48
+Status: draft for approval (Nigar) · Author: Aleksandra · 29.11.2026 · Tasks: UI-28, UI-29 (pre-prompt, foreground banner) · Decisions: D-29, D-32, D-44, D-47, D-48, D-226
+Updated 2026-12-23 (TECH-102): the switch is always visible, four states, new texts. For these parts the source is this file and TECH-102, not the prototype.
 **Source: prototype `docs/design/prototypes/mobile-r1/index.html?screen=online` (and `screen=home&state=push` for the foreground banner).** Not in Figma. UI-28/29 mention `prototypes/online-booking/`; it lives in `mobile-r1/`.
+
+## States (TECH-102)
+
+«Steps left» = `bookingReadiness.missing` without `booking_disabled`. The switch position = `profile.bookingEnabled`.
+
+| Steps left | Bookings | Screen, top to bottom |
+|---|---|---|
+| none | on | «Ready» below, no sub-line under the switch |
+| none | **off** | **the same blocks in the same places**; sub-line `ob_booking_off_sub`. The link stays active: copy, share and edit work; the break can be changed |
+| some | on | «Not ready» below; sub-line `ob_booking_wait_sub` |
+| some | off | the same; sub-line `ob_booking_off_missing_sub` |
+
+**Switch row**: min height 56, the whole row toggles, no confirmation. Title `ob_booking_enabled` (`labelLg`, `text.primary`), `space.1`, sub-line (`labelSm`, `text.secondary`, wraps), `space.3`, switch centred by height. While the request runs, more taps are ignored. Error → snackbar, the switch keeps its place. One semantics node: title, switch, position, sub-line; focus stays after the change.
 
 ## Ready
 
-Link card: link plate, caption «Sizin linkiniz», `publicUrl` exactly as returned by the API without `https://` (`titleSm`, `text.accent`, breaks anywhere). Buttons «Kopyala» (secondary) / «Paylaş» (primary; share text from UI-28 rule 1). Info line with phone icon: `phone_shown_to_client` extended with why (new text below; D-44).
-Settings card: switch «Online qeyd aktivdir» · «Qeydlər arasında fasilə» (value «10 dəq», sub «Yalnız online qeydlərə tətbiq olunur») → buffer sheet · «Linki dəyiş» → slug sheet · «İş qrafiki» (value «Be–Şə») → M-schedule.
+Link card: link plate, caption «Sizin linkiniz», `publicUrl` exactly as returned by the API without `https://` (`titleSm`, `text.accent`, breaks anywhere, never cut). Text larger than ×1.3: the two buttons stand under each other, `space.2` between. Buttons «Kopyala» (secondary) / «Paylaş» (primary; share text from UI-28 rule 1). Info line with phone icon: `phone_shown_to_client` extended with why (new text below; D-44).
+Settings card: switch «Online qeyd qəbulu» · «Qeydlər arasında fasilə» (value «10 dəq», sub «Yalnız online qeydlərə tətbiq olunur») → buffer sheet · «Linki dəyiş» → slug sheet · «İş qrafiki» (value «Be–Şə») → M-schedule.
 
 ## Not ready
 
-The share card is hidden. Checklist card «Online qeyd üçün tamamlayın:» with **all four** items. Updated 2026-12-23 (D-196, TECH-69 M-6): when `missing` has `services` but an active service exists (so every active service is hidden from clients), the services item reads «Ən azı 1 xidməti online qeyddə göstərin» / «Покажите в онлайн-записи хотя бы одну услугу» / «Show at least 1 service in online booking» (`ob_missing_services_hidden`); with no active service or when services do not load it stays `ob_missing_services`. Missing items have an icon and a chevron and act as shortcuts. Done items have a green check, secondary text and are not tappable (`aria-disabled`). Seeing progress motivates more than seeing only the gaps; the logic stays `bookingReadiness.missing`. Caption: what clients currently see on the link. Switch off → item «Online qeydi aktiv edin» + switch sub-line.
+The share card, the phone, the break and «İş qrafiki» are hidden. Checklist card «Online qeyd üçün tamamlayın» (`ob_checklist_title`) with **all four** items; under it, after `space.5`, the switch row. Updated 2026-12-23 (D-196, TECH-69 M-6): when `missing` has `services` but an active service exists (so every active service is hidden from clients), the services item reads «Ən azı 1 xidməti online qeyddə göstərin» / «Покажите в онлайн-записи хотя бы одну услугу» / «Show at least 1 service in online booking» (`ob_missing_services_hidden`); with no active service or when services do not load it stays `ob_missing_services`. Missing items have an icon and a chevron and act as shortcuts. Done items have a green check, secondary text and are not tappable (`aria-disabled`). Seeing progress motivates more than seeing only the gaps; the logic stays `bookingReadiness.missing`. The switched-off booking is never an item of this list.
 
 ## Sheets & other states
 
@@ -25,8 +39,11 @@ The share card is hidden. Checklist card «Online qeyd üçün tamamlayın:» wi
 |---|---|---|---|
 | `booking_link_caption` | Sizin linkiniz | Ваша ссылка | Your link |
 | `phone_shown_to_client_long` | Nömrəniz qeydiyyatdan sonra müştəriyə göstərilir — ləğv və ya dəyişiklik üçün sizə zəng edəcək | Ваш номер показывается клиенту после записи — для отмены или переноса он позвонит вам | Your number is shown to the client after booking — they'll call you to cancel or reschedule |
-| `booking_not_ready_hint` | Hazır olana qədər müştərilər linkdə «Usta hazırda online qeyd qəbul etmir» görür. | Пока всё не готово, клиенты видят по ссылке «Мастер сейчас не принимает онлайн-записи». | Until ready, clients see “The master is not accepting online bookings right now”. |
-| `booking_off_sub` | Söndürülüb — link işləyir, amma qeyd qəbul etmir | Выключена — ссылка открывается, но записи не принимаются | Off — the link opens but takes no bookings |
+| `ob_booking_enabled` (TECH-102) | Online qeyd qəbulu | Приём онлайн-записей | Accept online bookings |
+| `ob_booking_off_sub` (TECH-102) | Söndürülüb. Linki açan müştəri «Usta hazırda online qeyd qəbul etmir» yazısını görür | Выключен. По ссылке клиент видит: «Мастер сейчас не принимает онлайн-записи» | Off. Clients who open the link see “The master is not accepting online bookings right now” |
+| `ob_booking_wait_sub` (TECH-102) | Siyahını tamamlayanda qeyd qəbulu başlayacaq | Приём начнётся, когда всё из списка будет готово | Bookings start once everything on the list is done |
+| `ob_booking_off_missing_sub` (TECH-102) | Söndürülüb. Qeyd qəbul etmək üçün siyahını tamamlayın və qəbulu aktiv edin | Выключен. Чтобы принимать записи, завершите список и включите приём | Off. To take bookings, finish the list and turn this on |
+| `ob_checklist_title` (TECH-102) | Online qeyd üçün tamamlayın | Что нужно для онлайн-записи | Needed for online booking |
 | `buffer_sub` | Yalnız online qeydlərə tətbiq olunur | Только для онлайн-записей | Online bookings only |
 | `buffer_body` | Online qeydlər arasında hazırlıq üçün boş vaxt. Mövcud qeydlərə təsir etmir. | Свободное время на подготовку между онлайн-записями. Не влияет на существующие записи. | Free prep time between online bookings. Does not affect existing appointments. |
 | `buffer_none` | Yoxdur | Нет | None |
