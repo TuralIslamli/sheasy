@@ -241,8 +241,9 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
     }
   }
 
-  /// While confirming, leaving would let the success close one screen more.
-  bool get _backBlocked => _busy && _step == _Step.newCode;
+  /// While confirming, leaving would let the success close one screen more; a
+  /// late answer of any code step would bring the master back to a code step.
+  bool get _backBlocked => _busy && _step != _Step.newEmail;
 
   void _back() {
     if (_backBlocked) return;
