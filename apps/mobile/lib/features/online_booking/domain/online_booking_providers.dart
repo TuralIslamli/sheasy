@@ -78,6 +78,9 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
   /// `isLoading` alone is not enough: a re-read that answers first clears it.
   bool _savingSettings = false;
 
+  /// A change of the booking settings is not taken now.
+  bool get busy => _savingSettings || state.isLoading;
+
   /// Throws on any failure so that the screen can say it was not saved. One
   /// change at a time: the switch and the chips ignore taps meanwhile, and
   /// during a re-read, whose older answer would put them back.
@@ -85,7 +88,7 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
     bool? bookingEnabled,
     int? bufferMinutes,
   }) async {
-    if (_savingSettings || state.isLoading) return;
+    if (busy) return;
     _savingSettings = true;
     state = state.copyWith(isLoading: true, clearError: true);
     try {

@@ -4,10 +4,12 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 import 'package:sheasy/core/api/api_models.dart';
+import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
 import 'package:sheasy/features/online_booking/presentation/online_booking_screen.dart';
 import 'package:sheasy/features/online_booking/presentation/widgets/buffer_picker.dart';
 import 'package:sheasy/features/online_booking/presentation/widgets/share_link_card.dart';
@@ -335,6 +337,138 @@ void main() {
       await drain(t);
     });
   }
+
+  // AC9б (TECH-124): a slow request is seen, a fast one is not.
+  group('a profile request in flight', () {
+    ProfileNotifier notifier(WidgetTester t) => ProviderScope.containerOf(
+            t.element(find.byType(OnlineBookingScreen)))
+        .read(profileNotifierProvider.notifier);
+    const ms = Duration(milliseconds: 1);
+
+    /// How strongly the switch row and the break block are painted now.
+    List<double> opacity(WidgetTester t) => [
+          for (final f in [_switch, find.byType(BufferPicker)])
+            t
+                .widget<FadeTransition>(find.descendant(
+                    of: find.ancestor(
+                        of: f, matching: find.byType(AnimatedOpacity)),
+                    matching: find.byType(FadeTransition)))
+                .opacity
+                .value
+        ];
+
+    void expectEnabled(WidgetTester t, bool enabled) {
+      expect(
+          t.getSemantics(
+              find.ancestor(of: _switch, matching: find.byType(MergeSemantics))),
+          containsSemantics(
+              hasToggledState: true,
+              isEnabled: enabled,
+              hasTapAction: enabled));
+      expect(
+          t.getSemantics(find.text('10 dəq')),
+          containsSemantics(
+              label: '10 dəq',
+              isButton: true,
+              isEnabled: enabled,
+              hasTapAction: enabled));
+    }
+
+    for (final what in ['save', 're-read']) {
+      Future<(_Server, Completer<void>)> start(WidgetTester t) async {
+        final gate = Completer<void>();
+        final s = await _open(t, _Server());
+        if (what == 'save') {
+          s.patch = (body) async {
+            await gate.future;
+            s.apply(body);
+            return (200, meJson(s.me));
+          };
+          await t.tap(_switch);
+        } else {
+          s.reread = gate;
+          unawaited(notifier(t).refresh());
+        }
+        await t.pump();
+        return (s, gate);
+      }
+
+      testWidgets('$what: half pale after 300 ms, disabled, then back',
+          (t) async {
+        final handle = t.ensureSemantics();
+        final (_, gate) = await start(t);
+        await t.pump(ms * 290);
+        expect(opacity(t), [1, 1]);
+        expectEnabled(t, true);
+        await t.pump(ms * 20);
+        expectEnabled(t, false);
+        await t.pump(ms * 75);
+        expect(opacity(t), everyElement(inExclusiveRange(0.5, 1)));
+        await t.pump(ms * 75);
+        expect(opacity(t), [0.5, 0.5]);
+        gate.complete();
+        await settle(t);
+        expect(opacity(t), [1, 1]);
+        expectEnabled(t, true);
+        handle.dispose();
+        await drain(t);
+      });
+
+      testWidgets('$what: answered in 200 ms — nothing blinks', (t) async {
+        final (_, gate) = await start(t);
+        for (var i = 0; i < 40; i++) {
+          if (i == 10) gate.complete();
+          await t.pump(ms * 20);
+          expect(opacity(t), [1, 1], reason: '${i * 20} ms');
+        }
+        await drain(t);
+      });
+
+      testWidgets('$what: a tap before 300 ms sends nothing', (t) async {
+        final (s, gate) = await start(t);
+        await t.pump(ms * 100);
+        final before = s.patches.length;
+        await t.tap(find.text(_title));
+        await t.tap(find.text('10 dəq'));
+        await t.pump(ms * 100);
+        expect(s.patches, hasLength(before));
+        gate.complete();
+        await settle(t);
+        expect(s.patches, hasLength(before));
+        await drain(t);
+      });
+    }
+
+    testWidgets('a re-read answered first does not end the paleness of a save',
+        (t) async {
+      final gate = Completer<void>();
+      final s = await _open(t, _Server());
+      s.patch = (body) async {
+        await gate.future;
+        s.apply(body);
+        return (200, meJson(s.me));
+      };
+      await _tap(t, _switch);
+      expect(opacity(t), [0.5, 0.5]);
+      unawaited(notifier(t).refresh());
+      await settle(t);
+      expect(opacity(t), [0.5, 0.5]);
+      gate.complete();
+      await settle(t);
+      expect(opacity(t), [1, 1]);
+      await drain(t);
+    });
+
+    testWidgets('steps left: the switch row pales too', (t) async {
+      final s = await _open(t, _Server(steps: ['services']));
+      s.reread = Completer();
+      unawaited(notifier(t).refresh());
+      await settle(t);
+      expect(t.widget<AnimatedOpacity>(find.byType(AnimatedOpacity)).opacity, 0.5);
+      s.reread!.complete();
+      await drain(t);
+    });
+  });
 
   Future<(int, Object)> offline(Map _) => throw DioException.connectionError(
       requestOptions: RequestOptions(), reason: 'offline');

@@ -37,7 +37,7 @@ class BufferPicker extends StatelessWidget {
           children: values.map((v) {
             final selected = v == value;
             return _Chip(
-              label: v == 0 ? '—' : l10n.duration_min(v),
+              label: v == 0 ? l10n.buffer_none : l10n.duration_min(v),
               selected: selected,
               onTap: enabled ? () => onChanged(v) : null,
             );
@@ -58,25 +58,31 @@ class _Chip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 150),
-        height: 36,
-        padding: const EdgeInsets.symmetric(horizontal: AppSpace.s3),
-        decoration: BoxDecoration(
-          color: selected ? t.accentFill : t.bgSurfaceRaised,
-          borderRadius: BorderRadius.circular(AppRadius.md),
-          border: Border.all(
-            color: selected ? t.accentFill : t.borderDefault,
+    return Semantics(
+      button: true,
+      enabled: onTap != null,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 150),
+          constraints: const BoxConstraints(
+              minWidth: 88, minHeight: AppSize.touchTargetMin),
+          padding: const EdgeInsets.symmetric(horizontal: AppSpace.s3),
+          decoration: BoxDecoration(
+            color: selected ? t.accentFill : t.bgSurfaceRaised,
+            borderRadius: BorderRadius.circular(AppRadius.md),
+            border: Border.all(
+              color: selected ? t.accentFill : t.borderDefault,
+            ),
           ),
-        ),
-        child: Center(
-          child: Text(
-            label,
-            style: AppTextStyles.labelSm().copyWith(
-              color: selected ? t.textOnAccent : t.textPrimary,
+          child: Center(
+            widthFactor: 1, // or it takes the whole row
+            child: Text(
+              label,
+              style: AppTextStyles.labelSm().copyWith(
+                color: selected ? t.textOnAccent : t.textPrimary,
+              ),
             ),
           ),
         ),

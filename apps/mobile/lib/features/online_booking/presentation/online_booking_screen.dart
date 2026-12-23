@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -57,9 +59,59 @@ class OnlineBookingScreen extends ConsumerWidget {
                     ref.read(profileNotifierProvider.notifier).refresh();
                   },
                 )
-              : _Body(state: state),
+              : _SlowRequest(
+                  busy: ref.read(profileNotifierProvider.notifier).busy,
+                  builder: (slow) => _Body(state: state, slow: slow),
+                ),
     );
   }
+}
+
+/// Tells [builder] once [busy] has lasted 300 ms: a fast answer changes
+/// nothing on the screen.
+class _SlowRequest extends StatefulWidget {
+  const _SlowRequest({required this.busy, required this.builder});
+
+  final bool busy;
+  final Widget Function(bool slow) builder;
+
+  @override
+  State<_SlowRequest> createState() => _SlowRequestState();
+}
+
+class _SlowRequestState extends State<_SlowRequest> {
+  Timer? _timer;
+  bool _slow = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _update();
+  }
+
+  @override
+  void didUpdateWidget(_SlowRequest old) {
+    super.didUpdateWidget(old);
+    if (old.busy != widget.busy) _update();
+  }
+
+  void _update() {
+    _timer?.cancel();
+    _slow = false;
+    if (widget.busy) {
+      _timer = Timer(const Duration(milliseconds: 300),
+          () => setState(() => _slow = true));
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(_slow);
 }
 
 // ---------------------------------------------------------------------------
@@ -67,9 +119,12 @@ class OnlineBookingScreen extends ConsumerWidget {
 // ---------------------------------------------------------------------------
 
 class _Body extends ConsumerWidget {
-  const _Body({required this.state});
+  const _Body({required this.state, required this.slow});
 
   final ProfileState state;
+
+  /// A profile request has been running for a while (TECH-102 rule 8).
+  final bool slow;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -83,7 +138,12 @@ class _Body extends ConsumerWidget {
         if (key != 'booking_disabled') key
     ];
     final enabled = profile.bookingEnabled;
-    final switchRow = _SwitchRow(
+    Widget fade(Widget child) => AnimatedOpacity(
+          opacity: slow ? 0.5 : 1,
+          duration: const Duration(milliseconds: 150),
+          child: child,
+        );
+    final switchRow = fade(_SwitchRow(
       label: l10n.ob_booking_enabled,
       caption: missing.isEmpty
           ? (enabled ? null : l10n.ob_booking_off_sub)
@@ -91,8 +151,9 @@ class _Body extends ConsumerWidget {
               ? l10n.ob_booking_wait_sub
               : l10n.ob_booking_off_missing_sub),
       value: enabled,
-      onChanged: (v) => _save(context, ref, bookingEnabled: v),
-    );
+      onChanged:
+          slow ? null : (v) => _save(context, ref, bookingEnabled: v),
+    ));
 
     return RefreshIndicator(
       onRefresh: () => notifier.refresh(),
@@ -139,10 +200,11 @@ class _Body extends ConsumerWidget {
             const SizedBox(height: AppSpace.s5),
 
             // Buffer picker
-            BufferPicker(
+            fade(BufferPicker(
               value: profile.bufferMinutes,
+              enabled: !slow,
               onChanged: (v) => _save(context, ref, bufferMinutes: v),
-            ),
+            )),
             const SizedBox(height: AppSpace.s5),
 
             // Working hours shortcut
@@ -262,15 +324,16 @@ class _SwitchRow extends StatelessWidget {
   final String label;
   final String? caption;
   final bool value;
-  final ValueChanged<bool> onChanged;
+  final ValueChanged<bool>? onChanged;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final onChanged = this.onChanged;
     // One node for a screen reader; the whole row is the tap target.
     return MergeSemantics(
       child: InkWell(
-        onTap: () => onChanged(!value),
+        onTap: onChanged == null ? null : () => onChanged(!value),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 56),
           child: Row(
@@ -297,12 +360,7 @@ class _SwitchRow extends StatelessWidget {
               ),
               const SizedBox(width: AppSpace.s3),
               ExcludeFocus(
-                child: Switch(
-                  value: value,
-                  onChanged: onChanged,
-                  activeThumbColor: t.textOnAccent,
-                  activeTrackColor: t.accentFill,
-                ),
+                child: Switch(value: value, onChanged: onChanged),
               ),
             ],
           ),

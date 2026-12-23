@@ -91,7 +91,7 @@ Week strip and month grid: day-off cells get a hatched pill (`border.strong` 2 p
 | `days_off_selected` | Seçilmiş tarixlər · Seçilmiş gün · {n} gün | Выбранные даты · Выбранный день · {n} дн. | Selected dates · Selected day · {n} days |
 | `days_off_start_locked` | Başlanğıc tarixi keçib — yalnız bitmə tarixini dəyişmək olar | Начало уже прошло — можно изменить только дату окончания | The start date has passed — only the end date can change |
 | `days_off_delete_body` (TECH-105) | {date} üçün adi iş qrafiki qayıdacaq: iş günlərində müştərilər online qeyd edə biləcək. | {date}: вернётся обычный график, в рабочие дни клиенты смогут записаться онлайн. | {date}: your usual schedule applies again, and clients can book online on working days. |
-| `calendar_day_off_info` | İstirahət günü — online qeyd bağlıdır. Bu gün üçün {count} qeyd qalıb, o ləğv edilməyib. | Выходной — онлайн-запись закрыта. На этот день осталось {count} записей, они не отменены. | Day off — online booking is closed. {count} appointment(s) remain on this day; they are not cancelled. |
+| `calendar_day_off_info` | İstirahət günü — online qeyd bağlıdır. Bu tarixdə {count} qeyd qalıb, ləğv edilməyib. | Выходной — онлайн-запись закрыта. На этот день осталось {count} записей, они не отменены. | Day off — online booking is closed. {count} appointment(s) remain on this day; they are not cancelled. |
 
 ## Accessibility (checked in headless Chromium, `_lib/check.py`)
 

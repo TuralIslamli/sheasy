@@ -327,6 +327,7 @@
   "ob_booking_wait_sub": "Bookings start once everything on the list is done",
   "ob_booking_off_missing_sub": "Off. To take bookings, finish the list and turn this on",
   "ob_buffer_title": "Break between appointments",
+  "buffer_none": "None",
   "ob_slug_change": "Change link",
   "ob_slug_edit_title": "Change link",
   "ob_slug_old_works": "The old link will keep working",
