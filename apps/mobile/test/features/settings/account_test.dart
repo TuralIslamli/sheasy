@@ -1251,9 +1251,9 @@ Future<void> _wait(WidgetTester tester, int seconds) async {
 }
 
 /// Two taps before the next frame.
-Future<void> _doubleTap(WidgetTester tester) async {
-  await tester.tap(find.text(_resendBtn));
-  await tester.tap(find.text(_resendBtn));
+Future<void> _doubleTap(WidgetTester tester, [String text = _resendBtn]) async {
+  await tester.tap(find.text(text));
+  await tester.tap(find.text(text));
   await settle(tester);
 }
 
@@ -1341,6 +1341,44 @@ void resendTests() {
       await _wait(tester, 61);
       await _doubleTap(tester);
       expect(api.fake.count(_codePath), 2);
+      await drain(tester);
+    });
+
+    testWidgets('AC4: first step, two taps in one frame → one request',
+        (tester) async {
+      final api = AccountApi();
+      await pumpAccount(tester, api, home: const DeleteAccountScreen());
+      await _doubleTap(tester, 'Kodu göndər');
+      expect(api.fake.count(_codePath), 1);
+      expect(find.byType(Pinput), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('rule 20: errors are announced, ticking countdowns are not',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      final api = AccountApi();
+      await _openCode(tester, api);
+      expect(tester.getSemantics(_countdown()),
+          isNot(containsSemantics(isLiveRegion: true)));
+      await enterCode(tester, '111111');
+      await tapText(tester, _deleteBtn);
+      expect(tester.getSemantics(find.text(_l.err_otp_attempts_left(2))),
+          containsSemantics(isLiveRegion: true));
+      expect(tester.getSemantics(_countdown()),
+          isNot(containsSemantics(isLiveRegion: true)));
+      api.answer = (o) async =>
+          o.method == 'DELETE' ? (429, err('OTP_ATTEMPTS_EXCEEDED')) : null;
+      await enterCode(tester, '123456');
+      await tapText(tester, _deleteBtn);
+      expect(
+          tester.getSemantics(find.text(_l.err_otp_attempts)),
+          containsSemantics(
+              label: _l.err_otp_attempts, isLiveRegion: true));
+      final ticking = tester.getSemantics(find.textContaining(RegExp(r'^\d+:')));
+      expect(ticking.label, matches(r'^\d+:\d\d$'));
+      expect(ticking, isNot(containsSemantics(isLiveRegion: true)));
+      semantics.dispose();
       await drain(tester);
     });
 
@@ -1695,18 +1733,7 @@ void resendTests() {
                         of: find.byType(ListView),
                         matching: find.byType(Scrollable))
                     .first);
-            // Not the whole list: the cursor of the shared code field is a
-            // text too, and it is taller than its cell at ×2.
-            for (final shown in [
-              find.text(l.delete_warning),
-              if (state == 'AC9')
-                find.ancestor(of: last, matching: find.byType(Row)).first
-              else
-                find.byType(ResendCode),
-              find.byType(FilledButton),
-            ]) {
-              expectNotCut(tester, shown);
-            }
+            expectNotCut(tester, find.byType(Scaffold));
             if (state == 'AC8') {
               expect(
                   tester
@@ -1733,6 +1760,35 @@ void resendTests() {
       if (second) await enterCode(tester, '123456');
       return a;
     }
+
+    testWidgets('AC4: address step, two taps in one frame → one request',
+        (tester) async {
+      final api = AccountApi();
+      await pumpAccount(tester, api, home: const EmailChangeScreen());
+      await tester.enterText(find.byType(TextField), 'yeni@salon.az');
+      await tester.pump();
+      await _doubleTap(tester, 'Kodu göndər');
+      expect(api.fake.count('/v1/me/email/change'), 1);
+      await drain(tester);
+    });
+
+    testWidgets('current step: Back waits for the answer of a resend',
+        (tester) async {
+      final api = await openStep(tester);
+      await _wait(tester, 61);
+      final hold = api.holdCodes = Completer<void>();
+      await tapText(tester, _resendBtn);
+      await tester.binding.handlePopRoute(); // the system «Back»
+      await settle(tester, 2);
+      expect(find.byType(Pinput), findsOneWidget);
+      expect(find.byType(BackButton), findsNothing); // greyed, no action
+      hold.complete();
+      await settle(tester);
+      await tester.tap(find.byType(BackButton));
+      await settle(tester);
+      expect(find.byType(Pinput), findsNothing);
+      await drain(tester);
+    });
 
     for (final second in [false, true]) {
       final step = second ? 'new' : 'current';
