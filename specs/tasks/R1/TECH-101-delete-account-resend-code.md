@@ -188,6 +188,17 @@ Free и Pro: одинаково (D-45).
 
 `lib/l10n/` и `apps/backend/` не меняются. `specs/api.openapi.yaml` уже поправлен.
 
+**Сверка с TECH-89** (ветка `feat/TECH-89-load-error-looks-empty`, голова `cabe2fb`, по диффу от `713b4c8`)
+
+TECH-89 не меняет ни одного файла из таблицы выше, поэтому из этой задачи ничего не убрано. Его правки рядом — про повтор **загрузки**, а не про повторную отправку кода:
+
+| Файл TECH-89 | Что он сделал | Граница |
+|---|---|---|
+| `lib/features/auth/presentation/sign_in_screen.dart` | Два нажатия на «Yenidən cəhd et» в сообщении о документах — один запрос | Экран выбора способа входа. Экран кода — `email_code_screen.dart`, его правит TECH-101 |
+| `lib/features/settings/presentation/account_email_screen.dart` | При повторе загрузки виден индикатор вместо ошибки | Экран «E-poçt» с текущим адресом. Смену адреса ведёт `email_change_screen.dart`, его правит TECH-101 |
+
+Общих тестовых файлов тоже нет: тесты TECH-89 — в `test/features/load_error_test.dart`.
+
 ### Definition of Done
 
 - AC1–AC20 закрыты автотестами; `flutter analyze` без замечаний; весь набор тестов зелёный.
@@ -195,7 +206,8 @@ Free и Pro: одинаково (D-45).
 
 ### 📎 Dependencies
 
-- Нет. Можно параллельно с TECH-103: общих файлов нет.
+- TECH-89: разработка идёт от сборки, где он уже есть. Общих файлов нет.
+- Можно параллельно с TECH-103 и TECH-105: общий с TECH-103 только `account_test.dart`, обе добавляют тесты.
 
 ### 🚫 Out of Scope
 
