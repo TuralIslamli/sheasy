@@ -847,6 +847,31 @@ void main() {
       expect(c.read(p).requireValue.single.status, AppointmentStatus.completed);
     });
 
+    testWidgets('a status answer that arrives after another write was accepted: '
+        'the range reloads and shows both', (tester) async {
+      await open(tester, _Server([_at(today, 600)]));
+      final old = server.holdStatus = Completer();
+      final change = c.read(p.notifier).changeStatus('a', AppointmentStatus.completed);
+      await flush(tester);
+      // As the form.
+      await Future.wait([
+        c
+            .read(appointmentsRepositoryProvider)
+            .create({'startsAt': bakuToUtcIso(today, 1380)}),
+        flush(tester)
+      ]);
+      c.invalidate(p);
+      await flush(tester);
+      final before = server.lists.length;
+      old.complete();
+      await Future.wait([change, flush(tester)]);
+      expect(server.lists.length, before + 1);
+      expect({for (final a in c.read(p).requireValue) a.id: a.status}, {
+        'a': AppointmentStatus.completed,
+        'new': AppointmentStatus.scheduled,
+      });
+    });
+
     for (final quiet in [true, false]) {
       testWidgets(
           'AC14: the old answer comes between the status change and its reload, '
