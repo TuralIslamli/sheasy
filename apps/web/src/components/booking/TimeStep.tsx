@@ -440,14 +440,17 @@ function SlotGroups({
   if (slots.length === 0) {
     return (
       <div className="mt-3 rounded-lg border border-border-default bg-surface p-5 text-center shadow-card">
-        <div className="text-base font-semibold">{t('no_slots_day')}</div>
+        <div className="text-balance text-base font-semibold">{t('no_slots_day')}</div>
         {freeDay && (
           <button
             type="button"
             onClick={onFreeDay}
-            className="press mt-3 inline-flex min-h-touch items-center rounded-md bg-surface-raised px-4 text-sm font-semibold"
+            className="press mt-3 inline-block min-h-touch rounded-md bg-surface-raised px-3 py-2.5 text-center text-sm font-semibold"
           >
-            {t('next_free_day', { date: freeDay })}
+            {t.rich('next_free_day', {
+              date: freeDay,
+              day: (chunks) => <span className="block">{chunks}</span>,
+            })}
           </button>
         )}
       </div>

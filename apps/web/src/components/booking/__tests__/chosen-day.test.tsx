@@ -9,6 +9,10 @@ import { formatLongDate } from '@/lib/format';
 import type { PublicMaster } from '@/lib/types';
 import az from '../../../../messages/az.json';
 import ru from '../../../../messages/ru.json';
+import en from '../../../../messages/en.json';
+
+const texts = { az, ru, en };
+type Lang = keyof typeof texts;
 
 // TECH-136, rules 2, 3, 4, 6 and 8.
 jest.mock('next/navigation', () => {
@@ -58,7 +62,7 @@ const master: PublicMaster = {
 };
 const today = todayInBaku();
 const date = (n: number) => addDays(today, n);
-const label = (n: number, l: 'az' | 'ru' = 'az') => formatLongDate(date(n), l);
+const label = (n: number, l: Lang = 'az') => formatLongDate(date(n), l);
 
 /** Free times («HH:mm») per day number; one entry per date, as in the API. */
 let free: Record<number, string[]>;
@@ -82,16 +86,16 @@ beforeEach(() => {
   window.history.pushState({}, '', '/az/aynur-nails');
 });
 
-const view = (l: 'az' | 'ru' = 'az') =>
+const view = (l: Lang = 'az') =>
   render(
-    <NextIntlClientProvider locale={l} messages={{ az, ru }[l]}>
+    <NextIntlClientProvider locale={l} messages={texts[l]}>
       <BookingFlow master={master} />
     </NextIntlClientProvider>,
   );
-const ribbon = (l: 'az' | 'ru' = 'az') =>
-  screen.getByRole('listbox', { name: { az, ru }[l].steps.choose_time });
+const ribbon = (l: Lang = 'az') =>
+  screen.getByRole('listbox', { name: texts[l].steps.choose_time });
 const tile = (n: number) => ribbon().children[n] as HTMLButtonElement;
-const chosen = (l: 'az' | 'ru' = 'az') =>
+const chosen = (l: Lang = 'az') =>
   within(ribbon(l)).getByRole('option', { selected: true }).getAttribute('aria-label');
 
 async function toForm(day: number, time: string) {
@@ -251,10 +255,10 @@ describe('a day without free time', () => {
     }
     fireEvent.scroll(ribbon());
   };
-  const openDay = (n: number) => {
+  const openDay = (n: number, l: Lang = 'az') => {
     sessionStorage.setItem('sheasy:booking:aynur-nails', JSON.stringify({ serviceId: 's1', day: date(n) }));
     window.history.replaceState({}, '', '/az/aynur-nails?step=2');
-    view();
+    view(l);
   };
   const offer = (n: number) => `Ən yaxın boş gün: ${label(n)}`;
 
@@ -278,6 +282,20 @@ describe('a day without free time', () => {
     free = { 0: ['12:00'], 2: ['13:00'] };
     openDay(20);
     expect(await screen.findByRole('button', { name: offer(2) })).toBeInTheDocument();
+  });
+
+  it.each([
+    ['az', 'Ən yaxın boş gün: '],
+    ['ru', 'Ближайший свободный день: '],
+    ['en', 'Nearest free day: '],
+  ] as const)('%s: the date is on its own line, the name is one phrase', async (l, text) => {
+    free = { 11: ['12:00'] };
+    openDay(10, l);
+    const button = await screen.findByRole('button', { name: text + label(11, l) });
+    const day = within(button).getByText(label(11, l));
+    expect(day).toHaveClass('block');
+    expect(button.firstChild).toHaveTextContent(text.trim());
+    expect(button.lastChild).toBe(day);
   });
 
   it('waits for the days in between before it offers one', async () => {
