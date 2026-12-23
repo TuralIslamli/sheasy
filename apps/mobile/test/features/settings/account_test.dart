@@ -6,9 +6,11 @@ import 'package:sheasy/features/settings/data/account_repository.dart';
 import 'package:flutter/services.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:pinput/pinput.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/api/api_models.dart';
@@ -197,12 +199,14 @@ Future<SpyCache> pumpAccount(WidgetTester tester, AccountApi api,
     {Widget home = const Scaffold(body: SettingsScreen()),
     SpyCache? disk,
     bool dark = true,
+    Locale locale = const Locale('az'),
     List<Override> overrides = const []}) async {
   final cache = disk ?? SpyCache();
   await pumpAuth(tester, api.fake,
       home: home,
       secure: _session,
       dark: dark,
+      locale: locale,
       size: const Size(390, 1600),
       overrides: [
         secureCacheProvider.overrideWithValue(cache),
@@ -1054,5 +1058,79 @@ void main() {
         await drain(tester);
       });
     }
+
+    /// Settings of a master with [email]; the drawn address.
+    Future<RenderParagraph> emailRow(WidgetTester tester, String email,
+        {double width = 393, double scale = 1, String locale = 'az'}) async {
+      final api = AccountApi()..me['email'] = email;
+      await pumpAccount(tester, api, locale: Locale(locale));
+      tester.view.physicalSize = Size(width, 1600);
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await settle(tester, 2);
+      await loadInter(tester);
+      return tester.renderObject(find.descendant(
+          of: find.text(email), matching: find.byType(RichText)));
+    }
+
+    int lines(RenderParagraph p) =>
+        (p.size.height / p.getMaxIntrinsicHeight(double.infinity)).round();
+
+    const relay = 'abcdefgh12@privaterelay.appleid.com'; // 35 characters
+    const long = 'konul.rehimova.salon.baku@example-inbox.az'; // over 40
+    for (final locale in ['az', 'ru', 'en']) {
+      testWidgets('e-mail under its label, whole, one line at 393: $locale',
+          (tester) async {
+        for (final email in ['audit-2312-4@salon.az', relay]) {
+          final p = await emailRow(tester, email, locale: locale);
+          expect(p.didExceedMaxLines, isFalse, reason: email);
+          expect(lines(p), 1, reason: email);
+          final label = lookupAppLocalizations(Locale(locale)).settings_email;
+          expect(tester.getTopLeft(find.text(email)).dy,
+              tester.getBottomLeft(find.text(label)).dy);
+          expect(tester.getTopLeft(find.text(email)).dx,
+              tester.getTopLeft(find.text(label)).dx);
+          final row = find.ancestor(of: find.text(email), matching: find.byType(InkWell));
+          expect(tester.getSize(row.first).height, 56);
+          await drain(tester);
+        }
+      });
+    }
+
+    for (final (width, scale) in [(360.0, 1.0), (393.0, 1.3)]) {
+      testWidgets('a long e-mail is whole in two lines: $width, ×$scale', (tester) async {
+        final p = await emailRow(tester, long, width: width, scale: scale);
+        expect(p.didExceedMaxLines, isFalse);
+        expect(lines(p), 2);
+        await drain(tester);
+      });
+    }
+
+    testWidgets('a very long e-mail ends with «…», is read whole; the arrows '
+        'stay in one line', (tester) async {
+      final semantics = tester.ensureSemantics();
+      final email = '${'a' * 60}@${'b' * 60}.az';
+      final p = await emailRow(tester, email);
+      expect(p.didExceedMaxLines, isTrue);
+      expect(lines(p), 2);
+      expect(find.bySemanticsLabel(RegExp(email)), findsOneWidget);
+      final arrows = find.byIcon(LucideIcons.chevronRight);
+      expect({
+        for (var i = 0; i < arrows.evaluate().length; i++) tester.getCenter(arrows.at(i)).dx
+      }, hasLength(1));
+      semantics.dispose();
+      await drain(tester);
+    });
+
+    testWidgets('no data yet → only the label', (tester) async {
+      await pumpAccount(tester, AccountApi(), overrides: [
+        currentMeProvider.overrideWithValue(null),
+      ]);
+      final row = find.ancestor(
+          of: find.text(_l.settings_email), matching: find.byType(InkWell)).first;
+      expect(find.descendant(of: row, matching: find.byType(Text)), findsOneWidget);
+      expect(tester.getSize(row).height, 56);
+      await drain(tester);
+    });
   });
 }

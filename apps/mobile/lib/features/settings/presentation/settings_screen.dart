@@ -144,7 +144,8 @@ class SettingsScreen extends ConsumerWidget {
         _Row(
             icon: LucideIcons.mail,
             label: l.settings_email,
-            value: me?.email,
+            sub: me?.email,
+            subMaxLines: 2,
             onTap: () => _open(context, const AccountEmailScreen())),
         _Row(
             icon: LucideIcons.logOut,
@@ -186,6 +187,7 @@ class _Row extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.sub,
+    this.subMaxLines = 1,
     this.value,
     this.color,
   });
@@ -193,6 +195,7 @@ class _Row extends StatelessWidget {
   final IconData icon;
   final String label;
   final String? sub;
+  final int subMaxLines;
   final String? value;
   final Color? color;
   final VoidCallback onTap;
@@ -228,7 +231,7 @@ class _Row extends StatelessWidget {
                                 .copyWith(color: color ?? t.textPrimary)),
                         if (sub != null && sub!.isNotEmpty)
                           Text(sub!,
-                              maxLines: 1,
+                              maxLines: subMaxLines,
                               overflow: TextOverflow.ellipsis,
                               style: AppTextStyles.labelSm()
                                   .copyWith(color: t.textSecondary)),
