@@ -122,7 +122,9 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           return ref.read(appointmentsProvider(_range).notifier).refresh();
         },
         child: ListView(
-          padding: const EdgeInsets.only(bottom: 112),
+          // 40 above the bottom bar (TECH-121).
+          padding: EdgeInsets.only(
+              bottom: MediaQuery.paddingOf(context).bottom + 40),
           children: [
             HomeHeader(now: now),
             Padding(

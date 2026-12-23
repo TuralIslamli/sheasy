@@ -298,7 +298,9 @@ class _CalendarBody extends StatelessWidget {
         : sumMoney(earnedAmounts(dayAppointments));
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 40, 20, 112),
+      // 40 above the bottom bar (TECH-121).
+      padding: EdgeInsets.fromLTRB(
+          20, 40, 20, MediaQuery.paddingOf(context).bottom + 40),
       children: [
         CalendarCard(
           isMonthView: isMonthView,
