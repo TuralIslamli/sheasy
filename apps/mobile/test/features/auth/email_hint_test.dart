@@ -11,13 +11,13 @@ import '../../core/api/fake_backend.dart';
 import 'auth_harness.dart';
 
 const sendBtn = 'Kodu göndər';
-const needInput = 'E-poçt ünvanınızı yazın. Nümunə: tural@sheasy.az';
+const needInput = 'E\u2011poçt ünvanınızı yazın. Nümunə: tural@sheasy.az';
 const example = 'Nümunə: tural@sheasy.az';
 const needAt = 'Ünvanda @ işarəsi olmalıdır';
 const needName = '@ işarəsindən əvvəl adı yazın';
 const needDomain = '@ işarəsindən sonra domeni yazın, məsələn: gmail.com';
 const oneAt = 'Ünvanda yalnız bir @ ola bilər';
-const invalid = 'E-poçt ünvanı düzgün deyil';
+const invalid = 'E\u2011poçt ünvanı düzgün deyil';
 String badChar(String c) =>
     '«$c» simvolu ünvanda ola bilməz. Yalnız latın hərfləri, rəqəmlər və . _ - +';
 
