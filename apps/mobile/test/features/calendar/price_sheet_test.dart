@@ -197,7 +197,12 @@ void main() {
     api.items.clear();
     ProviderScope.containerOf(tester.element(find.byType(PriceSheet)))
         .invalidate(appointmentsProvider(range));
+    // The request runs on zero-length timers: pumpAndSettle alone returns first.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
     await tester.pumpAndSettle();
+    // The card waits under the price sheet instead of closing it.
+    expect(find.byType(PriceSheet), findsOneWidget);
     await tester.tap(find.byTooltip('Bağla'));
     await tester.pumpAndSettle();
     expect(find.byType(PriceSheet), findsNothing);
