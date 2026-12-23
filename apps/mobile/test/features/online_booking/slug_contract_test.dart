@@ -315,4 +315,32 @@ void main() {
       await drain(t);
     });
   }
+
+  for (final lang in ['az', 'ru', 'en']) {
+    testWidgets('TECH-73 L-1: 320×568 with the keyboard, $lang: the hint and '
+        '«Saxla» are reachable', (t) async {
+      await pumpAuth(t, bookingBackend(meInitial: readyMe),
+          home: const OnlineBookingScreen(),
+          size: const Size(320, 568),
+          locale: Locale(lang));
+      await t.runAsync(() => GoogleFonts.pendingFonts());
+      await settle(t);
+      await t.ensureVisible(find.byKey(const Key('slug_edit_btn')));
+      await t.tap(find.byKey(const Key('slug_edit_btn')));
+      await settle(t);
+      t.view.viewInsets = const FakeViewPadding(bottom: 253);
+      await type(t, 'ali--m');
+      expect(t.takeException(), isNull);
+      final l = lookupAppLocalizations(Locale(lang));
+      for (final f in [
+        find.text(l.err_slug_limit),
+        find.widgetWithText(FilledButton, l.save),
+      ]) {
+        await t.ensureVisible(f);
+        await settle(t);
+        expect(f.hitTestable(), findsOneWidget);
+      }
+      await drain(t);
+    });
+  }
 }
