@@ -99,4 +99,69 @@ void main() {
     expect((await patch({'priceAmount': '40.00'})).statusCode, 409);
     expect((await dio.get<Map>(url)).data!['priceAmount'], '30.00');
   });
+
+  test('CLIENT-02 M13: delete a client, then every list still answers', () async {
+    final dio = Dio(BaseOptions(
+        baseUrl: 'http://mock', validateStatus: (_) => true))
+      ..httpClientAdapter = MockAdapter();
+    Future<Map> get(String path) async => (await dio.get<Map>(path)).data!;
+    Future<Map> add(String name, int days) async =>
+        (await dio.post<Map>('/v1/appointments', data: {
+          'client': {'name': name, 'phoneNumber': '+994501112233'},
+          'serviceName': 'Manikür',
+          'priceAmount': '20.00',
+          'notes': 'x',
+          'startsAt': DateTime.now()
+              .toUtc()
+              .add(Duration(days: days))
+              .toIso8601String(),
+          'allowOverlap': true,
+        }))
+            .data!;
+    Future<Response<Object?>> delete(Object? id) =>
+        dio.delete<Object?>('/v1/clients/$id');
+
+    // A future appointment: refused, nothing changes.
+    final future = await add('Kamran', 3);
+    var r = await delete(future['client']['id']);
+    expect(r.statusCode, 409);
+    expect((r.data! as Map)['code'], 'CLIENT_HAS_APPOINTMENTS');
+    expect((await get('/v1/appointments/${future['id']}'))['client'], isNotNull);
+
+    final past = await add('Aysel', -2);
+    final id = past['client']['id'];
+    final before = (await get('/v1/clients'))['totalItems'] as int;
+    r = await delete(id);
+    expect(r.statusCode, 204);
+    expect((await delete(id)).statusCode, 404);
+    expect((await get('/v1/clients'))['totalItems'], before - 1);
+    expect((await get('/v1/clients/$id'))['code'], 'NOT_FOUND');
+    final url = '/v1/appointments/${past['id']}';
+    expect(await get(url), {
+      ...past,
+      'client': null,
+      'bookedName': null,
+      'notes': null,
+    });
+    expect((await get('/v1/appointments'))['items'], isNotEmpty);
+    expect((await get('/v1/me/schedule-conflicts'))['items'], isNotEmpty);
+    expect((await get('/v1/clients/${future['client']['id']}/appointments'))['items'],
+        hasLength(1));
+
+    Future<Response<Map>> patch(Map<String, Object?> body) =>
+        dio.patch<Map>(url, data: {...body, 'allowOverlap': true});
+    expect((await patch({'notes': 'y'})).data!['client'], isNull);
+    expect((await patch({'clientId': id})).data!['code'], 'CLIENT_NOT_FOUND');
+    expect((await patch({'clientId': future['client']['id']})).data!['client'],
+        future['client']);
+    expect(
+        (await dio.post<Map>('/v1/appointments', data: {
+          'clientId': id,
+          'serviceName': 'Manikür',
+          'startsAt': '2026-12-01T08:00:00Z',
+          'allowOverlap': true,
+        }))
+            .data!['code'],
+        'CLIENT_NOT_FOUND');
+  });
 }
