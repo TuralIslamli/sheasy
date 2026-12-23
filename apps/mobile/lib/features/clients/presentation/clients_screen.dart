@@ -9,6 +9,8 @@ import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/state_message.dart';
+import 'package:sheasy/features/appointment_form/presentation/client_picker.dart'
+    show loadError;
 import 'package:sheasy/features/clients/domain/client_format.dart';
 import 'package:sheasy/features/clients/domain/clients_providers.dart';
 import 'package:sheasy/features/clients/presentation/client_detail_screen.dart';
@@ -70,7 +72,12 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
     final list = ref.watch(clientsListProvider);
     final query = ref.watch(clientsQueryProvider);
     onBackOnline(ref, () {
-      if (ref.read(clientsListProvider).hasError) ref.invalidate(clientsListProvider);
+      final now = ref.read(clientsListProvider);
+      if (now.hasError) {
+        ref.invalidate(clientsListProvider);
+      } else if (now.valueOrNull?.moreError != null) {
+        ref.read(clientsListProvider.notifier).loadMore(retry: true);
+      }
     });
 
     // AC: the first page loads whenever the tab opens.
@@ -111,6 +118,7 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
             sliver: SliverToBoxAdapter(
               child: list.when(
                 skipLoadingOnReload: true,
+                skipLoadingOnRefresh: !list.hasError,
                 loading: () => const _Skeleton(rows: 5),
                 error: (e, _) => StateMessage(
                   icon: LucideIcons.wifiOff,
@@ -155,6 +163,14 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
                         if (d.loadingMore) const _SkeletonRow(last: true),
                       ]),
                     ),
+                    // A reload of the list starts the pages anew.
+                    if (d.moreError != null && !list.isLoading)
+                      loadError(
+                          context,
+                          d.moreError!,
+                          () => ref
+                              .read(clientsListProvider.notifier)
+                              .loadMore(retry: true)),
                   ]);
                 },
               ),

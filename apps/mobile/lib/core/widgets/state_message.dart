@@ -87,16 +87,26 @@ class SecondaryButton extends StatelessWidget {
 }
 
 /// Shown above the last loaded data when a reload failed (e.g. offline):
-/// Home and Calendar.
+/// Home and Calendar; with [text], in place of the conflicts banner.
 class StaleNotice extends StatelessWidget {
-  const StaleNotice({super.key, required this.onRetry});
+  const StaleNotice({super.key, required this.onRetry, this.text});
 
-  final VoidCallback onRetry;
+  /// Null while the retry is running.
+  final VoidCallback? onRetry;
+  final String? text;
 
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final t = context.tokens;
+    // Large text: the button goes under the message, or they do not fit.
+    final stacked = MediaQuery.textScalerOf(context).scale(14) > 14 * 1.3;
+    final message = Semantics(
+      liveRegion: true,
+      child: Text(text ?? l.home_data_stale,
+          style: AppTextStyles.bodySm().copyWith(color: t.textSecondary)),
+    );
+    final button = TextButton(onPressed: onRetry, child: Text(l.cal_retry));
     return Container(
       padding: const EdgeInsets.only(left: AppSpace.s4),
       decoration: BoxDecoration(
@@ -107,10 +117,15 @@ class StaleNotice extends StatelessWidget {
         Icon(LucideIcons.cloudOff, size: AppSize.iconSm, color: t.textSecondary),
         const SizedBox(width: AppSpace.s2),
         Expanded(
-          child: Text(l.home_data_stale,
-              style: AppTextStyles.bodySm().copyWith(color: t.textSecondary)),
+          child: stacked
+              ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const SizedBox(height: AppSpace.s2),
+                  message,
+                  button,
+                ])
+              : message,
         ),
-        TextButton(onPressed: onRetry, child: Text(l.cal_retry)),
+        if (!stacked) button,
       ]),
     );
   }

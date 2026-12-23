@@ -453,6 +453,7 @@
   "conflicts_none_left": "Список обновлён: записей вне графика не осталось",
   "conflicts_more": "и ещё {n}",
   "@conflicts_more": {"placeholders": {"n": {"type": "int"}}},
+  "conflicts_check_failed": "Не удалось проверить записи вне графика",
   "conflict_reason_day_off": "Выходной",
   "conflict_reason_outside": "Вне рабочих часов",
   "a11y_prev_month": "Предыдущий месяц",
