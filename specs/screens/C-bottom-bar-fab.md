@@ -1,6 +1,6 @@
 # C — Bottom bar and the central «+» button
 
-Status: look chosen by Tural, ready for development · Author: Aleksandra · 23.12.2026 · Task: FB-16 · Decisions: D-16, D-25, D-26, D-149, D-215; the choice of 23.12.2026 is to be recorded by Nigar
+Status: look chosen by Tural, ready for development · Author: Aleksandra · 23.12.2026 · Task: FB-16 · Decisions: D-16, D-25, D-26, D-149, D-215, D-227 and D-229 (Tural's choice of 23.12.2026: «Linza», no bezel in the dark theme)
 **Source: prototype `docs/design/prototypes/mobile-fab-linza/index.html`.** Not in Figma. Token values: group `fab` in `packages/design-tokens/tokens.json`.
 
 FB-16 changes only the button. The bar is described here as it is in the code, so that the file is complete.
