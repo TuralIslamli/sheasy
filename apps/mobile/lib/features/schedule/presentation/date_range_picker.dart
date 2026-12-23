@@ -93,7 +93,9 @@ class _DateRangePickerState extends State<DateRangePicker> {
           Expanded(
             child: SizedBox(
               height: 28,
-              child: Center(
+              // Large text shrinks to the cell instead of being cut.
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
                 child: Text(w,
                     style: AppTextStyles.labelSm()
                         .copyWith(color: t.textSecondary)),

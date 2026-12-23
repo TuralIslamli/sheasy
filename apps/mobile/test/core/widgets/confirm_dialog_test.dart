@@ -125,10 +125,12 @@ void main() {
     expectNotCut(t, find.byType(ConfirmDialog));
   });
 
-  test('no AlertDialog in lib', () {
+  test('no AlertDialog and no showDatePicker in lib', () {
     for (final f in Directory('lib').listSync(recursive: true)) {
       if (f is! File || !f.path.endsWith('.dart')) continue;
-      expect(f.readAsStringSync().contains('AlertDialog('), isFalse, reason: f.path);
+      final code = f.readAsStringSync();
+      expect(code.contains('AlertDialog('), isFalse, reason: f.path);
+      expect(code.contains('showDatePicker('), isFalse, reason: f.path);
     }
   });
 }
