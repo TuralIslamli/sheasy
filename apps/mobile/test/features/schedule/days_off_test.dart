@@ -129,6 +129,33 @@ void main() {
   });
 
   group('editor', () {
+    for (final dark in [true, false]) {
+      testWidgets('TECH-77 item 10: today in the grid, dark: $dark', (tester) async {
+        await pumpSchedule(
+            tester,
+            ScheduleApi(daysOff: [
+              dayOff('d1', '2026-12-01', '2026-12-10'),
+              dayOff('d2', '2026-12-31', '2026-12-31'),
+            ]),
+            dark: dark);
+        Future<void> close() async {
+          await tester.tap(find.byTooltip('Bağla').last);
+          await settle(tester, 6);
+        }
+
+        await tapText(tester, '31 dekabr');
+        expectToday(tester, gridDay(6), dark: dark);
+        await close();
+        await tapText(tester, '1 dekabr – 10 dekabr');
+        expectToday(tester, gridDay(6), dark: dark, inStrip: true);
+        await close();
+        // A new day off starts today.
+        await openAdd(tester);
+        expectToday(tester, gridDay(6), dark: dark, selected: true);
+        await drain(tester);
+      });
+    }
+
     testWidgets('AC1: range 20.12.2026–05.01.2027 «Məzuniyyət»', (tester) async {
       final api = ScheduleApi();
       await pumpSchedule(tester, api);

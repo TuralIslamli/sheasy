@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
+import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 /// «Bu gün» — two tiles: count of today's non-cancelled appointments and the
@@ -19,6 +20,7 @@ class TodaySummaryCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final t = context.tokens;
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -26,8 +28,8 @@ class TodaySummaryCard extends StatelessWidget {
           Expanded(
             child: _Tile(
               icon: LucideIcons.calendarCheck,
-              iconBg: AppColors.blueIconBg,
-              iconColor: context.accentBlue,
+              iconBg: t.bgAccentSubtle,
+              iconColor: t.textAccent,
               label: l10n.home_tile_count,
               value: '$count',
             ),
@@ -36,8 +38,8 @@ class TodaySummaryCard extends StatelessWidget {
           Expanded(
             child: _Tile(
               icon: LucideIcons.wallet,
-              iconBg: AppColors.emeraldIconBg,
-              iconColor: AppColors.emerald500,
+              iconBg: t.statusSuccessSubtle,
+              iconColor: t.statusSuccess,
               label: l10n.home_tile_sum,
               value: sumLabel,
             ),

@@ -31,10 +31,6 @@ class AppColors {
   static const cyan600 = Color(0xFF0092B8);
   static const blueGradientStart = Color(0xFF2B7FFF);
 
-  static const emerald500 = Color(0xFF10B981);
-  static const emeraldIconBg = Color(0x4D004F3B);
-  static const blueIconBg = Color(0x4D1C398E);
-
   static const red500 = Color(0xFFFB2C36);
   static const amber500 = Color(0xFFF59E0B);
 

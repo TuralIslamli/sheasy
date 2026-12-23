@@ -31,12 +31,24 @@ void main() {
       await openDate(t);
       expect(find.descendant(of: grid, matching: find.text('Dekabr 2026')), findsOneWidget);
       expect(textColor(t, day(2)), const Color(0xFFFFFFFF));
+      expectToday(t, day(2), dark: dark, selected: true);
       expect(boxColor(t, day(2)), const Color(0xFF1A56DB));
       expect(textColor(t, day(3)), Color(dark ? 0xFFF3F4F6 : 0xFF111827));
       expect(textColor(t, find.text('Be')), Color(dark ? 0xFF99A1AF : 0xFF6B7280));
       final sheet = find.ancestor(of: grid, matching: find.byType(BottomSheet)).first;
       expect(t.widget<BottomSheet>(sheet).backgroundColor,
           Color(dark ? 0xFF101828 : 0xFFFFFFFF));
+      await drain(t);
+    });
+  }
+
+  for (final dark in [true, false]) {
+    testWidgets('item 10: today is ringed when another day is chosen, dark: $dark',
+        (t) async {
+      await form.pumpForm(t, form.api(), appointment: form.editable(), dark: dark);
+      await openDate(t);
+      expectToday(t, day(2), dark: dark);
+      expect(textColor(t, day(2)), Color(dark ? 0xFFF3F4F6 : 0xFF111827));
       await drain(t);
     });
   }

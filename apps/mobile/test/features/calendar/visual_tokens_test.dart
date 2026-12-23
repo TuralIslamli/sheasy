@@ -10,6 +10,7 @@ import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_card.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/calendar_card.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/calendar_empty_state.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/day_summary.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/month_grid.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/week_strip.dart';
@@ -94,6 +95,13 @@ void main() {
           expectPill(t, find.text('Online'), accent, info, dark: dark);
           expectPill(t, find.text('KR'), primary, raised, dark: dark);
         }
+      });
+
+      testWidgets('D-210: empty day icon', (t) async {
+        await pump(t, const CalendarEmptyState(), dark: dark);
+        expectIconCircle(t, find.byIcon(LucideIcons.calendar), accent,
+            Color(dark ? 0x4D1C398E : 0xFFDBEAFE),
+            dark: dark, size: 64, iconSize: 28);
       });
 
       testWidgets('today mark', (t) async {
