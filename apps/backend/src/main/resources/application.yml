@@ -120,6 +120,16 @@ sheasy:
     otp-verify-ip-hourly: ${OTP_VERIFY_IP_HOURLY:30}
     otp-user-daily: ${OTP_USER_DAILY:5}
     social-ip-15min: ${SOCIAL_IP_15MIN:20}
+  # Public booking limits (release-1 §6.13, TECH-137). Each value must be an integer >= 1 (BookingLimits fails startup
+  # naming the environment variable).
+  booking-limits:
+    phone-master-future: ${BOOKING_PHONE_MASTER_FUTURE:2} # L1
+    phone-daily: ${BOOKING_PHONE_DAILY:5} # L2
+    device-daily: ${BOOKING_DEVICE_DAILY:5} # L3
+    ip-hourly: ${BOOKING_IP_HOURLY:10} # L4
+    ip-daily: ${BOOKING_IP_DAILY:30} # L4
+    master-daily: ${BOOKING_MASTER_DAILY:20} # L5
+    ip-master-daily: ${BOOKING_IP_MASTER_DAILY:3} # L7
   # PROFILE-02 rule 2: reserved slugs and anti-impersonation prefixes (D-48, Leyla PROFILE-02 F-2). An env value REPLACES
   # the whole list; entries are lower-cased at startup, and startup fails if the list lacks the brand tokens or
   # admin/api/support (F-3). Brand tokens (sheasy, birbank, kapitalbank, birpay) are also blocked anywhere in a slug (F-1, code).

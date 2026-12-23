@@ -45,6 +45,9 @@ class PublicBookingApiTest extends BookingTestBase {
     @Autowired
     PublicBookingService service;
 
+    @Autowired
+    BookingLimits limits;
+
     // ───────────── validation ─────────────
 
     @Test
@@ -401,6 +404,18 @@ class PublicBookingApiTest extends BookingTestBase {
     }
 
     // ───────────── limits ─────────────
+
+    /** TECH-137: without environment variables the limits are those of the spec. Overrides: ConfiguredBookingLimitsTest. */
+    @Test
+    void defaultLimitsMatchTheSpec() {
+        assertThat(limits.l1PhoneMasterFuture).isEqualTo(2);
+        assertThat(limits.l2PhoneDaily).isEqualTo(5);
+        assertThat(limits.l3DeviceDaily).isEqualTo(5);
+        assertThat(limits.l4IpHourly).isEqualTo(10);
+        assertThat(limits.l4IpDaily).isEqualTo(30);
+        assertThat(limits.l5MasterDaily).isEqualTo(20);
+        assertThat(limits.l7IpMasterDaily).isEqualTo(3);
+    }
 
     @Test
     void l1ThirdFutureBookingOfOnePhoneWithOneMaster() throws Exception {

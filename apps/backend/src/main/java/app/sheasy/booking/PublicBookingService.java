@@ -33,14 +33,13 @@ import tools.jackson.databind.ObjectMapper;
 @Service
 public class PublicBookingService {
 
-    static final int L4_HOURLY = 10;
-    static final int L4_DAILY = 30;
     static final String LIMIT_METRIC = "booking.limit";
     static final String HONEYPOT_METRIC = "booking.honeypot";
     private static final Logger log = LoggerFactory.getLogger(PublicBookingService.class);
 
     private final BookingIdempotency idempotency;
     private final RateLimiter rateLimiter;
+    private final BookingLimits limits;
     private final TurnstileVerifier captcha;
     private final SlugService slugs;
     private final OnlineBookingWriter writer;
@@ -51,11 +50,12 @@ public class PublicBookingService {
     private final Clock clock;
     private final MeterRegistry registry;
 
-    PublicBookingService(BookingIdempotency idempotency, RateLimiter rateLimiter, TurnstileVerifier captcha, SlugService slugs,
-                         OnlineBookingWriter writer, PiiHasher hasher, ApplicationEventPublisher events,
+    PublicBookingService(BookingIdempotency idempotency, RateLimiter rateLimiter, BookingLimits limits, TurnstileVerifier captcha,
+                         SlugService slugs, OnlineBookingWriter writer, PiiHasher hasher, ApplicationEventPublisher events,
                          StringRedisTemplate redis, ObjectMapper mapper, Clock clock, ObjectProvider<MeterRegistry> registry) {
         this.idempotency = idempotency;
         this.rateLimiter = rateLimiter;
+        this.limits = limits;
         this.captcha = captcha;
         this.slugs = slugs;
         this.writer = writer;
@@ -86,8 +86,8 @@ public class PublicBookingService {
         try {
             String ipHash = hasher.hash(limitIp);
             // L4 counts every attempt in both windows.
-            boolean hourly = rateLimiter.hit("rl:public:post:" + ipHash + ":h", L4_HOURLY, Duration.ofHours(1)).allowed();
-            boolean daily = rateLimiter.hit("rl:public:post:" + ipHash + ":d", L4_DAILY, Duration.ofHours(24)).allowed();
+            boolean hourly = rateLimiter.hit("rl:public:post:" + ipHash + ":h", limits.l4IpHourly, Duration.ofHours(1)).allowed();
+            boolean daily = rateLimiter.hit("rl:public:post:" + ipHash + ":d", limits.l4IpDaily, Duration.ofHours(24)).allowed();
             if (!hourly || !daily) {
                 throw new BookingLimitReached("L4");
             }
