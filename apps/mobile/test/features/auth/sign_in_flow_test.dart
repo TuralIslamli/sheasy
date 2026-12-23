@@ -523,6 +523,41 @@ void main() {
       await drain(tester);
     });
 
+    testWidgets('TECH-101 AC4: two taps on «Kodu göndər» in one frame → one '
+        'request', (tester) async {
+      final fake = backend();
+      await pumpAuth(tester, fake,
+          secure: {SessionStore.lastEmailKey: 'aynur@salon.az'});
+      await openEmail(tester);
+      await tester.tap(find.text(sendBtn));
+      await tester.tap(find.text(sendBtn));
+      await settle(tester);
+      expect(fake.count('/v1/auth/email/start'), 1);
+      expect(find.byType(EmailCodeScreen), findsOneWidget);
+      await drain(tester);
+    });
+
+    for (final onEntry in [true, false]) {
+      testWidgets('TECH-101 rule 20: attempts exceeded on '
+          '${onEntry ? 'the address' : 'the code'} → the error is announced, '
+          'its countdown is not', (tester) async {
+        final semantics = tester.ensureSemantics();
+        final exceeded = (429, err('OTP_ATTEMPTS_EXCEEDED'));
+        await toCode(tester,
+            start: (_) async => onEntry ? exceeded : (202, challenge),
+            verify: (_) async => exceeded);
+        if (!onEntry) await typeCode(tester, '123456');
+        final text =
+            lookupAppLocalizations(const Locale('az')).err_otp_attempts;
+        expect(tester.getSemantics(find.text(text)),
+            containsSemantics(label: text, isLiveRegion: true));
+        expect(tester.getSemantics(find.textContaining(RegExp(r'\d+:\d\d'))),
+            isNot(containsSemantics(isLiveRegion: true)));
+        semantics.dispose();
+        await drain(tester);
+      });
+    }
+
     testWidgets('TECH-101 AC4: two taps on resend in one frame → one request',
         (tester) async {
       final fake = await toCode(tester, verify: (_) async => (200, session()));

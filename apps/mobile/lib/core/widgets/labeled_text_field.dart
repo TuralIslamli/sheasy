@@ -23,7 +23,7 @@ class LabeledTextField extends StatelessWidget {
     this.textCapitalization = TextCapitalization.none,
     this.readOnly = false,
     this.autofocus = false,
-    this.prefix,
+    this.focusNode,
     this.maxLength,
     this.maxLengthInCodePoints = false,
     this.maxLines = 1,
@@ -42,8 +42,7 @@ class LabeledTextField extends StatelessWidget {
   final bool readOnly;
   final bool autofocus;
 
-  /// Fixed prefix inside the field, e.g. `+994`.
-  final Widget? prefix;
+  final FocusNode? focusNode;
 
   /// Shows the «n/500» counter when set.
   final int? maxLength;
@@ -64,6 +63,7 @@ class LabeledTextField extends StatelessWidget {
         );
     Widget field(TextEditingValue? value) => TextField(
       controller: controller,
+      focusNode: focusNode,
       readOnly: readOnly,
       autofocus: autofocus,
       maxLength: maxLength,
@@ -92,11 +92,6 @@ class LabeledTextField extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: AppSize.buttonHeight),
         contentPadding: const EdgeInsets.symmetric(
             horizontal: AppSpace.s4, vertical: 18),
-        // In the middle of the 24 px below, or it stands above the typed text.
-        prefixIcon: prefix == null
-            ? null
-            : Align(widthFactor: 1, heightFactor: 1, child: prefix),
-        prefixIconConstraints: const BoxConstraints(minHeight: 24),
         suffixIcon: suffix == null
             ? null
             : Padding(

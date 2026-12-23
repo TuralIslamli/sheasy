@@ -62,6 +62,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
   }
 
   Future<void> _sendCode() async {
+    if (_busy) return; // two taps in one frame: one request
     final l = AppLocalizations.of(context);
     setState(() {
       _busy = true;
@@ -284,12 +285,14 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                               crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
                                 Semantics(
+                                  container: true,
                                   liveRegion: true,
                                   child: Text(_message!,
                                       style: AppTextStyles.labelSm()
                                           .copyWith(color: t.statusError)),
                                 ),
-                                // Outside the live region: ticks are silent.
+                                // Outside the live region, which is a node of
+                                // its own (`container`): ticks are silent.
                                 if (locked)
                                   Countdown(
                                     deadline: _lockedUntil!,

@@ -11,8 +11,8 @@ import '../../core/api/fake_backend.dart';
 import 'auth_harness.dart';
 
 const sendBtn = 'Kodu göndər';
-const needInput = 'E-poçt ünvanınızı yazın. Nümunə: aynur@gmail.com';
-const example = 'Nümunə: aynur@gmail.com';
+const needInput = 'E-poçt ünvanınızı yazın. Nümunə: tural@sheasy.az';
+const example = 'Nümunə: tural@sheasy.az';
 const needAt = 'Ünvanda @ işarəsi olmalıdır';
 const needName = '@ işarəsindən əvvəl adı yazın';
 const needDomain = '@ işarəsindən sonra domeni yazın, məsələn: gmail.com';
@@ -111,7 +111,7 @@ void main() {
     testWidgets('look: neutral → error on blur → valid (dark: $dark)',
         (tester) async {
       await pumpEmail(tester, backend(), dark: dark);
-      expect(field(tester).decoration!.hintText, 'aynur@gmail.com');
+      expect(field(tester).decoration!.hintText, 'tural@sheasy.az');
       expectLook(tester, needInput, error: false);
       expect(enabled(tester), isFalse);
 
