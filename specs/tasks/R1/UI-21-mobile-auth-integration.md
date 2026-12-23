@@ -26,7 +26,7 @@ New `SignInScreen`, `EmailEntryScreen`, `EmailCodeScreen`, `SocialSignInButton` 
 6. After any successful sign-in (`AuthSessionResponse`): store tokens through `SessionStore` (UI-20: `flutter_secure_storage`, iOS `KeychainAccessibility.first_unlock_this_device`, Android encrypted storage, F-10); store the email used (email flow) or `GET /v1/me` email (social) as `sheasy_last_email` in the same secure storage (not in SharedPreferences); register the device (UI-29); `GET /v1/me`; `isNewUser == true` or `profile.onboardingCompletedAt == null` → onboarding (UI-22); else Home.
 7. Error mapping by `code`: `SOCIAL_TOKEN_INVALID`, `PROVIDER_UNAVAILABLE` → `err_social_failed`; `SOCIAL_EMAIL_UNVERIFIED` → `err_social_email_unverified` and focus on «E-poçt ilə davam et»; `RATE_LIMITED` → `err_rate_limited` with countdown; `EMAIL_SEND_FAILED` → `err_email_send_failed`; `OTP_SEND_LIMIT` → `err_otp_send_limit` with countdown; `409 EMAIL_SIGN_IN_REQUIRED` (Google or Apple; the account exists with this email, but the email is not trusted for automatic linking, release-1 §6.3 rule 5.2) → show `err_email_sign_in_required`, sign out of the provider SDK, open the Email screen pre-filled with the email from the provider SDK result (Google account email / Apple credential email if given, else `sheasy_last_email`, else empty).
 8. No password field, no phone field, no «Qeydiyyat» / «Daxil ol» choice anywhere in auth.
-9. Session expired (`401 INVALID_REFRESH_TOKEN`, UI-20) → Sign-in screen; «E-poçt ilə davam et» opens Email pre-filled with `sheasy_last_email`.
+9. Session expired (`401 INVALID_REFRESH_TOKEN`, UI-20) → Sign-in screen; «E-poçt ilə davam et» opens Email pre-filled with `sheasy_last_email`. Exception (TECH-68, D-193, updated 2026-12-23): after an uncertain result of an email change in this app session the Email screen opens empty, with the hint `email_change_maybe_done` under the field (UI-30), and the new address is never pre-filled; the mark lives in memory only and clears on a successful sign-in, a successful email change and an app restart.
 10. Logout is in UI-30.
 
 ### Data
@@ -50,6 +50,7 @@ Keys from release-1 §9: `auth_continue_apple`, `auth_continue_google`, `auth_co
 - [ ] When `/auth/google` or `/auth/apple` returns `409 EMAIL_SIGN_IN_REQUIRED`, then `err_email_sign_in_required` is shown and the Email screen opens with the provider email pre-filled; no session is stored.
 - [ ] When any sign-in returns `LEGAL_VERSION_MISMATCH`, then `err_legal_version` is shown and the next attempt still sends the bundled versions (FB-02 AC-V3).
 - [ ] When the session has expired, then Sign-in opens and the Email screen is pre-filled with the last email.
+- [ ] When an email change in this app session ended with an uncertain result, then the Email screen opens with an empty field and `email_change_maybe_done` under it; after a successful sign-in the last email is pre-filled again (TECH-68, D-193).
 - [ ] The onboarding name field is pre-filled with the Google / Apple name when available.
 - [ ] No auth screen contains a password or phone field (widget-tree test).
 - [ ] Tokens and `sheasy_last_email` are written only to `flutter_secure_storage` (with the F-10 options of UI-20); `idToken`, `identityToken`, `authorizationCode`, `rawNonce` are never written to disk or logs (code review + test with a logging spy).

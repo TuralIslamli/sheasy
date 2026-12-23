@@ -9,7 +9,7 @@ Status: draft for approval (Nigar) · Author: Aleksandra · 29.11.2026, «Profil
 
 ## Settings (5th tab «Ayarlar»)
 
-Title `titleXl`. Profile card (avatar lg, name, sectors, phone, chevron → Profile). Groups with caps labels: **Biznes** (Xidmətlər «5», İş qrafiki «Be–Şə», Online qeyd «Aktiv»), **Tətbiq** (Dil «Azərbaycanca» → sheet with 3 languages, Tema «Sistem»), **Hüquqi** (İstifadə şərtləri, Məxfilik siyasəti — in-app browser), **Hesab** (Çıxış → dialog; «Hesabı sil» in `status.error`, danger plate). Footer: version. No «Pro üzvlük» (D-25).
+Title `titleXl`. Profile card (avatar lg, name, sectors, phone, chevron → Profile). Groups with caps labels: **Biznes** (Xidmətlər «5», İş qrafiki «Be–Şə», Online qeyd «Aktiv»), **Tətbiq** (Dil «Azərbaycanca» → sheet with 3 languages, Tema «Sistem»), **Hüquqi** (İstifadə şərtləri, Məxfilik siyasəti — in-app browser), **Hesab** (Çıxış → dialog; «Hesabı sil» in `status.error`, danger plate). Footer: version. No «Pro üzvlük» (D-25). Updated 2026-12-23 (D-196, TECH-69 M-6): in rows with a value (Dil, Tema, E-poçt) the value is right-aligned in one line («…» when long) and the chevron is at the right edge, on the same line as in rows without a value; «Bütün cihazlardan çıx» has the devices icon `monitorSmartphone`, not the phone handset.
 Logout dialog body tells what happens on this phone (new text).
 
 ## Profile («Ayarlar → Profil»)

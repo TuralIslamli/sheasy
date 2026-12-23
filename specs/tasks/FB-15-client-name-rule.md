@@ -52,7 +52,7 @@ OpenAPI: контракт имени клиента — с версии 0.8.0 (P
 
 8. Сравнение `bookedName` с именем существующего клиента при онлайн-записи — через свёртку `TextFold` (PR #200; «Aysel» и «Aysəl» — одно имя, лишней строки «Online adı» нет).
 9. Поиск клиентов (D-128) не меняется; цифры в имени участвуют в поиске по существующим правилам.
-10. Push `booking.created` (push-matrix): `clientName` обрезается до 30 кодовых точек **по границе графемы** (составное эмодзи не разрывается) + `…`. Делается вместе с NOTIFY-02 (push пока заблокирован, D-97).
+10. Push `booking.created` (push-matrix): `clientName` обрезается до 30 **видимых знаков** (графемных кластеров) + `…`. Флаг, эмодзи с соединителем и буква со знаками ударения не разрезаются; то же для названия услуги. Сделано в TECH-69 B-1 (`0444020`, обновлено 23.12.2026); отправка push пока заблокирована (D-97).
 11. Существующие имена не переписываются (миграции нет).
 12. Free и Pro — одинаково.
 
@@ -120,7 +120,7 @@ OpenAPI: контракт имени клиента — с версии 0.8.0 (P
 - [ ] `client.name` «O’Neil» is stored as «O'Neil».
 - [ ] Existing clients' names are unchanged after deploy.
 - [ ] An online booking by «Aysel» for an existing client «Aysəl» with the same phone stores `bookedName = null`.
-- [ ] (NOTIFY-02) A push for an online booking with a 40-code-point name ending in «👩‍🦰» shows at most 30 code points and never a broken emoji.
+- [ ] (NOTIFY-02, TECH-69 B-1) A push for an online booking with a name of 40 visible characters ending in «👩‍🦰» shows the first 30 visible characters + `…`; a name of 29 letters + «👩‍🦰» is shown whole; an emoji is never broken.
 
 **Error Handling (mobile)**
 - [ ] When the server returns `400 VALIDATION_ERROR` with `details.fields[0] = {field: client.name, code: format}`, then `err_name_chars` is shown under the name field, not the generic error.
