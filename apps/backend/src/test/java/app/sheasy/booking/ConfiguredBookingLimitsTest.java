@@ -20,7 +20,7 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MvcResult;
 
-/** TECH-137: the enforced booking limits come from the environment; network limits raised, the others lowered. */
+/** TECH-137: the enforced booking limits come from the environment; values differ from the defaults. */
 @ExtendWith(OutputCaptureExtension.class)
 @TestPropertySource(properties = {"BOOKING_IP_MASTER_DAILY=4", "BOOKING_IP_HOURLY=11", "BOOKING_IP_DAILY=13",
         "BOOKING_PHONE_MASTER_FUTURE=1", "BOOKING_PHONE_DAILY=3", "BOOKING_DEVICE_DAILY=4", "BOOKING_MASTER_DAILY=5"})
@@ -87,6 +87,15 @@ class ConfiguredBookingLimitsTest extends BookingTestBase {
     @CsvSource({"BOOKING_PHONE_MASTER_FUTURE,0", "BOOKING_PHONE_DAILY,-1", "BOOKING_DEVICE_DAILY,abc", "BOOKING_IP_HOURLY,0",
             "BOOKING_IP_DAILY,-1", "BOOKING_MASTER_DAILY,1.5", "BOOKING_IP_MASTER_DAILY,''"})
     void invalidLimitFailsStartupNamingTheVariable(String variable, String value) {
+        assertStartupFails(variable, value, variable + " must be an integer >= 1");
+    }
+
+    @Test
+    void networkLimitNotLowerThanTheMasterLimitFailsStartup() {
+        assertStartupFails("BOOKING_IP_MASTER_DAILY", "20", "BOOKING_IP_MASTER_DAILY must be lower than BOOKING_MASTER_DAILY");
+    }
+
+    private static void assertStartupFails(String variable, String value, String message) {
         Map<String, Object> config = new HashMap<>();
         config.put("server.port", "0");
         config.put("DB_URL", TestInfra.dbUrl());
@@ -96,7 +105,7 @@ class ConfiguredBookingLimitsTest extends BookingTestBase {
         config.put(variable, value);
         assertThatThrownBy(() -> new SpringApplicationBuilder(SheasyApplication.class).profiles("test").properties(config)
                 .run().close())
-                .hasStackTraceContaining(variable + " must be an integer >= 1");
+                .hasStackTraceContaining(message);
     }
 
     private void honeypot(Master m, String ip) throws Exception {
