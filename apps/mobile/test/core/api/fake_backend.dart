@@ -24,6 +24,9 @@ class FakeBackend implements HttpClientAdapter {
   /// answer of [handler].
   Completer<(int, Object)?>? write;
 
+  /// Extra response headers of the next answers (e.g. `retry-after`).
+  final headers = <String, String>{};
+
   int count(String path) => requests.where((r) => r.path == path).length;
 
   @override
@@ -47,6 +50,7 @@ class FakeBackend implements HttpClientAdapter {
     final (status, body) = held ?? await handler(options);
     return ResponseBody.fromString(jsonEncode(body), status, headers: {
       Headers.contentTypeHeader: [Headers.jsonContentType],
+      for (final h in headers.entries) h.key: [h.value],
     });
   }
 

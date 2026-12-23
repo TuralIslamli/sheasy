@@ -104,6 +104,7 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
   }
 
   Future<void> _send() async {
+    if (_sending) return; // two taps in one frame: one request
     final l = AppLocalizations.of(context);
     final email = normalizeEmail(_controller.text);
     setState(() => _sending = true);

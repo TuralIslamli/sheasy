@@ -14,6 +14,7 @@ import 'package:sheasy/core/widgets/code_field.dart';
 import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
 import 'package:sheasy/features/auth/presentation/widgets/auth_app_bar.dart';
 import 'package:sheasy/features/auth/presentation/widgets/countdown.dart';
+import 'package:sheasy/features/auth/presentation/widgets/resend_code.dart';
 import 'package:sheasy/features/onboarding/presentation/onboarding_flow.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
@@ -166,6 +167,7 @@ class _EmailCodeScreenState extends ConsumerState<EmailCodeScreen>
   }
 
   Future<void> _resend() async {
+    if (_resending) return; // two taps in one frame: one request
     final l = AppLocalizations.of(context);
     setState(() => _resending = true);
     try {
@@ -202,6 +204,12 @@ class _EmailCodeScreenState extends ConsumerState<EmailCodeScreen>
               e.isOffline ? l.err_network : apiErrorText(l, e.messageKey));
         }
       });
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _resending = false;
+        _message = _Message(LucideIcons.circleAlert, l.error_generic);
+      });
     }
   }
 
@@ -228,37 +236,6 @@ class _EmailCodeScreenState extends ConsumerState<EmailCodeScreen>
         onCompleted: _verify,
       ),
     );
-
-    final resendAt = challenge?.resendAt;
-    Widget resend;
-    if (_resending) {
-      resend = const Padding(
-        padding: EdgeInsets.symmetric(vertical: 12),
-        child: SizedBox.square(
-            dimension: 20, child: CircularProgressIndicator(strokeWidth: 2.5)),
-      );
-    } else if (resendAt != null && clock.now().isBefore(resendAt)) {
-      resend = Countdown(
-        deadline: resendAt,
-        onDone: () => setState(() {}),
-        builder: (_, left) => Text(
-          l.code_resend_in((left.inMilliseconds / 1000).ceil()),
-          style: AppTextStyles.bodySm().copyWith(
-              color: t.textSecondary,
-              fontFeatures: const [FontFeature.tabularFigures()]),
-        ),
-      );
-    } else {
-      resend = TextButton(
-        style: TextButton.styleFrom(
-          padding: EdgeInsets.zero,
-          minimumSize: const Size(0, AppSize.touchTargetMin),
-          foregroundColor: t.textAccent,
-        ),
-        onPressed: _resend,
-        child: Text(l.code_resend, style: AppTextStyles.buttonTitle()),
-      );
-    }
 
     final sentTo = l.code_sent_to('\u0001').split('\u0001');
 
@@ -347,11 +324,11 @@ class _EmailCodeScreenState extends ConsumerState<EmailCodeScreen>
                       ),
                     if (!locked) ...[
                       const SizedBox(height: AppSpace.s4),
-                      Text(l.code_check_spam,
-                          style: AppTextStyles.bodySm()
-                              .copyWith(color: t.textSecondary)),
-                      const SizedBox(height: AppSpace.s2),
-                      resend,
+                      ResendCode(
+                        resendAt: challenge?.resendAt,
+                        sending: _resending,
+                        onResend: _resend,
+                      ),
                     ],
                   ],
                 ),

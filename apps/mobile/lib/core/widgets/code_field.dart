@@ -49,29 +49,33 @@ class CodeField extends StatelessWidget {
     final disabled = cell(t.borderDefault, bg: t.bgSurfaceRaised);
     return Semantics(
       label: AppLocalizations.of(context).a11y_code_field,
-      child: Pinput(
-        length: 6,
-        controller: controller,
-        focusNode: focusNode,
-        enabled: enabled,
-        autofocus: true,
-        onChanged: onChanged,
-        onCompleted: onCompleted,
-        contextMenuBuilder: flutterTextContextMenu,
-        closeKeyboardWhenCompleted: false,
-        autofillHints: const [AutofillHints.oneTimeCode],
-        inputFormatters: [
-          if (busy) TextInputFormatter.withFunction((old, _) => old),
-          FilteringTextInputFormatter.digitsOnly,
-        ],
-        showCursor: !busy,
-        separatorBuilder: (_) => const SizedBox(width: AppSpace.s2),
-        forceErrorState: error && !busy,
-        errorBuilder: (_, __) => const SizedBox.shrink(),
-        defaultPinTheme: busy ? disabled : cell(t.borderStrong),
-        focusedPinTheme: busy ? disabled : cell(t.borderFocus, ring: 1),
-        errorPinTheme: cell(t.statusError, ring: 1),
-        disabledPinTheme: disabled,
+      // A 28 pt line in a cell of 54 pt inside: at ×2 it would be cut.
+      child: MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.9,
+        child: Pinput(
+          length: 6,
+          controller: controller,
+          focusNode: focusNode,
+          enabled: enabled,
+          autofocus: true,
+          onChanged: onChanged,
+          onCompleted: onCompleted,
+          contextMenuBuilder: flutterTextContextMenu,
+          closeKeyboardWhenCompleted: false,
+          autofillHints: const [AutofillHints.oneTimeCode],
+          inputFormatters: [
+            if (busy) TextInputFormatter.withFunction((old, _) => old),
+            FilteringTextInputFormatter.digitsOnly,
+          ],
+          showCursor: !busy,
+          separatorBuilder: (_) => const SizedBox(width: AppSpace.s2),
+          forceErrorState: error && !busy,
+          errorBuilder: (_, __) => const SizedBox.shrink(),
+          defaultPinTheme: busy ? disabled : cell(t.borderStrong),
+          focusedPinTheme: busy ? disabled : cell(t.borderFocus, ring: 1),
+          errorPinTheme: cell(t.statusError, ring: 1),
+          disabledPinTheme: disabled,
+        ),
       ),
     );
   }
