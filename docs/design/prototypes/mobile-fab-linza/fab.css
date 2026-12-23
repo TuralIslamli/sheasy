@@ -24,3 +24,16 @@
 .sheet3 .z { position: relative; height: 212px; background: var(--bg-surface); border: 1px solid var(--border-default); }
 .sheet3 .z .fab { zoom: 3; left: 50%; top: 4px; }
 .sheet3 .bar { position: relative; height: 118px; margin: 24px -20px 0; }
+
+/* TECH-121: bottom inset. Bar = 62 + max(10, inset); the label ends max(10, inset) above the screen edge. */
+.phone:has(.ins) { --pad: max(10px, var(--inset)); --bar: calc(62px + var(--pad)); }
+.phone:has(.ins34) { --inset: 34px; } .phone:has(.ins0) { --inset: 0px; } .phone:has(.ins24) { --inset: 24px; } .phone:has(.ins48) { --inset: 48px; }
+.phone:has(.old) { --pad: 10px; }
+.phone:has(.ins) .nav { height: var(--bar); padding-bottom: calc(var(--pad) - 10px); }
+.phone:has(.ins) .scroll { padding-bottom: calc(var(--bar) + 40px); }
+.phone:has(.ins) .toast { bottom: calc(var(--bar) + 24px); z-index: 4; }
+.phone:has(.ins0) .homebar, .phone:has(.ins48) .homebar { display: none; }
+.phone:has(.ins0) { border-radius: 0; }
+.phone:has(.ins24) .homebar { width: 108px; height: 4px; bottom: 10px; }
+.sysnav { position: absolute; left: 0; right: 0; bottom: 0; height: 48px; display: flex; justify-content: space-around; align-items: center; padding: 0 60px; z-index: 6; color: var(--text-secondary); pointer-events: none; }
+.sysnav svg { width: 18px; height: 18px; }

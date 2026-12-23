@@ -36,6 +36,12 @@ with sync_playwright() as p:
                 box = btn.bounding_box()
                 if (round(box["width"]), round(box["height"])) != (60, 60):
                     bad.append((sc["id"], st, th, box))
+                if sc["id"].startswith("inset") and st != "before":  # TECH-121: label clear of the inset, button 18 above the bar
+                    n = int(sc["id"][5:])
+                    m = page.evaluate('''() => { const r = (q) => document.querySelector(q).getBoundingClientRect(), p = r('#phone');
+                      return [r('.nav').height, p.bottom - r('.nav .item.active span').bottom, r('.nav').top + 1 - r('button.linza').top]; }''')
+                    if [round(v) for v in m] != [62 + max(10, n), max(10, n), 18]:
+                        bad.append((sc["id"], st, th, m))
                 if sc["id"] != "w390":
                     continue
                 clip = {k: round(box[k]) for k in ("x", "y", "width", "height")}

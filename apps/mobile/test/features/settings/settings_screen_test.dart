@@ -42,7 +42,7 @@ void main() {
             matching: find.byIcon(LucideIcons.chevronRight)))
         .right;
     final sample = chevron('Xidmətlər');
-    for (final label in ['Dil', 'Tema', 'E-poçt']) {
+    for (final label in ['Dil', 'Tema', 'E\u2011poçt']) {
       expect(chevron(label), sample, reason: label);
     }
     await drain(tester);

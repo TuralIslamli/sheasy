@@ -130,7 +130,9 @@ Free и Pro: одинаково (D-45).
 | `err_network` | İnternet bağlantısı yoxdur | Нет подключения к интернету | No internet connection |
 | `error_generic` | Xəta baş verdi. Yenidən cəhd edin | Произошла ошибка. Попробуйте снова | Something went wrong. Try again |
 
-`err_delete_locked_email` и `err_delete_locked_email_until` не меняются.
+В `code_resend_in` между числом и единицей времени стоит неразрывный пробел (U+00A0), на трёх языках: «60 с» не делится между строками. В «e-mail» и «e-poçt» во всех текстах приложения стоит неразрывный дефис (U+2011).
+
+`err_delete_locked_email` и `err_delete_locked_email_until` в остальном не меняются.
 
 ### Для Leyla (инфосек)
 
