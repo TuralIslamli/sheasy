@@ -89,8 +89,8 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
   String _reason(AppLocalizations l) {
     final issue = emailIssue(_controller.text);
     return switch (issue?.kind) {
-      null => l.email_example,
-      EmailIssueKind.empty => l.email_need_input,
+      null => l.email_example(exampleEmail),
+      EmailIssueKind.empty => l.email_need_input(exampleEmail),
       EmailIssueKind.badChar => issue!.char!.trim().isEmpty
           ? l.email_bad_char(l.email_char_space)
           : isInvisibleChar(issue.char!)
@@ -102,6 +102,7 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
       EmailIssueKind.noDomain => l.email_need_domain,
       EmailIssueKind.tooLong => l.email_too_long,
       EmailIssueKind.invalid => l.err_email_invalid,
+      EmailIssueKind.example => l.email_is_example,
     };
   }
 
@@ -240,7 +241,7 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
                       onSubmitted: _onSubmitted,
                       style: AppTextStyles.bodyMd().copyWith(color: t.textPrimary),
                       decoration: InputDecoration(
-                        hintText: l.email_placeholder,
+                        hintText: exampleEmail,
                         hintStyle: AppTextStyles.bodyMd()
                             .copyWith(color: t.textTertiary),
                         filled: true,
