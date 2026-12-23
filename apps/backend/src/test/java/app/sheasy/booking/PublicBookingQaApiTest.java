@@ -360,14 +360,14 @@ class PublicBookingQaApiTest extends BookingTestBase {
                                 future.plusSeconds(3600L * i));
                     }
                 }
-                case "L4" -> redis.opsForValue().set("rl:public:post:" + hasher.hash(ip) + ":d", "30", Duration.ofHours(1));
+                case "L4" -> redis.opsForValue().set("rl:public:post:" + hasher.hash(ip) + ":d", "100", Duration.ofHours(1));
                 case "L5" -> {
                     for (int i = 0; i < 20; i++) {
                         seed(m.business(), hasher.hash(phone()), null, null, now.minusSeconds(60), future.plusSeconds(3600L * i));
                     }
                 }
                 default -> {
-                    for (int i = 0; i < 3; i++) {
+                    for (int i = 0; i < 8; i++) {
                         seed(m.business(), hasher.hash(phone()), null, hasher.hash(ip), now.minusSeconds(60), future.plusSeconds(3600L * i));
                     }
                 }
