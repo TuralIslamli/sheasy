@@ -121,6 +121,9 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
     });
   }
 
+  bool get _isExample =>
+      emailIssue(_email.text)?.kind == EmailIssueKind.example;
+
   /// Step 1, and «resend» of step 2 (the same call again).
   Future<void> _start() async {
     if (_busy) return; // two taps in one frame: one request
@@ -298,11 +301,11 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
                 LabeledTextField(
                   label: l.email_label,
                   controller: _email,
-                  hint: l.email_placeholder,
+                  hint: exampleEmail,
                   keyboardType: TextInputType.emailAddress,
                   autofocus: true,
                   readOnly: _busy,
-                  error: _message,
+                  error: _isExample ? l.email_is_example : _message,
                   onChanged: (_) => setState(() => _message = null),
                 ),
                 if (_maybeDone) const EmailMaybeChangedHint(),
