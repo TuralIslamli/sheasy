@@ -106,7 +106,7 @@ void main() {
 
       testWidgets('today mark', (t) async {
         final day = DateTime(2026, 4, 23);
-        await pump(t, DaySummary(selectedDay: day, today: day, count: 1, onAddTap: () {}),
+        await pump(t, DaySummary(selectedDay: day, today: day, count: 1),
             dark: dark);
         expectPill(t, find.text('●'), accent, Color(dark ? 0x4D1C398E : 0xFFDBEAFE),
             dark: dark, atLeast: 3);

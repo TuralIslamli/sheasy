@@ -98,7 +98,7 @@ void main() {
   testWidgets('B-4: a service chosen instead of a typed one, the price focused before',
       (t) async {
     await form.pumpForm(t, form.api());
-    await form.tap(t, find.text('+ Başqa xidmət'));
+    await form.tap(t, find.text('Başqa xidmət'));
     await focus(t, find.byType(TextField).at(2));
     await focus(t, find.byType(TextField).at(1));
     await form.tap(t, find.text('Manikür'));

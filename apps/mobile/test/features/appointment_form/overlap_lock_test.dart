@@ -200,7 +200,7 @@ void main() {
       final (fake, other) = await gap(t);
       for (final f in [
         find.text('Pedikür'),
-        find.text('+ Başqa xidmət'),
+        find.text('Başqa xidmət'),
         find.text('Tarix'),
         find.text('Vaxt'),
         find.text('Müddət'),

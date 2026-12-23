@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
-import 'package:sheasy/core/navigation/sheasy_fab.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
@@ -197,7 +196,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
           onFilterChanged: (f) => setState(() => _filter = f),
           isDayOff: isDayOff,
           isFailed: (d) => async.hasError && !isLoaded(d),
-          onAdd: () => openAddAppointmentSheet(context, day: _selectedDay),
           onOpen: (a) => showAppointmentDetail(
             context,
             appointment: a,
@@ -231,7 +229,6 @@ class _CalendarBody extends StatelessWidget {
   final VoidCallback onPrevMonth;
   final VoidCallback onNextMonth;
   final ValueChanged<CalendarFilter> onFilterChanged;
-  final VoidCallback onAdd;
   final ValueChanged<Appointment> onOpen;
   final bool Function(DateTime day) isDayOff;
   final bool Function(DateTime day) isFailed;
@@ -252,7 +249,6 @@ class _CalendarBody extends StatelessWidget {
     required this.onPrevMonth,
     required this.onNextMonth,
     required this.onFilterChanged,
-    required this.onAdd,
     required this.onOpen,
     required this.isDayOff,
     required this.isFailed,
@@ -307,13 +303,13 @@ class _CalendarBody extends StatelessWidget {
                 .where((a) => a.status != AppointmentStatus.cancelled)
                 .length,
             sumLabel: sumLabel,
-            onAddTap: onAdd,
           ),
           const SizedBox(height: 12),
           StatusTabs(current: filter, onChanged: onFilterChanged),
           const SizedBox(height: 12),
           if (dayAppointments.isEmpty)
-            const CalendarEmptyState()
+            // «Tap +» only when the list would show every appointment.
+            CalendarEmptyState(showHint: filter == CalendarFilter.all)
           else
             for (final a in dayAppointments) ...[
               AppointmentCard(appointment: a, onTap: () => onOpen(a)),
