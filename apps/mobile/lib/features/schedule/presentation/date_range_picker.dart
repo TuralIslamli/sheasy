@@ -142,7 +142,7 @@ class _DateRangePickerState extends State<DateRangePicker> {
               shape: BoxShape.circle,
               color: edge ? t.accentFill : null,
               border: isToday && !edge
-                  ? Border.all(color: t.borderStrong, width: 1.5)
+                  ? Border.all(color: t.textAccent, width: 1.5)
                   : null,
             ),
             child: Text('${d.day}',

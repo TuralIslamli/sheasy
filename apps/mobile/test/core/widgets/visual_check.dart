@@ -80,6 +80,39 @@ void expectPill(WidgetTester t, Finder text, Color color, Color bg,
   expect(contrast(color, bg, surface), greaterThanOrEqualTo(atLeast), reason: what);
 }
 
+/// [icon] and its [size] circle have exactly these colours and at least 3:1.
+void expectIconCircle(WidgetTester t, Finder icon, Color color, Color bg,
+    {required bool dark, required double size, required double iconSize}) {
+  final circle = find.ancestor(of: icon, matching: find.byType(Container)).first;
+  expect(t.getSize(circle), Size.square(size));
+  expect(t.widget<Icon>(icon).size, iconSize);
+  expect(t.widget<Icon>(icon).color, color);
+  expect(boxColor(t, icon), bg);
+  final surface = Color(dark ? 0xFF101828 : 0xFFFFFFFF);
+  expect(contrast(color, bg, surface), greaterThanOrEqualTo(3));
+}
+
+/// «Today» in the date grid (TECH-77 item 10): the ring, or the filled circle
+/// without a ring when the day is [selected]. [inStrip]: inside a day-off range.
+void expectToday(WidgetTester t, Finder number,
+    {required bool dark, bool selected = false, bool inStrip = false}) {
+  final boxes = find.ancestor(of: number, matching: find.byType(Container));
+  final circle = t.widget<Container>(boxes.first).decoration! as BoxDecoration;
+  if (selected) {
+    expect(circle.border, isNull);
+    expect(circle.color, const Color(0xFF1A56DB));
+    return;
+  }
+  final ring = (circle.border! as Border).top;
+  expect(ring.color, Color(dark ? 0xFF51A2FF : 0xFF1A56DB));
+  expect(ring.width, 1.5);
+  expect(circle.color, isNull);
+  final strip = t.widget<Container>(boxes.at(1)).color;
+  expect(strip, inStrip ? Color(dark ? 0x4D1C398E : 0xFFDBEAFE) : isNull);
+  final surface = Color(dark ? 0xFF101828 : 0xFFFFFFFF);
+  expect(contrast(ring.color, strip ?? surface, surface), greaterThanOrEqualTo(3));
+}
+
 const statusLabels = {
   'scheduled': 'Gözlənilir',
   'completed': 'Tamamlandı',

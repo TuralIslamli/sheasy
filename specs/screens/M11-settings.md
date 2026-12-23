@@ -4,13 +4,63 @@
 
 > **Update needed (security review F-01, F-06, F-07, 2026-11-29):** (1) Account group gets «Bütün cihazlardan çıx» between «Çıxış» and «Hesabı sil», with a confirmation dialog (`logout_all_confirm` / `logout_all_body`); (2) email change has three steps — new address → code from the **current** address (with the hint `email_change_no_access` + support link) → code from the new address; (3) on iOS for Apple users the delete screen offers «Apple ilə təsdiqlə» (primary) and «Kodu e-poçta göndər» (secondary). Rules and texts: UI-30, `specs/release-1.md` §6.4 rule 8, §6.15 rule 1a, §6.20, §9.
 
-Status: draft for approval (Nigar) · Author: Aleksandra · 29.11.2026, «Profile» rewritten 22.12.2026 (FB-11) · Tasks: UI-30, FB-11 · Decisions: D-25, D-41, D-46, D-48, D-137, D-138
+Status: draft for approval (Nigar) · Author: Aleksandra · 29.11.2026, «Profile» rewritten 22.12.2026 (FB-11) · «Settings» rewritten 23.12.2026 (TECH-77) · Tasks: UI-30, FB-11, TECH-77 · Decisions: D-25, D-41, D-46, D-48, D-137, D-138, D-196, D-208
 **Source: prototype `docs/design/prototypes/mobile-r1/index.html?screen=settings|profile|delete`.** Not in Figma. UI-30 mentions `prototypes/settings/`; it lives in `mobile-r1/`.
 
 ## Settings (5th tab «Ayarlar»)
 
-Title `titleXl`. Profile card (avatar lg, name, sectors, phone, chevron → Profile). Groups with caps labels: **Biznes** (Xidmətlər «5», İş qrafiki «Be–Şə», Online qeyd «Aktiv»), **Tətbiq** (Dil «Azərbaycanca» → sheet with 3 languages, Tema «Sistem»), **Hüquqi** (İstifadə şərtləri, Məxfilik siyasəti — in-app browser), **Hesab** (Çıxış → dialog; «Hesabı sil» in `status.error`, danger plate). Footer: version. No «Pro üzvlük» (D-25). Updated 2026-12-23 (D-196, TECH-69 M-6): in rows with a value (Dil, Tema, E-poçt) the value is right-aligned in one line («…» when long) and the chevron is at the right edge, on the same line as in rows without a value; «Bütün cihazlardan çıx» has the devices icon `monitorSmartphone`, not the phone handset.
-Logout dialog body tells what happens on this phone (new text).
+**Source: prototype `docs/design/prototypes/mobile-r1/index.html?screen=settings`; for the e-mail row and the logout dialogs — this section and `specs/tasks/R1/TECH-77-visual-consistency.md` items 1 and 5 (D-208).** The prototype still shows the older e-mail row; there this section wins. Code: `apps/mobile/lib/features/settings/presentation/settings_screen.dart`.
+
+Title `titleXl`. Profile card (avatar lg, name, sectors, phone, chevron → Profile). Groups with caps labels, top → bottom:
+
+| Group | Rows |
+|---|---|
+| **Biznes** | Xidmətlər «5» · İş qrafiki «Be–Şə» · Online qeyd «Aktiv» |
+| **Tətbiq** | Dil «Azərbaycanca» → sheet with 3 languages · Tema «Sistem» |
+| **Hüquqi** | İstifadə şərtləri · Məxfilik siyasəti (in-app browser) |
+| **Hesab** | E-poçt → «E-poçt» screen · Çıxış → dialog · Bütün cihazlardan çıx → dialog · Hesabı sil (`status.error`, danger plate) → Delete account |
+
+Footer: version. No «Pro üzvlük» (D-25).
+
+### Rows
+
+Card `bg.surface`, 1 pt `border.default`, `radius.lg`, min height 56, padding `space.4` / `space.2`, gap between rows `space.2`. Icon 20, `space.3`, label `labelLg` `text.primary`, chevron 20 `text.secondary` at the right edge. All chevrons stand on one vertical line, with or without a value. «Bütün cihazlardan çıx» has the devices icon `monitorSmartphone`, not the phone handset.
+
+| Kind | Rows | Value |
+|---|---|---|
+| Short value | Dil, Tema | to the right of the label, right-aligned, one line, `bodySm`, `text.secondary`, «…» when long (D-196) |
+| E-mail | E-poçt | under the label, see below (D-208) |
+
+### E-mail row
+
+- Label `settings_email`: AZ «E-poçt», RU «E-mail», EN «Email». The address stands right under it, aligned with its left edge: `labelSm`, `text.secondary` (4.83:1 light, 6.82:1 dark).
+- **Up to two lines**, broken at any character. Only an address longer than two lines ends with «…»; the whole address is on the «E-poçt» screen.
+- One line: the row is 56 high. Two lines: the row grows, icon and chevron stay in its vertical centre.
+- Account not loaded yet: only the label, height 56, no empty space for the address.
+- The whole row is one tap target → «E-poçt» screen. The screen reader reads the label and the whole address, also when «…» is shown.
+- Why under the label: next to it a usual address lost its domain, and the domain is what tells the master's own addresses apart. Apple relay addresses were always cut.
+
+| Address | 393 | 360 | 320 |
+|---|---|---|---|
+| `audit-2312-4@salon.az` | 1 line | 1 line | 1 line |
+| Apple relay, 35 characters | 1 line | 1 line | 2 lines |
+| 40 characters | 1 line | 2 lines | 2 lines |
+
+### Logout dialogs
+
+«Çıxış» (`logout_confirm` / `logout_body`) and «Bütün cihazlardan çıx» (`logout_all_confirm` / `logout_all_body`) use the common question dialog: title `titleSm` and body `bodySm` centred, red main button (`statusFill.error`, white, 4.83:1), and `space.2` under it a grey «Geri» of the same size (`bg.surfaceRaised`, `text.primary`). Both buttons are at least 56 high and full width. The body says what happens on this phone.
+
+- **Working:** the main button stays red with a white spinner instead of its text, «Geri» is disabled, the dialog cannot be closed by «Back» or a tap outside. Red stays because the action the master confirmed is running; a grey button would read as «unavailable».
+- **Error:** text in `status.error` between the body and the buttons (live region); both buttons work again.
+- Large text: the content scrolls inside the dialog.
+
+### Observed and assumed (23.12.2026)
+
+- **Observed, Flutter render (Inter, not a device), build `5395df7`:** e-mail row with a 21- and a 40-character address at 393 and 320, both themes, AZ; logout dialog at 393 and 320, text scale 1.0 and 2.0, and its working state.
+- **Observed in widget tests of the build:** 35 characters in one line at 393 (AZ, RU, EN); more than 40 characters in two lines at 360 and at text scale 1.3; «…» and the full label for the screen reader; the row without an address.
+- **Calculated from text widths, not rendered:** the 360 column and the Apple relay address at 320.
+- **Observed differences of the build from the layout above, not decided here:** the profile card has a pencil icon instead of the avatar; the Biznes rows have no values; «Tema» shows «Açıq» / «Tünd» and switches on tap, without «Sistem»; there is no version footer.
+- **Not checked:** a real iPhone or Android phone, VoiceOver and TalkBack.
 
 ## Profile («Ayarlar → Profil»)
 

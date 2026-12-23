@@ -55,14 +55,16 @@ class ShareBookingBanner extends StatelessWidget {
             style: AppTextStyles.bodySm().copyWith(color: t.textPrimary),
           ),
           const SizedBox(height: 12),
-          Row(
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: onShare,
                 child: Container(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                   decoration: BoxDecoration(
                     color: AppColors.calendarSelectedBg,
                     borderRadius: BorderRadius.circular(12),
@@ -74,13 +76,12 @@ class ShareBookingBanner extends StatelessWidget {
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
               GestureDetector(
                 behavior: HitTestBehavior.opaque,
                 onTap: onLater,
                 child: Container(
                   padding:
-                      const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                      const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                   child: Text(
                     l10n.later,
                     style: AppTextStyles.buttonLabel()
