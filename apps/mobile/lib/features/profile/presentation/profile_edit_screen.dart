@@ -7,6 +7,7 @@ import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/core/widgets/phone_field.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/core/widgets/state_message.dart';
@@ -218,9 +219,8 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
       if (_nameServerError == null &&
           _phoneServerError == null &&
           _addressServerError == null) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(apiErrorText(l, e.messageKey))),
-        );
+        showMessage(
+            ScaffoldMessenger.of(context), apiErrorText(l, e.messageKey));
       }
     }
   }
@@ -261,7 +261,8 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
         if (didPop || _saving) return;
         if (await confirmUnsaved(context) && context.mounted) Navigator.of(context).pop();
       },
-      child: Scaffold(
+      child: MessageAboveBlock(
+        child: Scaffold(
       backgroundColor: t.bgScreen,
       appBar: AppBar(
         backgroundColor: t.bgScreen,
@@ -362,7 +363,8 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
           ],
           )),
           ),
-          Padding(
+          PinnedBlock(
+            child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
             child: PrimaryButton(
               label: l.save,
@@ -376,10 +378,10 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
                       : addressErrorText(
                           l, _addressServerError ?? addressError(_address.text)),
             ),
-          ),
+          )),
         ]),
       ),
-    ));
+    )));
   }
 }
 

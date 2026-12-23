@@ -8,6 +8,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/core/widgets/state_message.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
@@ -343,8 +344,7 @@ class _UnclosedBlockState extends ConsumerState<_UnclosedBlock> {
         .read(appointmentsProvider(widget.range).notifier)
         .changeStatus(a.id, AppointmentStatus.completed);
     if (e != null) {
-      messenger.showSnackBar(
-          SnackBar(content: Text(apiErrorText(l10n, e.messageKey))));
+      showMessage(messenger, apiErrorText(l10n, e.messageKey));
     }
     // > 300 ms (a double tap) and < 1 s (a deliberate next tap).
     if (mounted) {

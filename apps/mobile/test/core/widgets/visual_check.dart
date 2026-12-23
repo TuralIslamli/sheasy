@@ -32,6 +32,11 @@ Color boxColor(WidgetTester t, Finder text) => (t
         .decoration! as BoxDecoration)
     .color!;
 
+/// The visible plate of the message at the bottom of the screen.
+Rect messageBox(WidgetTester t) => t.getRect(find
+    .descendant(of: find.byType(SnackBar), matching: find.byType(Material))
+    .first);
+
 /// Real Inter glyphs instead of the square test font.
 Future<void> loadInter(WidgetTester t) async {
   await t.runAsync(GoogleFonts.pendingFonts);

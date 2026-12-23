@@ -5,6 +5,7 @@ import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/providers/launcher_provider.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/domain/contact_links.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
@@ -39,7 +40,7 @@ class ContactActions extends ConsumerWidget {
       ok = await open();
     } catch (_) {}
     if (onResult != null) return onResult!(ok);
-    if (!ok) messenger.showSnackBar(SnackBar(content: Text(failed)));
+    if (!ok) showMessage(messenger, failed);
   }
 
   @override

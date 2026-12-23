@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -11,25 +13,61 @@ import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
 import 'package:sheasy/features/schedule/domain/special_days.dart';
 import 'package:sheasy/features/schedule/presentation/day_off_editor_sheet.dart';
 import 'package:sheasy/features/schedule/presentation/days_off_text.dart';
+import 'package:sheasy/features/schedule/presentation/row_reveal.dart';
 import 'package:sheasy/features/schedule/presentation/schedule_conflicts_sheet.dart';
 import 'package:sheasy/features/schedule/presentation/special_day_editor.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 /// «Xüsusi günlər» on «İş qrafiki»: current and future days off (UI-31) and
 /// special days (FB-10) in one list, sorted by the first date.
-class DaysOffSection extends ConsumerWidget {
+class DaysOffSection extends ConsumerStatefulWidget {
   const DaysOffSection({super.key});
 
-  Future<void> _edit(BuildContext context, WidgetRef ref, [DayOff? d]) async {
-    final range = await showDayOffEditorSheet(context, existing: d);
-    if (!context.mounted) return;
+  @override
+  ConsumerState<DaysOffSection> createState() => _DaysOffSectionState();
+}
+
+class _DaysOffSectionState extends ConsumerState<DaysOffSection> {
+  /// First date of the row saved last; [_savedKey] is on that row.
+  DateTime? _saved;
+  final _savedKey = GlobalKey();
+
+  Future<void> _edit([DayOff? d]) async {
+    final scrolls = RowReveal.of(context).scrolls;
+    final saved = await showDayOffEditorSheet(context, existing: d);
+    if (!mounted) return;
+    if (saved != null) unawaited(_reveal(saved.start, scrolls));
+    final range = saved?.check;
     // Null also after a delete, which changes the conflicts.
     if (range == null) return ref.invalidate(scheduleConflictsProvider);
     await checkScheduleConflicts(context, ref, from: range.from, to: range.to);
   }
 
+  Future<void> _editSpecial(DateTime date) async {
+    final scrolls = RowReveal.of(context).scrolls;
+    if (await showSpecialDayEditor(context, ref, date)) {
+      await _reveal(date, scrolls);
+    }
+  }
+
+  /// Waits for the lists, which are being read again after the save.
+  Future<void> _reveal(DateTime start, int scrolls) async {
+    if (!mounted) return;
+    try {
+      await ref.read(daysOffProvider.future);
+      if (!mounted) return;
+      await ref.read(specialDaysProvider.future);
+    } catch (_) {
+      return; // the section shows the error
+    }
+    if (!mounted) return;
+    setState(() => _saved = start);
+    await RowReveal.of(context)
+        .reveal(() => _savedKey.currentContext, since: scrolls);
+  }
+
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final t = context.tokens;
     final daysOff = ref.watch(daysOffProvider);
@@ -69,6 +107,7 @@ class DaysOffSection extends ConsumerWidget {
             for (final d in daysOff.requireValue) (d.start, d),
             for (final d in special.requireValue) (d.date, d),
           ]..sort((a, b) => a.$1.compareTo(b.$1));
+          final saved = items.indexWhere((x) => x.$1 == _saved);
           return Column(children: [
             if (items.isEmpty)
               StateMessage(
@@ -81,15 +120,17 @@ class DaysOffSection extends ConsumerWidget {
                 for (var i = 0; i < items.length; i++)
                   switch (items[i].$2) {
                     final SpecialDay d => SpecialDayListItem(
+                        key: i == saved ? _savedKey : null,
                         day: d,
                         last: i == items.length - 1,
-                        onTap: () => showSpecialDayEditor(context, ref, d.date),
+                        onTap: () => _editSpecial(d.date),
                       ),
                     final d => DayOffListItem(
+                        key: i == saved ? _savedKey : null,
                         dayOff: d as DayOff,
                         ongoing: d.isOngoing(today),
                         last: i == items.length - 1,
-                        onTap: () => _edit(context, ref, d),
+                        onTap: () => _edit(d),
                       ),
                   },
               ]),
@@ -104,7 +145,7 @@ class DaysOffSection extends ConsumerWidget {
             SecondaryButton(
               label: l.days_off_add,
               icon: LucideIcons.plus,
-              onPressed: () => _edit(context, ref),
+              onPressed: _edit,
             ),
           ]);
         },

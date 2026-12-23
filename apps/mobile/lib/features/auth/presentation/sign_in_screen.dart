@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/core/widgets/two_anchors_icon.dart';
 import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
 import 'package:sheasy/features/auth/presentation/email_code_screen.dart';
@@ -76,7 +77,8 @@ class SignInScreen extends ConsumerWidget {
               )
             : null;
 
-    return Scaffold(
+    return MessageAboveBlock(
+      child: Scaffold(
       backgroundColor: t.bgScreen,
       body: SafeArea(
         child: Padding(
@@ -117,6 +119,8 @@ class SignInScreen extends ConsumerWidget {
                         child: banner,
                       ),
               ),
+              PinnedBlock(
+                child: Column(children: [
               SocialSignInButton(
                 variant: SocialSignInVariant.email,
                 label: l.auth_continue_email,
@@ -141,10 +145,12 @@ class SignInScreen extends ConsumerWidget {
                 )
               else
                 const LegalAcceptLine(),
+                ]),
+              ),
             ],
           ),
         ),
       ),
-    );
+    ));
   }
 }
