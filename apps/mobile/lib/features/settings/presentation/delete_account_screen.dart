@@ -39,11 +39,6 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
     super.dispose();
   }
 
-  /// After the frame: a disabled field cannot take the focus.
-  void _focusCode() => WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _codeFocus.requestFocus();
-      });
-
   String _errorText(AppLocalizations l, ApiError e) {
     if (e.isOffline) return l.err_network;
     if (e.code == 'DELETE_LOCKED_RECENT_EMAIL_CHANGE') {
@@ -113,7 +108,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
       final left = e.details?['attemptsLeft'];
       if (e.code == 'OTP_INVALID') {
         _code.clear();
-        _focusCode();
+        _codeFocus.requestFocus();
       }
       setState(() {
         _busy = false;
@@ -172,7 +167,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                     child: CodeField(
                       controller: _code,
                       focusNode: _codeFocus,
-                      enabled: !_busy,
+                      busy: _busy,
                       error: _codeError,
                       onChanged: (_) => setState(() {
                         _codeError = false;
