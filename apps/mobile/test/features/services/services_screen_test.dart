@@ -315,12 +315,13 @@ void main() {
     await pumpServices(tester, api);
     await tapText(tester, 'Manikür');
     await tapText(tester, 'Sil');
-    expect(find.text('Xidmət silinsin? Mövcud qeydlər dəyişməyəcək'), findsOneWidget);
+    expect(find.text('Xidmət silinsin?'), findsOneWidget);
+    expect(find.text('Mövcud qeydlər dəyişməyəcək.'), findsOneWidget);
     expectConfirmDialog(tester);
 
     await tapText(tester, 'Geri');
     expect(api.bodies('DELETE'), isEmpty);
-    expect(find.text('Xidmət silinsin? Mövcud qeydlər dəyişməyəcək'), findsNothing);
+    expect(find.text('Xidmət silinsin?'), findsNothing);
 
     await tapText(tester, 'Sil');
     await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.text('Sil')));

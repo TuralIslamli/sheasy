@@ -74,6 +74,17 @@ public class ClientResolver {
         raiseLastActivity(businessId, clientId, appointmentStartsAt);
     }
 
+    /**
+     * Status {@code completed} → another one, after the status is saved: release-1 §6.11 rule 6 from what is left,
+     * {@code last_activity_at = max(last completed starts_at, last appointment created_at)}. No client: nothing to do.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void onAppointmentUncompleted(UUID businessId, UUID clientId) {
+        jdbc.update("UPDATE clients c SET last_activity_at = (SELECT GREATEST(max(starts_at) FILTER (WHERE status = 'completed'), "
+                + "max(created_at)) FROM appointments WHERE client_id = c.id AND business_id = c.business_id) "
+                + "WHERE id = ? AND business_id = ?", clientId, businessId);
+    }
+
     private void raiseLastActivity(UUID businessId, UUID clientId, Instant at) {
         jdbc.update("UPDATE clients SET last_activity_at = GREATEST(last_activity_at, ?) WHERE id = ? AND business_id = ?",
                 Timestamp.from(at), clientId, businessId);

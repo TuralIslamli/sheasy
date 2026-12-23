@@ -6,6 +6,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 
 import com.fasterxml.jackson.databind.JsonNode;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -79,7 +80,7 @@ class ClientNameAndPriceQaTest extends AppointmentsTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"scheduled", "no_show", "cancelled"})
+    @ValueSource(strings = {"no_show", "cancelled"})
     void aPriceWithAnotherStatusIsInvalid(String status) throws Exception {
         UUID id = row(business, client(business, "Leyla", null), "completed", slot(Duration.ofDays(-3)), 60);
 
@@ -97,6 +98,49 @@ class ClientNameAndPriceQaTest extends AppointmentsTestBase {
         assertTotals(owner, 2, "45.50");
         appointment(edit(id, "{\"priceAmount\":\"0\"}"), 200);
         assertTotals(owner, 2, "20.00");
+    }
+
+    /** FB-13b: undo restores the status and the price in one request; the client totals follow. */
+    @Test
+    void undoingACompletionRestoresThePriceAndTheClientTotals() throws Exception {
+        UUID owner = client(business, "Leyla", null);
+        Instant earlier = slot(Duration.ofDays(-5));
+        row(business, owner, "completed", earlier, 60);
+        UUID id = row(business, owner, "completed", slot(Duration.ofDays(-3)), 60);
+        appointment(edit(id, "{\"priceAmount\":\"25.00\"}"), 200);
+        assertTotals(owner, 2, "45.00");
+
+        assertUndone(id, "completed");
+        assertTotals(owner, 1, "20.00");
+        JsonNode client = JSON.readTree(send(get("/v1/clients/" + owner), token).getResponse().getContentAsString());
+        assertThat(Instant.parse(client.path("lastVisitAt").asText())).isEqualTo(earlier);
+    }
+
+    @Test
+    void undoingANoShowMayCarryThePrice() throws Exception {
+        UUID id = row(business, client(business, "Leyla", null), "no_show", slot(Duration.ofDays(-3)), 60);
+        jdbc.update("UPDATE appointments SET price_amount = 25 WHERE id = ?", id);
+
+        assertUndone(id, "no_show");
+    }
+
+    @Test
+    void aPriceForAnAlreadyScheduledAppointmentChangesOnlyThePrice() throws Exception {
+        UUID id = row(business, client(business, "Leyla", null), "scheduled", slot(Duration.ofDays(-3)), 60);
+
+        JsonNode same = appointment(statusRaw(id, "{\"status\":\"scheduled\",\"priceAmount\":\"30.00\"}"), 200);
+
+        assertThat(same.path("status").asText()).isEqualTo("scheduled");
+        assertThat(same.path("priceAmount").asText()).isEqualTo("30.00");
+        assertThat(count("SELECT count(*) FROM domain_events WHERE entity_id = ?", id)).isZero();
+    }
+
+    @Test
+    void aCancelledAppointmentCannotBeUndoneAndKeepsItsPrice() throws Exception {
+        UUID id = row(business, client(business, "Leyla", null), "cancelled", slot(Duration.ofDays(-3)), 60);
+
+        error(statusRaw(id, "{\"status\":\"scheduled\",\"priceAmount\":\"30.00\"}"), 409, "INVALID_STATUS_TRANSITION");
+        assertThat(price(id)).isEqualTo("20.00");
     }
 
     /** A refused transition must not leave the new price behind. */
@@ -122,6 +166,15 @@ class ClientNameAndPriceQaTest extends AppointmentsTestBase {
 
     private JsonNode fields(MvcResult result) throws Exception {
         return error(result, 400, "VALIDATION_ERROR").path("details").path("fields");
+    }
+
+    private void assertUndone(UUID id, String from) throws Exception {
+        JsonNode undone = appointment(statusRaw(id, "{\"status\":\"scheduled\",\"priceAmount\":\"20.00\"}"), 200);
+        assertThat(undone.path("status").asText()).isEqualTo("scheduled");
+        assertThat(undone.path("priceAmount").asText()).isEqualTo("20.00");
+        String properties = jdbc.queryForObject("SELECT properties::text FROM domain_events WHERE entity_id = ? "
+                + "AND event_type = 'appointment.status_changed'", String.class, id);
+        assertThat(JSON.readTree(properties)).isEqualTo(JSON.readTree("{\"from\":\"" + from + "\",\"to\":\"scheduled\",\"source\":\"manual\"}"));
     }
 
     private String price(UUID id) {

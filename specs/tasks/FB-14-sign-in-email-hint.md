@@ -35,6 +35,7 @@ OpenAPI: без изменений (`POST /v1/auth/email/start`, release-1 §6.2
    | 6 | после `@` нет точки, или после последней точки меньше 2 латинских букв | `email_need_domain` |
    | 7 | длина > 254 | `email_too_long` |
    | 8 | не совпадает с regex release-1 §6.2 rule 1 (например, `aynur@gmail..com`) | `err_email_invalid` |
+   | 9 | адрес равен примеру (TECH-119, решение Tural 23.12.2026) | `email_is_example` |
 
 3. Вид подсказки:
    - пока поле в фокусе и мастер ещё ни разу не уходил из поля и не нажимал отправку — подсказка **нейтральная** (`text.secondary`, иконка `info`), рамка поля обычная;
@@ -66,6 +67,8 @@ OpenAPI: без изменений (`POST /v1/auth/email/start`, release-1 §6.2
 | 65 букв `a` + `@gmail.com` | `email_too_long` (D-165) |
 | `aynur` + U+200B + `@gmail.com` | `email_bad_char_invisible`, символа в подсказке нет (D-183) |
 | `aynur@gmail..com` | `err_email_invalid` |
+| `tural@sheasy.az`, `Tural@Sheasy.AZ ` | `email_is_example`, кнопка неактивна (TECH-119) |
+| `tural@sheasy.az.com` | `email_example`, кнопка активна |
 
 ### ⚠️ Discrepancies / Open Questions
 
@@ -98,6 +101,10 @@ OpenAPI: без изменений (`POST /v1/auth/email/start`, release-1 §6.2
 |---|---|---|
 | POST | `/v1/auth/email/start` | no |
 
+### Пример не принимается (TECH-119)
+
+Пример остаётся в подсказке, но как ввод не принимается: `specs/tasks/R1/TECH-119-example-email-not-accepted.md`. Адрес примера хранится в коде одной константой; в таблице ниже он показан так, как его видит мастер. После TECH-119 ключа `email_placeholder` нет, `email_example` и `email_need_input` получают адрес параметром.
+
 ### 📎 Dependencies
 
 UI-21 (экран входа) — в `main`.
@@ -122,5 +129,6 @@ UI-21 (экран входа) — в `main`.
 | `email_need_name` | @ işarəsindən əvvəl adı yazın | Введите имя перед @ | Enter the name before @ |
 | `email_need_domain` | @ işarəsindən sonra domeni yazın, məsələn: gmail.com | После @ введите домен, например: gmail.com | After @ enter the domain, e.g. gmail.com |
 | `email_too_long` | Ünvan çox uzundur | Адрес слишком длинный | The address is too long |
+| `email_is_example` (новый, TECH-119) | Bu ünvan nümunədir. Öz e-poçtunuzu yazın | Это адрес из примера. Введите свой e-mail | This is the example address. Enter your own email |
 | `email_bad_char_invisible` (новый, D-183; добавлен в TECH-64 M-12, `f6ebbcc`) | Ünvanda görünməyən simvol var. Silib yenidən yazın | В адресе есть невидимый символ. Сотрите и введите заново | The address has an invisible character. Delete it and type again |
 | `err_email_invalid` (без изменений) | E-poçt ünvanı düzgün deyil | Неверный адрес e-mail | The email address is not valid |
