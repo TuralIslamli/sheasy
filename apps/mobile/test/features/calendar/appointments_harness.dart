@@ -119,8 +119,17 @@ class AppointmentsApi {
       if (offline) {
         throw DioException.connectionError(requestOptions: o, reason: 'offline');
       }
-      // /v1/appointments?from&to
-      return (200, {'items': items});
+      // /v1/appointments?from&to(&status)
+      final status = o.uri.queryParameters['status'];
+      return (
+        200,
+        {
+          'items': [
+            for (final a in items)
+              if (status == null || a['status'] == status) a
+          ]
+        }
+      );
     }
     if (o.method == 'GET' && segs.length == 3) {
       final a = items.firstWhere((x) => x['id'] == segs.last,

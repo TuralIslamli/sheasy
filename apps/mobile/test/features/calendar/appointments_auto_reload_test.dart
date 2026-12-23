@@ -250,14 +250,13 @@ Finder _onScreens(String s) =>
             skipOffstage: false),
         matching: _text(s));
 
-DateRange _homeRange() => DateRange(
-    DateTime(today.year, today.month, today.day - unclosedDays), today);
+DateRange _homeRange() => DateRange(today, today);
 
 void main() {
   setUpAll(initBakuTime);
 
   testWidgets('AC1, AC2: a minute later the new appointment is on Home and in '
-      'the Calendar, by two requests', (tester) async {
+      'the Calendar, by one request for each range', (tester) async {
     for (final tab in [0, 1]) {
       final server = _Server([]);
       await _shell(tester, server, tab: tab);
@@ -273,8 +272,12 @@ void main() {
       final home = _homeRange();
       String ymd(DateTime d) => d.toIso8601String().substring(0, 10);
       expect([for (final r in server.fake.requests) (r.path, '${r.queryParameters}')], [
-        for (final range in [home, week])
-          ('/v1/appointments', '{from: ${ymd(range.from)}, to: ${ymd(range.to)}}')
+        for (final range in [home, unclosedRange(today), week])
+          (
+            '/v1/appointments',
+            '{from: ${ymd(range.from)}, to: ${ymd(range.to)}'
+                '${range.status == null ? '' : ', status: scheduled'}}'
+          )
       ]);
       expect(server.disk, contains(_name));
       await tester.pumpWidget(const SizedBox());
@@ -290,7 +293,7 @@ void main() {
     }
     server.fake.requests.clear();
     await _minute(tester, 3);
-    expect(server.lists, hasLength(6));
+    expect(server.lists, hasLength(9));
   });
 
   testWidgets('AC3: cancelled and moved elsewhere → list, sum and dots',
@@ -428,7 +431,7 @@ void main() {
       await _settle(tester);
       server.fake.requests.clear();
       await _minute(tester);
-      expect(server.lists, hasLength(2), reason: what);
+      expect(server.lists, hasLength(3), reason: what);
     }
   });
 
@@ -457,12 +460,12 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(s);
     }
     await tester.pump(const Duration(seconds: 1));
-    expect(server.lists, hasLength(2)); // Home and the Calendar, as before
+    expect(server.lists, hasLength(3)); // Home (two lists) and the Calendar
     await tester.pump(const Duration(seconds: 58));
-    expect(server.lists, hasLength(2));
+    expect(server.lists, hasLength(3));
     await tester.pump(const Duration(seconds: 1));
     await tester.pump();
-    expect(server.lists, hasLength(4));
+    expect(server.lists, hasLength(6));
   });
 
   testWidgets('AC9: nothing without network; goes on when it is back',
@@ -478,12 +481,14 @@ void main() {
       c.read(offlineProvider.notifier).state = true;
     }
     await tester.pump(const Duration(seconds: 3));
-    expect(server.lists, isEmpty);
+    // The check that got through: only the unclosed ones (FB-13b rule 29).
+    expect(server.lists.where((r) => r.queryParameters['status'] == null), isEmpty);
+    server.fake.requests.clear();
 
     server.status = 200;
     c.read(offlineProvider.notifier).state = false;
     await _minute(tester);
-    expect(server.lists, hasLength(2));
+    expect(server.lists, hasLength(4));
     keep.close();
   });
 
@@ -494,14 +499,14 @@ void main() {
     server.hold = Completer();
     await tester.drag(_in(HomeScreen, find.byType(ListView)), const Offset(0, 400));
     await _settle(tester);
-    expect(server.lists, hasLength(1));
+    expect(server.lists, hasLength(2));
     await _minute(tester);
-    expect(server.lists, hasLength(2)); // the Calendar's only
+    expect(server.lists, hasLength(3)); // the Calendar's only
     server.hold!.complete();
     server.hold = null;
     await _settle(tester);
     await _minute(tester);
-    expect(server.lists, hasLength(4));
+    expect(server.lists, hasLength(6));
   });
 
   testWidgets('AC10: the first load is not asked for again', (tester) async {
@@ -519,14 +524,17 @@ void main() {
       final server = _Server([_at(today, 1380)]);
       final c = await _shell(tester, server);
       server.status = status;
+      // The unclosed ones are read again with the connection (FB-13b rule 29).
+      Iterable<RequestOptions> days() =>
+          server.lists.where((r) => r.queryParameters['status'] == null);
       await _minute(tester);
-      expect(server.lists, hasLength(2));
+      expect(days(), hasLength(2));
       expect(c.read(appointmentsProvider(_homeRange())).hasError, isFalse);
       expect(_text(_l.home_data_stale), findsNothing);
       expect(find.byType(SnackBar), findsNothing);
       expect(_in(HomeScreen, find.text(_name)), findsOneWidget);
       await tester.pump(const Duration(seconds: 55));
-      expect(server.lists, hasLength(2));
+      expect(days(), hasLength(2));
       expect(server.disk, contains(_name));
     });
   }
@@ -584,14 +592,14 @@ void main() {
     await _shell(tester, server);
     final old = server.hold = Completer();
     await _minute(tester);
-    expect(server.lists, hasLength(2));
+    expect(server.lists, hasLength(3));
     server.hold = null;
     await tester.tap(find.text(_l.appt_complete));
     await _settle(tester);
-    expect(find.text(_l.home_unclosed_title), findsNothing);
+    expect(find.text(_l.home_unclosed_title(1)), findsNothing);
     old.complete();
     await _settle(tester);
-    expect(find.text(_l.home_unclosed_title), findsNothing);
+    expect(find.text(_l.home_unclosed_title(1)), findsNothing);
     expect(server.disk, contains('"status":"completed"'));
     expect(server.disk, isNot(contains('"status":"scheduled"')));
   });
@@ -689,8 +697,9 @@ void main() {
         .state++;
     await _settle(tester);
     expect([for (final r in server.lists) '${r.queryParameters}'], unorderedEquals([
-      '{from: 2026-06-01, to: 2026-06-08}',
+      '{from: 2026-06-08, to: 2026-06-08}',
       '{from: 2026-06-08, to: 2026-06-14}',
+      '{from: 2026-05-09, to: 2026-06-08, status: scheduled}',
     ]));
   });
 
