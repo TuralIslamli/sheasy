@@ -22,7 +22,7 @@ OpenAPI: без изменений (`POST /v1/auth/email/start`, release-1 §6.2
 
 ### Business Rules
 
-1. Под полем всегда есть строка-подсказка (`labelSm`). Она не обрезается и переносится на столько строк, сколько нужно (A2-sign-in §10; ограничение «2 строки» снято, D-165). Placeholder в пустом поле: `aynur@gmail.com` (`email_placeholder`).
+1. Под полем всегда есть строка-подсказка (`labelSm`). Она не обрезается и переносится на столько строк, сколько нужно (A2-sign-in §10; ограничение «2 строки» снято, D-165). Placeholder в пустом поле: `tural@sheasy.az` (`email_placeholder`).
 2. Локальная проверка = нормализация release-1 §6.2 rule 1 (trim, нижний регистр) + причины ниже. Проверки идут по порядку, показывается **первая** не пройденная:
 
    | # | Условие (после trim) | Ключ подсказки |
@@ -69,12 +69,12 @@ OpenAPI: без изменений (`POST /v1/auth/email/start`, release-1 §6.2
 
 ### ⚠️ Discrepancies / Open Questions
 
-1. `specs/screens/A2-sign-in.md` §8: `email_placeholder` = `ad@nümunə.az` / `имя@пример.az` — не проходит правило release-1 §6.2 rule 1 (только ASCII). Заменяется на `aynur@gmail.com` во всех языках.
+1. `specs/screens/A2-sign-in.md` §8: `email_placeholder` = `ad@nümunə.az` / `имя@пример.az` — не проходит правило release-1 §6.2 rule 1 (только ASCII). Заменяется на `tural@sheasy.az` во всех языках (адрес выбрал Tural 23.12.2026, D-227).
 2. `A2-sign-in.md` §4, состояние «Invalid format» («on every change after the first blur») — заменяется правилом 3.
 
 ### ✅ Acceptance Criteria
 
-- [ ] When the screen opens with an empty field, then the placeholder is `aynur@gmail.com` and the hint `email_need_input` is shown in neutral style; «Kodu göndər» is disabled.
+- [ ] When the screen opens with an empty field, then the placeholder is `tural@sheasy.az` and the hint `email_need_input` is shown in neutral style; «Kodu göndər» is disabled.
 - [ ] When the master types `aynur`, then the hint changes to `email_need_at` immediately (neutral style, no red border).
 - [ ] When the master types `aynur@gmail`, then the hint is `email_need_domain`.
 - [ ] When the input contains `ə`, then the hint is `email_bad_char` naming «ə».
@@ -112,9 +112,9 @@ UI-21 (экран входа) — в `main`.
 
 | Key | AZ | RU | EN |
 |---|---|---|---|
-| `email_placeholder` (изменён) | aynur@gmail.com | aynur@gmail.com | aynur@gmail.com |
-| `email_example` | Nümunə: aynur@gmail.com | Пример: aynur@gmail.com | Example: aynur@gmail.com |
-| `email_need_input` | E-poçt ünvanınızı yazın. Nümunə: aynur@gmail.com | Введите e-mail. Пример: aynur@gmail.com | Enter your email. Example: aynur@gmail.com |
+| `email_placeholder` (изменён) | tural@sheasy.az | tural@sheasy.az | tural@sheasy.az |
+| `email_example` | Nümunə: tural@sheasy.az | Пример: tural@sheasy.az | Example: tural@sheasy.az |
+| `email_need_input` | E-poçt ünvanınızı yazın. Nümunə: tural@sheasy.az | Введите e-mail. Пример: tural@sheasy.az | Enter your email. Example: tural@sheasy.az |
 | `email_bad_char` | «{char}» simvolu ünvanda ola bilməz. Yalnız latın hərfləri, rəqəmlər və . _ - + | Символ «{char}» нельзя использовать. Только латинские буквы, цифры и . _ - + | «{char}» can't be used. Only Latin letters, digits and . _ - + |
 | `email_char_space` | boşluq | пробел | space |
 | `email_need_at` | Ünvanda @ işarəsi olmalıdır | В адресе должен быть знак @ | The address needs an @ |
