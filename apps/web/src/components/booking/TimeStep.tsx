@@ -139,14 +139,24 @@ export function TimeStep({
   const selectedDate = day ?? freeDates[0] ?? null;
   const daySlots = selectedDate ? slotsByDate[selectedDate] : undefined;
 
-  // Where to go from a day without free time: the next free day, or the last
-  // one before it when nothing is free later. Dates in between that are not
-  // loaded yet are loaded first, so the day offered is really the next one.
-  const nextFree = freeDates.find((d) => d > (selectedDate ?? ''));
-  const missing =
-    unloaded.find((d) => d > (selectedDate ?? '') && (!nextFree || d < nextFree)) ??
-    (nextFree ? undefined : unloaded[0]);
-  const freeDay = missing ? undefined : (nextFree ?? freeDates.at(-1));
+  // Where to go from a day without free time: the nearest free day, the later
+  // one on a tie. A day on the way that is not loaded yet is loaded first, so
+  // the day offered is really the nearest.
+  const base = selectedDate ?? today;
+  const nearest = allDates
+    .filter((d) => d !== selectedDate && slotsByDate[d]?.length !== 0)
+    .sort(
+      (a, b) =>
+        Math.abs(daysBetween(base, a)) - Math.abs(daysBetween(base, b)) ||
+        daysBetween(a, b),
+    )[0];
+  const freeDay = slotsByDate[nearest] && nearest;
+  let missing = freeDay ? undefined : nearest;
+  if (missing && missing < base) {
+    // Going back: the week that ends with it.
+    missing = addDays(missing, 1 - WINDOW);
+    if (missing < today) missing = today;
+  }
 
   // One window at a time: the selected day, then the way to a free day, then
   // the days the client scrolled to.
