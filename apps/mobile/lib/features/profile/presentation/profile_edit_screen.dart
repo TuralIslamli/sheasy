@@ -458,7 +458,7 @@ InputDecoration _decoration(
   final border = error ? t.statusError : t.borderStrong;
   return InputDecoration(
     hintText: hint,
-    hintStyle: AppTextStyles.bodyMd().copyWith(color: t.textTertiary),
+    hintStyle: AppTextStyles.bodyMd().copyWith(color: t.textSecondary),
     filled: true,
     fillColor: t.bgSurface,
     constraints: const BoxConstraints(minHeight: AppSize.buttonHeight),
