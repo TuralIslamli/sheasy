@@ -1,11 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 
 class AppTheme {
   static const _blue = Color(0xFF3B82F6);
   static const _cyan = Color(0xFF06B6D4);
 
-  static ThemeData get dark => ThemeData(
+  static ThemeData get dark => _withInter(ThemeData(
         useMaterial3: true,
         brightness: Brightness.dark,
         scaffoldBackgroundColor: const Color(0xFF000000),
@@ -17,9 +18,10 @@ class AppTheme {
         ),
         inputDecorationTheme: _inputTheme(isDark: true),
         snackBarTheme: _snackBarTheme,
-      );
+        switchTheme: _switchTheme(AppTokens.dark),
+      ));
 
-  static ThemeData get light => ThemeData(
+  static ThemeData get light => _withInter(ThemeData(
         useMaterial3: true,
         brightness: Brightness.light,
         scaffoldBackgroundColor: Colors.white,
@@ -31,6 +33,28 @@ class AppTheme {
         ),
         inputDecorationTheme: _inputTheme(isDark: false),
         snackBarTheme: _snackBarTheme,
+        switchTheme: _switchTheme(AppTokens.light),
+      ));
+
+  /// Text styled by the theme (buttons, dialogs, bottom messages) in Inter too.
+  /// The sizes and weights go in first: google_fonts picks the font file by
+  /// the weight. Material needs only 400 and 500, both are bundled.
+  static ThemeData _withInter(ThemeData base) => base.copyWith(
+        textTheme: GoogleFonts.interTextTheme(
+            base.typography.englishLike.merge(base.textTheme)),
+      );
+
+  static SwitchThemeData _switchTheme(AppTokens t) => SwitchThemeData(
+        thumbColor: WidgetStatePropertyAll(t.textOnAccent),
+        trackColor: WidgetStateProperty.resolveWith((s) =>
+            s.contains(WidgetState.selected) ? t.accentFill : t.borderStrong),
+        trackOutlineColor: WidgetStateProperty.resolveWith((s) =>
+            s.contains(WidgetState.selected)
+                ? Colors.transparent
+                : s.contains(WidgetState.disabled)
+                    ? t.borderStrong
+                    : t.textSecondary),
+        trackOutlineWidth: const WidgetStatePropertyAll(AppSize.borderWidth),
       );
 
   /// The bottom inset is from the bottom bar, the keyboard or the safe area:

@@ -95,8 +95,10 @@ class AppointmentCard extends StatelessWidget {
                                     isOnline: appointment.isOnline,
                                   ),
                                 ),
-                                if (hasPhone)
+                                if (hasPhone) ...[
+                                  const SizedBox(width: AppSpace.s1_5),
                                   ContactActions(appointment: appointment),
+                                ],
                               ],
                             ),
                           ],
