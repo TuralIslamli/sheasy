@@ -36,11 +36,13 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
   @override
   void initState() {
     super.initState();
-    _scroll.addListener(() {
-      if (_scroll.hasClients && _scroll.position.extentAfter < 400) {
-        ref.read(clientsListProvider.notifier).loadMore();
-      }
-    });
+    _scroll.addListener(_loadMoreAtEnd);
+  }
+
+  void _loadMoreAtEnd() {
+    if (_scroll.hasClients && _scroll.position.extentAfter < 400) {
+      ref.read(clientsListProvider.notifier).loadMore();
+    }
   }
 
   @override
@@ -77,6 +79,16 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
         ref.invalidate(clientsListProvider);
       } else if (now.valueOrNull?.moreError != null) {
         ref.read(clientsListProvider.notifier).loadMore(retry: true);
+      }
+    });
+
+    // TECH-113: no page is asked for during a reload, and the end reached then
+    // brings no new scroll event: look again once the new list is laid out.
+    ref.listen(clientsListProvider, (prev, next) {
+      if (prev != null && prev.isLoading && prev.hasValue) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _loadMoreAtEnd();
+        });
       }
     });
 
