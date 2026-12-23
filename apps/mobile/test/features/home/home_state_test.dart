@@ -240,7 +240,9 @@ void main() {
           size: tall,
           home: HomeScreen(clock: clock));
 
-      api.writeOffline = true;
+      api
+        ..writeOffline = true
+        ..offline = true; // the reload after it fails too
       await tester.tap(completeOn('p-today'));
       await tester.pumpAndSettle();
 

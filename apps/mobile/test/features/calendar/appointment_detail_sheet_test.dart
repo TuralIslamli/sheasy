@@ -8,6 +8,7 @@ import 'package:sheasy/features/appointment_form/presentation/appointment_form_s
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
 
 import 'appointments_harness.dart';
 
@@ -336,9 +337,22 @@ void main() {
 
     testWidgets('A-3: the reloaded status and its buttons', (tester) async {
       final api = await openCard(tester);
+      // Rule A2: the other screens reload too, here another range.
+      final other = DateRange(DateTime(2026, 5, 1), DateTime(2026, 5, 7));
+      final sub = ProviderScope.containerOf(
+              tester.element(find.byType(AppointmentDetailSheet)))
+          .listen(appointmentsProvider(other), (_, __) {});
+      addTearDown(sub.close);
+      await tester.pumpAndSettle();
+      int loads() => api.fake.requests
+          .where((r) => '${r.uri.queryParameters['from']}'.startsWith('2026-05-01'))
+          .length;
+      final before = loads();
+      expect(before, greaterThan(0));
       api.items.single['status'] = 'cancelled';
       answer(api, refusal(409, 'INVALID_STATUS_TRANSITION', 'cancelled'));
       await noShow(tester);
+      expect(loads(), greaterThan(before));
       expect(find.text(changed), findsOneWidget);
       expect(find.text(generic), findsNothing);
       expect(find.text('Gəlmədi'), findsNothing);
@@ -369,7 +383,9 @@ void main() {
     testWidgets('A-15: no network → err_network, a second tap sends again',
         (tester) async {
       final api = await openCard(tester);
-      api.writeOffline = true;
+      api
+        ..writeOffline = true
+        ..offline = true; // the reload after it fails too
       await noShow(tester);
       expect(find.text('İnternet bağlantısı yoxdur').hitTestable(),
           findsOneWidget);
@@ -379,6 +395,39 @@ void main() {
       expect(
           api.fake.requests.where((r) => r.method == 'POST'), hasLength(2));
     });
+
+    for (final lang in ['az', 'ru', 'en']) {
+      testWidgets('L-1: 320 pt, text ×2, $lang: the text fits in the card',
+          (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final l = lookupAppLocalizations(Locale(lang));
+        final api = AppointmentsApi([
+          appt(
+              id: 'a1',
+              startsAt: '2026-04-23T06:00:00Z',
+              endsAt: '2026-04-23T07:00:00Z')
+        ]);
+        await pumpScreen(tester,
+            api: api,
+            home: host(range, 'a1'),
+            locale: Locale(lang),
+            size: const Size(320, 568));
+        await open(tester);
+        for (final (from, text) in [
+          ('scheduled', l.err_appt_not_started),
+          ('cancelled', l.err_appt_status_changed),
+        ]) {
+          answer(api, refusal(409, 'INVALID_STATUS_TRANSITION', from));
+          final button = find.text(l.appt_no_show);
+          await tester.ensureVisible(button);
+          await tester.tap(button);
+          await tester.pumpAndSettle();
+          expect(find.text(text).hitTestable(), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        }
+      });
+    }
 
     testWidgets('A-1, A-2: the edit form stays above the card that lost its '
         'appointment; closing the form closes the card', (tester) async {
