@@ -827,7 +827,7 @@ sequenceDiagram
 | `err_reauth_failed` | Təsdiq alınmadı. Yenidən cəhd edin və ya kodu e-poçta göndərin | Подтверждение не удалось. Попробуйте снова или получите код на e-mail | Confirmation failed. Try again or get a code by email |
 | `logout_all` | Bütün cihazlardan çıx | Выйти на всех устройствах | Log out on all devices |
 | `logout_all_confirm` | Bütün cihazlardan çıxılsın? | Выйти на всех устройствах? | Log out on all devices? |
-| `logout_all_body` | Bu telefon daxil olmaqla bütün telefonlarda hesabdan çıxış ediləcək. Yenidən daxil olmaq üçün e-poçt, Google və ya Apple istifadə edin. | Вы выйдете из аккаунта на всех телефонах, включая этот. Чтобы войти снова, используйте e-mail, Google или Apple. | You will be logged out on every phone, including this one. To sign in again, use email, Google or Apple. |
+| `logout_all_body` | Bu telefon daxil olmaqla bütün telefonlarda hesabdan çıxış ediləcək. Yenidən daxil olmaq üçün e‑poçtunuza kod göndəriləcək. | Вы выйдете из аккаунта на всех телефонах, включая этот. Чтобы войти снова, понадобится код из письма на e‑mail. | You will be logged out on every phone, including this one. To sign in again, you'll need a code sent to your email. |
 | `logout_all_done` | Bütün cihazlardan çıxış edildi | Выполнен выход на всех устройствах | Logged out on all devices |
 | `email_change_code_current` | Təsdiq kodu hazırkı e-poçtunuza göndərildi: {email} | Код подтверждения отправлен на ваш текущий e-mail: {email} | A confirmation code was sent to your current email: {email} |
 | `email_change_code_new` | İndi yeni e-poçta göndərilən kodu daxil edin: {email} | Теперь введите код, отправленный на новый e-mail: {email} | Now enter the code sent to your new email: {email} |
