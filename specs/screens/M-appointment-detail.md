@@ -1,7 +1,7 @@
 # M-appointment-detail — Appointment detail sheet
 
-Status: draft for approval (Nigar) · Author: Aleksandra · 29.11.2026, contact row 08.12.2026 · Tasks: UI-25, UI-32 · Decisions: D-29, D-32, D-44, D-26, D-57, D-60, D-102
-**Source: prototype `docs/design/prototypes/mobile-r1/index.html?screen=appt`.** Not in Figma. UI-25 mentions `prototypes/appointment-detail/`; it lives in `mobile-r1/` by Nigar's request.
+Status: draft for approval (Nigar) · Author: Aleksandra · 29.11.2026, contact row 08.12.2026, hint before the start 23.12.2026 (Sergei) · Tasks: UI-25, UI-32, AUD-08 · Decisions: D-29, D-32, D-44, D-26, D-57, D-60, D-102, D-218
+**Source: prototype `docs/design/prototypes/mobile-r1/index.html?screen=appt`.** Not in Figma. The hint before the start and the button layout are not in the prototype: this file wins (D-218). UI-25 mentions `prototypes/appointment-detail/`; it lives in `mobile-r1/` by Nigar's request.
 
 Bottom sheet over the Calendar (radius `2xl`, max height = screen − 56). Opened from a calendar card, Home card, client history, conflicts sheet, or a push tap.
 
@@ -14,15 +14,21 @@ Bottom sheet over the Calendar (radius `2xl`, max height = screen − 56). Opene
   - Shown in every status, including cancelled.
 - Pills: status (Gözlənilir = accent, Tamamlandı = success, Ləğv edildi = error, Gəlmədi = warning) + «Online». Line «Online adı: {name}» when `bookedName` exists.
 - Rows (44): Xidmət, Tarix, Vaxt, Müddət («1 saat 30 dəq»), Qiymət, Qeyd (only if present). For `completed` the whole «Qiymət» row is a button: a pencil (`LucideIcons.pencil`, 16, `text.accent`) after the amount, screen reader label «Qiymət: 45 ₼. Qiyməti dəyiş»; it opens the price sheet «Qiyməti dəyiş» (FB-13a, D-213). In other statuses the row is plain text.
+- **Hint before the start (AUD-08, D-218)**, between the rows and the buttons, where «Tamamlandı» and «Gəlmədi» will appear: Lucide `clock` 16 and `appt_not_started_hint` in `bodySm`, both `text.secondary` (4.83:1 light, 6.82:1 dark), gap `space.2`, `space.4` above, `space.3` below. Shown only for `scheduled` while the start has not come; it stays while an action is saving. Without it the gap to the buttons is 20. The text wraps and is read before the buttons, the icon is not announced.
+- **At the start time** an open sheet updates by itself: the hint goes, both buttons appear. The time is checked again when the app returns to the screen.
 - Footer actions by status: scheduled & not started → «Redaktə et» / «Ləğv et» (outline, `status.error` text); scheduled & started → plus «Tamamlandı» (`statusFill.success`, white 5.48:1) / «Gəlmədi»; completed → «Gözlənilir et» / «Gəlmədi»; no_show → «Gözlənilir et» / «Tamamlandı»; cancelled → none. «Tamamlandı» always opens the price sheet «Qeydi tamamla» with the button «Tamamla · 25 ₼» (FB-13a, D-212); the status changes after that button.
+- **Button layout (AUD-08):** buttons stand in pairs, half of the width each. If either label of a pair does not fit on one line, both go one under the other at full width, same order, gap `space.2`; no label ends with «…». At 320 this happens for RU «Редактировать» and «Вернуть в ожидаемые», EN «Mark as upcoming».
 - Cancel: dialog «Qeyd ləğv edilsin?» + body «Vaxt online qeyd üçün dərhal boşalacaq.» → for online appointments the sheet shows a warning banner `appt_cancel_online_hint`; under the text the word «Zəng et» (`appt_call`, `labelSmStrong`, `text.accent`) stays **text, not a button** (D-102) — the call / message buttons are in the contact row above.
 - 💡 Предложение: text in `text.accent` that is not tappable looks like a link. Either make it `text.primary` or drop it (the contact row is right above). Not applied — for Nigar.
+
+State not in the prototype: scheduled before the start, with the hint.
 
 States in the prototype (`?screen=appt&state=`): scheduled (manual) · online future · online started · completed · no_show · cancelled · cancel confirm · **client without phone** (`nophone`) · cancelled online + hint (`cancel_hint`). Light and dark: `&theme=dark|light`.
 
 | Key (proposed) | AZ | RU | EN |
 |---|---|---|---|
 | `appt_title` | Qeyd | Запись | Appointment |
+| `appt_not_started_hint` (new, AUD-08) | «Tamamlandı» və «Gəlmədi» düymələri qeydin vaxtı çatanda burada görünəcək | Кнопки «Завершено» и «Не пришёл» появятся здесь, когда наступит время записи | The “Completed” and “No-show” buttons will appear here at the start time |
 | `appt_cancel_body` | Vaxt online qeyd üçün dərhal boşalacaq. | Время сразу освободится для онлайн-записи. | The time becomes free for online booking right away. |
 | `appt_row_*` | Xidmət · Tarix · Vaxt · Müddət · Qiymət · Qeyd | Услуга · Дата · Время · Длительность · Цена · Заметка | Service · Date · Time · Duration · Price · Note |
 | `appt_change_price` (FB-13a) | Qiyməti dəyiş | Изменить цену | Change price |
