@@ -149,6 +149,8 @@ Future<void> pumpScreen(
   Locale locale = const Locale('az'),
   Size size = const Size(390, 844),
   List<Override> overrides = const [],
+  // false: [home] brings its own Scaffold and is the root, as in the app.
+  bool scaffold = true,
 }) async {
   tester.view
     ..physicalSize = size
@@ -182,7 +184,7 @@ Future<void> pumpScreen(
         GlobalWidgetsLocalizations.delegate,
       ],
       supportedLocales: const [Locale('az'), Locale('ru'), Locale('en')],
-      home: Scaffold(body: home),
+      home: scaffold ? Scaffold(body: home) : home,
     ),
   ));
   await tester.pumpAndSettle();
