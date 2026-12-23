@@ -125,6 +125,9 @@ class AccountApi {
 
   /// Holds logout, logout-all and DELETE /v1/me and the e-mail `confirm` until completed.
   Completer<void>? hold;
+
+  /// The same for `verify-current` alone.
+  Completer<void>? holdVerify;
   String newEmail = '';
 
   /// Non-null → the answer of the e-mail `confirm`.
@@ -165,6 +168,7 @@ class AccountApi {
         newEmail = body['newEmail']! as String;
         return (202, _challenge('c1'));
       case 'POST /v1/me/email/verify-current':
+        await holdVerify?.future;
         if (takenOnVerify) return (409, err('EMAIL_TAKEN'));
         return code(202, _challenge('c2'));
       case 'POST /v1/me/email/resend-new':
@@ -583,6 +587,26 @@ void main() {
       await tester.pump(const Duration(seconds: 61));
       await tapText(tester, 'Kodu yenidən göndər');
       expect(api.last('POST', '/v1/me/email/resend-new').data, {'challengeId': 'c2'});
+      await drain(tester);
+    });
+
+    testWidgets('the second code field takes the focus by itself (TECH-76)',
+        (tester) async {
+      final api = AccountApi()..holdVerify = Completer<void>();
+      bool focused() => tester
+          .widget<EditableText>(find.byType(EditableText))
+          .focusNode
+          .hasFocus;
+      await openChange(tester, api);
+      await submitNew(tester, 'yeni@salon.az');
+      expect(focused(), isTrue);
+      // The field is disabled while the answer is on its way.
+      await enterCode(tester, '123456');
+      expect(focused(), isFalse);
+      api.holdVerify!.complete();
+      await settle(tester);
+      expect(find.text(_l.email_change_code_new('yeni@salon.az')), findsOneWidget);
+      expect(focused(), isTrue);
       await drain(tester);
     });
 

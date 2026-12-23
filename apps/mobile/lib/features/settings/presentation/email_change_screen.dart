@@ -307,6 +307,8 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
                 const SizedBox(height: AppSpace.s6),
                 Center(
                   child: CodeField(
+                    // A new field for each step: autofocus works once.
+                    key: ValueKey(_step),
                     controller: _pin,
                     enabled: !_busy,
                     error: _pinError,
