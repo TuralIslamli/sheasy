@@ -71,7 +71,10 @@ export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const nonce = crypto.randomUUID();
 
-  const segments = pathname.split('/').filter(Boolean);
+  // Slugs and routes are lower-case only; a printed link may not be (TECH-136).
+  // A path with `%` is never a slug: left as it is.
+  const path = pathname.includes('%') ? pathname : pathname.toLowerCase();
+  const segments = path.split('/').filter(Boolean);
   const first = segments[0];
 
   // TECH-45: a path Next cannot decode (raw `%`) gets its bare 400 page.
@@ -82,6 +85,12 @@ export function middleware(req: NextRequest) {
     decodeURIComponent(pathname);
   } catch {
     undecodable = true;
+  }
+
+  if (path !== pathname && isReserved(first)) {
+    const url = req.nextUrl.clone();
+    url.pathname = path;
+    return withSecurityHeaders(NextResponse.redirect(url, 307), nonce);
   }
 
   // Already locale-prefixed: just add headers (and nonce for the request).
@@ -114,7 +123,7 @@ export function middleware(req: NextRequest) {
   // Bare slug (or root): redirect to the locale-prefixed URL.
   const locale = pickLocale(req);
   const url = req.nextUrl.clone();
-  url.pathname = `/${locale}${pathname === '/' ? '' : pathname}`;
+  url.pathname = `/${locale}${path === '/' ? '' : path}`;
   const res = NextResponse.redirect(url, 307);
   return withSecurityHeaders(res, nonce);
 }
