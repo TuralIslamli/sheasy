@@ -61,8 +61,10 @@ jobs:
           strip() { python3 -c 'import re,sys; s=open(sys.argv[1]).read(); s=re.sub(r"<!--.*?-->","",s,flags=re.S); s=re.sub(r"<key>NSAppTransportSecurity</key>\s*<dict>.*?</dict>","",s,flags=re.S); s=re.sub(r"<key>CFBundleDisplayName</key>\s*<string>[^<]*</string>","",s); print(re.sub(r"\s+","",s))' "$1"; }
           test "$(strip ios/Runner/Info.plist)" = "$(strip ios/Runner/Info-Debug.plist)"
           grep -q '<string>Sheasy</string>' ios/Runner/Info.plist
-          # TECH-122: phones are portrait only (the ~ipad key is separate, Q-90).
+          # TECH-122: phones are portrait only.
           python3 -c 'import plistlib; v=plistlib.load(open("ios/Runner/Info.plist","rb")).get("UISupportedInterfaceOrientations"); assert v==["UIInterfaceOrientationPortrait"], f"UISupportedInterfaceOrientations is {v}"'
+          # TECH-122 (D-243): iPhone only, so every device family is 1 and no plist has the ~ipad key.
+          python3 -c 'import plistlib,re; f=re.findall(r"TARGETED_DEVICE_FAMILY(?:\[[^\]]*\])?\"?\s*=\s*([^;\n]*);", open("ios/Runner.xcodeproj/project.pbxproj").read()); assert f and all(x.strip() in ("1", "\"1\"") for x in f), f"TARGETED_DEVICE_FAMILY is {f}"; p=[n for n in ("Info.plist","Info-Debug.plist") if "UISupportedInterfaceOrientations~ipad" in plistlib.load(open("ios/Runner/"+n,"rb"))]; assert not p, f"UISupportedInterfaceOrientations~ipad in {p}"'
           # The plist is chosen in the project only; an xcconfig override would bypass the checks above.
           if grep -n 'INFOPLIST_FILE' ios/Flutter/*.xcconfig; then
             echo "INFOPLIST_FILE in ios/Flutter/*.xcconfig"; exit 1
