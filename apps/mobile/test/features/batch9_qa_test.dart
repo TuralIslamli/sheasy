@@ -39,7 +39,9 @@ import 'package:sheasy/features/online_booking/presentation/online_booking_scree
 import 'package:sheasy/features/online_booking/presentation/widgets/buffer_picker.dart';
 import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
 import 'package:sheasy/features/schedule/presentation/schedule_screen.dart';
+import 'package:sheasy/features/services/presentation/service_edit_sheet.dart';
 import 'package:sheasy/features/settings/presentation/account_email_screen.dart';
+import 'package:sheasy/features/splash/splash_screen.dart';
 
 import '../core/api/fake_backend.dart';
 import '../core/widgets/visual_check.dart';
@@ -734,6 +736,77 @@ void main() {
         expect(seen, greaterThan(2));
         // The wordmark on sign-in has its own font.
         expect(other.difference({'sheasy'}), isEmpty);
+        await drain(t);
+      });
+    }
+  });
+
+  // TECH-132: what batch9_look_test does not cover.
+  group('TECH-132', () {
+    for (final locale in ['az', 'ru', 'en']) {
+      for (final width in [320.0, 393.0]) {
+        for (final scale in [1.0, 2.0]) {
+          _test('«Başqa…» in the edit mode, $locale, $width, ×$scale: whole, '
+              'a quick value takes over', (t) async {
+            useTextScale(t, scale);
+            await pumpAuth(t, _Server().fake,
+                locale: Locale(locale),
+                size: Size(width, 2000),
+                home: Scaffold(
+                    body: ServiceEditSheet(
+                        service: Service(
+                            id: 's1',
+                            name: 'Manikür',
+                            durationMinutes: 75,
+                            priceAmount: '10.00',
+                            currency: 'AZN',
+                            isActive: true,
+                            publicVisible: true,
+                            createdAt: _now,
+                            updatedAt: _now))));
+            await loadInter(t);
+            await settle(t, 4);
+            expect(t.takeException(), isNull);
+            final wrap = find.byType(Wrap).first;
+            expectNotCut(t, wrap);
+            final chips = find.descendant(of: wrap, matching: find.byType(InkWell));
+            expect(chips, findsNWidgets(6));
+            for (var i = 0; i < 6; i++) {
+              final r = t.getRect(chips.at(i));
+              expect(r.left, greaterThanOrEqualTo(20));
+              expect(r.right, lessThanOrEqualTo(width - 20));
+              expect(r.height, greaterThanOrEqualTo(44));
+            }
+            Color? fill(int i) => (t
+                    .widget<Container>(find.descendant(
+                        of: chips.at(i), matching: find.byType(Container)))
+                    .decoration! as BoxDecoration)
+                .color;
+            final on = fill(5);
+            expect(fill(0), isNot(on));
+            await t.tap(chips.first);
+            await settle(t, 4);
+            expect(fill(0), on);
+            expect(fill(5), isNot(on));
+            await drain(t);
+          });
+        }
+      }
+
+      _test('the splash at 320 × 568 and text ×2, $locale: nothing overflows',
+          (t) async {
+        useTextScale(t, 2);
+        await pumpAuth(t, _Server().fake,
+            locale: Locale(locale),
+            size: const Size(320, 568),
+            home: SplashScreen(onComplete: () {}));
+        await loadInter(t);
+        await settle(t, 10);
+        expect(t.takeException(), isNull);
+        final word = t.getRect(find.text('sheasy'));
+        expect(word.left, greaterThanOrEqualTo(0));
+        expect(word.right, lessThanOrEqualTo(320));
+        expectNotCut(t, find.byType(SplashScreen));
         await drain(t);
       });
     }
