@@ -57,6 +57,9 @@ def pairs():
                        "status.success", "status.warning", "status.error", "status.info"):
                 out.append((th, f"{fg} / {bg}", f"{c}.{fg}", f"{c}.{bg}", "text"))
         out.append((th, "text.onAccent / accent.fill", f"{c}.text.onAccent", f"{c}.accent.fill", "text"))
+        for bg in ("bg.screen", "bg.surface"):
+            out.append((th, f"text.onAccentDisabled / accent.fillDisabled (on {bg[3:]})", f"{c}.text.onAccentDisabled",
+                        blend(tok(f"{c}.accent.fillDisabled"), tok(f"{c}.{bg}")), "text"))
         out.append((th, "text.accent / bg.accentSubtle (on surface)", f"{c}.text.accent",
                     blend(tok(f"{c}.bg.accentSubtle"), tok(f"{c}.bg.surface")), "text"))
         for b in ("chart.bar", "chart.barSelected", "chart.barDimmed"):
