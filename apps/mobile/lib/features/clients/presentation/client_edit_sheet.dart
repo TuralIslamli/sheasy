@@ -128,8 +128,9 @@ class _ClientEditSheetState extends ConsumerState<ClientEditSheet> {
         children: [
           Padding(
             padding: const EdgeInsets.only(left: AppSpace.s5, right: AppSpace.s3, top: AppSpace.s2),
-            child: SizedBox(
-              height: 52,
+            child: ConstrainedBox(
+              // Grows with large text.
+              constraints: const BoxConstraints(minHeight: 52),
               child: Row(children: [
                 Expanded(
                   child: Text(l.client_edit_title,

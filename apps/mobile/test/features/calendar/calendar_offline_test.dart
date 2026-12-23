@@ -201,7 +201,7 @@ void main() {
     expect(number('28'), const Color(0xFF99A1AF));
     expect(number('18'), const Color(0xFFFF6467).withValues(alpha: 0.85));
     expect(tester.widget<DayCell>(cell('22')).isFailed, isFalse);
-    expect(find.bySemanticsLabel(RegExp('$failed\\s+28')), findsOneWidget);
+    expect(find.bySemanticsLabel(RegExp('^28 aprel, .*$failed')), findsOneWidget);
     await tester.tap(cell('28'));
     await tester.pumpAndSettle();
     expect(find.text(failed), findsOneWidget);

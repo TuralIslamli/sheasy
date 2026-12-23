@@ -398,18 +398,15 @@ class _EditRow extends StatelessWidget {
       excludeSemantics: true,
       label: '$label: $value. $action',
       onTap: onTap,
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          onTap: onTap,
-          child: _Row(
-            label: label,
-            value: value,
-            trailing: Opacity(
-              opacity: onTap == null ? 0.6 : 1,
-              child: Icon(LucideIcons.pencil,
-                  size: AppSize.iconSm, color: context.tokens.textAccent),
-            ),
+      child: InkWell(
+        onTap: onTap,
+        child: _Row(
+          label: label,
+          value: value,
+          trailing: Opacity(
+            opacity: onTap == null ? 0.6 : 1,
+            child: Icon(LucideIcons.pencil,
+                size: AppSize.iconSm, color: context.tokens.textAccent),
           ),
         ),
       ),

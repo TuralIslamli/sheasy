@@ -11,7 +11,8 @@ final appointmentsRepositoryProvider = Provider<AppointmentsRepository>(
   ),
 );
 
-/// Day the Calendar tab should show after a save elsewhere (UI-26 rule 5).
+/// The day selected in the Calendar tab; null until one is picked (= today).
+/// Set from elsewhere to show that day after a save (UI-26 rule 5).
 final calendarFocusDayProvider = StateProvider<DateTime?>((ref) => null);
 
 /// Inclusive local (Asia/Baku) calendar-day range requested from the API.

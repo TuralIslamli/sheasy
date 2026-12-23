@@ -92,6 +92,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
       if (_selectedDay == _today) _selectedDay = today;
       _today = today;
     });
+    ref.read(calendarFocusDayProvider.notifier).state = _selectedDay;
     return range != _range;
   }
 
@@ -119,6 +120,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
 
   void _selectDay(DateTime day) {
     setState(() => _selectedDay = day);
+    ref.read(calendarFocusDayProvider.notifier).state = day;
   }
 
   void _toggleView() {

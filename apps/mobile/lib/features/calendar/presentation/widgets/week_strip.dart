@@ -34,7 +34,7 @@ class WeekStrip extends StatelessWidget {
         final weekday = i + 1; // 1 = Mon … 7 = Sun
         return Expanded(
           child: DayCell(
-            dayNumber: day.day,
+            day: day,
             isSelected: day == selectedDay,
             isToday: day == today,
             isWeekend: weekday >= 6,

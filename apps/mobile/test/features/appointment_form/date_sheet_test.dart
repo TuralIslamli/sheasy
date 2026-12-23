@@ -90,6 +90,53 @@ void main() {
     });
   }
 
+  for (final scale in [2.0, 3.1]) {
+    testWidgets('TECH-81 AC5: 320 × 568, text ×$scale: every number is whole',
+        (t) async {
+      await form.pumpForm(t, form.api());
+      t.view.physicalSize = const Size(320, 568);
+      await openDate(t);
+      useTextScale(t, scale);
+      await settle(t, 2);
+      await loadInter(t);
+      for (var n = 1; n <= 31; n++) {
+        expectOneLineInside(t, day(n),
+            find.ancestor(of: day(n), matching: find.byType(Container)).first);
+      }
+      await drain(t);
+    });
+  }
+
+  testWidgets('TECH-81 AC11: today is announced', (t) async {
+    final semantics = t.ensureSemantics();
+    await form.pumpForm(t, form.api());
+    await openDate(t);
+    expect(find.bySemanticsLabel('2 dekabr, Bu gün'), findsOneWidget);
+    expect(find.bySemanticsLabel('3 dekabr'), findsOneWidget);
+    semantics.dispose();
+    await drain(t);
+  });
+
+  for (final (locale, title) in [
+    ('az', 'Yeni qeyd'),
+    ('ru', 'Новая запись'),
+    ('en', 'New appointment'),
+  ]) {
+    testWidgets('TECH-81 AC8: 320 × 568, text ×2 and ×3.1: the form title, $locale',
+        (t) async {
+      await form.pumpForm(t, form.api(), locale: Locale(locale));
+      t.view.physicalSize = const Size(320, 568);
+      for (final scale in [2.0, 3.1]) {
+        useTextScale(t, scale);
+        await settle(t, 2);
+        await loadInter(t);
+        expectNotCut(
+            t, find.ancestor(of: find.text(title), matching: find.byType(Row)).first);
+      }
+      await drain(t);
+    });
+  }
+
   testWidgets('a tap on a day picks it and closes; ✕, outside and Back keep it',
       (t) async {
     await form.pumpForm(t, form.api());

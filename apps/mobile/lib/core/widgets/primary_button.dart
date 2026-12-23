@@ -32,7 +32,9 @@ class PrimaryButton extends StatelessWidget {
                 dimension: 22,
                 child: CircularProgressIndicator(strokeWidth: 2.5, color: t.textOnAccent),
               )
-            : Text(label, style: AppTextStyles.buttonTitle()),
+            : Text(label,
+                textAlign: TextAlign.center,
+                style: AppTextStyles.buttonTitle()),
       ),
     );
   }
