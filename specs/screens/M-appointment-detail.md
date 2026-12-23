@@ -13,8 +13,8 @@ Bottom sheet over the Calendar (radius `2xl`, max height = screen − 56). Opene
   - Client without phone → no phone line and **no contact row** (no disabled buttons); pills move up.
   - Shown in every status, including cancelled.
 - Pills: status (Gözlənilir = accent, Tamamlandı = success, Ləğv edildi = error, Gəlmədi = warning) + «Online». Line «Online adı: {name}» when `bookedName` exists.
-- Rows (44): Xidmət, Tarix, Vaxt, Müddət («1 saat 30 dəq»), Qiymət, Qeyd (only if present).
-- Footer actions by status: scheduled & not started → «Redaktə et» / «Ləğv et» (outline, `status.error` text); scheduled & started → plus «Tamamlandı» (`statusFill.success`, white 5.48:1) / «Gəlmədi»; completed → «Gözlənilir et» / «Gəlmədi»; no_show → «Gözlənilir et» / «Tamamlandı»; cancelled → none.
+- Rows (44): Xidmət, Tarix, Vaxt, Müddət («1 saat 30 dəq»), Qiymət, Qeyd (only if present). For `completed` the whole «Qiymət» row is a button: a pencil (`LucideIcons.pencil`, 16, `text.accent`) after the amount, screen reader label «Qiymət: 45 ₼. Qiyməti dəyiş»; it opens the price sheet «Qiyməti dəyiş» (FB-13a, D-213). In other statuses the row is plain text.
+- Footer actions by status: scheduled & not started → «Redaktə et» / «Ləğv et» (outline, `status.error` text); scheduled & started → plus «Tamamlandı» (`statusFill.success`, white 5.48:1) / «Gəlmədi»; completed → «Gözlənilir et» / «Gəlmədi»; no_show → «Gözlənilir et» / «Tamamlandı»; cancelled → none. «Tamamlandı» always opens the price sheet «Qeydi tamamla» with the button «Tamamla · 25 ₼» (FB-13a, D-212); the status changes after that button.
 - Cancel: dialog «Qeyd ləğv edilsin?» + body «Vaxt online qeyd üçün dərhal boşalacaq.» → for online appointments the sheet shows a warning banner `appt_cancel_online_hint`; under the text the word «Zəng et» (`appt_call`, `labelSmStrong`, `text.accent`) stays **text, not a button** (D-102) — the call / message buttons are in the contact row above.
 - 💡 Предложение: text in `text.accent` that is not tappable looks like a link. Either make it `text.primary` or drop it (the contact row is right above). Not applied — for Nigar.
 
@@ -25,6 +25,10 @@ States in the prototype (`?screen=appt&state=`): scheduled (manual) · online fu
 | `appt_title` | Qeyd | Запись | Appointment |
 | `appt_cancel_body` | Vaxt online qeyd üçün dərhal boşalacaq. | Время сразу освободится для онлайн-записи. | The time becomes free for online booking right away. |
 | `appt_row_*` | Xidmət · Tarix · Vaxt · Müddət · Qiymət · Qeyd | Услуга · Дата · Время · Длительность · Цена · Заметка | Service · Date · Time · Duration · Price · Note |
+| `appt_change_price` (FB-13a) | Qiyməti dəyiş | Изменить цену | Change price |
+| `appt_complete_sheet_title` (FB-13a) | Qeydi tamamla | Завершить запись | Complete appointment |
+| `appt_price_hint` (FB-13a) | Dəyişiklik yalnız bu qeydə aiddir | Изменение касается только этой записи | The change applies to this appointment only |
+| `appt_complete_cta` · `appt_complete_cta_amount` (FB-13a) | Tamamla · «Tamamla · {amount}» | Завершить · «Завершить · {amount}» | Complete · «Complete · {amount}» |
 | `appt_call` (release-1 §9) | Zəng et | Позвонить | Call |
 | `appt_message` (release-1 §9) | Mesaj | Написать | Message |
 | `wa_reminder` (release-1 §9, `scheduled` only; language = app locale, D-102) | Salam, {clientName}! Qeydinizi xatırladıram: {date}, saat {time}, {serviceName}. Görüşənədək! {masterName} | Здравствуйте, {clientName}! Напоминаю о записи: {date}, в {time}, {serviceName}. До встречи! {masterName} | Hi {clientName}! A reminder of your appointment: {date} at {time}, {serviceName}. See you! {masterName} |

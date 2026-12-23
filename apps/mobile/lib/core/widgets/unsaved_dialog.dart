@@ -8,6 +8,7 @@ Future<bool> confirmUnsaved(BuildContext context) async {
   final l = AppLocalizations.of(context);
   final result = await showDialog<bool>(
     context: context,
+    barrierLabel: AppLocalizations.of(context).close,
     builder: (_) => ConfirmDialog(title: l.unsaved_confirm, confirm: l.discard),
   );
   return result ?? false;

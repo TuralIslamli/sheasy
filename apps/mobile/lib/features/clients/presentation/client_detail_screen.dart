@@ -7,6 +7,7 @@ import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/time/baku_time.dart';
+import 'package:sheasy/core/widgets/state_message.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
@@ -214,7 +215,25 @@ class _Body extends ConsumerWidget {
         ),
         history.when(
           loading: () => const SizedBox.shrink(),
-          error: (_, __) => const SizedBox.shrink(),
+          error: (e, _) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const SizedBox(height: AppSpace.s5),
+            Text(l.client_history,
+                style: AppTextStyles.labelLg().copyWith(color: t.textPrimary)),
+            const SizedBox(height: AppSpace.s3),
+            StateMessage(
+              icon: LucideIcons.wifiOff,
+              error: true,
+              title: e is! ApiError
+                  ? l.error_generic
+                  : e.isOffline
+                      ? l.err_network
+                      : apiErrorText(l, e.messageKey),
+              action: SecondaryButton(
+                  label: l.retry,
+                  icon: LucideIcons.refreshCw,
+                  onPressed: () => ref.invalidate(clientHistoryProvider(c.id))),
+            ),
+          ]),
           data: (items) => items.isEmpty
               ? const SizedBox.shrink()
               : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

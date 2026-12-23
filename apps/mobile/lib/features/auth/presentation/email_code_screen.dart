@@ -5,13 +5,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:pinput/pinput.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/navigation/main_shell.dart';
 import 'package:sheasy/core/providers/locale_provider.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
-import 'package:sheasy/core/widgets/text_context_menu.dart';
+import 'package:sheasy/core/widgets/code_field.dart';
 import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
 import 'package:sheasy/features/auth/presentation/widgets/auth_app_bar.dart';
 import 'package:sheasy/features/auth/presentation/widgets/countdown.dart';
@@ -214,47 +213,19 @@ class _EmailCodeScreenState extends ConsumerState<EmailCodeScreen>
     final locked = _lockedUntil != null;
     final message = _message;
 
-    PinTheme cell(Color bg, Color border, {double ring = 0}) => PinTheme(
-          width: 48,
-          height: 56,
-          textStyle: AppTextStyles.titleLg().copyWith(color: t.textPrimary),
-          decoration: BoxDecoration(
-            color: bg,
-            borderRadius: BorderRadius.circular(AppRadius.md),
-            border: Border.all(color: border, width: AppSize.borderWidth),
-            boxShadow: ring == 0
-                ? null
-                : [BoxShadow(color: border, spreadRadius: ring)],
-          ),
-        );
-
     final pinput = AnimatedBuilder(
       animation: _shake,
       // ±8 pt, 2 cycles (A2 §5).
       builder: (_, child) => Transform.translate(
           offset: Offset(8 * sin(_shake.value * 4 * pi), 0), child: child),
-      child: Semantics(
-        label: l.a11y_code_field,
-        child: Pinput(
-          length: 6,
-          controller: _pin,
-          focusNode: _focus,
-          autofocus: true,
-          enabled: !_verifying && !locked,
-          onChanged: _onChanged,
-          onCompleted: _verify,
-          contextMenuBuilder: flutterTextContextMenu,
-          closeKeyboardWhenCompleted: false,
-          autofillHints: const [AutofillHints.oneTimeCode],
-          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-          separatorBuilder: (_) => const SizedBox(width: AppSpace.s2),
-          forceErrorState: _cellsError,
-          errorBuilder: (_, __) => const SizedBox.shrink(),
-          defaultPinTheme: cell(t.bgSurface, t.borderStrong),
-          focusedPinTheme: cell(t.bgSurface, t.borderFocus, ring: 1),
-          errorPinTheme: cell(t.bgSurface, t.statusError, ring: 1),
-          disabledPinTheme: cell(t.bgSurfaceRaised, t.borderDefault),
-        ),
+      child: CodeField(
+        controller: _pin,
+        focusNode: _focus,
+        enabled: !locked,
+        busy: _verifying || _resending,
+        error: _cellsError,
+        onChanged: _onChanged,
+        onCompleted: _verify,
       ),
     );
 

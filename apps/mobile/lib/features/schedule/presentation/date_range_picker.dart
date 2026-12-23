@@ -106,12 +106,12 @@ class _DateRangePickerState extends State<DateRangePicker> {
       for (var r = 0; r < cells.length ~/ 7; r++)
         Row(children: [
           for (var c = 0; c < 7; c++)
-            Expanded(child: _cell(cells[r * 7 + c], labels, t)),
+            Expanded(child: _cell(cells[r * 7 + c], labels, t, l.cal_today)),
         ]),
     ]);
   }
 
-  Widget _cell(DateTime? d, CalendarLabels labels, AppTokens t) {
+  Widget _cell(DateTime? d, CalendarLabels labels, AppTokens t, String today) {
     if (d == null) return const SizedBox(height: AppSize.touchTargetMin);
     final enabled = !d.isBefore(widget.minDate) && !d.isAfter(widget.maxDate);
     final isStart = d == widget.start;
@@ -120,12 +120,18 @@ class _DateRangePickerState extends State<DateRangePicker> {
     final inRange = !d.isBefore(widget.start) && !d.isAfter(widget.end);
     final isToday = d == widget.today;
     final onTap = widget.onTap;
-    final tap = enabled && onTap != null ? () => onTap(d) : null;
+    final tap = enabled && onTap != null
+        ? () {
+            // A date pick closes the keyboard of the form's text field.
+            FocusManager.instance.primaryFocus?.unfocus();
+            onTap(d);
+          }
+        : null;
     return Semantics(
       button: true,
       enabled: tap != null,
       selected: inRange,
-      label: labels.dayMonth(d),
+      label: isToday ? '${labels.dayMonth(d)}, $today' : labels.dayMonth(d),
       excludeSemantics: true,
       onTap: tap,
       child: InkWell(
@@ -145,13 +151,16 @@ class _DateRangePickerState extends State<DateRangePicker> {
                   ? Border.all(color: t.textAccent, width: 1.5)
                   : null,
             ),
-            child: Text('${d.day}',
-                style: AppTextStyles.labelLg().copyWith(
-                    color: edge
-                        ? t.textOnAccent
-                        : enabled
-                            ? t.textPrimary
-                            : t.textTertiary)),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('${d.day}',
+                  style: AppTextStyles.labelLg().copyWith(
+                      color: edge
+                          ? t.textOnAccent
+                          : enabled
+                              ? t.textPrimary
+                              : t.textTertiary)),
+            ),
           ),
         ),
       ),

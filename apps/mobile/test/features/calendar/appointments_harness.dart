@@ -74,11 +74,17 @@ class AppointmentsApi {
   /// List requests fail with a connection error (no network).
   bool offline = false;
 
+  /// Writes fail with a connection error.
+  bool writeOffline = false;
+
   /// When set, list requests answer only after it completes (still in flight).
   Completer<void>? hold;
 
   late final fake = FakeBackend((o) async {
     final segs = o.uri.pathSegments;
+    if (writeOffline && o.method != 'GET') {
+      throw DioException.connectionError(requestOptions: o, reason: 'offline');
+    }
     if (o.uri.path == '/v1/me/days-off') return (200, {'items': daysOff});
     if (o.method == 'GET' && segs.length == 2) {
       await hold?.future;
@@ -103,6 +109,13 @@ class AppointmentsApi {
       }
       final a = items.firstWhere((x) => x['id'] == id);
       a['status'] = (o.data as Map)['status'];
+      final price = (o.data as Map)['priceAmount'];
+      if (price != null) a['priceAmount'] = price;
+      return (200, a);
+    }
+    if (o.method == 'PATCH' && segs.length == 3) {
+      final a = items.firstWhere((x) => x['id'] == segs.last);
+      a['priceAmount'] = (o.data as Map)['priceAmount'];
       return (200, a);
     }
     return (404, err('NOT_FOUND'));

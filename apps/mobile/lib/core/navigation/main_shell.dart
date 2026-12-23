@@ -203,24 +203,38 @@ class _NavItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = active ? context.accentBlue : context.textSecondary;
+    // As the iOS tab bar: the label grows only up to ×1.3 (D-215).
+    final scaler =
+        MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3);
     return Expanded(
-      child: InkResponse(
+      child: Semantics(
+        button: true,
+        selected: active,
+        label: label,
+        excludeSemantics: true,
         onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              Icon(icon, size: 22, color: color),
-              const SizedBox(height: 2),
-              if (active)
-                Text(
-                  label,
-                  style: AppTextStyles.navLabel().copyWith(color: color),
-                )
-              else
-                const SizedBox(height: 13),
-            ],
+        child: InkResponse(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.end,
+              children: [
+                Icon(icon, size: 22, color: color),
+                const SizedBox(height: 2),
+                if (active)
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      textScaler: scaler,
+                      style: AppTextStyles.navLabel().copyWith(color: color),
+                    ),
+                  )
+                else
+                  SizedBox(height: scaler.scale(13)),
+              ],
+            ),
           ),
         ),
       ),

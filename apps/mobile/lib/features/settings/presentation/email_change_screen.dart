@@ -59,7 +59,7 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
     return apiErrorText(l, e.messageKey);
   }
 
-  /// After the frame: a disabled field cannot take the focus.
+  /// After the frame: the first code step has no field yet.
   void _focusCode() => WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _codeFocus.requestFocus();
       });
@@ -297,6 +297,7 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
                   controller: _email,
                   hint: l.email_placeholder,
                   keyboardType: TextInputType.emailAddress,
+                  autofocus: true,
                   readOnly: _busy,
                   error: _message,
                   onChanged: (_) => setState(() => _message = null),
@@ -320,7 +321,7 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
                   child: CodeField(
                     controller: _pin,
                     focusNode: _codeFocus,
-                    enabled: !_busy,
+                    busy: _busy,
                     error: _pinError,
                     onChanged: (_) => setState(() {
                       _pinError = false;

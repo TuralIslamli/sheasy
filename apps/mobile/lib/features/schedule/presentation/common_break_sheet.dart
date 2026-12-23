@@ -19,6 +19,7 @@ Future<bool?> showCommonBreakSheet(
 }) =>
     showModalBottomSheet<bool>(
       context: context,
+      barrierLabel: AppLocalizations.of(context).close,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: context.tokens.bgSurface,

@@ -268,7 +268,11 @@ class _Loaded extends StatelessWidget {
         ),
         const SizedBox(height: 12),
         if (pending.isEmpty)
-          const _EmptyDay()
+          _EmptyDay(
+            title: nonCancelled.isEmpty
+                ? l10n.home_empty_title
+                : l10n.home_pending_empty,
+          )
         else
           for (final a in pending) ...[
             AppointmentCard(
@@ -313,10 +317,13 @@ class _UnclosedBlockState extends ConsumerState<_UnclosedBlock> {
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context);
     setState(() => _locked = true);
-    final ok = await ref
+    final e = await ref
         .read(appointmentsProvider(widget.range).notifier)
         .changeStatus(a.id, AppointmentStatus.completed);
-    if (!ok) messenger.showSnackBar(SnackBar(content: Text(l10n.error_generic)));
+    if (e != null) {
+      messenger.showSnackBar(
+          SnackBar(content: Text(apiErrorText(l10n, e.messageKey))));
+    }
     // > 300 ms (a double tap) and < 1 s (a deliberate next tap).
     if (mounted) {
       _unlock = Timer(const Duration(milliseconds: 500),
@@ -396,7 +403,9 @@ class _UnclosedItem extends StatelessWidget {
 }
 
 class _EmptyDay extends StatelessWidget {
-  const _EmptyDay();
+  const _EmptyDay({required this.title});
+
+  final String title;
 
   @override
   Widget build(BuildContext context) {
@@ -431,7 +440,7 @@ class _EmptyDay extends StatelessWidget {
           ),
           const SizedBox(height: 16),
           Text(
-            l10n.home_empty_title,
+            title,
             textAlign: TextAlign.center,
             style:
                 AppTextStyles.emptyTitle().copyWith(color: context.textPrimary),

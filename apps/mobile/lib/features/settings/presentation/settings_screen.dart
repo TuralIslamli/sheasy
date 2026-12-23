@@ -40,6 +40,7 @@ class SettingsScreen extends ConsumerWidget {
   Future<void> _pickLanguage(BuildContext context, WidgetRef ref) async {
     final picked = await showModalBottomSheet<String>(
       context: context,
+      barrierLabel: AppLocalizations.of(context).close,
       backgroundColor: context.tokens.bgSurface,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
@@ -69,7 +70,9 @@ class SettingsScreen extends ConsumerWidget {
 
   Future<void> _logout(BuildContext context, {bool all = false}) async {
     final done = await showDialog<bool>(
-        context: context, builder: (_) => _LogoutDialog(all: all));
+        context: context,
+        barrierLabel: AppLocalizations.of(context).close,
+        builder: (_) => _LogoutDialog(all: all));
     // The dialog has already wiped the session.
     if (done == true && context.mounted) {
       openSignIn(context,

@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 /// A single day in the week strip / month grid: a 40×40 circle with the
 /// day number and up to three "has appointments" dots underneath.
 class DayCell extends StatelessWidget {
-  final int dayNumber;
+  final DateTime day;
   final bool isSelected;
   final bool isToday;
   final bool isWeekend;
@@ -24,7 +25,7 @@ class DayCell extends StatelessWidget {
 
   const DayCell({
     super.key,
-    required this.dayNumber,
+    required this.day,
     required this.isSelected,
     required this.isToday,
     required this.isWeekend,
@@ -33,6 +34,8 @@ class DayCell extends StatelessWidget {
     this.isDayOff = false,
     this.isFailed = false,
   });
+
+  int get dayNumber => day.day;
 
   @override
   Widget build(BuildContext context) {
@@ -55,18 +58,25 @@ class DayCell extends StatelessWidget {
     final dots = dotCount.clamp(0, 3);
 
     final l10n = AppLocalizations.of(context);
-    final notes = [
+    final label = [
+      CalendarLabels(l10n).fullDate(day),
+      if (isToday) l10n.cal_today,
       if (isDayOff) l10n.calendar_day_off,
       if (isFailed) l10n.cal_error_title,
+      if (dotCount > 0) l10n.cal_count_unit(dotCount),
     ];
     final hatched = isDayOff && !isSelected;
-    return GestureDetector(
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: label.join(', '),
+      excludeSemantics: true,
+      onTap: onTap,
+      child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Center(
-        child: Semantics(
-         label: notes.isEmpty ? null : notes.join(', '),
-         child: CustomPaint(
+        child: CustomPaint(
           painter: hatched ? DayOffHatchPainter(context.tokens.borderStrong) : null,
           child: Container(
             width: 40,
@@ -90,9 +100,15 @@ class DayCell extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(
-                  '$dayNumber',
-                  style: AppTextStyles.calendarDay().copyWith(color: numberColor),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      '$dayNumber',
+                      style: AppTextStyles.calendarDay()
+                          .copyWith(color: numberColor),
+                    ),
+                  ),
                 ),
                 if (dots > 0) ...[
                   const SizedBox(height: 2),
@@ -117,8 +133,8 @@ class DayCell extends StatelessWidget {
               ],
             ),
           ),
-         ),
         ),
+      ),
       ),
     );
   }

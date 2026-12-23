@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
@@ -8,6 +7,7 @@ import 'package:sheasy/core/navigation/main_tab.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/time/baku_time.dart';
+import 'package:sheasy/core/widgets/code_point_length_formatter.dart';
 import 'package:sheasy/core/widgets/confirm_dialog.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
@@ -18,6 +18,7 @@ import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.dart';
 import 'package:sheasy/features/clients/domain/client_format.dart';
+import 'package:sheasy/features/clients/domain/clients_providers.dart';
 import 'package:sheasy/features/schedule/domain/days_off_models.dart' show addDays;
 import 'package:sheasy/features/schedule/presentation/date_range_picker.dart';
 import 'package:sheasy/features/schedule/presentation/sheet_helpers.dart' show SheetHeader;
@@ -33,6 +34,7 @@ Future<void> showAppointmentForm(BuildContext context,
         {Appointment? appointment, DateTime? now, DateTime? day}) =>
     showModalBottomSheet<void>(
       context: context,
+      barrierLabel: AppLocalizations.of(context).close,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: context.tokens.bgSurface,
@@ -45,6 +47,10 @@ Future<void> showAppointmentForm(BuildContext context,
     );
 
 enum _Open { none, time, duration }
+
+/// Days either side of today (Baku) an appointment can start on. The API takes
+/// now ± 365 days, so every time of these days passes.
+const _dayLimit = 364;
 
 class AppointmentFormSheet extends ConsumerStatefulWidget {
   const AppointmentFormSheet({super.key, this.appointment, this.now, this.day});
@@ -81,7 +87,13 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
 
   /// Server `details.fields` shown at their fields; editing a field clears it.
   Map<String, String> _fieldErrors = const {};
-  static const _atField = {'client.name', 'client.phoneNumber', 'serviceName', 'priceAmount'};
+  static const _atField = {
+    'client.name',
+    'client.phoneNumber',
+    'serviceName',
+    'priceAmount',
+    'startsAt',
+  };
 
   @override
   void initState() {
@@ -130,7 +142,17 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
   bool get _priceMissing => _priceEmpty && (_priceLeft || _showErrors);
   bool get _isEmpty =>
       _client == null && _serviceId == null && !_custom && _price.text.isEmpty;
+  /// CAL-03: checked only when `startsAt` is going to be sent.
+  bool get _dateOutOfRange {
+    final a = _orig;
+    if (a != null && !_patchBody(a).containsKey('startsAt')) return false;
+    final today = bakuToday(widget.now);
+    return _day.isBefore(addDays(today, -_dayLimit)) ||
+        _day.isAfter(addDays(today, _dayLimit));
+  }
+
   bool get _canSave =>
+      !_dateOutOfRange &&
       !_isEmpty &&
       _priceOk &&
       !_priceMissing &&
@@ -146,13 +168,19 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
     if (_fieldErrors.containsKey(field)) _fieldErrors = {..._fieldErrors}..remove(field);
   }
 
-  void _pickService(Service s) => setState(() {
-        _custom = false;
-        _serviceId = s.id;
-        // Prefill from the service; both stay editable (UI-26 AC3).
-        _duration = s.durationMinutes;
-        _price.text = moneyToInput(s.priceAmount);
-      });
+  void _pickService(Service s) {
+    // The typed-name field goes away: its focus must not jump to the price.
+    if (_custom) FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _custom = false;
+      _serviceId = s.id;
+      _clearField('serviceId');
+      _clearField('serviceName');
+      // Prefill from the service; both stay editable (UI-26 AC3).
+      _duration = s.durationMinutes;
+      _price.text = moneyToInput(s.priceAmount);
+    });
+  }
 
   Map<String, Object?> _clientBody(ClientChoice choice) => switch (choice) {
         ExistingClient(:final client) => {'clientId': client.id},
@@ -236,6 +264,31 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
         setState(() => _busy = false);
         return;
       }
+      // Deleted elsewhere: drop the choice, say so at it, reload the list.
+      final gone = switch (e.code) {
+        'SERVICE_NOT_FOUND' => 'serviceId',
+        'CLIENT_NOT_FOUND' => 'clientId',
+        _ => null,
+      };
+      if (gone != null) {
+        ref.invalidate(
+            gone == 'serviceId' ? servicesProvider : clientsListProvider);
+        setState(() {
+          _busy = false;
+          if (gone == 'serviceId') {
+            _serviceId = null;
+          } else {
+            _client = null;
+          }
+          _fieldErrors = {gone: 'not_found'};
+          _failure = null;
+        });
+        return;
+      }
+      // Changed on another device: the lists under the form are stale.
+      if (e.code == 'APPOINTMENT_NOT_EDITABLE') {
+        invalidateAppointmentData(ref.invalidate);
+      }
       final fields = e.fieldErrors;
       // Errors the fields show need no line under the form.
       final atFields = fields.isNotEmpty && fields.keys.every(_atField.contains);
@@ -271,6 +324,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
     if (!mounted) return false;
     final ok = await showDialog<bool>(
       context: context,
+      barrierLabel: AppLocalizations.of(context).close,
       builder: (_) => ConfirmDialog(
         title: l.appt_overlap_confirm,
         body: body.isEmpty ? null : body,
@@ -282,10 +336,12 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
   }
 
   Future<void> _pickDate() async {
+    FocusManager.instance.primaryFocus?.unfocus();
     final today = bakuToday(widget.now);
     final t = context.tokens;
     final picked = await showModalBottomSheet<DateTime>(
       context: context,
+      barrierLabel: AppLocalizations.of(context).close,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: t.bgSurface,
@@ -303,9 +359,8 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                 today: today,
                 start: _day,
                 end: _day,
-                // API: startsAt within now ± 365 days.
-                minDate: addDays(today, -364),
-                maxDate: addDays(today, 364),
+                minDate: addDays(today, -_dayLimit),
+                maxDate: addDays(today, _dayLimit),
                 onTap: (d) => Navigator.of(ctx).pop(d),
               ),
             ),
@@ -313,7 +368,12 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
         ]),
       ),
     );
-    if (picked != null) setState(() => _day = picked);
+    if (picked != null) {
+      setState(() {
+        _day = picked;
+        _clearField('startsAt');
+      });
+    }
   }
 
   @override
@@ -342,8 +402,9 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
       child: Column(mainAxisSize: MainAxisSize.min, children: [
         Padding(
           padding: const EdgeInsets.only(left: AppSpace.s5, right: AppSpace.s3, top: AppSpace.s2),
-          child: SizedBox(
-            height: 52,
+          child: ConstrainedBox(
+            // Grows with large text.
+            constraints: const BoxConstraints(minHeight: 52),
             child: Row(children: [
               Expanded(
                 child: Text(_orig == null ? l.appt_new : l.appt_edit_title,
@@ -366,7 +427,11 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
               ClientPicker(
                 value: _client,
                 enabled: !_busy,
-                error: _showErrors && client == null ? l.err_appt_client : null,
+                error: _fieldErrors.containsKey('clientId')
+                    ? l.err_client_gone
+                    : _showErrors && client == null
+                        ? l.err_appt_client
+                        : null,
                 nameError: serverName != null
                     ? clientNameError(l, serverName)
                     : _showErrors && client is NewClient && !client.nameOk
@@ -379,6 +444,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                         : null,
                 onChanged: (c) => setState(() {
                   _client = c;
+                  _clearField('clientId');
                   _clearField('client.name');
                   _clearField('client.phoneNumber');
                 }),
@@ -401,6 +467,8 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                       : () => setState(() {
                             _custom = true;
                             _serviceId = null;
+                            _clearField('serviceId');
+                            _clearField('serviceName');
                           }),
                 ),
               ]),
@@ -412,11 +480,15 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                   readOnly: _busy,
                   hint: l.service_name_hint,
                   textCapitalization: TextCapitalization.sentences,
-                  inputFormatters: [LengthLimitingTextInputFormatter(60)],
+                  inputFormatters: const [CodePointLengthFormatter(60)],
                   onChanged: (_) => setState(() => _clearField('serviceName')),
                 ),
               ],
-              if ((_showErrors && !_serviceOk) || _fieldErrors.containsKey('serviceName'))
+              if (_fieldErrors.containsKey('serviceId'))
+                FieldError(l.err_service_gone)
+              else if (_fieldErrors.containsKey('serviceName'))
+                FieldError(l.err_service_name)
+              else if (_showErrors && !_serviceOk)
                 FieldError(l.err_appt_service),
               const SizedBox(height: AppSpace.s5),
               Row(children: [
@@ -437,11 +509,16 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                   ),
                 ),
               ]),
+              if (_dateOutOfRange || _fieldErrors.containsKey('startsAt'))
+                FieldError(l.err_appt_date_range),
               if (_open == _Open.time)
                 TimeWheel(
                   minutes: _time,
                   step: 5,
-                  onChanged: (m) => setState(() => _time = m),
+                  onChanged: (m) => setState(() {
+                    _time = m;
+                    _clearField('startsAt');
+                  }),
                 ),
               const SizedBox(height: AppSpace.s5),
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -516,7 +593,10 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
     );
   }
 
-  void _toggle(_Open o) => setState(() => _open = _open == o ? _Open.none : o);
+  void _toggle(_Open o) {
+    FocusManager.instance.primaryFocus?.unfocus();
+    setState(() => _open = _open == o ? _Open.none : o);
+  }
 
   static String _hhmm(int m) =>
       '${(m ~/ 60).toString().padLeft(2, '0')}:${(m % 60).toString().padLeft(2, '0')}';

@@ -9,6 +9,7 @@ import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/core/widgets/unsaved_dialog.dart';
+import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/clients/domain/client_format.dart';
 import 'package:sheasy/features/clients/domain/clients_providers.dart';
 import 'package:sheasy/features/onboarding/domain/profile_format.dart';
@@ -17,6 +18,7 @@ import 'package:sheasy/l10n/app_localizations.dart';
 Future<void> showClientEditSheet(BuildContext context, api.Client client) =>
     showModalBottomSheet<void>(
       context: context,
+      barrierLabel: AppLocalizations.of(context).close,
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: context.tokens.bgSurface,
@@ -88,8 +90,8 @@ class _ClientEditSheetState extends ConsumerState<ClientEditSheet> {
     });
     try {
       await ref.read(clientsRepositoryProvider).update(c.id, changes);
-      ref.invalidate(clientProvider(c.id));
-      ref.invalidate(clientsListProvider);
+      // Appointments carry the client's name and phone too.
+      invalidateAppointmentData(ref.invalidate);
       if (mounted) Navigator.of(context).pop();
     } catch (error) {
       if (!mounted) return;
@@ -127,8 +129,9 @@ class _ClientEditSheetState extends ConsumerState<ClientEditSheet> {
         children: [
           Padding(
             padding: const EdgeInsets.only(left: AppSpace.s5, right: AppSpace.s3, top: AppSpace.s2),
-            child: SizedBox(
-              height: 52,
+            child: ConstrainedBox(
+              // Grows with large text.
+              constraints: const BoxConstraints(minHeight: 52),
               child: Row(children: [
                 Expanded(
                   child: Text(l.client_edit_title,

@@ -292,6 +292,24 @@ void main() {
     });
   });
 
+  testWidgets('TECH-80: the new address field has the focus when its step opens',
+      (tester) async {
+    await pumpAccount(tester, AccountApi(), home: const EmailChangeScreen());
+    bool focused() =>
+        tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus;
+    expect(focused(), isTrue);
+    expect(tester.testTextInput.isVisible, isTrue);
+    // Back from the code step opens it again.
+    await tester.enterText(find.byType(TextField), 'new@sheasy.az');
+    await settle(tester, 2);
+    await tapText(tester, _l.email_send_code);
+    await tester.tap(find.byType(BackButton));
+    await settle(tester, 8);
+    expect(focused(), isTrue);
+    expect(tester.testTextInput.isVisible, isTrue);
+    await drain(tester);
+  });
+
   group('logout', () {
     testWidgets('online: POST /v1/auth/logout, then local wipe → Sign-in',
         (tester) async {
@@ -600,22 +618,35 @@ void main() {
       await drain(tester);
     });
 
-    group('the code field gets the focus back (TECH-76)', () {
-      /// [act] sends a request; the field is disabled until the answer.
-      Future<void> expectFocusBack(WidgetTester tester, AccountApi api,
+    group('the keyboard stays during a request (TECH-76, TECH-81)', () {
+      /// [act] sends a request; until the answer the field takes no input.
+      Future<void> expectFocusKept(WidgetTester tester, AccountApi api,
           Future<void> Function() act) async {
         bool focused() => tester
             .widget<EditableText>(find.byType(EditableText))
             .focusNode
             .hasFocus;
         final hold = api.hold = api.holdCodes = Completer<void>();
+        final pin = tester.widget<Pinput>(find.byType(Pinput)).controller!;
+        tester.testTextInput.log.clear();
         await act();
-        expect(tester.widget<Pinput>(find.byType(Pinput)).enabled, isFalse);
-        expect(focused(), isFalse);
+        expect(focused(), isTrue);
+        final sent = api.fake.requests.length;
+        final code = pin.text;
+        for (final typed in ['9', '999999']) {
+          tester.testTextInput.enterText(typed);
+          await settle(tester, 2);
+        }
+        expect(pin.text, code);
+        expect(api.fake.requests.length, sent);
         hold.complete();
         await settle(tester);
+        expect(pin.text, isEmpty);
         expect(focused(), isTrue);
         expect(tester.testTextInput.isVisible, isTrue);
+        // Never closed in between, not even for a frame.
+        expect(tester.testTextInput.log.map((c) => c.method),
+            isNot(anyOf(contains('TextInput.hide'), contains('TextInput.clearClient'))));
       }
 
       Future<AccountApi> openCode(WidgetTester tester, {bool second = false}) async {
@@ -628,7 +659,7 @@ void main() {
 
       testWidgets('the second step', (tester) async {
         final api = await openCode(tester);
-        await expectFocusBack(tester, api, () => enterCode(tester, '123456'));
+        await expectFocusKept(tester, api, () => enterCode(tester, '123456'));
         expect(find.text(_l.email_change_code_new('yeni@salon.az')), findsOneWidget);
         await drain(tester);
       });
@@ -637,7 +668,7 @@ void main() {
         final step = second ? 'new' : 'current';
         testWidgets('a wrong code from the $step e-mail', (tester) async {
           final api = await openCode(tester, second: second);
-          await expectFocusBack(tester, api, () => enterCode(tester, '111111'));
+          await expectFocusKept(tester, api, () => enterCode(tester, '111111'));
           expect(find.text(_l.err_otp_attempts_left(2)), findsOneWidget);
           await drain(tester);
         });
@@ -645,7 +676,7 @@ void main() {
         testWidgets('resend to the $step e-mail', (tester) async {
           final api = await openCode(tester, second: second);
           await tester.pump(const Duration(seconds: 61));
-          await expectFocusBack(
+          await expectFocusKept(
               tester, api, () => tapText(tester, 'Kodu yenidən göndər'));
           await drain(tester);
         });
@@ -656,7 +687,7 @@ void main() {
         await pumpAccount(tester, api, home: const DeleteAccountScreen());
         await tapText(tester, 'Kodu göndər');
         await enterCode(tester, '111111');
-        await expectFocusBack(
+        await expectFocusKept(
             tester, api, () => tapText(tester, 'Hesabı həmişəlik sil'));
         expect(find.text(_l.err_otp_attempts_left(2)), findsOneWidget);
         await drain(tester);

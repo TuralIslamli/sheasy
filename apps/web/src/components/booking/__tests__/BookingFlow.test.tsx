@@ -626,6 +626,36 @@ describe('BookingFlow', () => {
       await submitTwice(new ApiError(502, 'INTERNAL_ERROR'), true);
       expect(keyOf(1)).not.toBe(keyOf(0));
     });
+
+    // TECH-85
+    describe('banner text: no internet vs. no answer', () => {
+      const OFFLINE = 'İnternet bağlantısı yoxdur. Yenidən cəhd edin';
+      const GENERIC = 'Xəta baş verdi. Yenidən cəhd edin';
+      const onLine = jest.spyOn(window.navigator, 'onLine', 'get');
+      afterAll(() => onLine.mockRestore());
+
+      it.each([
+        ['B-1: offline', false, new TypeError('Failed to fetch'), OFFLINE, GENERIC],
+        ['B-2: online, no answer', true, new TypeError('Failed to fetch'), GENERIC, OFFLINE],
+        ['B-2: online, 503', true, new ApiError(503, 'INTERNAL_ERROR'), GENERIC, OFFLINE],
+      ])('%s; form, time and key are kept, retry works', async (_n, online, err, shown, hidden) => {
+        onLine.mockReturnValue(online);
+        fetchSlots.mockImplementation(slotsImpl);
+        createBooking.mockRejectedValueOnce(err).mockRejectedValueOnce(err);
+        await openForm();
+        await fillAndSubmit();
+
+        expect(await screen.findByText(shown)).toBeInTheDocument();
+        expect(screen.queryByText(hidden)).toBeNull();
+        expect(screen.getByLabelText('Adınız')).toHaveValue('Leyla');
+        expect(screen.getByLabelText('Telefon nömrəsi')).toHaveValue('50 123-45-67');
+        expect(screen.getByRole('checkbox')).toBeChecked();
+
+        await userEvent.click(screen.getByRole('button', { name: 'Yenidən cəhd et' }));
+        await waitFor(() => expect(createBooking).toHaveBeenCalledTimes(2));
+        expect(createBooking.mock.calls[1]).toEqual(createBooking.mock.calls[0]);
+      });
+    });
   });
 
   it('after «call the master», another slot is a fresh attempt: banner gone, new key, plain slot-taken (TECH-22)', async () => {

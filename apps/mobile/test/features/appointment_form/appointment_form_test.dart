@@ -19,6 +19,7 @@ import 'package:sheasy/features/appointment_form/presentation/client_picker.dart
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/clients/domain/clients_providers.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
 
 import '../../core/api/fake_backend.dart';
 import '../../core/widgets/unsaved_close.dart';
@@ -113,20 +114,22 @@ Future<ProviderContainer> pumpForm(WidgetTester tester, FakeBackend fake,
     {Appointment? appointment,
     List<Override> overrides = const [],
     bool dark = true,
-    Locale locale = const Locale('az')}) async {
+    Locale locale = const Locale('az'),
+    DateTime? day,
+    Size size = const Size(390, 1200)}) async {
   final c = await pumpAuth(
     tester,
     fake,
     overrides: overrides,
     dark: dark,
     locale: locale,
-    size: const Size(390, 1200),
+    size: size,
     home: Builder(
       builder: (context) => Scaffold(
         body: Center(
           child: ElevatedButton(
-            onPressed: () =>
-                showAppointmentForm(context, appointment: appointment, now: now),
+            onPressed: () => showAppointmentForm(context,
+                appointment: appointment, now: now, day: day),
             child: const Text('open'),
           ),
         ),
@@ -198,6 +201,18 @@ Future<void> pickLeyla(WidgetTester tester) async {
   await settle(tester, 6); // debounce 300 ms + request
   await tap(tester, find.text('Leyla Məmmədova'));
 }
+
+(int, Object) invalid(String field, String code) => (
+      400,
+      {
+        ...err('VALIDATION_ERROR'),
+        'details': {
+          'fields': [
+            {'field': field, 'code': code}
+          ]
+        }
+      }
+    );
 
 void main() {
   setUpAll(initBakuTime);
@@ -722,18 +737,6 @@ void main() {
     });
   });
 
-  (int, Object) invalid(String field, String code) => (
-        400,
-        {
-          ...err('VALIDATION_ERROR'),
-          'details': {
-            'fields': [
-              {'field': field, 'code': code}
-            ]
-          }
-        }
-      );
-
   testWidgets('audit №6: any visible characters in a new client name are sent '
       '(Tural, 22.12)', (tester) async {
     final fake = api();
@@ -810,7 +813,7 @@ void main() {
 
   testWidgets('VALIDATION_ERROR on a field the form does not show → the line '
       'above «Saxla»', (tester) async {
-    await pumpForm(tester, api(saveReply: invalid('startsAt', 'min')));
+    await pumpForm(tester, api(saveReply: invalid('notes', 'too_long')));
     await pickLeyla(tester);
     await tap(tester, find.text('Manikür'));
     await tap(tester, find.text('Saxla'));
@@ -1212,4 +1215,310 @@ void main() {
     expect(sent(fake, 'POST').single['notes'], '🇦🇿' * 250);
     await drain(tester);
   });
+
+  group('TECH-73 refusals', () {
+    const serviceGone = 'Bu xidmət silinib. Başqasını seçin';
+    const clientGone = 'Bu müştəri silinib. Başqasını seçin';
+    const generic = 'Xəta baş verdi. Yenidən cəhd edin';
+
+    int gets(FakeBackend f, String path) => f.requests
+        .where((r) => r.method == 'GET' && r.uri.path == path)
+        .length;
+
+    FakeBackend refusing(String code) =>
+        api(saveReply: (404, err(code)));
+
+    Future<FakeBackend> filled(WidgetTester tester, FakeBackend fake) async {
+      await pumpForm(tester, fake);
+      await pickLeyla(tester);
+      await tap(tester, find.text('Manikür'));
+      return fake;
+    }
+
+    testWidgets('A-9, A-10: SERVICE_NOT_FOUND', (tester) async {
+      final fake = await filled(tester, refusing('SERVICE_NOT_FOUND'));
+      final loads = gets(fake, '/v1/services');
+      await tap(tester, find.text('Saxla'));
+      expect(find.text(serviceGone), findsOneWidget);
+      expect(find.text(generic), findsNothing);
+      expect(chip('Manikür', selected: true), findsNothing);
+      expect(gets(fake, '/v1/services'), greaterThan(loads));
+      expect(find.text('Leyla Məmmədova'), findsOneWidget);
+      expect(find.text('30'), findsOneWidget);
+
+      await tap(tester, find.text('Saxla'));
+      expect(sent(fake, 'POST'), hasLength(1));
+      expect(find.text(serviceGone), findsOneWidget);
+      expect(find.text('Xidmət seçin və ya adını yazın'), findsNothing);
+
+      await tap(tester, find.text('Pedikür'));
+      expect(find.text(serviceGone), findsNothing);
+      await drain(tester);
+    });
+
+    testWidgets('A-10: «+ Başqa xidmət» removes the text too', (tester) async {
+      await filled(tester, refusing('SERVICE_NOT_FOUND'));
+      await tap(tester, find.text('Saxla'));
+      await tap(tester, find.textContaining('+ '));
+      expect(find.text(serviceGone), findsNothing);
+      await drain(tester);
+    });
+
+    testWidgets('A-11: the same on PATCH', (tester) async {
+      final fake = refusing('SERVICE_NOT_FOUND');
+      await pumpForm(tester, fake, appointment: editable());
+      await tap(tester, find.text('Pedikür'));
+      await tap(tester, find.text('Saxla'));
+      expect(sent(fake, 'PATCH'), hasLength(1));
+      expect(find.text(serviceGone), findsOneWidget);
+      expect(chip('Pedikür', selected: true), findsNothing);
+      expect(find.text(generic), findsNothing);
+      await drain(tester);
+    });
+
+    testWidgets('A-12, A-13: CLIENT_NOT_FOUND', (tester) async {
+      final fake = await filled(tester, refusing('CLIENT_NOT_FOUND'));
+      // Rule A6: the open Clients list reloads.
+      final sub = ProviderScope.containerOf(
+              tester.element(find.byType(AppointmentFormSheet)))
+          .listen(clientsListProvider, (_, __) {});
+      addTearDown(sub.close);
+      await settle(tester, 2);
+      final loads = gets(fake, '/v1/clients');
+      await tap(tester, find.text('Saxla'));
+      expect(gets(fake, '/v1/clients'), greaterThan(loads));
+      expect(find.text(clientGone), findsOneWidget);
+      expect(find.text(generic), findsNothing);
+      expect(find.text('Müştəri seçin'), findsNothing);
+      expect(chip('Manikür', selected: true), findsOneWidget);
+      expect(
+          find.descendant(
+              of: find.byType(ClientPicker), matching: find.byType(TextField)),
+          findsOneWidget);
+
+      await newClient(tester, 'Aysel');
+      expect(find.text(clientGone), findsNothing);
+      await tap(tester, find.text('Saxla'));
+      expect(sent(fake, 'POST').last['client'], {'name': 'Aysel'});
+      await drain(tester);
+    });
+
+    testWidgets('A-12: the same on PATCH', (tester) async {
+      final fake = refusing('CLIENT_NOT_FOUND');
+      await pumpEdit(tester, fake);
+      await pickLeyla(tester);
+      await tap(tester, find.text('Saxla'));
+      expect(sent(fake, 'PATCH'), hasLength(1));
+      expect(find.text(clientGone), findsOneWidget);
+      expect(find.text(generic), findsNothing);
+      await drain(tester);
+    });
+
+    for (final (code, text) in [
+      ('SERVICE_NOT_FOUND', serviceGone),
+      ('CLIENT_NOT_FOUND', clientGone),
+      ('APPOINTMENT_NOT_EDITABLE',
+          'Qeydin statusu dəyişib. Onu redaktə etmək olmaz'),
+    ]) {
+      testWidgets('A-14: $code after «Yenə də saxla»', (tester) async {
+        final fake = api(overlapOnce: true);
+        await filled(tester, fake);
+        await tap(tester, find.text('Saxla'));
+        fake.write = Completer()
+          ..complete((code.endsWith('FOUND') ? 404 : 409, err(code)));
+        await tap(tester, find.text('Yenə də saxla'));
+        expect(find.text(text), findsOneWidget);
+        expect(find.text(generic), findsNothing);
+        await drain(tester);
+      });
+    }
+  });
+
+  group('TECH-73 service name', () {
+    const family = '👩‍👩‍👧'; // 5 code points, 1 grapheme
+    const tooLong =
+        'Ad 1–60 simvoldan ibarət olmalıdır. Bir emoji bir neçə simvol sayıla bilər';
+
+    Future<Finder> custom(WidgetTester tester, FakeBackend fake) async {
+      await pumpForm(tester, fake);
+      await pickLeyla(tester);
+      await tap(tester, find.textContaining('+ '));
+      await enterPrice(tester, '10');
+      return find.descendant(
+          of: find.byWidgetPredicate(
+              (w) => w is LabeledTextField && w.label == 'Xidmətin adı'),
+          matching: find.byType(TextField));
+    }
+
+    testWidgets('B-1, B-2: 60 code points, no emoji cut in half',
+        (tester) async {
+      final fake = api();
+      final field = await custom(tester, fake);
+      String text() => tester.widget<TextField>(field).controller!.text;
+      await tester.enterText(field, 'a' * 61);
+      expect(text(), 'a' * 60);
+      await tester.enterText(field, '');
+      await tester.enterText(field, family * 13);
+      await settle(tester, 2);
+      expect(text(), family * 12);
+      await tap(tester, find.text('Saxla'));
+      expect(sent(fake, 'POST').single['serviceName'], family * 12);
+      await drain(tester);
+    });
+
+    testWidgets('B-4: the server refuses serviceName → err_service_name',
+        (tester) async {
+      final field = await custom(
+          tester, api(saveReply: invalid('serviceName', 'too_long')));
+      await tester.enterText(field, 'Masaj');
+      await tap(tester, find.text('Saxla'));
+      expect(find.text(tooLong), findsOneWidget);
+      expect(find.text('Xidmət seçin və ya adını yazın'), findsNothing);
+      await drain(tester);
+    });
+  });
+
+  group('CAL-03: further than a year from today (2 Dec 2026)', () {
+    const range = 'Tarix bu gündən ən çox 1 il əvvəl və ya sonra ola bilər';
+
+    bool canSave(WidgetTester t) =>
+        t.widget<FilledButton>(find.widgetWithText(FilledButton, 'Saxla'))
+            .onPressed !=
+        null;
+
+    Future<FakeBackend> filled(WidgetTester tester, DateTime day,
+        [FakeBackend? backend]) async {
+      final fake = backend ?? api();
+      await pumpForm(tester, fake, day: day);
+      await pickLeyla(tester);
+      await tap(tester, find.text('Manikür'));
+      return fake;
+    }
+
+    for (final (name, day) in [
+      ('D-1', DateTime(2027, 12, 2)),
+      ('D-2', DateTime(2025, 12, 2)),
+    ]) {
+      testWidgets('$name: outside → the text at once, «Saxla» off',
+          (tester) async {
+        await pumpForm(tester, api(), day: day);
+        expect(find.text(range), findsOneWidget);
+        await pickLeyla(tester);
+        await tap(tester, find.text('Manikür'));
+        expect(canSave(tester), isFalse);
+        await drain(tester);
+      });
+    }
+
+    for (final day in [DateTime(2027, 12, 1), DateTime(2025, 12, 3)]) {
+      testWidgets('D-3: $day is allowed', (tester) async {
+        final fake = await filled(tester, day);
+        expect(find.text(range), findsNothing);
+        await tap(tester, find.text('Saxla'));
+        expect(sent(fake, 'POST'), hasLength(1));
+        await drain(tester);
+      });
+    }
+
+    testWidgets('D-4: a day inside, picked in «Tarix», clears it',
+        (tester) async {
+      final fake = await filled(tester, DateTime(2027, 12, 2));
+      expect(find.text(range), findsOneWidget);
+      await tap(tester, find.text('Tarix'));
+      // The sheet opens on the last allowed month, December 2027.
+      await tap(tester, find.text('1').last);
+      expect(find.text(range), findsNothing);
+      await tap(tester, find.text('Saxla'));
+      expect(sent(fake, 'POST').single['startsAt'], startsWith('2027-12-01'));
+      await drain(tester);
+    });
+
+    Appointment old() => Appointment.fromApi(models.Appointment.fromJson(appt(
+        id: 'a1',
+        startsAt: '2025-11-01T08:00:00Z',
+        endsAt: '2025-11-01T08:45:00Z')));
+
+    testWidgets('D-5: only the note of an old appointment changes → saved',
+        (tester) async {
+      final fake = api();
+      await pumpForm(tester, fake, appointment: old());
+      await tester.enterText(find.byType(TextField).last, 'x');
+      await settle(tester, 2);
+      expect(find.text(range), findsNothing);
+      await tap(tester, find.text('Saxla'));
+      expect(sent(fake, 'PATCH').single, {'notes': 'x'});
+      await drain(tester);
+    });
+
+    testWidgets('D-6: its time changed → the text; restored → gone',
+        (tester) async {
+      await pumpForm(tester, api(), appointment: old());
+      await tap(tester, find.text('Vaxt'));
+      TimeWheel wheel() => tester.widget<TimeWheel>(find.byType(TimeWheel));
+      final was = wheel().minutes;
+      wheel().onChanged(was + 5);
+      await settle(tester, 2);
+      expect(find.text(range), findsOneWidget);
+      expect(canSave(tester), isFalse);
+      wheel().onChanged(was);
+      await settle(tester, 2);
+      expect(find.text(range), findsNothing);
+      await drain(tester);
+    });
+
+    for (final code in ['min', 'max']) {
+      testWidgets('D-7: the server refuses startsAt ($code) → at the date',
+          (tester) async {
+        await filled(tester, DateTime(2026, 12, 3),
+            api(saveReply: invalid('startsAt', code)));
+        await tap(tester, find.text('Saxla'));
+        expect(find.text(range), findsOneWidget);
+        expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsNothing);
+        await tap(tester, find.text('Vaxt'));
+        tester.widget<TimeWheel>(find.byType(TimeWheel)).onChanged(600 + 30);
+        await settle(tester, 2);
+        expect(find.text(range), findsNothing);
+        await drain(tester);
+      });
+    }
+
+    for (final lang in ['az', 'ru', 'en']) {
+      testWidgets('L-1: 320 pt, $lang: the date text fits', (tester) async {
+        await pumpForm(tester, api(),
+            day: DateTime(2027, 12, 2),
+            locale: Locale(lang),
+            size: const Size(320, 900));
+        expect(
+            find.text(lookupAppLocalizations(Locale(lang)).err_appt_date_range),
+            findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await drain(tester);
+      });
+    }
+  });
+
+  for (final lang in ['az', 'ru', 'en']) {
+    final l = lookupAppLocalizations(Locale(lang));
+    for (final (reply, text) in [
+      ((404, err('SERVICE_NOT_FOUND')), l.err_service_gone),
+      ((404, err('CLIENT_NOT_FOUND')), l.err_client_gone),
+      ((409, err('APPOINTMENT_NOT_EDITABLE')), l.err_appt_not_editable),
+      (invalid('serviceName', 'too_long'), l.err_service_name),
+    ]) {
+      testWidgets('TECH-73 L-1: 320 pt, text ×2, $lang: «$text» fits',
+          (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await pumpForm(tester, api(saveReply: reply),
+            appointment: editable(),
+            locale: Locale(lang),
+            size: const Size(320, 568));
+        await tap(tester, find.text('Pedikür'));
+        await tap(tester, find.text(l.save));
+        expect(find.text(text), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await drain(tester);
+      });
+    }
+  }
 }

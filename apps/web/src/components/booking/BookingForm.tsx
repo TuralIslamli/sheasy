@@ -19,6 +19,7 @@ export type SubmitBanner =
   | 'limit'
   | 'captcha_failed'
   | 'network'
+  | 'offline'
   | 'maybe_booked'
   | 'unavailable'
   | 'check_fields'
@@ -109,7 +110,8 @@ export function BookingForm({
     onSubmit({ name, national, consent, captchaToken, website });
   };
 
-  const ctaLabel = banner === 'network' ? t('form.retry') : t('form.cta');
+  const ctaLabel =
+    banner === 'network' || banner === 'offline' ? t('form.retry') : t('form.cta');
 
   // Disabled CTA names the first thing that is missing (FB-08, D-176).
   const missing =
@@ -333,6 +335,9 @@ export function BookingForm({
         )}
         {banner === 'network' && (
           <Banner icon="wifi" text={t('errors.error_generic')} />
+        )}
+        {banner === 'offline' && (
+          <Banner icon="wifi" text={t('errors.offline')} />
         )}
 
         <ActionBar

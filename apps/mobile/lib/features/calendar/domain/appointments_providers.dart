@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/features/calendar/data/appointments_repository.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
@@ -11,7 +14,8 @@ final appointmentsRepositoryProvider = Provider<AppointmentsRepository>(
   ),
 );
 
-/// Day the Calendar tab should show after a save elsewhere (UI-26 rule 5).
+/// The day selected in the Calendar tab; null until one is picked (= today).
+/// Set from elsewhere to show that day after a save (UI-26 rule 5).
 final calendarFocusDayProvider = StateProvider<DateTime?>((ref) => null);
 
 /// Inclusive local (Asia/Baku) calendar-day range requested from the API.
@@ -90,25 +94,50 @@ class AppointmentsNotifier
     state = await AsyncValue.guard(() => _repo.list(arg.from, arg.to));
   }
 
-  /// `POST /status`. On success replaces the item in place; on
-  /// `409 INVALID_STATUS_TRANSITION` the caller shows `error_generic` and we
-  /// reload the range (business rule 3). Returns true on success.
-  Future<bool> changeStatus(String id, AppointmentStatus status) async {
+  /// `POST /status`. On success replaces the item in place and returns null;
+  /// otherwise reloads the range (business rule 3) and returns the error for
+  /// the caller to show. `INVALID_STATUS_TRANSITION` means another device
+  /// changed the appointment, so every screen reloads.
+  Future<ApiError?> changeStatus(String id, AppointmentStatus status) async {
     try {
-      final updated = await _repo.changeStatus(id, status);
-      final current = state.valueOrNull;
-      // A range that is not loaded must not become an empty one.
-      if (current != null) {
-        state = AsyncData([
-          for (final a in current)
-            if (a.id == id) updated else a,
-        ]);
-      }
-      invalidateAppointmentData(ref.invalidate);
-      return true;
-    } catch (_) {
+      _apply(await _repo.changeStatus(id, status));
+      return null;
+    } catch (error) {
+      final e = error is ApiError ? error : const ApiError(ApiError.unknown);
       await refresh();
-      return false;
+      if (e.code == 'INVALID_STATUS_TRANSITION') {
+        invalidateAppointmentData(ref.invalidate);
+      }
+      return e;
     }
+  }
+
+  /// The price sheet (FB-13a): `POST /status` to completed, or `PATCH` with
+  /// only the price. Throws `ApiError`: the sheet shows it itself. The range
+  /// reloads after any failure: the server may have saved and the answer got
+  /// lost. Not awaited, so the error shows at once.
+  Future<void> savePrice(String id,
+      {required bool complete, String? priceAmount}) async {
+    try {
+      _apply(complete
+          ? await _repo.changeStatus(id, AppointmentStatus.completed,
+              priceAmount: priceAmount)
+          : await _repo.update(id, {'priceAmount': priceAmount}));
+    } catch (_) {
+      unawaited(refresh());
+      rethrow;
+    }
+  }
+
+  void _apply(Appointment updated) {
+    final current = state.valueOrNull;
+    // A range that is not loaded must not become an empty one.
+    if (current != null) {
+      state = AsyncData([
+        for (final a in current)
+          if (a.id == updated.id) updated else a,
+      ]);
+    }
+    invalidateAppointmentData(ref.invalidate);
   }
 }

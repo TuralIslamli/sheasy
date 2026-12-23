@@ -55,7 +55,7 @@ class MonthGrid extends StatelessWidget {
               final weekday = col + 1;
               return Expanded(
                 child: DayCell(
-                  dayNumber: dayNumber,
+                  day: day,
                   isSelected: day == selectedDay,
                   isToday: day == today,
                   isWeekend: weekday >= 6,

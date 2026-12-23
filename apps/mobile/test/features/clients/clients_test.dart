@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart' show DioException, RequestOptions;
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -13,6 +14,9 @@ import 'package:sheasy/core/storage/secure_cache.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
 import 'package:sheasy/features/clients/domain/clients_providers.dart';
 import 'package:sheasy/features/clients/presentation/client_detail_screen.dart';
+import 'package:sheasy/features/clients/presentation/client_edit_sheet.dart';
+import 'package:sheasy/features/home/presentation/home_screen.dart';
+import 'package:sheasy/core/api/api_models.dart' show Client;
 import 'package:sheasy/features/clients/presentation/clients_screen.dart';
 
 import '../../core/api/fake_backend.dart';
@@ -62,6 +66,11 @@ class ClientsApi {
   final String? takenPhone;
   bool fail;
 
+  /// «Tarixçə» does not load: `500`, or no network when [historyOffline].
+  bool historyFail = false;
+  (int, Object) historyError = (500, err('INTERNAL'));
+  bool historyOffline = false;
+
   /// Answer for every PATCH instead of the in-memory update.
   final (int, Object)? patchReply;
 
@@ -93,6 +102,10 @@ class ClientsApi {
     if (segs.length >= 3 && segs[1] == 'clients') {
       final c = clients.firstWhere((x) => x['id'] == segs[2]);
       if (o.method == 'GET' && segs.length == 4) {
+        if (historyOffline) {
+          throw DioException.connectionError(requestOptions: o, reason: 'offline');
+        }
+        if (historyFail) return historyError;
         return (200, {'items': history, 'page': 0, 'size': 100, 'totalItems': history.length});
       }
       if (o.method == 'GET') return (200, c);
@@ -125,12 +138,13 @@ Future<void> pumpDetail(WidgetTester tester, ClientsApi api,
     {List<Uri>? launched,
     Future<bool> Function(Uri)? launch,
     String id = 'c1',
+    Size size = const Size(390, 1200),
     bool dark = true}) async {
   await pumpAuth(
     tester,
     api.fake,
     dark: dark,
-    size: const Size(390, 1200),
+    size: size,
     home: ClientDetailScreen(clientId: id),
     overrides: [
       secureCacheProvider.overrideWithValue(_NoCache()),
@@ -249,6 +263,61 @@ void main() {
     await drain(tester);
   });
 
+  for (final offline in [false, true]) {
+    testWidgets('TECH-84 E-1, E-2: history fails (offline: $offline) → message, retry',
+        (tester) async {
+      final api = ClientsApi([leyla], history: [
+        appt(id: 'h1', startsAt: '2026-12-01T08:00:00Z', endsAt: '2026-12-01T08:30:00Z',
+            clientName: 'Leyla Məmmədova', serviceName: 'Pedikür'),
+      ])
+        ..historyFail = !offline
+        ..historyOffline = offline;
+      await pumpDetail(tester, api);
+      final l = lookupAppLocalizations(const Locale('az'));
+      expect(find.text(l.client_history), findsOneWidget);
+      expect(find.text(offline ? l.err_network : l.error_generic), findsOneWidget);
+      api
+        ..historyFail = false
+        ..historyOffline = false;
+      await tapText(tester, l.retry);
+      expect(find.textContaining('Pedikür'), findsOneWidget);
+      expect(find.text(l.retry), findsNothing);
+      await drain(tester);
+    });
+  }
+
+  testWidgets('TECH-84 E-1: a known error has its own text, as in the list',
+      (tester) async {
+    final api = ClientsApi([leyla])..historyFail = true;
+    api.historyError = (429, err('RATE_LIMITED'));
+    await pumpDetail(tester, api);
+    expect(find.text('Çox sayda sorğu. Sonra yenidən cəhd edin'), findsOneWidget);
+    await drain(tester);
+  });
+
+  testWidgets('TECH-84 E-1: the error fits 320×568 with text ×2', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 2;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    final semantics = tester.ensureSemantics();
+    await pumpDetail(tester, ClientsApi([leyla])..historyFail = true,
+        size: const Size(320, 568));
+    final l = lookupAppLocalizations(const Locale('az'));
+    await tester.ensureVisible(find.text(l.retry));
+    await settle(tester, 4);
+    expect(tester.takeException(), isNull);
+    expect(find.bySemanticsLabel(l.error_generic), findsOneWidget);
+    expect(tester.getSemantics(find.text(l.retry)),
+        containsSemantics(label: l.retry, isButton: true, hasTapAction: true));
+    semantics.dispose();
+    await drain(tester);
+  });
+
+  testWidgets('TECH-84 E-3: empty history → no section', (tester) async {
+    await pumpDetail(tester, ClientsApi([leyla]));
+    expect(find.text('Tarixçə'), findsNothing);
+    await drain(tester);
+  });
+
   testWidgets('detail: stats, notes as plain text, history newest first',
       (tester) async {
     final h = [
@@ -286,6 +355,45 @@ void main() {
     expect(find.text('Zəng et'), findsNothing);
     await tapText(tester, 'Nömrə əlavə et');
     expect(find.text('Müştərini redaktə et'), findsOneWidget);
+    await drain(tester);
+  });
+
+  testWidgets('TECH-80: after an edit the appointments are requested again; '
+      'Home and the appointment sheet show the new name and phone',
+      (tester) async {
+    final a = appt(
+        id: 'a1',
+        startsAt: '2026-06-05T10:00:00Z',
+        endsAt: '2026-06-05T11:00:00Z',
+        clientName: 'Aysel',
+        phone: '+994559876543');
+    (a['client']! as Map)['id'] = 'c1';
+    final api = ClientsApi([client('c1', 'Aysel')], history: [a]);
+    await pumpAuth(tester, api.fake,
+        size: const Size(390, 1200),
+        home: Scaffold(body: HomeScreen(clock: DateTime.utc(2026, 6, 5, 9))),
+        overrides: [secureCacheProvider.overrideWithValue(_NoCache())]);
+    expect(find.text('Aysel'), findsOneWidget);
+    final before = api.gets('/v1/appointments').length;
+
+    unawaited(showClientEditSheet(tester.element(find.byType(HomeScreen)),
+        Client.fromJson(client('c1', 'Aysel'))));
+    await settle(tester, 6);
+    await tester.enterText(find.byType(TextField).at(0), 'Aysel Hüseynova');
+    await tester.enterText(find.byType(TextField).at(1), '50 222-14-09');
+    await settle(tester, 2);
+    // What the server now answers for the appointment.
+    a['client'] = {
+      'id': 'c1',
+      'name': 'Aysel Hüseynova',
+      'phoneNumber': '+994502221409',
+    };
+    await tapText(tester, 'Saxla');
+
+    expect(api.gets('/v1/appointments').length, greaterThan(before));
+    expect(find.text('Aysel Hüseynova'), findsOneWidget);
+    await tapText(tester, 'Aysel Hüseynova');
+    expect(find.textContaining('+994502221409'), findsOneWidget);
     await drain(tester);
   });
 

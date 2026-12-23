@@ -17,6 +17,7 @@ Future<bool> showSlugEditSheet(
     BuildContext context, {required String currentSlug}) async {
   final result = await showModalBottomSheet<bool>(
     context: context,
+    barrierLabel: AppLocalizations.of(context).close,
     isScrollControlled: true,
     backgroundColor: Colors.transparent,
     // A drag closes a sheet past PopScope; ✕, the barrier and Back ask first.
@@ -118,7 +119,9 @@ class _SlugEditSheetState extends ConsumerState<_SlugEditSheet> {
                 ]),
               ),
             ),
-            Padding(
+            // Scrolls: with the keyboard up it is taller than a small screen.
+            Flexible(
+              child: SingleChildScrollView(
               padding: const EdgeInsets.symmetric(horizontal: AppSpace.s5),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -128,6 +131,10 @@ class _SlugEditSheetState extends ConsumerState<_SlugEditSheet> {
                     controller: _ctrl,
                     label: 'sheasy.az/',
                     hint: 'your-slug',
+                    // At the limit the status line below says the same in red.
+                    help: slugState.status == SlugCheckStatus.limitReached
+                        ? null
+                        : l10n.err_slug_limit,
                     onChanged: (v) {
                       // spec rule 2: lowercase, strip disallowed chars
                       final clean = v.toLowerCase().replaceAll(
@@ -177,6 +184,7 @@ class _SlugEditSheetState extends ConsumerState<_SlugEditSheet> {
                     busy: slugState.saving,
                   ),
                 ],
+              ),
               ),
             ),
           ],

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
@@ -14,6 +15,7 @@ import 'package:sheasy/features/calendar/presentation/widgets/appointment_status
 import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/contact_actions.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/online_badge.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/price_sheet.dart';
 import 'package:sheasy/features/services/domain/service_format.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
@@ -28,6 +30,7 @@ Future<void> showAppointmentDetail(
 }) {
   return showModalBottomSheet<void>(
     context: context,
+    barrierLabel: AppLocalizations.of(context).close,
     isScrollControlled: true,
     backgroundColor: context.surface,
     shape: const RoundedRectangleBorder(
@@ -66,8 +69,9 @@ class _AppointmentDetailSheetState
   bool _busy = false;
   bool _showCancelHint = false;
 
-  /// The last action failed; shown in the sheet, a SnackBar is drawn under it.
-  bool _failed = false;
+  /// Why the last action failed; shown in the sheet, a SnackBar is drawn
+  /// under it.
+  String? _error;
 
   Appointment? _current(List<Appointment>? list) {
     if (list == null) return widget.appointment;
@@ -82,31 +86,63 @@ class _AppointmentDetailSheetState
     if (_busy) return false;
     setState(() {
       _busy = true;
-      _failed = false;
+      _error = null;
     });
     final l10n = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
-    final ok = await ref
+    final e = await ref
         .read(appointmentsProvider(widget.range).notifier)
         .changeStatus(widget.appointment.id, status);
-    if (!mounted) return ok;
+    if (mounted) _settle(e, l10n, messenger);
+    return e == null;
+  }
+
+  void _settle(
+      ApiError? e, AppLocalizations l10n, ScaffoldMessengerState messenger) {
+    final text = e == null ? null : apiErrorText(l10n, e.messageKey);
     setState(() {
       _busy = false;
-      _failed = !ok;
+      _error = text;
     });
     // The reload dropped the appointment: the sheet closes, so the page shows it.
-    if (!ok &&
+    if (text != null &&
         _current(ref.read(appointmentsProvider(widget.range)).valueOrNull) ==
             null) {
-      messenger.showSnackBar(SnackBar(content: Text(l10n.error_generic)));
+      messenger.showSnackBar(SnackBar(content: Text(text)));
     }
-    return ok;
+  }
+
+  /// The price sheet is open: two taps in one frame open one.
+  bool _pricing = false;
+
+  /// «Tamamlandı» asks for the price first; a completed appointment's price row
+  /// corrects it (FB-13a, D-212, D-213).
+  Future<void> _openPrice(Appointment a, {required bool complete}) async {
+    if (_busy || _pricing) return;
+    _pricing = true;
+    setState(() => _error = null);
+    final l10n = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final conflict = await showPriceSheet(context,
+        appointment: a, range: widget.range, complete: complete);
+    _pricing = false;
+    if (!mounted || conflict == null) return;
+    setState(() => _busy = true);
+    // Changed on another device: reload, then say why.
+    invalidateAppointmentData(ref.invalidate);
+    try {
+      await ref.read(appointmentsProvider(widget.range).future);
+    } catch (_) {
+      // The error below is shown anyway.
+    }
+    if (mounted) _settle(conflict, l10n, messenger);
   }
 
   Future<void> _confirmCancel(Appointment a) async {
     final l10n = AppLocalizations.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
+      barrierLabel: AppLocalizations.of(context).close,
       builder: (_) => ConfirmDialog(
         title: l10n.appt_cancel_confirm,
         body: l10n.appt_cancel_body,
@@ -126,11 +162,14 @@ class _AppointmentDetailSheetState
 
     final list = ref.watch(appointmentsProvider(widget.range)).valueOrNull;
     final a = _current(list);
-    // If the appointment vanished (e.g. reload after a conflict), close.
+    // If the appointment vanished (e.g. reload after a conflict), close. Not
+    // while a form is on top: maybePop would close that one instead.
     if (a == null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) Navigator.of(context).maybePop();
-      });
+      if (ModalRoute.isCurrentOf(context) != false) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) Navigator.of(context).maybePop();
+        });
+      }
       return const SizedBox.shrink();
     }
 
@@ -165,7 +204,9 @@ class _AppointmentDetailSheetState
                   appointment: a,
                   layout: ContactActionsLayout.row,
                   onResult: (ok) {
-                    if (mounted) setState(() => _failed = !ok);
+                    if (mounted) {
+                      setState(() => _error = ok ? null : l10n.error_generic);
+                    }
                   },
                 ),
               ],
@@ -187,7 +228,18 @@ class _AppointmentDetailSheetState
                 label: l10n.appt_row_duration,
                 value: formatDuration(l10n, a.durationMinutes),
               ),
-              _Row(label: l10n.appt_row_price, value: formatMoney(a.priceAmount)),
+              if (a.status == AppointmentStatus.completed)
+                _EditRow(
+                  label: l10n.appt_row_price,
+                  value: formatMoney(a.priceAmount),
+                  action: l10n.appt_change_price,
+                  onTap:
+                      _busy ? null : () => _openPrice(a, complete: false),
+                )
+              else
+                _Row(
+                    label: l10n.appt_row_price,
+                    value: formatMoney(a.priceAmount)),
               if (a.notes != null && a.notes!.isNotEmpty)
                 _Row(label: l10n.appt_row_note, value: a.notes!),
               if (_showCancelHint && a.isOnline) ...[
@@ -199,7 +251,7 @@ class _AppointmentDetailSheetState
                 appointment: a,
                 now: now,
                 busy: _busy,
-                onComplete: () => _change(AppointmentStatus.completed),
+                onComplete: () => _openPrice(a, complete: true),
                 onNoShow: () => _change(AppointmentStatus.noShow),
                 onBackToScheduled: () => _change(AppointmentStatus.scheduled),
                 onCancel: () => _confirmCancel(a),
@@ -209,7 +261,7 @@ class _AppointmentDetailSheetState
         ),
         ),
         // Outside the scroll view: visible at any scroll position.
-        if (_failed) FieldError(l10n.error_generic),
+        if (_error != null) FieldError(_error!),
         ]),
       ),
     );
@@ -298,7 +350,10 @@ class _Pills extends StatelessWidget {
 class _Row extends StatelessWidget {
   final String label;
   final String value;
-  const _Row({required this.label, required this.value});
+
+  /// After the value, e.g. the pencil of an editable row.
+  final Widget? trailing;
+  const _Row({required this.label, required this.value, this.trailing});
 
   @override
   Widget build(BuildContext context) {
@@ -323,7 +378,48 @@ class _Row extends StatelessWidget {
                   AppTextStyles.labelLg().copyWith(color: context.textPrimary),
             ),
           ),
+          if (trailing != null) ...[
+            const SizedBox(width: AppSpace.s2),
+            trailing!,
+          ],
         ],
+      ),
+    );
+  }
+}
+
+/// A [_Row] that is one button as a whole, with a pencil. null [onTap]: busy.
+class _EditRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final String action;
+  final VoidCallback? onTap;
+  const _EditRow({
+    required this.label,
+    required this.value,
+    required this.action,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      enabled: onTap != null,
+      excludeSemantics: true,
+      label: '$label: $value. $action',
+      onTap: onTap,
+      child: InkWell(
+        onTap: onTap,
+        child: _Row(
+          label: label,
+          value: value,
+          trailing: Opacity(
+            opacity: onTap == null ? 0.6 : 1,
+            child: Icon(LucideIcons.pencil,
+                size: AppSize.iconSm, color: context.tokens.textAccent),
+          ),
+        ),
       ),
     );
   }
