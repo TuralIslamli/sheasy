@@ -28,6 +28,14 @@ void main() {
     expect(check('PUT', '/v1/services'), ['PUT /v1/services is not in the spec']);
   });
 
+  test('nested path is not its parent; a parameter is one segment', () {
+    expect(check('GET', '/v1/clients/c1/appointments', query: {'page': 0}), isEmpty);
+    expect(check('GET', '/v1/clients/c1', query: {'page': 0}),
+        ['GET /v1/clients/c1: query parameter «page» is not in the spec']);
+    expect(check('GET', '/v1/clients/c1/nope'), hasLength(1));
+    expect(check('GET', '/v1/clients/'), hasLength(1));
+  });
+
   test('query: unknown and missing required (SLUG-01)', () {
     expect(check('GET', slug, query: {'value': 'a-b'}), [
       'GET $slug: query parameter «value» is not in the spec',
@@ -40,7 +48,12 @@ void main() {
         ['POST /v1/services: body field «price» is not in the spec']);
     expect(check('POST', '/v1/services', body: {...service}..remove('name')),
         ['POST /v1/services: required body field «name» is missing']);
-    expect(check('POST', '/v1/services'), hasLength(3));
+    expect(check('POST', '/v1/services'), ['POST /v1/services: the body is missing']);
+    // No required fields in the spec, but the body itself is.
+    expect(check('PATCH', '/v1/me/profile'),
+        ['PATCH /v1/me/profile: the body is missing']);
+    expect(check('POST', '/v1/services', body: 'name=Masaj'),
+        ['POST /v1/services: the body is not a JSON object']);
     expect(check('POST', '/v1/auth/logout-all', body: {'a': 1}),
         ['POST /v1/auth/logout-all: a body is sent, the spec has none']);
   });

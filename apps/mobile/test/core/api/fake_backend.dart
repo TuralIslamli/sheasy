@@ -30,10 +30,18 @@ class FakeBackend implements HttpClientAdapter {
   Future<ResponseBody> fetch(RequestOptions options,
       Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
     requests.add(options);
-    final problems = checkContract ? contractProblems(options) : const <String>[];
-    if (problems.isNotEmpty) {
-      // Not thrown here: the app would catch it as a failed request.
-      addTearDown(() => fail('OpenAPI contract:\n${problems.join('\n')}'));
+    if (checkContract) {
+      // Not thrown here: the app would catch it as a failed request. The same
+      // for a spec that is missing or cannot be read.
+      List<String> problems;
+      try {
+        problems = contractProblems(options);
+      } catch (e) {
+        problems = ['${options.method} ${options.uri.path}: the check failed: $e'];
+      }
+      if (problems.isNotEmpty) {
+        addTearDown(() => fail('OpenAPI contract:\n${problems.join('\n')}'));
+      }
     }
     final held = options.method == 'GET' ? null : await write?.future;
     final (status, body) = held ?? await handler(options);

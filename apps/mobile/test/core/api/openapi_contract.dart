@@ -32,7 +32,10 @@ List<String> contractProblems(RequestOptions o) {
   final request = op['requestBody'] as Map?;
   if (request == null) {
     if (data != null) problems.add('a body is sent, the spec has none');
-  } else if (data != null && data is! Map) {
+  } else if (data == null) {
+    // Not left to the required fields: a PATCH has none.
+    if (_resolve(request)['required'] == true) problems.add('the body is missing');
+  } else if (data is! Map) {
     problems.add('the body is not a JSON object');
   } else {
     final content = _resolve(request)['content'] as Map;
