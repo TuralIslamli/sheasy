@@ -77,6 +77,7 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
 
   Future<void> refresh() => _load();
 
+  /// Throws on any failure so that the screen can say it was not saved.
   Future<void> updateBookingSettings({
     bool? bookingEnabled,
     int? bufferMinutes,
@@ -85,10 +86,13 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
     try {
       final me = await _repo.updateBookingSettings(
           bookingEnabled: bookingEnabled, bufferMinutes: bufferMinutes);
+      if (!mounted) return;
       state = state.copyWith(isLoading: false, me: me);
       onSettingsSaved();
-    } on ApiError catch (e) {
-      state = state.copyWith(isLoading: false, errorCode: e.code);
+    } catch (_) {
+      // The answer may be lost after the save: ask what the server holds.
+      if (mounted) unawaited(_load());
+      rethrow;
     }
   }
 

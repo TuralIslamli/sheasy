@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
@@ -118,15 +119,14 @@ class _Body extends ConsumerWidget {
             _SwitchRow(
               label: l10n.ob_booking_enabled,
               value: profile.bookingEnabled,
-              onChanged: (v) => notifier.updateBookingSettings(bookingEnabled: v),
+              onChanged: (v) => _save(context, ref, bookingEnabled: v),
             ),
             const SizedBox(height: AppSpace.s5),
 
             // Buffer picker
             BufferPicker(
               value: profile.bufferMinutes,
-              onChanged: (v) =>
-                  notifier.updateBookingSettings(bufferMinutes: v),
+              onChanged: (v) => _save(context, ref, bufferMinutes: v),
             ),
             const SizedBox(height: AppSpace.s5),
 
@@ -150,6 +150,22 @@ class _Body extends ConsumerWidget {
         ],
       ),
     );
+  }
+
+  Future<void> _save(BuildContext context, WidgetRef ref,
+      {bool? bookingEnabled, int? bufferMinutes}) async {
+    final l = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      await ref.read(profileNotifierProvider.notifier).updateBookingSettings(
+          bookingEnabled: bookingEnabled, bufferMinutes: bufferMinutes);
+    } catch (e) {
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+            content: Text(
+                e is ApiError ? apiErrorText(l, e.messageKey) : l.error_generic)));
+    }
   }
 
   // TODO(UI-29): replace with real permission check (permission_handler).
@@ -221,9 +237,7 @@ class _Body extends ConsumerWidget {
         _navigateToSchedule(context);
       case 'booking_disabled':
         // scroll to the switch — for now toggle it
-        ref
-            .read(profileNotifierProvider.notifier)
-            .updateBookingSettings(bookingEnabled: true);
+        _save(context, ref, bookingEnabled: true);
     }
   }
 }
