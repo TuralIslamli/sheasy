@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sheasy/core/api/api_error.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/widgets/delete_dialog.dart';
 import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.dart';
@@ -121,6 +122,9 @@ Future<bool> showSpecialDayEditor(
     return saved;
   }
   if (!context.mounted) return false;
-  showMessage(ScaffoldMessenger.of(context), done.toast);
+  // One date does not open a closed booking page (TECH-138).
+  final closed = done.toast == l.special_saved &&
+      ref.read(currentMeProvider)?.bookingReadiness.ready != true;
+  showMessage(ScaffoldMessenger.of(context), closed ? l.saved : done.toast);
   return saved;
 }
