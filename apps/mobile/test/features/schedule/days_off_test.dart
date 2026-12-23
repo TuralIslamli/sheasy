@@ -37,12 +37,12 @@ void main() {
     testWidgets('M-19: $action throws not an ApiError → error_generic, not locked',
         (tester) async {
       await pumpSchedule(
-          tester, ScheduleApi(daysOff: [dayOff('d2', '2026-12-31', '2026-12-31')]),
+          tester, ScheduleApi(daysOff: [dayOff('d2', '2026-12-30', '2026-12-31')]),
           overrides: [
             daysOffRepositoryProvider
                 .overrideWith((ref) => _BrokenRepo(ref.watch(apiClientProvider))),
           ]);
-      action == 'create' ? await openAdd(tester) : await tapText(tester, '31 dekabr');
+      action == 'create' ? await openAdd(tester) : await tapText(tester, '30 – 31 dekabr');
       if (action == 'delete') {
         await tapText(tester, 'Sil');
         await tester.tap(
@@ -69,8 +69,8 @@ void main() {
   group('list', () {
     testWidgets('empty: text and hint, add button', (tester) async {
       await pumpSchedule(tester, ScheduleApi());
-      expect(find.text('İstirahət günləri'), findsOneWidget);
-      expect(find.text('Hələ istirahət günü yoxdur'), findsOneWidget);
+      expect(find.text('Xüsusi günlər'), findsOneWidget);
+      expect(find.text('Hələ xüsusi gün yoxdur'), findsOneWidget);
       expect(find.textContaining('online qeyd bağlı olacaq'), findsOneWidget);
       expect(find.text('İstirahət günü əlavə et'), findsOneWidget);
       await drain(tester);
@@ -86,9 +86,10 @@ void main() {
           ]));
       expect(find.byType(DayOffListItem), findsNWidgets(3));
       expect(find.text('20 noyabr – 10 dekabr'), findsOneWidget);
-      expect(find.text('Məzuniyyət'), findsOneWidget);
+      expect(find.text('Məzuniyyət · bütün gün bağlı'), findsOneWidget);
+      expect(find.text('Bütün gün bağlı'), findsOneWidget);
       expect(find.text('31 dekabr'), findsOneWidget);
-      expect(find.text('10 yanvar – 12 yanvar'), findsOneWidget);
+      expect(find.text('10 – 12 yanvar'), findsOneWidget);
       // Only the range that started before today is «Davam edir».
       expect(find.text('Davam edir'), findsOneWidget);
       await drain(tester);
@@ -97,12 +98,12 @@ void main() {
     testWidgets('loading: skeleton until the list arrives', (tester) async {
       final gate = Completer<(int, Object)>();
       await pumpSchedule(tester, ScheduleApi()..daysOffGate = gate);
-      expect(find.text('Hələ istirahət günü yoxdur'), findsNothing);
+      expect(find.text('Hələ xüsusi gün yoxdur'), findsNothing);
       expect(find.byType(DayOffListItem), findsNothing);
       expect(find.text('İstirahət günü əlavə et'), findsNothing);
       gate.complete((200, {'items': <Object>[]}));
       await settle(tester);
-      expect(find.text('Hələ istirahət günü yoxdur'), findsOneWidget);
+      expect(find.text('Hələ xüsusi gün yoxdur'), findsOneWidget);
       await drain(tester);
     });
 
@@ -115,7 +116,7 @@ void main() {
       await tester.tap(find.text('Yenidən cəhd et'));
       await settle(tester);
       expect(api.requests('GET', '/v1/me/days-off'), hasLength(2));
-      expect(find.text('Hələ istirahət günü yoxdur'), findsOneWidget);
+      expect(find.text('Hələ xüsusi gün yoxdur'), findsOneWidget);
       await drain(tester);
     });
 
@@ -135,7 +136,7 @@ void main() {
             tester,
             ScheduleApi(daysOff: [
               dayOff('d1', '2026-12-01', '2026-12-10'),
-              dayOff('d2', '2026-12-31', '2026-12-31'),
+              dayOff('d2', '2026-12-30', '2026-12-31'),
             ]),
             dark: dark);
         Future<void> close() async {
@@ -143,10 +144,10 @@ void main() {
           await settle(tester, 6);
         }
 
-        await tapText(tester, '31 dekabr');
+        await tapText(tester, '30 – 31 dekabr');
         expectToday(tester, gridDay(6), dark: dark);
         await close();
-        await tapText(tester, '1 dekabr – 10 dekabr');
+        await tapText(tester, '1 – 10 dekabr');
         expectToday(tester, gridDay(6), dark: dark, inStrip: true);
         await close();
         // A new day off starts today.
@@ -177,7 +178,7 @@ void main() {
         'label': 'Məzuniyyət',
       });
       expect(find.text('20 dekabr – 5 yanvar'), findsOneWidget);
-      expect(find.text('Məzuniyyət'), findsOneWidget);
+      expect(find.text('Məzuniyyət · bütün gün bağlı'), findsOneWidget);
       await drain(tester);
     });
 
@@ -307,9 +308,9 @@ void main() {
     });
 
     testWidgets('edit label only → PATCH label, no conflicts check', (tester) async {
-      final api = ScheduleApi(daysOff: [dayOff('d2', '2026-12-31', '2026-12-31')]);
+      final api = ScheduleApi(daysOff: [dayOff('d2', '2026-12-30', '2026-12-31')]);
       await pumpSchedule(tester, api);
-      await tapText(tester, '31 dekabr');
+      await tapText(tester, '30 – 31 dekabr');
       await tester.enterText(find.byType(TextField), 'Yeni il');
       await tapText(tester, 'Saxla');
       expect(api.lastBody('PATCH'), {'label': 'Yeni il'});
@@ -318,25 +319,25 @@ void main() {
     });
 
     testWidgets('delete: confirm, DELETE, no conflicts check', (tester) async {
-      final api = ScheduleApi(daysOff: [dayOff('d2', '2026-12-31', '2026-12-31')]);
+      final api = ScheduleApi(daysOff: [dayOff('d2', '2026-12-30', '2026-12-31')]);
       await pumpSchedule(tester, api);
-      await tapText(tester, '31 dekabr');
+      await tapText(tester, '30 – 31 dekabr');
       await tapText(tester, 'Sil');
       expect(find.text('İstirahət günü silinsin?'), findsOneWidget);
-      expect(find.textContaining('31 dekabr yenidən iş günü olacaq'), findsOneWidget);
+      expect(find.textContaining('30 – 31 dekabr yenidən iş günü olacaq'), findsOneWidget);
       await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.text('Sil')));
       await settle(tester, 10);
 
       expect(api.requests('DELETE', '/v1/me/days-off/d2'), hasLength(1));
       expect(api.rangedConflictChecks, isEmpty);
-      expect(find.text('Hələ istirahət günü yoxdur'), findsOneWidget);
+      expect(find.text('Hələ xüsusi gün yoxdur'), findsOneWidget);
       await drain(tester);
     });
 
     testWidgets('delete: «Geri» in the dialog keeps the day off', (tester) async {
-      final api = ScheduleApi(daysOff: [dayOff('d2', '2026-12-31', '2026-12-31')]);
+      final api = ScheduleApi(daysOff: [dayOff('d2', '2026-12-30', '2026-12-31')]);
       await pumpSchedule(tester, api);
-      await tapText(tester, '31 dekabr');
+      await tapText(tester, '30 – 31 dekabr');
       await tapText(tester, 'Sil');
       expectConfirmDialog(tester);
       await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.text('Geri')));
@@ -347,10 +348,10 @@ void main() {
 
     testWidgets('404 on edit → list refreshed, error_generic, sheet closed',
         (tester) async {
-      final api = ScheduleApi(daysOff: [dayOff('d2', '2026-12-31', '2026-12-31')])
+      final api = ScheduleApi(daysOff: [dayOff('d2', '2026-12-30', '2026-12-31')])
         ..patchError = (404, err('NOT_FOUND'));
       await pumpSchedule(tester, api);
-      await tapText(tester, '31 dekabr');
+      await tapText(tester, '30 – 31 dekabr');
       await tester.enterText(find.byType(TextField), 'Yeni il');
       await tapText(tester, 'Saxla');
       expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsOneWidget); // snack bar

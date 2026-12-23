@@ -21,6 +21,9 @@ class CalendarCard extends StatelessWidget {
   /// Dates inside a day off (UI-31); null = none.
   final bool Function(DateTime day)? isDayOff;
 
+  /// Dates with special hours (FB-10); null = none.
+  final bool Function(DateTime day)? isSpecial;
+
   /// Dates that could not be loaded; null = none.
   final bool Function(DateTime day)? isFailed;
   final ValueChanged<DateTime> onSelectDay;
@@ -40,6 +43,7 @@ class CalendarCard extends StatelessWidget {
     required this.onPrevMonth,
     required this.onNextMonth,
     this.isDayOff,
+    this.isSpecial,
     this.isFailed,
   });
 
@@ -89,6 +93,7 @@ class CalendarCard extends StatelessWidget {
               dotCounts: dotCounts,
               onSelect: onSelectDay,
               isDayOff: isDayOff,
+              isSpecial: isSpecial,
               isFailed: isFailed,
             ),
             secondChild: Column(children: [
@@ -99,6 +104,7 @@ class CalendarCard extends StatelessWidget {
                 dotCounts: dotCounts,
                 onSelect: onSelectDay,
                 isDayOff: isDayOff,
+                isSpecial: isSpecial,
                 isFailed: isFailed,
               ),
               if (isDayOff != null) const _DayOffLegend(),

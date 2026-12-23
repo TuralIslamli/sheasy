@@ -243,7 +243,7 @@ void main() {
       await pumpSchedule(tester, api);
       expect(find.textContaining('qrafikdən kənardadır'), findsNothing);
       expect(find.text('Həftəlik iş saatları'), findsOneWidget);
-      expect(find.text('Hələ istirahət günü yoxdur'), findsOneWidget);
+      expect(find.text('Hələ xüsusi gün yoxdur'), findsOneWidget);
       await drain(tester);
     });
   });

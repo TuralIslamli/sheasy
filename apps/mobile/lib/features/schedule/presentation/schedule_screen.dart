@@ -18,7 +18,8 @@ import 'package:sheasy/features/schedule/presentation/working_day_row.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 /// Settings → «İş qrafiki» (UI-24, variant B, D-50).
-/// Conflicts banner, «Həftəlik iş saatları» and «İstirahət günləri» (UI-31).
+/// Conflicts banner, «Həftəlik iş saatları» and «Xüsusi günlər»
+/// (UI-31, FB-10).
 class ScheduleScreen extends ConsumerWidget {
   const ScheduleScreen({super.key});
 
@@ -37,6 +38,7 @@ class ScheduleScreen extends ConsumerWidget {
 
       if (failed(workingHoursProvider)) ref.invalidate(workingHoursProvider);
       if (failed(daysOffProvider)) ref.invalidate(daysOffProvider);
+      if (failed(specialDaysProvider)) ref.invalidate(specialDaysProvider);
       if (failed(scheduleConflictsProvider)) {
         ref.invalidate(scheduleConflictsProvider);
       }

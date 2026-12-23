@@ -8,13 +8,15 @@ import 'package:sheasy/core/widgets/state_message.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.dart';
 import 'package:sheasy/features/schedule/domain/days_off_models.dart';
 import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
+import 'package:sheasy/features/schedule/domain/special_days.dart';
 import 'package:sheasy/features/schedule/presentation/day_off_editor_sheet.dart';
 import 'package:sheasy/features/schedule/presentation/days_off_text.dart';
 import 'package:sheasy/features/schedule/presentation/schedule_conflicts_sheet.dart';
+import 'package:sheasy/features/schedule/presentation/special_day_editor.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
-/// «İstirahət günləri» on «İş qrafiki»: current and future ranges, sorted by
-/// start (UI-31).
+/// «Xüsusi günlər» on «İş qrafiki»: current and future days off (UI-31) and
+/// special days (FB-10) in one list, sorted by the first date.
 class DaysOffSection extends ConsumerWidget {
   const DaysOffSection({super.key});
 
@@ -29,13 +31,17 @@ class DaysOffSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final t = context.tokens;
-    final async = ref.watch(daysOffProvider);
+    final daysOff = ref.watch(daysOffProvider);
+    final special = ref.watch(specialDaysProvider);
+    // Both or nothing: half of the list would look complete.
+    final AsyncValue<Object> async =
+        daysOff.hasError || !daysOff.hasValue ? daysOff : special;
     final today = ref.watch(bakuTodayProvider);
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: AppSpace.s1),
-        child: Text(l.days_off_title,
+        child: Text(l.special_days_title,
             style: AppTextStyles.labelLg().copyWith(color: t.textPrimary)),
       ),
       const SizedBox(height: AppSpace.s3),
@@ -53,33 +59,48 @@ class DaysOffSection extends ConsumerWidget {
           action: SecondaryButton(
             label: l.retry,
             icon: LucideIcons.refreshCw,
-            onPressed: () => ref.invalidate(daysOffProvider),
+            onPressed: () => reloadDateExceptions(ref),
           ),
         ),
-        data: (items) => Column(children: [
-          if (items.isEmpty)
-            StateMessage(
-              icon: LucideIcons.calendar,
-              title: l.days_off_empty,
-              hint: l.days_off_empty_hint,
-            )
-          else
-            _Card(children: [
-              for (var i = 0; i < items.length; i++)
-                _DayOffRow(
-                  dayOff: items[i],
-                  today: today,
-                  last: i == items.length - 1,
-                  onTap: () => _edit(context, ref, items[i]),
-                ),
-            ]),
-          const SizedBox(height: AppSpace.s3),
-          SecondaryButton(
-            label: l.days_off_add,
-            icon: LucideIcons.plus,
-            onPressed: () => _edit(context, ref),
-          ),
-        ]),
+        data: (_) {
+          final items = <(DateTime, Object)>[
+            for (final d in daysOff.requireValue) (d.start, d),
+            for (final d in special.requireValue) (d.date, d),
+          ]..sort((a, b) => a.$1.compareTo(b.$1));
+          return Column(children: [
+            if (items.isEmpty)
+              StateMessage(
+                icon: LucideIcons.calendar,
+                title: l.special_days_empty,
+                hint: l.days_off_empty_hint,
+              )
+            else
+              _Card(children: [
+                for (var i = 0; i < items.length; i++)
+                  switch (items[i].$2) {
+                    final SpecialDay d => SpecialDayListItem(
+                        day: d,
+                        last: i == items.length - 1,
+                        onTap: () => showSpecialDayEditor(context, ref, d.date),
+                      ),
+                    final d => DayOffListItem(
+                        dayOff: d as DayOff,
+                        ongoing: d.isOngoing(today),
+                        last: i == items.length - 1,
+                        onTap: () => d.isSingle
+                            ? showSpecialDayEditor(context, ref, d.start)
+                            : _edit(context, ref, d),
+                      ),
+                  },
+              ]),
+            const SizedBox(height: AppSpace.s3),
+            SecondaryButton(
+              label: l.days_off_add,
+              icon: LucideIcons.plus,
+              onPressed: () => _edit(context, ref),
+            ),
+          ]);
+        },
       ),
     ]);
   }
@@ -105,7 +126,8 @@ class _Card extends StatelessWidget {
   }
 }
 
-/// One range: plate icon, «20 dekabr – 5 yanvar», label, «Davam edir».
+/// One day off: «31 dekabr» · «Bütün gün bağlı» or «20 dekabr – 5 yanvar» ·
+/// «Məzuniyyət · bütün gün bağlı», «Davam edir».
 class DayOffListItem extends StatelessWidget {
   const DayOffListItem({
     super.key,
@@ -124,76 +146,141 @@ class DayOffListItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final t = context.tokens;
-    final range = dayOffRangeText(CalendarLabels(l), dayOff.start, dayOff.end);
-    return InkWell(
+    return _ExceptionRow(
+      icon: LucideIcons.calendarX,
+      iconColor: t.textAccent,
+      plateColor: t.bgAccentSubtle,
+      title: dayOffRangeText(CalendarLabels(l), dayOff.start, dayOff.end),
+      subtitle: dayOff.label == null
+          ? l.special_list_closed
+          : '${dayOff.label} · ${l.special_list_closed.toLowerCase()}',
+      pill: ongoing ? l.days_off_ongoing : null,
+      last: last,
       onTap: onTap,
-      child: Container(
-        constraints: const BoxConstraints(minHeight: 56),
-        padding: const EdgeInsets.symmetric(
-            horizontal: AppSpace.s4, vertical: AppSpace.s2),
-        decoration: BoxDecoration(
-          border: last ? null : Border(bottom: BorderSide(color: t.borderDefault)),
-        ),
-        child: Row(children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration:
-                BoxDecoration(shape: BoxShape.circle, color: t.bgSurfaceRaised),
-            child: Icon(LucideIcons.calendar,
-                size: AppSize.iconMd, color: t.textSecondary),
-          ),
-          const SizedBox(width: AppSpace.s3),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(range,
-                  style: AppTextStyles.labelLg().copyWith(color: t.textPrimary)),
-              if (dayOff.label != null)
-                Text(dayOff.label!,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style:
-                        AppTextStyles.labelSm().copyWith(color: t.textSecondary)),
-            ]),
-          ),
-          if (ongoing)
-            Container(
-              padding:
-                  const EdgeInsets.symmetric(horizontal: AppSpace.s2, vertical: 2),
-              decoration: BoxDecoration(
-                color: t.statusWarningSubtle,
-                borderRadius: BorderRadius.circular(999),
-              ),
-              child: Text(l.days_off_ongoing,
-                  style:
-                      AppTextStyles.labelSm().copyWith(color: t.statusWarning)),
-            ),
-        ]),
-      ),
     );
   }
 }
 
-class _DayOffRow extends StatelessWidget {
-  const _DayOffRow({
-    required this.dayOff,
-    required this.today,
+/// One special day (FB-10): «24 dekabr, cümə axşamı» · «Xüsusi saatlar · …».
+class SpecialDayListItem extends StatelessWidget {
+  const SpecialDayListItem({
+    super.key,
+    required this.day,
+    this.last = false,
+    this.onTap,
+  });
+
+  final SpecialDay day;
+  final bool last;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final t = context.tokens;
+    return _ExceptionRow(
+      icon: LucideIcons.clock,
+      iconColor: t.statusWarning,
+      plateColor: t.statusWarningSubtle,
+      title: CalendarLabels(l).dayMonthWeekday(day.date),
+      subtitle: l.special_list_hours(
+          day.hours.start.toHHmm(), day.hours.end.toHHmm()),
+      last: last,
+      onTap: onTap,
+    );
+  }
+}
+
+class _ExceptionRow extends StatelessWidget {
+  const _ExceptionRow({
+    required this.icon,
+    required this.iconColor,
+    required this.plateColor,
+    required this.title,
+    required this.subtitle,
+    this.pill,
     required this.last,
     required this.onTap,
   });
 
-  final DayOff dayOff;
-  final DateTime today;
+  final IconData icon;
+  final Color iconColor;
+  final Color plateColor;
+  final String title;
+  final String subtitle;
+  final String? pill;
   final bool last;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
 
   @override
-  Widget build(BuildContext context) => DayOffListItem(
-        dayOff: dayOff,
-        ongoing: dayOff.isOngoing(today),
-        last: last,
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final t = context.tokens;
+    return Semantics(
+      button: true,
+      label: '${[title, subtitle, if (pill != null) pill].join(', ')}. ${l.a11y_edit_day}',
+      excludeSemantics: true,
+      onTap: onTap,
+      child: InkWell(
         onTap: onTap,
-      );
+        child: Container(
+          constraints: const BoxConstraints(minHeight: 56),
+          padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.s4, vertical: AppSpace.s3),
+          decoration: BoxDecoration(
+            border:
+                last ? null : Border(bottom: BorderSide(color: t.borderDefault)),
+          ),
+          child: Row(children: [
+            Container(
+              width: 40,
+              height: 40,
+              decoration: BoxDecoration(
+                color: plateColor,
+                borderRadius: BorderRadius.circular(AppRadius.md),
+              ),
+              child: Icon(icon, size: AppSize.iconMd, color: iconColor),
+            ),
+            const SizedBox(width: AppSpace.s3),
+            Expanded(
+              child:
+                  Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                // Wrap: the pill does not fit next to the dates in large text.
+                Wrap(
+                  spacing: AppSpace.s2,
+                  runSpacing: AppSpace.s1,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(title,
+                        style: AppTextStyles.labelLg()
+                            .copyWith(color: t.textPrimary)),
+                    if (pill != null)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: AppSpace.s2, vertical: 2),
+                        decoration: BoxDecoration(
+                          color: t.statusWarningSubtle,
+                          borderRadius: BorderRadius.circular(AppRadius.full),
+                        ),
+                        child: Text(pill!,
+                            style: AppTextStyles.labelSm()
+                                .copyWith(color: t.statusWarning)),
+                      ),
+                  ],
+                ),
+                Text(subtitle,
+                    style:
+                        AppTextStyles.caption().copyWith(color: t.textSecondary)),
+              ]),
+            ),
+            const SizedBox(width: AppSpace.s1),
+            Icon(LucideIcons.chevronRight,
+                size: AppSize.iconMd, color: t.textSecondary),
+          ]),
+        ),
+      ),
+    );
+  }
 }
 
 class _SkeletonRow extends StatelessWidget {

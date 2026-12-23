@@ -199,6 +199,19 @@ bool sameWeek(WeekState a, WeekState b) {
   return true;
 }
 
+List<WorkBreak> sortedBreaks(DayState d) =>
+    [...d.breaks]..sort((a, b) => a.start.value.compareTo(b.start.value));
+
+/// FB-10 rules 26–27: the same hours and breaks (in any order), or both closed.
+bool sameDay(DayState a, DayState b) {
+  if (!a.isWorking || !b.isWorking) return a.isWorking == b.isWorking;
+  final x = sortedBreaks(a), y = sortedBreaks(b);
+  return a.start == b.start &&
+      a.end == b.end &&
+      x.length == y.length &&
+      [for (var i = 0; i < x.length; i++) x[i] == y[i]].every((same) => same);
+}
+
 /// FB-04 rule 2: the break present on most working days (>= 2 days, or all
 /// working days when there are fewer); tie -> earliest start, then end.
 WorkBreak? commonBreak(WeekState week) {

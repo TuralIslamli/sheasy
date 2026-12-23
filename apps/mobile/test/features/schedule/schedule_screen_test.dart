@@ -41,6 +41,7 @@ FakeBackend _weekApi() {
       case 'GET /v1/me/schedule-conflicts':
         return (200, {'total': 0, 'items': <Object>[]});
       case 'GET /v1/me/days-off':
+      case 'GET /v1/me/special-days':
         return (200, {'items': <Object>[]});
       default:
         return (404, err('NOT_FOUND'));

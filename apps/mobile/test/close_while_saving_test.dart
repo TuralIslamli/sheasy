@@ -52,7 +52,8 @@ typedef _Open = Future<FakeBackend> Function(WidgetTester);
 Future<FakeBackend> _schedule(WidgetTester t, String row,
     {bool conflicts = false}) async {
   final api = ScheduleApi(
-      daysOff: [dayOff('d2', '2026-12-31', '2026-12-31')],
+      daysOff: [dayOff('d2', '2026-12-30', '2026-12-31')],
+      specialDays: [specialDay('2026-12-24')],
       conflicts: conflictsBody([if (conflicts) conflict('a1')]));
   await pumpSchedule(t, api);
   await t.ensureVisible(find.text(row));
@@ -66,6 +67,15 @@ final _forms = <String, (Finder, _Open)>{
     find.byType(DayEditorSheet),
     (t) async {
       final fake = await _schedule(t, 'Bazar ertəsi', conflicts: true);
+      await t.tap(find.byType(Switch));
+      await settle(t, 3);
+      return fake;
+    }
+  ),
+  'date': (
+    find.byType(DayEditorSheet),
+    (t) async {
+      final fake = await _schedule(t, '24 dekabr, cümə axşamı', conflicts: true);
       await t.tap(find.byType(Switch));
       await settle(t, 3);
       return fake;
@@ -196,7 +206,7 @@ void main() {
       expect(form, findsNothing);
       expect(find.text(_question), findsNothing);
       expect(find.textContaining('Xəta baş verdi'), findsNothing);
-      if (name == 'day') {
+      if (name == 'day' || name == 'date') {
         expect(find.text('Qrafikdən kənar qeydlər'), findsOneWidget);
       }
       await drain(t);
@@ -204,8 +214,8 @@ void main() {
 
     for (final (what, reply) in [
       ('500', (500, err('INTERNAL'))),
-      // Not an ApiError. The slug answer has no body to read.
-      if (!{'slug', 'day', 'common break'}.contains(name))
+      // Not an ApiError. The slug and date answers have no body to read.
+      if (!{'slug', 'day', 'date', 'common break'}.contains(name))
         ('a malformed answer', (200, <String, Object>{})),
     ]) {
       testWidgets('$name: $what → the error, Back asks again', (t) async {
@@ -314,7 +324,7 @@ void main() {
   ]) {
     testWidgets('day off, delete: $what → the list is asked for $gets more times',
         (t) async {
-      final api = ScheduleApi(daysOff: [dayOff('d2', '2026-12-31', '2026-12-31')])
+      final api = ScheduleApi(daysOff: [dayOff('d2', '2026-12-30', '2026-12-31')])
         ..deleteError = reply;
       await pumpSchedule(t, api, overrides: [
         if (reply == null)
@@ -322,7 +332,7 @@ void main() {
               .overrideWith((ref) => _BrokenDeleteRepo(ref.watch(apiClientProvider))),
       ]);
       final before = api.requests('GET', '/v1/me/days-off').length;
-      await tapText(t, '31 dekabr');
+      await tapText(t, '30 – 31 dekabr');
       await tapText(t, 'Sil');
       await t.tap(find.descendant(of: find.byType(Dialog), matching: find.text('Sil')));
       await settle(t);
@@ -334,7 +344,7 @@ void main() {
 
   testWidgets('day off, delete with nothing changed: Back does not close it',
       (t) async {
-    final fake = await _schedule(t, '31 dekabr');
+    final fake = await _schedule(t, '30 – 31 dekabr');
     final answer = fake.write = Completer();
     await tapText(t, 'Sil');
     await t.tap(find.descendant(of: find.byType(Dialog), matching: find.text('Sil')));
@@ -345,7 +355,7 @@ void main() {
     answer.complete(null);
     await settle(t, 12);
     expect(find.byType(DayOffEditorSheet), findsNothing);
-    expect(find.text('31 dekabr'), findsNothing);
+    expect(find.text('30 – 31 dekabr'), findsNothing);
     await drain(t);
   });
 }

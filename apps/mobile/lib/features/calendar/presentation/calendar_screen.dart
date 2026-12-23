@@ -16,10 +16,13 @@ import 'package:sheasy/features/calendar/presentation/widgets/appointment_card.d
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/calendar_card.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/calendar_empty_state.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/day_hours_row.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/day_summary.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/status_tabs.dart';
 import 'package:sheasy/features/schedule/domain/days_off_models.dart';
 import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
+import 'package:sheasy/features/schedule/domain/special_days.dart';
+import 'package:sheasy/features/schedule/domain/working_hours_providers.dart';
 import 'package:sheasy/features/services/domain/service_format.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
@@ -165,15 +168,28 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
       final p = appointmentsProvider(_range);
       if (ref.read(p).hasError) ref.invalidate(p);
       if (ref.read(daysOffProvider).hasError) ref.invalidate(daysOffProvider);
+      if (ref.read(specialDaysProvider).hasError) {
+        ref.invalidate(specialDaysProvider);
+      }
+      if (ref.read(workingHoursProvider).hasError) {
+        ref.invalidate(workingHoursProvider);
+      }
     });
     bool isDayOff(DateTime d) =>
         daysOff.any((o) => !d.isBefore(o.start) && !d.isAfter(o.end));
+    final special = {
+      for (final s in ref.watch(specialDaysProvider).valueOrNull ??
+          const <SpecialDay>[])
+        s.date,
+    };
+    final schedule = ref.watch(dateScheduleProvider(_selectedDay));
 
     return Container(
       color: context.screenBg,
       child: RefreshIndicator(
         onRefresh: () {
-          ref.invalidate(daysOffProvider);
+          reloadDateExceptions(ref);
+          ref.invalidate(workingHoursProvider);
           return ref.read(appointmentsProvider(range).notifier).refresh();
         },
         child: _CalendarBody(
@@ -194,6 +210,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
           onNextMonth: () => _shiftMonth(1),
           onFilterChanged: (f) => setState(() => _filter = f),
           isDayOff: isDayOff,
+          isSpecial: special.contains,
+          // FB-10 rule 35: the API does not tell past special days.
+          schedule: _selectedDay.isBefore(_today) ? null : schedule,
           isFailed: (d) => async.hasError && !isLoaded(d),
           onAdd: () => openAddAppointmentSheet(context, day: _selectedDay),
           onOpen: (a) => showAppointmentDetail(
@@ -232,6 +251,10 @@ class _CalendarBody extends StatelessWidget {
   final VoidCallback onAdd;
   final ValueChanged<Appointment> onOpen;
   final bool Function(DateTime day) isDayOff;
+  final bool Function(DateTime day) isSpecial;
+
+  /// Hours of [selectedDay]; null = no row.
+  final DateSchedule? schedule;
   final bool Function(DateTime day) isFailed;
 
   const _CalendarBody({
@@ -253,6 +276,8 @@ class _CalendarBody extends StatelessWidget {
     required this.onAdd,
     required this.onOpen,
     required this.isDayOff,
+    required this.isSpecial,
+    required this.schedule,
     required this.isFailed,
   });
 
@@ -260,6 +285,7 @@ class _CalendarBody extends StatelessWidget {
   Widget build(BuildContext context) {
     final all = this.all;
     final error = this.error;
+    final schedule = this.schedule;
     final dayAppointments = (all ?? const <Appointment>[])
         .where((a) => a.day == selectedDay && matchesFilter(a))
         .toList()
@@ -285,6 +311,7 @@ class _CalendarBody extends StatelessWidget {
           onPrevMonth: onPrevMonth,
           onNextMonth: onNextMonth,
           isDayOff: isDayOff,
+          isSpecial: isSpecial,
           isFailed: isFailed,
         ),
         const SizedBox(height: 16),
@@ -307,6 +334,10 @@ class _CalendarBody extends StatelessWidget {
             sumLabel: sumLabel,
             onAddTap: onAdd,
           ),
+          if (schedule != null) ...[
+            const SizedBox(height: 12),
+            DayHoursRow(schedule: schedule),
+          ],
           const SizedBox(height: 12),
           StatusTabs(current: filter, onChanged: onFilterChanged),
           const SizedBox(height: 12),

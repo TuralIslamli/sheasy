@@ -63,12 +63,20 @@ Map<String, Object?> appt({
 /// In-memory appointments backend. [statusError] makes the status endpoint
 /// answer `409 INVALID_STATUS_TRANSITION` once.
 class AppointmentsApi {
-  AppointmentsApi(this.items, {this.statusError = false, this.daysOff = const []});
+  AppointmentsApi(this.items,
+      {this.statusError = false,
+      this.daysOff = const [],
+      this.specialDays = const [],
+      this.week});
 
   final List<Map<String, Object?>> items;
 
   /// `GET /v1/me/days-off` items (UI-31 calendar marks).
   final List<Map<String, Object?>> daysOff;
+  /// `GET /v1/me/special-days` items and `GET /v1/me/working-hours` days
+  /// (FB-10); without the week the Calendar shows no hours row.
+  final List<Map<String, Object?>> specialDays;
+  List<Object>? week;
   bool statusError;
 
   /// List requests fail with a connection error (no network).
@@ -80,6 +88,10 @@ class AppointmentsApi {
   late final fake = FakeBackend((o) async {
     final segs = o.uri.pathSegments;
     if (o.uri.path == '/v1/me/days-off') return (200, {'items': daysOff});
+    if (o.uri.path == '/v1/me/special-days') return (200, {'items': specialDays});
+    if (o.uri.path == '/v1/me/working-hours' && week != null) {
+      return (200, {'days': week!});
+    }
     if (o.method == 'GET' && segs.length == 2) {
       await hold?.future;
       if (offline) {

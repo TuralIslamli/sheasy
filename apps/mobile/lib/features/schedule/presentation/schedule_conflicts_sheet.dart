@@ -231,8 +231,9 @@ class _ScheduleConflictsSheetState
 
 /// Asks the server which appointments fall outside the schedule in
 /// [from]…[to] (default range when null) and opens the sheet if there are
-/// any. The check is best effort: a failed request shows nothing.
-Future<void> checkScheduleConflicts(
+/// any. The check is best effort: a failed request shows nothing. Returns true
+/// once an opened sheet is closed again.
+Future<bool> checkScheduleConflicts(
   BuildContext context,
   WidgetRef ref, {
   DateTime? from,
@@ -242,11 +243,12 @@ Future<void> checkScheduleConflicts(
   try {
     found = await ref.read(daysOffRepositoryProvider).conflicts(from: from, to: to);
   } on ApiError {
-    return;
+    return false;
   }
-  if (!context.mounted) return;
+  if (!context.mounted) return false;
   ref.invalidate(scheduleConflictsProvider);
-  if (found.total == 0) return;
+  if (found.total == 0) return false;
   await showScheduleConflictsSheet(context, initial: found, from: from, to: to);
   if (context.mounted) ref.invalidate(scheduleConflictsProvider);
+  return true;
 }
