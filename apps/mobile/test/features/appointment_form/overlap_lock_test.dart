@@ -282,4 +282,90 @@ void main() {
     expect(find.text('Leyla Məmmədova'), findsOneWidget);
     await drain(t);
   });
+
+  group('a phone contact found late', () {
+    late Completer<void> byPhone;
+
+    /// The form with the lookup of the picked contact (Aysel) still running.
+    Future<FakeBackend> openPicking(WidgetTester t) async {
+      byPhone = Completer();
+      final inner = form.api();
+      final fake = FakeBackend((o) async {
+        if (o.uri.queryParameters['query'] != '501112233') return inner.handler(o);
+        await byPhone.future;
+        return (
+          200,
+          {
+            'items': [
+              {'id': 'c9', 'name': 'Aysel', 'phoneNumber': '+994501112233'}
+            ]
+          }
+        );
+      });
+      await form.pumpForm(t, fake, overrides: [
+        contactPickerProvider.overrideWithValue(() async =>
+            Contact(fullName: 'Aysel', selectedPhoneNumber: '+994501112233')),
+      ]);
+      await form.tap(t, find.text('Kontaktlardan seç'));
+      return fake;
+    }
+
+    Future<void> answer(WidgetTester t) async {
+      byPhone.complete();
+      await settle(t);
+    }
+
+    testWidgets('nothing touched → it is the client', (t) async {
+      await openPicking(t);
+      await answer(t);
+      expect(find.text('Aysel'), findsOneWidget);
+      await drain(t);
+    });
+
+    testWidgets('another client chosen → that one stays and is saved', (t) async {
+      final fake = await openPicking(t);
+      await form.pickLeyla(t);
+      await answer(t);
+      expect(find.text('Leyla Məmmədova'), findsOneWidget);
+      expect(find.text('Aysel'), findsNothing);
+      await form.tap(t, find.text('Manikür'));
+      await form.tap(t, find.text('Saxla'));
+      expect(form.sent(fake, 'POST').single['clientId'], isNot('c9'));
+      await drain(t);
+    });
+
+    testWidgets('typing in the search → the text stays, the button works again',
+        (t) async {
+      await openPicking(t);
+      await t.enterText(find.byType(TextField).first, 'Ley');
+      await answer(t);
+      expect(find.text('Ley'), findsOneWidget);
+      expect(find.text('Aysel'), findsNothing);
+      await form.tap(t, find.text('Kontaktlardan seç'));
+      expect(find.text('Aysel'), findsOneWidget);
+      await drain(t);
+    });
+
+    testWidgets('a client chosen and removed → still empty', (t) async {
+      await openPicking(t);
+      await form.pickLeyla(t);
+      await form.tap(t, find.descendant(
+          of: find.byType(ClientPicker), matching: find.byType(IconButton)));
+      await answer(t);
+      expect(find.text('Aysel'), findsNothing);
+      expect(find.text('Kontaktlardan seç'), findsOneWidget);
+      await drain(t);
+    });
+
+    testWidgets('a new client being typed → the name stays', (t) async {
+      await openPicking(t);
+      await t.enterText(find.byType(TextField).first, 'Nigar');
+      await settle(t, 6);
+      await form.tap(t, find.text('Yeni müştəri: «Nigar»'));
+      await answer(t);
+      expect(find.text('Nigar'), findsOneWidget);
+      expect(find.text('Aysel'), findsNothing);
+      await drain(t);
+    });
+  });
 }

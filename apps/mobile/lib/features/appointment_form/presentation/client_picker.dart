@@ -81,6 +81,9 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
   List<ClientRef> _results = const [];
   int _requestSeq = 0;
   bool _picking = false;
+
+  /// Counts the master's edits: a contact found after one is dropped.
+  int _edits = 0;
   bool _phoneHint = false;
 
   /// Shown in the picker: a SnackBar is drawn under the form sheet.
@@ -105,7 +108,13 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
     super.dispose();
   }
 
+  void _change(ClientChoice? v) {
+    _edits++;
+    widget.onChanged(v);
+  }
+
   void _onQuery(String q) {
+    _edits++;
     _debounce?.cancel();
     setState(() => _pickFailed = false);
     final query = q.trim();
@@ -141,6 +150,7 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
   /// [NewClient] (create only). Only the picked name and number are read; nothing is logged
   /// or stored (rule 13).
   Future<void> _pickContact() async {
+    final edits = _edits;
     setState(() {
       _picking = true;
       _pickFailed = false;
@@ -158,7 +168,7 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
       return;
     }
     if (!mounted) return;
-    if (contact == null) return setState(() => _picking = false);
+    if (contact == null || _edits != edits) return setState(() => _picking = false);
 
     var name = (contact.fullName ?? '').trim().replaceAll(RegExp(r'\s+'), ' ');
     if (name.characters.length > 60) name = name.characters.take(60).toString();
@@ -171,14 +181,15 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
         if (match != null) {
           if (!mounted) return;
           setState(() => _picking = false);
-          if (!widget.enabled) return; // the form is being saved (D-189)
-          return widget.onChanged(ExistingClient(match));
+          // The form is being saved (D-189) or the master went on.
+          if (!widget.enabled || _edits != edits) return;
+          return _change(ExistingClient(match));
         }
       } catch (_) {
         // Rule 8: offline → new client; backend find-or-create links by phone.
       }
       if (!mounted) return;
-      if (!widget.enabled) return setState(() => _picking = false);
+      if (!widget.enabled || _edits != edits) return setState(() => _picking = false);
     }
     if (!widget.allowNew) {
       // Edit takes only an existing client: search by the contact, with the note.
@@ -196,7 +207,7 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
   }
 
   void _emitNew() =>
-      widget.onChanged(NewClient(_name.text, phoneDigits(_phone.text)));
+      _change(NewClient(_name.text, phoneDigits(_phone.text)));
 
   @override
   Widget build(BuildContext context) {
@@ -212,7 +223,7 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
           trailing: IconButton(
             tooltip: l.close,
             icon: Icon(LucideIcons.x, size: AppSize.iconMd, color: t.textSecondary),
-            onPressed: widget.enabled ? () => widget.onChanged(null) : null,
+            onPressed: widget.enabled ? () => _change(null) : null,
           ),
         ),
       ]);
@@ -262,7 +273,7 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
               minimumSize: const Size(0, AppSize.touchTargetMin),
               foregroundColor: t.textAccent,
             ),
-            onPressed: widget.enabled ? () => widget.onChanged(null) : null,
+            onPressed: widget.enabled ? () => _change(null) : null,
             child: Text(l.appt_pick_existing, style: AppTextStyles.labelLg()),
           ),
         ),
@@ -318,7 +329,7 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
           _Card(children: [
             for (final c in _results)
               InkWell(
-                onTap: () => widget.onChanged(ExistingClient(c)),
+                onTap: () => _change(ExistingClient(c)),
                 child: _ClientRow(client: c),
               ),
             if (widget.allowNew)
