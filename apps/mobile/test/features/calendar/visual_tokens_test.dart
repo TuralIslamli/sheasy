@@ -9,7 +9,10 @@ import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_card.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/calendar_card.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/day_summary.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/month_grid.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/week_strip.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 import '../../core/widgets/visual_check.dart';
@@ -101,6 +104,60 @@ void main() {
             dark: dark, atLeast: 3);
       });
     });
+  }
+
+  for (final dark in [false, true]) {
+    final red = Color(dark ? 0xFFFF6467 : 0xFFB91C1C);
+    final grey = Color(dark ? 0xFF99A1AF : 0xFF6B7280);
+    final surface = Color(dark ? 0xFF101828 : 0xFFFFFFFF);
+
+    for (final month in [false, true]) {
+      testWidgets('item 3: day numbers, dark: $dark, month: $month', (t) async {
+        // Thu 23 Apr selected, Wed 22 today; from Fri 24 on nothing is loaded.
+        Future<void> show({required bool failed, int selected = 23, int today = 22}) => pump(
+            t,
+            CalendarCard(
+              isMonthView: month,
+              selectedDay: DateTime(2026, 4, selected),
+              today: DateTime(2026, 4, today),
+              visibleMonth: DateTime(2026, 4),
+              dotCounts: const {},
+              isFailed: (d) => failed && d.day >= 24,
+              onSelectDay: (_) {},
+              onToggleView: () {},
+              onPrevMonth: () {},
+              onNextMonth: () {},
+            ),
+            dark: dark);
+        Finder day(int n) => find
+            .descendant(
+                of: find.byType(month ? MonthGrid : WeekStrip), matching: find.text('$n'))
+            .last;
+
+        await show(failed: true);
+        final pale = red.withValues(alpha: 0.85);
+        expect(textColor(t, day(24)), grey);
+        expect(textColor(t, day(25)), pale);
+        expect(textColor(t, day(26)), pale);
+        for (final c in [grey, pale, red]) {
+          expect(contrast(c, surface, surface), greaterThanOrEqualTo(4.5));
+        }
+
+        // Selected and today win over «failed».
+        await show(failed: true, selected: 25, today: 26);
+        expect(textColor(t, day(25)), const Color(0xFFFFFFFF));
+        expect(boxColor(t, day(25)), const Color(0xFF155DFC));
+        final cell = t.widget<Container>(
+            find.ancestor(of: day(26), matching: find.byType(Container)).first);
+        expect((cell.decoration! as BoxDecoration).border, isNotNull);
+
+        await show(failed: false);
+        expect(textColor(t, day(25)), red);
+        expect(textColor(t, day(26)), red);
+        expect(textColor(t, find.text('Şə')), red);
+        expect(textColor(t, find.text('Ba')), red);
+      });
+    }
   }
 
   for (final locale in AppLocalizations.supportedLocales) {
