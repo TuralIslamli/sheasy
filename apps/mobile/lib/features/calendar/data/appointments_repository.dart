@@ -64,11 +64,16 @@ class AppointmentsRepository {
         return Appointment.fromApi(api.Appointment.fromJson(r.data!));
       });
 
-  Future<Appointment> changeStatus(String id, AppointmentStatus status) =>
+  /// [priceAmount]: the final price, only with `completed` (FB-13a).
+  Future<Appointment> changeStatus(String id, AppointmentStatus status,
+          {String? priceAmount}) =>
       _call(() async {
         final r = await _dio.post<Map<String, dynamic>>(
           '/v1/appointments/$id/status',
-          data: {'status': status.api},
+          data: {
+            'status': status.api,
+            if (priceAmount != null) 'priceAmount': priceAmount,
+          },
         );
         return Appointment.fromApi(api.Appointment.fromJson(r.data!));
       });

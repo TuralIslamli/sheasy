@@ -15,6 +15,7 @@ class MoneyField extends StatelessWidget {
     this.invalid = false,
     this.readOnly = false,
     this.error,
+    this.help,
   });
 
   final TextEditingController controller;
@@ -25,6 +26,9 @@ class MoneyField extends StatelessWidget {
   /// Shown instead of the range help when set, e.g. «Qiymət daxil edin».
   final String? error;
 
+  /// Under the field instead of the range help.
+  final String? help;
+
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
@@ -34,7 +38,7 @@ class MoneyField extends StatelessWidget {
       onChanged: onChanged,
       readOnly: readOnly,
       hint: '0',
-      help: l.price_range_help,
+      help: help ?? l.price_range_help,
       error: error ?? (invalid ? l.price_range_help : null),
       keyboardType: const TextInputType.numberWithOptions(decimal: true),
       inputFormatters: [MoneyInputFormatter()],

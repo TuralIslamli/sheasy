@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/storage/secure_cache.dart';
 import 'package:sheasy/core/time/baku_time.dart';
@@ -181,6 +182,8 @@ void main() {
     await tester.tap(find.descendant(
         of: find.byType(AppointmentDetailSheet),
         matching: find.text('Tamamlandı')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(PrimaryButton)); // the price sheet
     await tester.pumpAndSettle();
     expect(api.statusBodies(), hasLength(1));
     expect(find.byType(AppointmentDetailSheet), findsOneWidget);

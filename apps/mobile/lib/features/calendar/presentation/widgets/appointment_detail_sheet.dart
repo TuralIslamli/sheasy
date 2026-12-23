@@ -14,6 +14,7 @@ import 'package:sheasy/features/calendar/presentation/widgets/appointment_status
 import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/contact_actions.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/online_badge.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/price_sheet.dart';
 import 'package:sheasy/features/services/domain/service_format.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
@@ -89,7 +90,11 @@ class _AppointmentDetailSheetState
     final ok = await ref
         .read(appointmentsProvider(widget.range).notifier)
         .changeStatus(widget.appointment.id, status);
-    if (!mounted) return ok;
+    if (mounted) _settle(ok, l10n, messenger);
+    return ok;
+  }
+
+  void _settle(bool ok, AppLocalizations l10n, ScaffoldMessengerState messenger) {
     setState(() {
       _busy = false;
       _failed = !ok;
@@ -100,7 +105,32 @@ class _AppointmentDetailSheetState
             null) {
       messenger.showSnackBar(SnackBar(content: Text(l10n.error_generic)));
     }
-    return ok;
+  }
+
+  /// The price sheet is open: two taps in one frame open one.
+  bool _pricing = false;
+
+  /// «Tamamlandı» asks for the price first; a completed appointment's price row
+  /// corrects it (FB-13a, D-212, D-213).
+  Future<void> _openPrice(Appointment a, {required bool complete}) async {
+    if (_busy || _pricing) return;
+    _pricing = true;
+    setState(() => _failed = false);
+    final l10n = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final conflict = await showPriceSheet(context,
+        appointment: a, range: widget.range, complete: complete);
+    _pricing = false;
+    if (!mounted || conflict != true) return;
+    setState(() => _busy = true);
+    // Changed on another device: reload, then the common error.
+    invalidateAppointmentData(ref.invalidate);
+    try {
+      await ref.read(appointmentsProvider(widget.range).future);
+    } catch (_) {
+      // The error below is shown anyway.
+    }
+    if (mounted) _settle(false, l10n, messenger);
   }
 
   Future<void> _confirmCancel(Appointment a) async {
@@ -187,7 +217,18 @@ class _AppointmentDetailSheetState
                 label: l10n.appt_row_duration,
                 value: formatDuration(l10n, a.durationMinutes),
               ),
-              _Row(label: l10n.appt_row_price, value: formatMoney(a.priceAmount)),
+              if (a.status == AppointmentStatus.completed)
+                _EditRow(
+                  label: l10n.appt_row_price,
+                  value: formatMoney(a.priceAmount),
+                  action: l10n.appt_change_price,
+                  onTap:
+                      _busy ? null : () => _openPrice(a, complete: false),
+                )
+              else
+                _Row(
+                    label: l10n.appt_row_price,
+                    value: formatMoney(a.priceAmount)),
               if (a.notes != null && a.notes!.isNotEmpty)
                 _Row(label: l10n.appt_row_note, value: a.notes!),
               if (_showCancelHint && a.isOnline) ...[
@@ -199,7 +240,7 @@ class _AppointmentDetailSheetState
                 appointment: a,
                 now: now,
                 busy: _busy,
-                onComplete: () => _change(AppointmentStatus.completed),
+                onComplete: () => _openPrice(a, complete: true),
                 onNoShow: () => _change(AppointmentStatus.noShow),
                 onBackToScheduled: () => _change(AppointmentStatus.scheduled),
                 onCancel: () => _confirmCancel(a),
@@ -298,7 +339,10 @@ class _Pills extends StatelessWidget {
 class _Row extends StatelessWidget {
   final String label;
   final String value;
-  const _Row({required this.label, required this.value});
+
+  /// After the value, e.g. the pencil of an editable row.
+  final Widget? trailing;
+  const _Row({required this.label, required this.value, this.trailing});
 
   @override
   Widget build(BuildContext context) {
@@ -323,7 +367,51 @@ class _Row extends StatelessWidget {
                   AppTextStyles.labelLg().copyWith(color: context.textPrimary),
             ),
           ),
+          if (trailing != null) ...[
+            const SizedBox(width: AppSpace.s2),
+            trailing!,
+          ],
         ],
+      ),
+    );
+  }
+}
+
+/// A [_Row] that is one button as a whole, with a pencil. null [onTap]: busy.
+class _EditRow extends StatelessWidget {
+  final String label;
+  final String value;
+  final String action;
+  final VoidCallback? onTap;
+  const _EditRow({
+    required this.label,
+    required this.value,
+    required this.action,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      enabled: onTap != null,
+      excludeSemantics: true,
+      label: '$label: $value. $action',
+      onTap: onTap,
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          onTap: onTap,
+          child: _Row(
+            label: label,
+            value: value,
+            trailing: Opacity(
+              opacity: onTap == null ? 0.6 : 1,
+              child: Icon(LucideIcons.pencil,
+                  size: AppSize.iconSm, color: context.tokens.textAccent),
+            ),
+          ),
+        ),
       ),
     );
   }

@@ -95,20 +95,33 @@ class AppointmentsNotifier
   /// reload the range (business rule 3). Returns true on success.
   Future<bool> changeStatus(String id, AppointmentStatus status) async {
     try {
-      final updated = await _repo.changeStatus(id, status);
-      final current = state.valueOrNull;
-      // A range that is not loaded must not become an empty one.
-      if (current != null) {
-        state = AsyncData([
-          for (final a in current)
-            if (a.id == id) updated else a,
-        ]);
-      }
-      invalidateAppointmentData(ref.invalidate);
+      _apply(await _repo.changeStatus(id, status));
       return true;
     } catch (_) {
       await refresh();
       return false;
     }
+  }
+
+  /// The price sheet (FB-13a): `POST /status` to completed, or `PATCH` with
+  /// only the price. Throws `ApiError`: the sheet shows it itself.
+  Future<void> savePrice(String id,
+      {required bool complete, String? priceAmount}) async {
+    _apply(complete
+        ? await _repo.changeStatus(id, AppointmentStatus.completed,
+            priceAmount: priceAmount)
+        : await _repo.update(id, {'priceAmount': priceAmount}));
+  }
+
+  void _apply(Appointment updated) {
+    final current = state.valueOrNull;
+    // A range that is not loaded must not become an empty one.
+    if (current != null) {
+      state = AsyncData([
+        for (final a in current)
+          if (a.id == updated.id) updated else a,
+      ]);
+    }
+    invalidateAppointmentData(ref.invalidate);
   }
 }

@@ -58,6 +58,13 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> complete(WidgetTester tester) async {
+    await tester.tap(find.text('Tamamlandı'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tamamla · 30\u00a0₼'));
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('scheduled & started shows Tamamlandı + Gəlmədi + Ləğv et',
       (tester) async {
     final api = AppointmentsApi([
@@ -177,8 +184,7 @@ void main() {
     await pumpScreen(tester, api: api, home: host(range, 'a1'));
     await open(tester);
 
-    await tester.tap(find.text('Tamamlandı'));
-    await tester.pumpAndSettle();
+    await complete(tester);
 
     expect(api.statusBodies(), [
       {'status': 'completed'},
@@ -201,8 +207,7 @@ void main() {
     await open(tester);
 
     final listsBefore = api.getCount;
-    await tester.tap(find.text('Tamamlandı'));
-    await tester.pumpAndSettle();
+    await complete(tester);
 
     expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsOneWidget);
     // Reloaded the range after the conflict.
@@ -240,8 +245,7 @@ void main() {
 
     testWidgets('the error is visible, not under the sheet', (tester) async {
       await openFailing(tester);
-      await tester.tap(find.text('Tamamlandı'));
-      await tester.pumpAndSettle();
+      await complete(tester);
       expect(find.text('Xəta baş verdi. Yenidən cəhd edin').hitTestable(),
           findsOneWidget);
     });
@@ -250,8 +254,7 @@ void main() {
         (tester) async {
       final api = await openFailing(tester);
       api.offline = true; // the reload after the failure fails too
-      await tester.tap(find.text('Tamamlandı'));
-      await tester.pumpAndSettle();
+      await complete(tester);
       expect(find.text('Xəta baş verdi. Yenidən cəhd edin').hitTestable(),
           findsOneWidget);
     });
@@ -260,8 +263,7 @@ void main() {
         'the page shows the error', (tester) async {
       final api = await openFailing(tester);
       api.items.clear();
-      await tester.tap(find.text('Tamamlandı'));
-      await tester.pumpAndSettle();
+      await complete(tester);
       expect(find.byType(AppointmentDetailSheet), findsNothing);
       expect(find.text('Xəta baş verdi. Yenidən cəhd edin').hitTestable(),
           findsOneWidget);

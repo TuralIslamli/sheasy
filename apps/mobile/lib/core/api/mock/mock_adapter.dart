@@ -348,8 +348,19 @@ class MockAdapter implements HttpClientAdapter {
           .where((x) => x['id'] == o.uri.pathSegments.last)
           .firstOrNull;
       if (a == null) return (404, _error('NOT_FOUND'), null);
-      if (a['status'] != 'scheduled') return (409, _error('APPOINTMENT_NOT_EDITABLE'), null);
       final b = Map<String, Object?>.from(o.data as Map);
+      // FB-13a: the price alone can be corrected on a completed appointment.
+      if (a['status'] == 'completed' &&
+          b['priceAmount'] != null &&
+          b.keys.every({'priceAmount', 'allowOverlap'}.contains)) {
+        final problem = _priceProblem(b['priceAmount']);
+        if (problem != null) return (400, problem, null);
+        a
+          ..['priceAmount'] = _money(b['priceAmount'] as String)
+          ..['updatedAt'] = DateTime.now().toUtc().toIso8601String();
+        return (200, a, null);
+      }
+      if (a['status'] != 'scheduled') return (409, _error('APPOINTMENT_NOT_EDITABLE'), null);
       final start = DateTime.parse((b['startsAt'] ?? a['startsAt']) as String);
       final dur = (b['durationMinutes'] ?? a['durationMinutes']) as int;
       final end = start.add(Duration(minutes: dur));
@@ -390,6 +401,14 @@ class MockAdapter implements HttpClientAdapter {
       final a = _appointments.where((x) => x['id'] == id).firstOrNull;
       if (a == null) return (404, _error('NOT_FOUND'), null);
       final next = (o.data as Map)['status'] as String;
+      final price = (o.data as Map)['priceAmount'];
+      // Checked before the transition, as the server does.
+      if (price != null) {
+        final problem = next == 'completed'
+            ? _priceProblem(price)
+            : _priceError('format');
+        if (problem != null) return (400, problem, null);
+      }
       final current = a['status'] as String;
       if (!_statusAllowed(current, next, a['startsAt'] as String)) {
         return (
@@ -401,6 +420,7 @@ class MockAdapter implements HttpClientAdapter {
           null
         );
       }
+      if (price != null) a['priceAmount'] = _money(price as String);
       a
         ..['status'] = next
         ..['updatedAt'] = DateTime.now().toUtc().toIso8601String();
@@ -503,6 +523,26 @@ class MockAdapter implements HttpClientAdapter {
   // scheduled→completed|no_show (only if started), scheduled→cancelled,
   // completed↔no_show, completed|no_show→scheduled; cancelled terminal;
   // same status is a no-op (OpenAPI changeAppointmentStatus).
+  static Map<String, Object> _priceError(String code) => {
+        ..._error('VALIDATION_ERROR'),
+        'details': {
+          'fields': [
+            {'field': 'priceAmount', 'code': code}
+          ]
+        },
+      };
+
+  /// OpenAPI `Money`, 0.00–10000.00; null when fine.
+  static Map<String, Object>? _priceProblem(Object? price) {
+    if (price is! String) return _priceError('format');
+    if (!RegExp(r'^\d{1,5}(\.\d{1,2})?$').hasMatch(price)) {
+      return _priceError('pattern');
+    }
+    return double.parse(price) > 10000 ? _priceError('max') : null;
+  }
+
+  static String _money(String price) => double.parse(price).toStringAsFixed(2);
+
   static bool _statusAllowed(String from, String to, String startsAt) {
     if (from == to) return true;
     final started = !DateTime.parse(startsAt).isAfter(DateTime.now().toUtc());
