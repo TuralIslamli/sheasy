@@ -150,6 +150,7 @@ void main() {
     await _toEnd(t);
     final offline = c.read(offlineProvider.notifier);
     for (final answers in [false, true]) {
+      await t.pump(BackOnlineNotifier.pause); // TECH-111
       api.asked.clear();
       if (answers) api.broken.clear();
       offline.state = true;
