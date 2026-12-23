@@ -209,8 +209,9 @@ void main() {
         await t.ensureVisible(f);
         await t.tap(f, warnIfMissed: false);
         await settle(t, 3);
+        // Here: the next tap would close an open date sheet.
+        expect(find.byType(DateRangePicker), findsNothing);
       }
-      expect(find.byType(DateRangePicker), findsNothing);
       expect(find.byType(TimeWheel), findsNothing);
       expect(find.byType(DurationPicker), findsNothing);
       final fields = t.widgetList<TextField>(find.byType(TextField));
