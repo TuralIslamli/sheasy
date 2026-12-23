@@ -426,7 +426,10 @@ class _NotLoaded extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final e = me.error;
-    if (e == null) return const Center(child: CircularProgressIndicator());
+    // A retry keeps the old error: `isLoading` tells it apart.
+    if (e == null || me.isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
     return Padding(
       padding: const EdgeInsets.all(AppSpace.screenX),
       child: StateMessage(

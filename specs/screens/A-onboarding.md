@@ -175,6 +175,8 @@ No network / 5xx uses the existing `showRetrySnack`: text `err_network` «İnter
 
 **Buttons:** «Davam et» → `PATCH /v1/me/profile {displayName, contactPhone}` with only the non-empty fields (`contactPhone` = `+994` + 9 digits) → Hours. «Keç» → Hours, nothing sent.
 «Davam et» is enabled when at least one field is filled and every filled field passes its local rule. Both empty → disabled («Keç» is the way).
+**A tap on the disabled «Davam et»** (TECH-107) sends nothing: the cursor goes to the first field in the way, the field is scrolled into view and the reason is shown. Both empty → the name field with `onb_name_or_phone` instead of the help (`labelSm`, `text.secondary`, no icon, no red) until a character is typed in either field.
+**One line under the phone field** (TECH-107), the first that fits: error → unfinished number after blur or a tap on the button: `err_phone_incomplete` → digits start with 994: `phone_starts_994_hint` → unfinished number: `phone_format_hint` (`labelSm`, `text.secondary`, no icon) → `onb_phone_hint`. When «+994» and the widest full number do not fit in one line, «+994» stands on its own line above the field.
 
 ### States
 
@@ -183,8 +185,8 @@ No network / 5xx uses the existing `showRetrySnack`: text `err_network` «İnter
 | Empty | placeholder | placeholder | disabled | `empty` |
 | Name pre-filled (provider) | value, focus at the end | empty | enabled | `prefilled` |
 | Name invalid (on blur or on «Davam et») | error border `status.error` + 1 pt ring; `err_name_invalid` under it (icon + text, replaces the help) | — | disabled | `name_error` |
-| Phone typing, < 9 digits (e.g. 8: `50 123-45`) | — | focus border `border.focus`; help stays; **no error while typing** | disabled | `phone_typing` |
-| Phone incomplete after blur / on «Davam et» | — | error border; `err_phone_incomplete` replaces the help | disabled | `phone_incomplete` |
+| Phone typing, < 9 digits (e.g. 8: `50 123-45`) | — | focus border `border.focus`; `phone_format_hint` instead of the help; **no error while typing** | disabled | `phone_typing` |
+| Phone incomplete after blur / on a tap on the disabled «Davam et» | — | error border; `err_phone_incomplete` replaces the help | disabled | `phone_incomplete` |
 | Phone complete (9 digits) | — | success border `status.success` + check icon at the end (`size.icon.md`, `status.success`) | enabled | `filled` |
 | Server `400 VALIDATION_ERROR` on a field | message under that field: name → `err_name_invalid`; phone → `err_phone_invalid` | | disabled until the field is edited | `phone_server` |
 | Saving | read-only, value stays `text.primary` | read-only | spinner | `saving` |
@@ -318,7 +320,9 @@ All keys of these screens (new ones marked):
 | `err_name_invalid` (new) | Ad 2–60 hərfdən ibarət olmalıdır | Имя: от 2 до 60 букв | Name must be 2–60 letters |
 | `onb_phone_label` | Telefon nömrəniz | Ваш номер телефона | Your phone number |
 | `onb_phone_hint` | Müştərilər qeydiyyatdan sonra bu nömrəyə zəng edəcək | Клиенты будут звонить на этот номер после записи | Clients will call this number after booking |
-| `err_phone_incomplete` (new) | Nömrə 9 rəqəmdən ibarət olmalıdır | Номер должен состоять из 9 цифр | The number must have 9 digits |
+| `err_phone_incomplete` (text changed by TECH-107) | Nömrə tam deyil. Nümunə: 50 123-45-67 | Номер неполный. Пример: 50 123-45-67 | The number is incomplete. Example: 50 123-45-67 |
+| `phone_format_hint` (TECH-107) | 9 rəqəm yazın. Nümunə: 50 123-45-67 | Введите 9 цифр. Пример: 50 123-45-67 | Enter 9 digits. Example: 50 123-45-67 |
+| `onb_name_or_phone` (TECH-107) | Adınızı və ya nömrənizi yazın, ya da «Keç» düyməsinə basın | Введите имя или номер либо нажмите «Пропустить» | Enter your name or number, or tap “Skip” |
 | `err_phone_invalid` (new) | Bu nömrəni yadda saxlamaq olmur. Yoxlayıb yenidən cəhd edin | Не удаётся сохранить этот номер. Проверьте и попробуйте снова | This number can't be saved. Check it and try again |
 | `onb_continue` (new) | Davam et | Продолжить | Continue |
 | `onb_hours_title` | İş saatları | Рабочие часы | Working hours |

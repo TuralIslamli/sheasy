@@ -17,7 +17,7 @@ Free и Pro: одинаково (D-45).
 ### Scope
 
 - **Часть A.** Общий перерыв получает вопрос (правила 1–6).
-- **Часть B.** Удаление услуги и выходного работает внутри окна вопроса, как удаление клиента: индикатор, ошибка и повтор в окне (правила 7–9). Вопрос там уже есть, тексты не меняются.
+- **Часть B.** Удаление услуги и выходного работает внутри окна вопроса, как удаление клиента: индикатор, ошибка и повтор в окне (правила 7–9). Вопрос там уже есть, эта задача его тексты не меняет (`days_off_delete_body` исправляет TECH-105).
 - API и сервер не меняются.
 
 ### Все удаления и необратимые действия (проверено по коду)
@@ -99,7 +99,7 @@ Free и Pro: одинаково (D-45).
 
 **AZ новых ключей — на вычитку носителю.** Пример AZ: «13:00 – 14:00 fasiləsi bu günlərdən silinəcək: Be, Ça, Çə. Bu vaxt online qeyd üçün açılacaq. Mövcud qeydlər və digər fasilələr dəyişməyəcək.»
 
-Существующие, без изменений: `delete` (Sil / Удалить / Delete), `back` (Geri / Назад / Back), `saved`, `service_delete_confirm`, `days_off_delete_confirm`, `days_off_delete_body`, `days_off_delete`, `err_network`, `err_rate_limited`, `error_generic`.
+Существующие, без изменений: `delete` (Sil / Удалить / Delete), `back` (Geri / Назад / Back), `saved`, `service_delete_confirm`, `days_off_delete_confirm`, `days_off_delete`, `err_network`, `err_rate_limited`, `error_generic`. Текст `days_off_delete_body` меняет TECH-105; место и вид прежние.
 
 ### ✅ Acceptance Criteria
 

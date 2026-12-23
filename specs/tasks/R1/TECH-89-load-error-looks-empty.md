@@ -110,7 +110,7 @@ Free и Pro: одинаково (D-45).
 
 | Ключ | AZ | RU | EN | Статус |
 |---|---|---|---|---|
-| `conflicts_check_failed` | Qrafikdən kənar qeydlər yoxlanmadı | Не удалось проверить записи вне графика | Couldn't check appointments outside your schedule | новый |
+| `conflicts_check_failed` | Qrafikdən kənar qeydləri yoxlamaq alınmadı | Не удалось проверить записи вне графика | Couldn't check appointments outside your schedule | новый |
 | `retry` | Yenidən cəhd et | Повторить | Try again | есть, не менять |
 | `cal_retry` | Yenidən cəhd et | Повторить | Retry | есть, не менять |
 | `err_network` | İnternet bağlantısı yoxdur | Нет подключения к интернету | No internet connection | есть, не менять |

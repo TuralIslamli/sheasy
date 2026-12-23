@@ -19,6 +19,7 @@ import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.da
 import 'package:sheasy/features/calendar/presentation/widgets/contact_actions.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/online_badge.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/price_sheet.dart';
+import 'package:sheasy/features/clients/domain/client_format.dart';
 import 'package:sheasy/features/services/domain/service_format.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
@@ -362,7 +363,7 @@ class _Head extends StatelessWidget {
               ),
               if (hasPhone)
                 Text(
-                  appointment.clientPhone!,
+                  formatClientPhone(appointment.clientPhone!),
                   style: AppTextStyles.bodySm()
                       .copyWith(color: context.textSecondary),
                 ),

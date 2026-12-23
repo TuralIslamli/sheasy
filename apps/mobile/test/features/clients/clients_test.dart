@@ -461,7 +461,7 @@ void main() {
     expect(api.gets('/v1/appointments').length, greaterThan(before));
     expect(find.text('Aysel Hüseynova'), findsOneWidget);
     await tapText(tester, 'Aysel Hüseynova');
-    expect(find.textContaining('+994502221409'), findsOneWidget);
+    expect(find.text('+994 50 222-14-09'), findsOneWidget);
     await drain(tester);
   });
 
@@ -1116,6 +1116,7 @@ void main() {
 
       testWidgets('AC1: the answer to «Sil» got lost, «Geri» → gone, on Home and '
           'in the Calendar too', (tester) async {
+        initBakuTime();
         final day = bakuToday();
         final a = appt(
             id: 'a1',
@@ -1251,6 +1252,41 @@ void main() {
         expect(find.text(l.error_generic), findsOneWidget);
         expect(find.text(l.retry), findsOneWidget);
         expectUntouched(cache);
+        await expectInList(tester);
+        await drain(tester);
+      });
+
+      testWidgets('AC5: the same from the history', (tester) async {
+        final cache = leylaCache();
+        final api = two()
+          ..historyFail = true
+          ..historyError = (404, 'x');
+        await openFromList(tester, api, cache: cache);
+        expect(find.text(l.error_generic), findsOneWidget);
+        expect(find.text(l.retry), findsOneWidget);
+        expectUntouched(cache);
+        await expectInList(tester);
+        await drain(tester);
+      });
+
+      testWidgets('AC5: the same from «Saxla»', (tester) async {
+        final cache = leylaCache();
+        final api = ClientsApi([leyla, client('c2', 'Aysel Hüseynova')],
+            patchReply: (404, 'x'));
+        await openFromList(tester, api, cache: cache);
+        await tester.tap(find.byTooltip(l.edit));
+        await settle(tester, 6);
+        await tester.enterText(find.byType(TextField).at(0), 'Leyla M.');
+        await tester.pump();
+        await tapText(tester, 'Saxla');
+        expect(find.byType(ClientEditSheet), findsOneWidget);
+        expect(find.text(l.error_generic), findsOneWidget);
+        expect(saveEnabled(tester), isTrue);
+        expectUntouched(cache);
+        await tester.enterText(find.byType(TextField).at(0), 'Leyla Məmmədova');
+        await tester.pump();
+        await tester.tap(find.byTooltip(l.close));
+        await settle(tester, 6);
         await expectInList(tester);
         await drain(tester);
       });

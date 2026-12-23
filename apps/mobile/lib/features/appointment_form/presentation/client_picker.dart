@@ -8,7 +8,9 @@ import 'package:flutter_native_contact_picker/flutter_native_contact_picker.dart
 import 'package:flutter_native_contact_picker/model/contact.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/api/api_models.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/info_line.dart';
@@ -94,6 +96,10 @@ class ClientPickerState extends ConsumerState<ClientPicker> {
   int _requestSeq = 0;
   bool _picking = false;
 
+  /// Why the last search failed, and whether «retry» is running.
+  Object? _searchError;
+  bool _retrying = false;
+
   /// Counts the master's edits: a contact found after one is dropped.
   int _edits = 0;
 
@@ -165,35 +171,51 @@ class ClientPickerState extends ConsumerState<ClientPicker> {
     _debounce?.cancel();
     _requestSeq++; // an answer on its way is dropped
     _results = const [];
+    _retrying = false;
   }
 
   void _onQuery(String q) {
     _debounce?.cancel();
     final seq = ++_requestSeq;
     _pickFailed = false;
+    _retrying = false;
     final query = q.trim();
     if (query.isEmpty) {
       _results = const [];
       return _change(null);
     }
     _change(const ClientQuery(ClientSearch.running));
-    _debounce = Timer(const Duration(milliseconds: 300), () async {
-      List<ClientRef>? found;
-      try {
-        found = await ref
-            .read(appointmentsRepositoryProvider)
-            .searchClients(cutSearchQuery(query));
-      } catch (_) {
-        // Stays null: failed.
-      }
-      if (!mounted || seq != _requestSeq) return;
-      _results = found ?? const [];
-      widget.onChanged(ClientQuery(found == null
-          ? ClientSearch.failed
-          : found.isEmpty
-              ? ClientSearch.nobody
-              : ClientSearch.found));
-    });
+    _debounce = Timer(
+        const Duration(milliseconds: 300), () => _search(query, seq));
+  }
+
+  Future<void> _search(String query, int seq) async {
+    List<ClientRef>? found;
+    Object? error;
+    try {
+      found = await ref
+          .read(appointmentsRepositoryProvider)
+          .searchClients(cutSearchQuery(query));
+    } catch (e) {
+      // [found] stays null: failed.
+      error = e;
+    }
+    if (!mounted || seq != _requestSeq) return;
+    _retrying = false;
+    _searchError = error;
+    _results = found ?? const [];
+    widget.onChanged(ClientQuery(found == null
+        ? ClientSearch.failed
+        : found.isEmpty
+            ? ClientSearch.nobody
+            : ClientSearch.found));
+  }
+
+  /// The failed search of the text in the field, again; the message stays.
+  void _retrySearch() {
+    if (_retrying || !widget.enabled) return;
+    setState(() => _retrying = true);
+    _search(_query.text.trim(), ++_requestSeq);
   }
 
   /// Text of the search field → the new client card. [bySave]: opened by
@@ -309,6 +331,11 @@ class ClientPickerState extends ConsumerState<ClientPicker> {
     final l = AppLocalizations.of(context);
     final t = context.tokens;
     final v = widget.value;
+    final failed = v is ClientQuery && v.search == ClientSearch.failed;
+    onBackOnline(ref, () {
+      final now = widget.value;
+      if (now is ClientQuery && now.search == ClientSearch.failed) _retrySearch();
+    });
 
     final Widget body;
     if (v is ExistingClient) {
@@ -482,6 +509,12 @@ class ClientPickerState extends ConsumerState<ClientPicker> {
                 ),
               ),
             ),
+            if (failed && _searchError != null)
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpace.s4),
+                child: loadError(context, _searchError!,
+                    _retrying || !widget.enabled ? null : _retrySearch),
+              ),
             for (final c in _results) ...[
               Divider(height: 1, thickness: 1, color: t.borderDefault),
               Semantics(
@@ -503,6 +536,27 @@ class ClientPickerState extends ConsumerState<ClientPicker> {
       if (widget.error != null) FieldError(widget.error!),
     ]);
   }
+}
+
+/// A load that failed: why, and «retry» (null while it runs). TECH-89.
+Widget loadError(BuildContext context, Object error, VoidCallback? onRetry) {
+  final l = AppLocalizations.of(context);
+  return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+    FieldError(error is! ApiError
+        ? l.error_generic
+        : error.isOffline
+            ? l.err_network
+            : apiErrorText(l, error.messageKey)),
+    TextButton(
+      style: TextButton.styleFrom(
+        padding: EdgeInsets.zero,
+        minimumSize: const Size(0, AppSize.touchTargetMin),
+        foregroundColor: context.tokens.textAccent,
+      ),
+      onPressed: onRetry,
+      child: Text(l.retry, style: AppTextStyles.labelLg()),
+    ),
+  ]);
 }
 
 /// Error line under a block: icon + text, live region.

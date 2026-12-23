@@ -54,6 +54,7 @@ class ServicesScreen extends ConsumerWidget {
                 padding: const EdgeInsets.fromLTRB(
                     AppSpace.screenX, AppSpace.s2, AppSpace.screenX, AppSpace.s6),
                 child: services.when(
+                  skipLoadingOnRefresh: !services.hasError,
                   loading: () => const _Skeleton(),
                   error: (e, _) => StateMessage(
                     error: true,

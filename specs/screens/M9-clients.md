@@ -19,7 +19,7 @@ App bar: back + edit icon (44). Centre: avatar lg, name `titleXl`, phone, «Zən
 - Upcoming appointment → `err_client_has_appointments` in the dialog, the card and the history under it reload. No network, limit or other failure → its text in the dialog, «Sil» works again.
 - The client's appointments stay everywhere with `client_deleted` instead of the name.
 
-**Phone input.** The common phone rule of the app (TECH-75 rules 33–42): a refused paste or autofill leaves the number as it was and shows `err_phone_not_az` until the next edit; «Saxla» is not blocked by it.
+**Phone input.** The common phone rule of the app (TECH-75 rules 33–42): a refused paste or autofill leaves the number as it was and shows `err_phone_not_az` until the next edit; «Saxla» is not blocked by it. TECH-107: the field looks as in the onboarding («+994», divider, number; «+994» on its own line above when the number does not fit); one line under it: error → `err_phone_incomplete` after blur or a tap on the disabled «Saxla» → `phone_starts_994_hint` → `phone_format_hint` → `client_phone_help`. A tap on the disabled «Saxla» moves the cursor to the first field in the way and shows the reason.
 
 **Taken phone in the edit sheet (TECH-75, D-218).** 300 ms after the ninth digit of a changed number the app looks it up; only an exact match counts and the client being edited is left out.
 - Taken → field in the error state with `err_client_phone_exists_name`; «Saxla» is disabled. There is no «choose» button here: clients cannot be merged. The error disappears as soon as the number changes.

@@ -28,7 +28,7 @@ No bottom nav (sub-screen). App bar: back + «İş qrafiki» (`titleLg`).
 4. Info line `wh_no_effect` (`caption`, `text.secondary`, info icon 16).
 5. **«İstirahət günləri»**: card list sorted by start; row = plate (calendar-off icon; plane icon when label is «Məzuniyyət» — decoration only, optional) + «20 dekabr – 5 yanvar» (`labelLg`) + label (`caption`) + pill «Davam edir» (`status.warning*`) for ongoing. Tap → editor. Button «+ İstirahət günü əlavə et» (`btn secondary`, full width).
 
-States: data / no conflicts (no banner) / common break not set («Təyin edilməyib») / 0 working days (row disabled) / days off empty («Hələ istirahət günü yoxdur» + new hint, see texts) / loading (skeleton rows) / error (`error_generic` + «Yenidən cəhd et», the days-off section hidden) / saved (toast «Yadda saxlanıldı», 112 px from bottom). Light / dark.
+States: data / no conflicts (no banner) / common break not set («Təyin edilməyib») / 0 working days (row disabled) / days off empty («Hələ istirahət günü yoxdur» + new hint, see texts) / loading (skeleton rows) / error (`error_generic` + «Yenidən cəhd et», the days-off section hidden) / saved (toast «Yadda saxlanıldı», `space.6` = 24 above the safe area; this screen has no bottom bar. The added or changed row is scrolled to stand fully above the toast, at least `space.2` apart, unless the master is scrolling — TECH-106). Light / dark.
 
 ## Day editor sheet (B) — `DayEditorSheet`
 
@@ -90,7 +90,7 @@ Week strip and month grid: day-off cells get a hatched pill (`border.strong` 2 p
 | `wh_copy_hint` | Seçilmiş günlərin saatları və fasilələri bu günlə eyni olacaq | Часы и перерывы выбранных дней станут такими же | The selected days get the same hours and breaks |
 | `days_off_selected` | Seçilmiş tarixlər · Seçilmiş gün · {n} gün | Выбранные даты · Выбранный день · {n} дн. | Selected dates · Selected day · {n} days |
 | `days_off_start_locked` | Başlanğıc tarixi keçib — yalnız bitmə tarixini dəyişmək olar | Начало уже прошло — можно изменить только дату окончания | The start date has passed — only the end date can change |
-| `days_off_delete_body` | {date} yenidən iş günü olacaq və müştərilər bu tarixə online qeyd edə biləcək. | {date} снова станет рабочим днём, и клиенты смогут записаться онлайн. | {date} becomes a working day again and clients can book it online. |
+| `days_off_delete_body` (TECH-105) | {date} üçün adi iş qrafiki qayıdacaq: iş günlərində müştərilər online qeyd edə biləcək. | {date}: вернётся обычный график, в рабочие дни клиенты смогут записаться онлайн. | {date}: your usual schedule applies again, and clients can book online on working days. |
 | `calendar_day_off_info` | İstirahət günü — online qeyd bağlıdır. Bu gün üçün {count} qeyd qalıb, o ləğv edilməyib. | Выходной — онлайн-запись закрыта. На этот день осталось {count} записей, они не отменены. | Day off — online booking is closed. {count} appointment(s) remain on this day; they are not cancelled. |
 
 ## Accessibility (checked in headless Chromium, `_lib/check.py`)

@@ -5,6 +5,7 @@ import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/state_message.dart';
 import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
 import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
 import 'package:sheasy/features/schedule/domain/working_hours_models.dart';
@@ -50,6 +51,8 @@ class ScheduleScreen extends ConsumerWidget {
             _AppBar(title: l.schedule_title, t: t),
             Expanded(
               child: async.when(
+                // A retry shows loading, not the error with its button.
+                skipLoadingOnRefresh: !async.hasError,
                 loading: () => _LoadingSkeleton(t: t, l: l),
                 error: (e, _) => _ErrorView(
                   message: e is ApiError
@@ -110,15 +113,24 @@ class _WeekView extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // The banner is informational: while loading or after an error it is hidden.
-    final conflicts = ref.watch(scheduleConflictsProvider).valueOrNull;
+    // Hidden while first loading; a failed check says so (TECH-89 rule 15).
+    final check = ref.watch(scheduleConflictsProvider);
+    final conflicts = check.valueOrNull;
     return SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(
           AppSpace.screenX, AppSpace.s2, AppSpace.screenX, 112),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (conflicts != null && conflicts.total > 0) ...[
+          if (check.hasError) ...[
+            StaleNotice(
+              text: l.conflicts_check_failed,
+              onRetry: check.isLoading
+                  ? null
+                  : () => ref.invalidate(scheduleConflictsProvider),
+            ),
+            const SizedBox(height: AppSpace.s5),
+          ] else if (conflicts != null && conflicts.total > 0) ...[
             ConflictsBanner(
               count: conflicts.total,
               onTap: () async {
