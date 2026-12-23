@@ -261,7 +261,6 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
                     contentPadding: EdgeInsets.zero,
                     value: _visible,
                     onChanged: _busy ? null : (v) => setState(() => _visible = v),
-                    activeTrackColor: t.accentFill,
                     title: Text(l.service_visible,
                         style: AppTextStyles.labelLg().copyWith(color: t.textPrimary)),
                     subtitle: Text(l.service_visible_sub,

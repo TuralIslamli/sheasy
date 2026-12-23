@@ -290,10 +290,6 @@ class _WorkHoursPickerState extends State<WorkHoursPicker> {
               Switch(
                 value: v.breakOn,
                 onChanged: widget.enabled ? (_) => _toggleBreak() : null,
-                activeThumbColor: t.textOnAccent,
-                activeTrackColor: t.accentFill,
-                inactiveThumbColor: t.textOnAccent,
-                inactiveTrackColor: t.borderStrong,
               ),
             ]),
           ),
