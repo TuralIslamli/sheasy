@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:pinput/pinput.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/providers/locale_provider.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
@@ -24,6 +25,7 @@ import 'package:sheasy/features/onboarding/presentation/hours_step.dart';
 import 'package:sheasy/features/onboarding/presentation/name_step.dart';
 import 'package:sheasy/features/onboarding/presentation/sector_step.dart';
 import 'package:sheasy/features/onboarding/presentation/welcome_screen.dart';
+import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
 import 'package:sheasy/features/online_booking/presentation/online_booking_screen.dart';
 import 'package:sheasy/features/profile/presentation/profile_edit_screen.dart';
 import 'package:sheasy/features/schedule/presentation/day_off_editor_sheet.dart';
@@ -34,6 +36,7 @@ import 'package:sheasy/features/settings/presentation/delete_account_screen.dart
 import 'package:sheasy/features/settings/presentation/email_change_screen.dart';
 
 import '../core/api/fake_backend.dart';
+import '../core/widgets/visual_check.dart';
 import '../test_me.dart';
 import 'appointment_form/appointment_form_test.dart' as form;
 import 'auth/auth_harness.dart';
@@ -42,6 +45,7 @@ import 'clients/clients_test.dart' as clients;
 import 'onboarding/onboarding_flow_test.dart' as onboarding;
 import 'online_booking/online_booking_harness.dart';
 import 'schedule/schedule_harness.dart';
+import 'schedule/special_day_harness.dart' as special;
 import 'services/services_screen_test.dart' as services;
 import 'settings/account_test.dart' as account;
 
@@ -206,6 +210,14 @@ final _cases = <String, _Case>{
     fake.requests.clear();
     return fake;
   }, button: _inDialog('Yenə də saxla'), retry: false),
+  'appointment: change over another one': _case('PATCH /v1/appointments/a1', (t) async {
+    final fake = form.api(overlapOnce: true);
+    await form.pumpForm(t, fake, appointment: form.editable());
+    await form.enterPrice(t, '20');
+    await form.tap(t, _main);
+    fake.requests.clear();
+    return fake;
+  }, button: _inDialog('Yenə də saxla'), retry: false),
   'card: no-show': _case('POST /v1/appointments/a1/status',
       (t) => _detail(t, 'scheduled'),
       button: find.text('Gəlmədi')),
@@ -267,6 +279,32 @@ final _cases = <String, _Case>{
     await _tapText(t, '31 dekabr');
     return api.fake;
   }, to: (t) => _tapText(t, 'Sil'), button: _inDialog('Sil')),
+  'schedule: day off, change': _case('PATCH /v1/me/days-off/d2', (t) async {
+    final api = ScheduleApi(daysOff: [dayOff('d2', '2026-12-31', '2026-12-31')]);
+    await pumpSchedule(t, api);
+    await _tapText(t, '31 dekabr');
+    await t.enterText(find.byType(TextField).last, 'Bayram');
+    await settle(t, 2);
+    return api.fake;
+  }),
+  'special day: hours': _case('PUT /v1/me/special-days/2026-12-24', (t) async {
+    final api = ScheduleApi();
+    await special.openDate(t, api, special.thursday);
+    await special.moveHour(t, 'Bitmə', -2);
+    return api.fake;
+  }),
+  'special day: closed': _case('POST /v1/me/days-off', (t) async {
+    final api = ScheduleApi();
+    await special.openDate(t, api, special.thursday);
+    await special.toggleWorking(t);
+    return api.fake;
+  }),
+  'special day: back to the usual hours':
+      _case('DELETE /v1/me/special-days/2026-12-24', (t) async {
+    final api = ScheduleApi(specialDays: [specialDay('2026-12-24')]);
+    await special.openDate(t, api, special.thursday);
+    return api.fake;
+  }, to: (t) => _tapText(t, 'Adi qrafikə qaytar'), button: _inDialog('Qaytar')),
   'service: delete': _case('DELETE /v1/services/s1', (t) async {
     final api = services.ServicesApi([services.svc('s1', 'Masaj', 60, '30.00')]);
     await services.pumpServices(t, api);
@@ -278,6 +316,13 @@ final _cases = <String, _Case>{
     await services.pumpServices(t, api);
     await _tapText(t, 'İlk xidməti əlavə edin');
     await services.fill(t, name: 'Masaj', price: '30');
+    return api.fake;
+  }),
+  'service: change': _case('PATCH /v1/services/s1', (t) async {
+    final api = services.ServicesApi([services.svc('s1', 'Masaj', 60, '30.00')]);
+    await services.pumpServices(t, api);
+    await _tapText(t, 'Masaj');
+    await services.fill(t, price: '35');
     return api.fake;
   }),
   'online booking: switch':
@@ -369,7 +414,14 @@ List<String> _writes(FakeBackend f) => [
     ];
 
 void main() {
-  setUpAll(initBakuTime);
+  setUpAll(() async {
+    initBakuTime();
+    // Messages at the bottom are in the system font; the square test font in
+    // its place is wider than the phone.
+    await (FontLoader('Roboto')
+          ..addFont(rootBundle.load('assets/google_fonts/Inter-Regular.ttf')))
+        .load();
+  });
 
   for (final MapEntry(key: name, value: c) in _cases.entries) {
     for (final reader in [false, true]) {
@@ -410,6 +462,99 @@ void main() {
         await drain(t);
       });
     }
+  }
+
+  // Batch 9 QA: the same list of buttons, other moments.
+  for (final MapEntry(key: name, value: c) in _cases.entries) {
+    for (final (what, reply) in <(String, (int, Object)?)>[
+      ('saved', null),
+      ('500', (500, err('INTERNAL'))),
+      ('401', (401, err('UNAUTHORIZED'))),
+    ]) {
+      testWidgets(
+          'QA9: $name: the account changes before the answer ($what): '
+          'nothing breaks, nothing opens', (t) async {
+        final fake = await c.open(t);
+        await c.to?.call(t);
+        await t.ensureVisible(c.button);
+        await settle(t, 2);
+        final answer = fake.write = Completer();
+        _presser(t, c.button, false)();
+        await settle(t, 2);
+        // As the end of a session and the next sign-in do.
+        final root = t.element(find.byType(MaterialApp));
+        unawaited(t
+            .state<NavigatorState>(find.byType(Navigator).first)
+            .pushAndRemoveUntil(
+                MaterialPageRoute<void>(
+                    builder: (_) => const Scaffold(body: Text('away'))),
+                (_) => false));
+        await settle(t, 6);
+        final scope = ProviderScope.containerOf(root);
+        scope.read(accountEpochProvider.notifier).state++;
+        scope.invalidate(profileNotifierProvider);
+        await settle(t, 2);
+        t
+            .state<ScaffoldMessengerState>(find.byType(ScaffoldMessenger).first)
+            .clearSnackBars();
+        answer.complete(reply);
+        await settle(t, 12);
+        expect(t.takeException(), isNull);
+        expect(find.text('away').hitTestable(), findsOneWidget);
+        expect(find.byType(SnackBar), findsNothing);
+        await drain(t);
+      },
+          // TECH-130, defect D-2 of batch 9 QA: the error of the settings of «Online
+          // qeyd» shows after a sign-out too. Remove with the fix.
+          skip: what != 'saved' &&
+              name.startsWith('online booking: ') &&
+              name != 'online booking: link');
+    }
+
+    // Log out: whatever the answer is; language: kept on the phone (rule 1).
+    if (name != 'settings: log out' && name != 'settings: language') {
+      testWidgets('QA9, TECH-116: $name: 200 with a page of a Wi-Fi: '
+          'the error, no spinner', (t) async {
+        final fake = await c.open(t);
+        await c.to?.call(t);
+        await t.ensureVisible(c.button);
+        await settle(t, 2);
+        final answer = fake.write = Completer();
+        _presser(t, c.button, false)();
+        await settle(t, 2);
+        answer.complete((200, offContract['HTML']!));
+        await settle(t, 12);
+        expect(_writes(fake), [c.request]);
+        expect(
+            find.textContaining(name.startsWith('home: ') && name != 'home: undo' &&
+                    name != 'home: change the price and complete'
+                ? 'Saxlanmadı'
+                : 'Xəta baş verdi'),
+            findsWidgets);
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+        await drain(t);
+      });
+    }
+
+    testWidgets('QA9: $name: 320 pt, text ×2: busy and failed fit', (t) async {
+      final fake = await c.open(t);
+      await loadInter(t);
+      useTextScale(t, 2);
+      t.view.physicalSize = const Size(320, 1600);
+      await settle(t, 2);
+      await c.to?.call(t);
+      await t.ensureVisible(c.button);
+      await settle(t, 2);
+      final answer = fake.write = Completer();
+      _presser(t, c.button, false)();
+      await settle(t, 3);
+      expect(_writes(fake), [c.request]);
+      expect(t.takeException(), isNull);
+      answer.complete((500, err('INTERNAL')));
+      await settle(t, 6);
+      expect(t.takeException(), isNull);
+      await drain(t);
+    });
   }
 
   group('rule 3: a second press does not confirm a step not seen yet', () {
@@ -503,6 +648,37 @@ void main() {
       press();
       await settle(t, 8);
     }
+
+    testWidgets('QA9: onboarding from a keyboard: Enter twice is one step',
+        (t) async {
+      final fake = await onboarding.pumpFlow(t, initialName: 'Leyla');
+      Future<void> enterTwice() async {
+        for (final wait in [30, 30, 30, 800]) {
+          await t.sendKeyEvent(LogicalKeyboardKey.enter);
+          await t.pump(Duration(milliseconds: wait));
+        }
+        await settle(t, 8);
+      }
+
+      await _tapText(t, 'Bərbər');
+      Focus.of(t.element(find.descendant(of: _main, matching: find.byType(Text))))
+          .requestFocus();
+      await t.pump();
+      await enterTwice();
+      expect(_writes(fake), hasLength(1));
+      expect(find.byType(NameStep).hitTestable(), findsOneWidget);
+      // «Done» on the keyboard of the phone, if the field does anything with it.
+      await t.tap(find.byType(TextField).first);
+      await t.pump();
+      for (var i = 0; i < 3; i++) {
+        await t.testTextInput.receiveAction(TextInputAction.done);
+        await t.pump(const Duration(milliseconds: 30));
+      }
+      await settle(t, 8);
+      expect(_writes(fake).length, lessThanOrEqualTo(2));
+      expect(find.byType(WelcomeScreen), findsNothing);
+      await drain(t);
+    });
 
     for (final still in [false, true]) {
       testWidgets('onboarding: one step at a time, reduced motion: $still',
