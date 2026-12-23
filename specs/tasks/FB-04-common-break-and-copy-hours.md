@@ -70,7 +70,7 @@ The "common break" is **not stored** anywhere. It is derived from the week every
    - Then sort `d.breaks` by `start`.
    Days not selected are not changed. Days off are not changed.
 8. **Fit check before save** (per selected day, after applying rule 7 in memory): the new break is strictly inside the day's hours (`d.start < b.start` and `b.end < d.end`), does not overlap other breaks of `d` (touching allowed), and `d` has ≤ 3 breaks. If any selected day fails → those chips are shown in error state, the line `wh_common_break_not_fit` lists their short names in Mon→Sun order, and «Saxla» is disabled. The master deselects those days or changes the time. No partial save.
-9. **Remove.** Button «Fasiləni sil» is shown only when a common break exists. It removes the break equal to `C` from the selected days and saves at once (no confirmation: removing a break never creates schedule conflicts). Days not selected keep it.
+9. **Remove.** Button «Fasiləni sil» is shown only when a common break exists. It removes the break equal to `C` from the selected days and saves at once (no confirmation: removing a break never creates schedule conflicts — **superseded by TECH-103, D-226: it asks first**). Days not selected keep it.
 10. **No change → no request.** If «Saxla» would produce a week equal to the current one (same value on the same days), the sheet closes without `PUT` and without toast.
 
 **Apply to other days (day editor)**
@@ -95,7 +95,7 @@ The "common break" is **not stored** anywhere. It is derived from the week every
 - **A2** When editing an existing common break, days that the master changed individually (rule 4: not selected) are not overwritten. This is the "change per day without touching the others" part.
 - **A3** «Digər günlərə də tətbiq et» copies hours **and** breaks (whole day). Copying only the hours would leave breaks that may fall outside new hours and block save.
 - **A4** Default common break 13:00–14:00 (Tural's example; matches the mock fixture).
-- **A5** «Fasiləni sil» has no confirmation dialog.
+- **A5** «Fasiləni sil» has no confirmation dialog. **Superseded by TECH-103 (D-226).**
 
 ### ⚠️ Discrepancies / Open Questions
 

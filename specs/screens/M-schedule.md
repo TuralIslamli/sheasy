@@ -47,7 +47,7 @@ Bottom sheet (`2xl`, same frame as `DayEditorSheet`: `SheetGrabBar`, `SheetHeade
 2. Pair «Fasilə» Başlama / Bitmə (same `timePair` + inline `TimeWheelPicker`, 15 min, 00:00–23:45). Defaults: the current common break, or 13:00–14:00 when none. `start ≥ end` → `err_hours_order` under the pair (end field border `status.error`), «Saxla» disabled.
 3. Label `wh_days_label` «Günlər» + one row of chips: **only working days**, Mon→Sun, 44 × 44, gap 6, in a `Wrap` (spacing 6, run spacing 6). 7 chips = 344 px: fits one line at 390 (358 content), wraps to 2 lines at 360 dp (328) — acceptable, only when all 7 days are working. The copy block (6 chips = 294 px) always fits one line. Selected by default: days that have the common break, or all working days when none. All off → «Saxla» disabled, no text.
 4. **Not-fit error**: failing chips use `chip.err` = `status.errorSubtle` bg, `status.error` text and 1 px border (stays «selected» in semantics, label + «, sığmır»); under the chips `errmsg` (alert icon 16, `labelSm`, `status.error`, `role=alert` / live region) `wh_common_break_not_fit` with short names Mon→Sun, e.g. «Bu günlərə sığmır: Cü, Şə. Günü seçimdən çıxarın və ya vaxtı dəyişin.» «Saxla» disabled. Colour is not the only cue: the text names the days. The error is recalculated live on every chip / time change.
-5. «Fasiləni sil» (`btn ghost danger`, trash icon, left-aligned, 44 high) — only when a common break exists; removes it from the selected days and saves at once, no dialog.
+5. «Fasiləni sil» (`btn ghost danger`, trash icon, left-aligned, 44 high) — only when a common break exists; opens `ConfirmDialog` (`wh_common_break_remove_confirm`, `wh_common_break_remove_body`, «Sil» / «Geri»); after «Sil» removes it from the selected days and saves (TECH-103, D-226; before: no dialog).
 6. Request error: `errmsg` `error_generic` at the end of the content, values kept, «Saxla» enabled.
 7. Footer «Saxla» (`btn` 56, `busy` spinner while saving). Success → sheet closes → toast «Yadda saxlanıldı» → conflicts check (as the day sheet).
 
@@ -84,6 +84,8 @@ Week strip and month grid: day-off cells get a hatched pill (`border.strong` 2 p
 | `wh_days_label` | Günlər | Дни | Days |
 | `wh_common_break_not_fit` | Bu günlərə sığmır: {days}. Günü seçimdən çıxarın və ya vaxtı dəyişin. | Не помещается в эти дни: {days}. Снимите день или измените время. | Doesn't fit these days: {days}. Deselect the day or change the time. |
 | `wh_common_break_remove` | Fasiləni sil | Удалить перерыв | Remove break |
+| `wh_common_break_remove_confirm` (TECH-103) | Fasilə silinsin? | Удалить перерыв? | Delete this break? |
+| `wh_common_break_remove_body` (TECH-103) | {time} fasiləsi bu günlərdən silinəcək: {days}. Bu vaxt online qeyd üçün açılacaq. Mövcud qeydlər və digər fasilələr dəyişməyəcək. | Перерыв {time} удалится в дни: {days}. Это время откроется для онлайн-записи. Существующие записи и другие перерывы не изменятся. | The {time} break will be deleted on: {days}. This time opens for online booking. Existing appointments and other breaks will not change. |
 | `wh_copy_to_days` | Digər günlərə də tətbiq et | Применить и к другим дням | Apply to other days too |
 | `wh_copy_hint` | Seçilmiş günlərin saatları və fasilələri bu günlə eyni olacaq | Часы и перерывы выбранных дней станут такими же | The selected days get the same hours and breaks |
 | `days_off_selected` | Seçilmiş tarixlər · Seçilmiş gün · {n} gün | Выбранные даты · Выбранный день · {n} дн. | Selected dates · Selected day · {n} days |
