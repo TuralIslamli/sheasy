@@ -22,6 +22,7 @@ Future<DayState?> showDayEditorSheet(
   required DayState initial,
   required Future<void> Function(DayState, Set<int> copyTo) onSave,
   DateSchedule? date,
+  Future<bool> Function(BuildContext)? onBackToUsual,
 }) =>
     showModalBottomSheet<DayState>(
       context: context,
@@ -38,6 +39,7 @@ Future<DayState?> showDayEditorSheet(
         initial: initial,
         onSave: onSave,
         date: date,
+        onBackToUsual: onBackToUsual,
       ),
     );
 
@@ -56,6 +58,7 @@ class DayEditorSheet extends StatefulWidget {
     required this.initial,
     required this.onSave,
     this.date,
+    this.onBackToUsual,
   });
 
   final int weekdayIndex;
@@ -63,6 +66,10 @@ class DayEditorSheet extends StatefulWidget {
 
   /// The date mode (FB-10): this one date is edited, not the weekday.
   final DateSchedule? date;
+
+  /// With [date]: asks and deletes its exception; true closes the sheet.
+  final Future<bool> Function(BuildContext)? onBackToUsual;
+
   /// [copyTo]: 0-based weekday indices that get this day's hours and breaks.
   final Future<void> Function(DayState, Set<int> copyTo) onSave;
 
@@ -116,6 +123,12 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
 
   Future<void> _save() async {
     if (_valid) await _send(_day);
+  }
+
+  Future<void> _backToUsual() async {
+    if (_busy) return; // «Saxla» tapped in the same frame
+    final done = await widget.onBackToUsual!(context);
+    if (done && mounted) Navigator.of(context).pop();
   }
 
   Future<void> _send(DayState day) async {
@@ -401,7 +414,7 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
                           minimumSize: const Size(0, AppSize.touchTargetMin),
                           padding: EdgeInsets.zero,
                         ),
-                        onPressed: _busy ? null : () => _send(date.usual),
+                        onPressed: _busy ? null : _backToUsual,
                         icon: const Icon(LucideIcons.refreshCw,
                             size: AppSize.iconMd),
                         label: Text(l.special_back_to_usual,
