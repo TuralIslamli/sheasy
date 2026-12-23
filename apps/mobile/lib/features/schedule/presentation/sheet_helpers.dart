@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/one_tap.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 /// Grab bar at the top of a bottom sheet.
@@ -70,7 +73,7 @@ class SheetFooter extends StatelessWidget {
   final String label;
   final bool enabled;
   final bool busy;
-  final VoidCallback onTap;
+  final FutureOr<void> Function() onTap;
   final AppTokens t;
 
   @override
@@ -88,23 +91,26 @@ class SheetFooter extends StatelessWidget {
       child: SizedBox(
         width: double.infinity,
         height: AppSize.buttonHeight,
-        child: FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: enabled ? t.accentFill : t.bgSurfaceRaised,
-            foregroundColor: enabled ? t.textOnAccent : t.textTertiary,
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppRadius.lg)),
+        child: OneTap(
+          onTap: onTap,
+          builder: (tap) => FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: enabled ? t.accentFill : t.bgSurfaceRaised,
+              foregroundColor: enabled ? t.textOnAccent : t.textTertiary,
+              shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.lg)),
+            ),
+            onPressed: enabled && !busy ? tap : null,
+            child: busy
+                ? SizedBox.square(
+                    dimension: 22,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2.5,
+                      color: t.textOnAccent,
+                    ),
+                  )
+                : Text(label, style: AppTextStyles.buttonTitle()),
           ),
-          onPressed: enabled && !busy ? onTap : null,
-          child: busy
-              ? SizedBox.square(
-                  dimension: 22,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.5,
-                    color: t.textOnAccent,
-                  ),
-                )
-              : Text(label, style: AppTextStyles.buttonTitle()),
         ),
       ),
     );

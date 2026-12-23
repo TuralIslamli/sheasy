@@ -94,6 +94,7 @@ class _NameStepState extends ConsumerState<NameStep> {
   }
 
   Future<void> _save() async {
+    if (_saving) return; // the snackbar's retry, or the button after it
     final l = AppLocalizations.of(context);
     setState(() => _saving = true);
     try {

@@ -789,7 +789,7 @@ void main() {
     await newClient(tester, 'Aynur', phone: '50123');
     await tap(tester, find.text('Manikür'));
     await tap(tester, find.text('Saxla'));
-    expect(find.text('Nömrə tam deyil. Nümunə: 50 123-45-67'), findsOneWidget);
+    expect(find.text('Nömrə tam deyil. Nümunə: 50\u00a0123-45-67'), findsOneWidget);
     expect(find.text('Müştəri seçin'), findsNothing);
     expect(sent(fake, 'POST'), isEmpty);
     await drain(tester);
@@ -982,7 +982,7 @@ void main() {
       await newClient(tester, 'K', phone: '50123');
       await tap(tester, find.text('Saxla'));
       expect(find.text('Ad 2–60 simvoldan ibarət olmalıdır'), findsOneWidget);
-      expect(find.text('Nömrə tam deyil. Nümunə: 50 123-45-67'), findsOneWidget);
+      expect(find.text('Nömrə tam deyil. Nümunə: 50\u00a0123-45-67'), findsOneWidget);
       expect(sent(fake, 'PATCH'), isEmpty);
       await drain(tester);
     });
