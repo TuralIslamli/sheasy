@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:clock/clock.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -35,6 +36,7 @@ import 'package:sheasy/features/clients/presentation/client_detail_screen.dart';
 import 'package:sheasy/features/home/presentation/home_screen.dart';
 import 'package:sheasy/features/home/presentation/unclosed_screen.dart';
 import 'package:sheasy/features/online_booking/presentation/online_booking_screen.dart';
+import 'package:sheasy/features/online_booking/presentation/widgets/buffer_picker.dart';
 import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
 import 'package:sheasy/features/schedule/presentation/schedule_screen.dart';
 import 'package:sheasy/features/settings/presentation/account_email_screen.dart';
@@ -600,4 +602,140 @@ void main() {
       await drain(t);
     });
   }
+
+  // TECH-124: what batch9_look_test and booking_switch_test do not cover.
+  group('TECH-124', () {
+    List<double> opacity(WidgetTester t) => [
+          for (final w in t.widgetList<AnimatedOpacity>(find.byType(AnimatedOpacity)))
+            w.opacity
+        ];
+
+    for (final lost in [true, false]) {
+      _test('«Online qeyd»: a slow save fails (no answer: $lost) → pale, then '
+          'back as before, and the next tap is taken', (t) async {
+        final s = _Server()
+          ..me = _booking(true)
+          ..patch = Completer();
+        await _screen(t, s, const OnlineBookingScreen());
+        if (!lost) s.bad['PATCH /v1/me/profile'] = (500, err('INTERNAL'));
+        await t.tap(find.byType(Switch));
+        if (lost) {
+          await settle(t);
+          expect(opacity(t), [0.5, 0.5]);
+          s
+            ..offline = true
+            ..lost = true
+            ..patch!.complete();
+        }
+        await settle(t);
+        expect(find.byType(SnackBar), findsOneWidget);
+        expect(opacity(t), [1, 1]);
+        s
+          ..offline = false
+          ..lost = false
+          ..patch = null
+          ..bad.clear();
+        final was = _on(t);
+        await t.tap(find.byType(Switch));
+        await settle(t);
+        expect(_on(t), !was);
+        await drain(t);
+      });
+    }
+
+    _test('«Online qeyd» is left before 300 ms: no error', (t) async {
+      final s = _Server()
+        ..me = _booking(true)
+        ..patch = Completer();
+      await _screen(
+          t,
+          s,
+          Builder(
+              builder: (context) => Scaffold(
+                  body: TextButton(
+                      onPressed: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(
+                              builder: (_) => const OnlineBookingScreen())),
+                      child: const Text('open')))));
+      await _tap(t, 'open');
+      await t.tap(find.byType(Switch));
+      await t.pump(const Duration(milliseconds: 100));
+      await t.tap(find.byType(BackButton));
+      await settle(t);
+      expect(find.byType(OnlineBookingScreen), findsNothing);
+      s.patch!.complete();
+      await settle(t);
+      expect(t.takeException(), isNull);
+      expect(find.byType(SnackBar), findsNothing);
+      await drain(t);
+    });
+
+    for (final locale in ['az', 'ru', 'en']) {
+      for (final scale in [1.3, 2.0]) {
+        _test('320 pt, ×$scale, $locale: the break and the switch are whole',
+            (t) async {
+          useTextScale(t, scale);
+          await pumpAuth(t, (_Server()..me = _booking(false)).fake,
+              locale: Locale(locale),
+              size: const Size(320, 2600),
+              home: const OnlineBookingScreen());
+          await loadInter(t);
+          expect(t.takeException(), isNull);
+          expectNotCut(t, find.byType(BufferPicker));
+          final chips = find.descendant(
+              of: find.byType(BufferPicker),
+              matching: find.byType(AnimatedContainer));
+          expect(chips, findsNWidgets(6));
+          for (var i = 0; i < 6; i++) {
+            final r = t.getRect(chips.at(i));
+            expect(r.left, greaterThanOrEqualTo(0));
+            expect(r.right, lessThanOrEqualTo(320));
+            expect(r.height, greaterThanOrEqualTo(44));
+          }
+          await drain(t);
+        });
+      }
+    }
+
+    for (final (name, screen) in <(String, Widget)>[
+      ('welcome', const WelcomeScreen()),
+      ('sign-in', const SignInScreen()),
+      ('sectors', SectorStep(onDone: () {})),
+      ('name', NameStep(onDone: (_) {}, onBack: () {}, initialName: 'Leyla')),
+      ('hours', HoursStep(onDone: () {}, onBack: () {})),
+      ('profile', const ProfileEditScreen()),
+      ('calendar', Scaffold(body: CalendarScreen(clock: _now))),
+      ('client', const ClientDetailScreen(clientId: 'c1')),
+      ('schedule', const ScheduleScreen()),
+      ('online booking', const OnlineBookingScreen()),
+      ('e-mail', const AccountEmailScreen()),
+    ]) {
+      _test('every text is in Inter: $name', (t) async {
+        await _screen(t, _Server()..me = _booking(true), screen);
+        await settle(t, 10);
+        final other = <String>{};
+        var seen = 0;
+        void visit(InlineSpan span, TextStyle? parent) {
+          if (span is! TextSpan) return;
+          final style = parent?.merge(span.style) ?? span.style;
+          final text = span.text ?? '';
+          // Icons are glyphs of the private use area.
+          if (text.trim().isNotEmpty &&
+              !text.runes.every((r) => r >= 0xE000 && r <= 0xF8FF)) {
+            seen++;
+            if (!(style?.fontFamily ?? '').startsWith('Inter_')) other.add(text);
+          }
+          span.children?.forEach((c) => visit(c, style));
+        }
+
+        for (final p in t.renderObjectList<RenderParagraph>(find.byType(RichText))) {
+          visit(p.text, null);
+        }
+        expect(seen, greaterThan(2));
+        // The wordmark on sign-in has its own font.
+        expect(other.difference({'sheasy'}), isEmpty);
+        await drain(t);
+      });
+    }
+  });
 }
