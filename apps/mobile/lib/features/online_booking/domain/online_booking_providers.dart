@@ -77,11 +77,16 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
 
   Future<void> refresh() => _load();
 
-  /// Throws on any failure so that the screen can say it was not saved.
+  bool _savingSettings = false;
+
+  /// Throws on any failure so that the screen can say it was not saved. One
+  /// change at a time: the switch and the chips ignore taps meanwhile.
   Future<void> updateBookingSettings({
     bool? bookingEnabled,
     int? bufferMinutes,
   }) async {
+    if (_savingSettings) return;
+    _savingSettings = true;
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final me = await _repo.updateBookingSettings(
@@ -93,6 +98,8 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
       // The answer may be lost after the save: ask what the server holds.
       if (mounted) unawaited(_load());
       rethrow;
+    } finally {
+      _savingSettings = false;
     }
   }
 

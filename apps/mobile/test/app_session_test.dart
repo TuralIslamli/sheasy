@@ -156,6 +156,7 @@ void main() {
     expect(find.byType(SettingsScreen), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Çıxış'), 200);
     await tester.tap(find.text('Çıxış'));
+    await tester.pump(); // the dialog starts to come in
     await tester.pump(const Duration(milliseconds: 500));
     // UI-30: the exit asks for confirmation first.
     await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.text('Çıxış')));
@@ -205,6 +206,7 @@ void main() {
       await tester.ensureVisible(find.text(exit)); // above the tab bar
       await tester.pump();
       await tester.tap(find.text(exit));
+      await tester.pump(); // the dialog starts to come in
       await tester.pump(const Duration(milliseconds: 500));
       await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.text(exit)));
       for (var i = 0; i < 6; i++) {

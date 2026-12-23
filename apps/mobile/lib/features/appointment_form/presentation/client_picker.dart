@@ -89,7 +89,8 @@ class ClientPicker extends ConsumerStatefulWidget {
 
 /// Public for the form: «Saxla» opens the new client card and waits for the
 /// phone check.
-class ClientPickerState extends ConsumerState<ClientPicker> {
+class ClientPickerState extends ConsumerState<ClientPicker>
+    with SingleTickerProviderStateMixin {
   final _query = TextEditingController();
   final _name = TextEditingController();
   final _phone = PhoneController();
@@ -107,6 +108,12 @@ class ClientPickerState extends ConsumerState<ClientPicker> {
 
   /// «Saxla» opened the card: the master is asked to look at it.
   bool _checkLine = false;
+
+  /// That line fades in, with reduced motion too: until it is all there, the
+  /// master has not seen it and «Saxla» is not an answer to it (TECH-114).
+  late final AnimationController _appear;
+
+  bool get cardAppearing => _appear.isAnimating;
 
   late final _phoneCheck = PhoneCheck(
       (digits) => ref.read(clientsRepositoryProvider).findByPhone(digits),
@@ -135,6 +142,10 @@ class ClientPickerState extends ConsumerState<ClientPicker> {
   @override
   void initState() {
     super.initState();
+    _appear = AnimationController(
+        vsync: this,
+        duration: const Duration(milliseconds: 400),
+        animationBehavior: AnimationBehavior.preserve);
     final v = widget.value;
     if (v is NewClient) {
       _name.text = v.name;
@@ -145,6 +156,7 @@ class ClientPickerState extends ConsumerState<ClientPicker> {
   @override
   void dispose() {
     _debounce?.cancel();
+    _appear.dispose();
     _phoneCheck.dispose();
     _query.dispose();
     _name.dispose();
@@ -228,7 +240,10 @@ class ClientPickerState extends ConsumerState<ClientPicker> {
     _fillNew(isPhone ? '' : q, digits);
     _checkLine = bySave;
     _choose(NewClient(_name.text, digits ?? ''));
-    if (bySave) _focusReader(_nameKey);
+    if (bySave) {
+      _appear.forward(from: 0);
+      _focusReader(_nameKey);
+    }
   }
 
   /// [digits] null: the number is not Azerbaijani (rules 34 and 39).
@@ -400,7 +415,12 @@ class ClientPickerState extends ConsumerState<ClientPicker> {
             !_phone.refused &&
             phoneError == null &&
             widget.nameError == null)
-          Semantics(liveRegion: true, child: InfoLine(l.appt_new_client_check)),
+          FadeTransition(
+            opacity: _appear,
+            alwaysIncludeSemantics: true,
+            child: Semantics(
+                liveRegion: true, child: InfoLine(l.appt_new_client_check)),
+          ),
         Align(
           alignment: Alignment.centerLeft,
           child: TextButton(

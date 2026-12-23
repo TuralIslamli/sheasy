@@ -50,6 +50,7 @@ class _SectorStepState extends ConsumerState<SectorStep> {
   List<String> get _ordered => [for (final c in sectorCodes) if (_selected.contains(c)) c];
 
   Future<void> _save() async {
+    if (_saving) return; // the snackbar's retry, or the button after it
     setState(() => _saving = true);
     try {
       await ref.read(onboardingRepositoryProvider).updateProfile({'sectors': _ordered});

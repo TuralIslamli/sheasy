@@ -1,5 +1,4 @@
-// QA of batch 8: open findings, each reproduced by a skipped test. Remove the
-// `skip` with the fix.
+// QA of batch 8: findings, each with its test. A skipped one is still open.
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -49,7 +48,7 @@ void main() {
     await drain(t);
   }, skip: true);
 
-  // Minor, open since TECH-75. A double tap must not skip the line that asks to check the new client.
+  // TECH-114. A double tap must not skip the line that asks to check the new client.
   testWidgets('form: a double tap on «Saxla» only opens the new client card',
       (t) async {
     final a = f.Api(search: (_) => f.empty());
@@ -63,9 +62,9 @@ void main() {
     await settle(t, 6);
     expect(a.saves, isEmpty);
     await drain(t);
-  }, skip: true);
+  });
 
-  // Older than batch 8; the server keeps one appointment (201 and 409).
+  // TECH-114. Without it the server keeps one appointment (201 and 409).
   testWidgets('form: two taps in one frame send one appointment', (t) async {
     final a = f.Api();
     await form.pumpForm(t, a.fake);
@@ -79,5 +78,5 @@ void main() {
     await settle(t, 6);
     expect(a.saves, hasLength(1));
     await drain(t);
-  }, skip: true);
+  });
 }
