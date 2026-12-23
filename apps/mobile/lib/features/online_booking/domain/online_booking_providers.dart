@@ -150,6 +150,9 @@ class SlugAvailabilityState {
       );
 }
 
+/// The server rule (`SlugService.FORMAT`, OpenAPI `ChangeSlugRequest`).
+final _slugFormat = RegExp(r'^[a-z0-9](?:[a-z0-9]|-(?!-)){1,28}[a-z0-9]$');
+
 class SlugAvailabilityNotifier extends StateNotifier<SlugAvailabilityState> {
   SlugAvailabilityNotifier(this._repo) : super(const SlugAvailabilityState());
 
@@ -165,6 +168,10 @@ class SlugAvailabilityNotifier extends StateNotifier<SlugAvailabilityState> {
     _value = value;
     if (value.isEmpty) {
       state = const SlugAvailabilityState();
+      return;
+    }
+    if (!_slugFormat.hasMatch(value)) {
+      state = state.copyWith(status: SlugCheckStatus.invalid, clearSaveError: true);
       return;
     }
     state = state.copyWith(status: SlugCheckStatus.loading, clearSaveError: true);

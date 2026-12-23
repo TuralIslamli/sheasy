@@ -120,7 +120,7 @@
   "err_day_off_limit": "Too many day-off periods",
   "appt_overlap_confirm": "There is already an appointment at this time. Save anyway?",
   "slug_taken": "This link is taken",
-  "slug_invalid": "3–30 characters: latin letters, digits, “-”",
+  "slug_invalid": "3–30 characters: Latin letters, digits and «-». «-» cannot be first, last or doubled",
   "slug_reserved": "This link cannot be used",
   "err_slug_limit": "You can change the link up to 3 times in 30 days",
   "auth_slogan": "You're the pro. We handle the rest.",

@@ -4,15 +4,22 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:google_fonts/google_fonts.dart';
+import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/api/mock/mock_adapter.dart';
 import 'package:sheasy/features/online_booking/data/online_booking_repository.dart';
+import 'package:sheasy/features/online_booking/presentation/online_booking_screen.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
 
 import '../../core/api/fake_backend.dart';
 import '../auth/auth_harness.dart';
 import 'online_booking_harness.dart';
 
 const _path = '/v1/me/profile/slug-availability';
+const _invalidText = '3–30 simvol: latın hərfləri, rəqəmlər və «-». '
+    '«-» əvvəldə, sonda və ya iki dəfə yanaşı ola bilməz';
 
 Map<String, Object?> _answer(String slug, {String? reason}) =>
     {'slug': slug, 'available': reason == null, 'reason': reason};
@@ -49,6 +56,29 @@ void main() {
     expect((r.available, r.reason), (false, 'taken'));
   });
 
+  test('the mock PUT answers like `SlugService.change`', () async {
+    final d = dio(MockAdapter());
+    final before = (await d.get<Map<String, dynamic>>('/v1/me')).data!;
+    final current = (before['profile'] as Map)['slug'] as String;
+    addTearDown(() => d.put<Object>('/v1/me/profile/slug', data: {'slug': current}));
+    for (final (slug, status, code) in [
+      ('al', 400, 'SLUG_INVALID'),
+      ('ali--m', 400, 'SLUG_INVALID'),
+      ('admin', 400, 'SLUG_RESERVED'),
+      ('taken', 409, 'SLUG_TAKEN'),
+    ]) {
+      await expectLater(
+          d.put<Object>('/v1/me/profile/slug', data: {'slug': slug}),
+          throwsA(isA<DioException>()
+              .having((e) => e.response?.statusCode, 'status', status)
+              .having((e) => (e.response?.data as Map)['code'], 'code', code)),
+          reason: slug);
+    }
+    final r = await d.put<Map<String, dynamic>>('/v1/me/profile/slug',
+        data: {'slug': 'Yeni-Link'});
+    expect(MeResponse.fromJson(r.data!).profile.slug, 'yeni-link');
+  });
+
   /// The sheet with an available current slug; [check] answers for the others.
   Future<FakeBackend> open(
       WidgetTester t, Future<(int, Object)> Function(String slug) check) async {
@@ -75,7 +105,7 @@ void main() {
       null;
 
   for (final (reason, text) in [
-    ('invalid', '3–30 simvol: latın hərfləri, rəqəmlər, «-»'),
+    ('invalid', _invalidText),
     ('reserved', 'Bu link istifadə edilə bilməz'),
     ('taken', 'Bu link artıq tutulub'),
   ]) {
@@ -87,6 +117,42 @@ void main() {
       await drain(t);
     });
   }
+
+  for (final slug in ['al', '-ali', 'ali-', 'ali--m', '-', 'a' * 31]) {
+    testWidgets('«$slug» → the format text at once, no request', (t) async {
+      final fake = await open(t, (s) async => (200, _answer(s)));
+      final before = fake.requests.length;
+      await t.enterText(find.byType(TextField), slug);
+      await t.pump();
+      expect(find.text(_invalidText), findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      await settle(t);
+      expect(fake.requests, hasLength(before));
+      expect(canSave(t), isFalse);
+      await drain(t);
+    });
+  }
+
+  for (final slug in ['ali', '1-a', 'a-b-c', 'a' * 30]) {
+    testWidgets('«$slug» is asked and can be saved', (t) async {
+      final fake = await open(t, (s) async => (200, _answer(s)));
+      await type(t, slug);
+      expect(fake.requests.last.uri.queryParameters, {'slug': slug});
+      expect(canSave(t), isTrue);
+      await drain(t);
+    });
+  }
+
+  testWidgets('a wrong format drops the check that was waiting', (t) async {
+    final fake = await open(t, (s) async => (200, _answer(s)));
+    final before = fake.requests.length;
+    await t.enterText(find.byType(TextField), 'ali');
+    await t.pump(const Duration(milliseconds: 100));
+    await type(t, 'ali-');
+    expect(fake.requests, hasLength(before));
+    expect(find.text(_invalidText), findsOneWidget);
+    await drain(t);
+  });
 
   const generic = 'Xəta baş verdi. Yenidən cəhd edin';
   for (final (what, reply, text) in <(String, (int, Object)?, String)>[
@@ -134,7 +200,7 @@ void main() {
   });
 
   for (final (code, status, text) in [
-    ('SLUG_INVALID', 400, '3–30 simvol: latın hərfləri, rəqəmlər, «-»'),
+    ('SLUG_INVALID', 400, _invalidText),
     ('SLUG_RESERVED', 400, 'Bu link istifadə edilə bilməz'),
     ('SLUG_TAKEN', 409, 'Bu link artıq tutulub'),
     ('SLUG_CHANGE_LIMIT', 429, 'Linki 30 gündə 3 dəfədən çox dəyişmək olmaz'),
@@ -149,6 +215,38 @@ void main() {
       await settle(t);
       expect(find.text(text), findsOneWidget);
       expect(find.text('yeni-link'), findsOneWidget);
+      await drain(t);
+    });
+  }
+
+  for (final (width, lang, lines) in [
+    (375.0, 'az', 2),
+    (375.0, 'ru', 2),
+    (375.0, 'en', 2),
+    (320.0, 'az', 3),
+    (320.0, 'ru', 3),
+    (320.0, 'en', 2),
+  ]) {
+    testWidgets('the format text, $width pt, $lang: whole, $lines lines',
+        (t) async {
+      await pumpAuth(t, bookingBackend(meInitial: readyMe),
+          home: const OnlineBookingScreen(),
+          size: Size(width, 640),
+          locale: Locale(lang));
+      // The bundled Inter, not the square test font.
+      await t.runAsync(() => GoogleFonts.pendingFonts());
+      await settle(t);
+      await t.ensureVisible(find.byKey(const Key('slug_edit_btn')));
+      await t.tap(find.byKey(const Key('slug_edit_btn')));
+      await settle(t);
+      await type(t, 'ali--m');
+      final text = find.text(
+          lookupAppLocalizations(Locale(lang)).slug_invalid);
+      final p = t.renderObject<RenderParagraph>(
+          find.descendant(of: text, matching: find.byType(RichText)));
+      expect(p.didExceedMaxLines, isFalse);
+      expect(p.size.height / 18, lines);
+      expect(t.takeException(), isNull);
       await drain(t);
     });
   }

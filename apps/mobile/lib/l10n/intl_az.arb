@@ -122,7 +122,7 @@
   "err_day_off_limit": "İstirahət günlərinin sayı çox böyükdür",
   "appt_overlap_confirm": "Bu vaxtda artıq qeyd var. Yenə də saxlansın?",
   "slug_taken": "Bu link artıq tutulub",
-  "slug_invalid": "3–30 simvol: latın hərfləri, rəqəmlər, «-»",
+  "slug_invalid": "3–30 simvol: latın hərfləri, rəqəmlər və «-». «-» əvvəldə, sonda və ya iki dəfə yanaşı ola bilməz",
   "slug_reserved": "Bu link istifadə edilə bilməz",
   "err_slug_limit": "Linki 30 gündə 3 dəfədən çox dəyişmək olmaz",
   "auth_slogan": "Siz — peşəkar. Qalanı bizdə.",

@@ -92,7 +92,7 @@ FakeBackend bookingBackend({
           if (slugPutStatus == 429) {
             return (429, err('SLUG_CHANGE_LIMIT'));
           }
-          return (slugPutStatus, {'slug': 'new-slug'});
+          return (slugPutStatus, meJson(meInitial));
         default:
           return (404, err('NOT_FOUND'));
       }
