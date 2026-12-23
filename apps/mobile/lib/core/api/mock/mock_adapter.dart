@@ -520,9 +520,6 @@ class MockAdapter implements HttpClientAdapter {
     };
   }
 
-  // scheduled→completed|no_show (only if started), scheduled→cancelled,
-  // completed↔no_show, completed|no_show→scheduled; cancelled terminal;
-  // same status is a no-op (OpenAPI changeAppointmentStatus).
   static Map<String, Object> _priceError(String code) => {
         ..._error('VALIDATION_ERROR'),
         'details': {
@@ -543,6 +540,9 @@ class MockAdapter implements HttpClientAdapter {
 
   static String _money(String price) => double.parse(price).toStringAsFixed(2);
 
+  // scheduled→completed|no_show (only if started), scheduled→cancelled,
+  // completed↔no_show, completed|no_show→scheduled; cancelled terminal;
+  // same status is a no-op (OpenAPI changeAppointmentStatus).
   static bool _statusAllowed(String from, String to, String startsAt) {
     if (from == to) return true;
     final started = !DateTime.parse(startsAt).isAfter(DateTime.now().toUtc());

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
@@ -110,13 +112,20 @@ class AppointmentsNotifier
   }
 
   /// The price sheet (FB-13a): `POST /status` to completed, or `PATCH` with
-  /// only the price. Throws `ApiError`: the sheet shows it itself.
+  /// only the price. Throws `ApiError`: the sheet shows it itself. The range
+  /// reloads after any failure: the server may have saved and the answer got
+  /// lost. Not awaited, so the error shows at once.
   Future<void> savePrice(String id,
       {required bool complete, String? priceAmount}) async {
-    _apply(complete
-        ? await _repo.changeStatus(id, AppointmentStatus.completed,
-            priceAmount: priceAmount)
-        : await _repo.update(id, {'priceAmount': priceAmount}));
+    try {
+      _apply(complete
+          ? await _repo.changeStatus(id, AppointmentStatus.completed,
+              priceAmount: priceAmount)
+          : await _repo.update(id, {'priceAmount': priceAmount}));
+    } catch (_) {
+      unawaited(refresh());
+      rethrow;
+    }
   }
 
   void _apply(Appointment updated) {

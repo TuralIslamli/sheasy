@@ -67,6 +67,8 @@ class _PriceSheetState extends ConsumerState<PriceSheet> {
 
   Future<void> _save(String price) async {
     if (_busy) return;
+    // With the keyboard up the error line does not fit a small screen.
+    FocusScope.of(context).unfocus();
     setState(() {
       _busy = true;
       _failure = null;
