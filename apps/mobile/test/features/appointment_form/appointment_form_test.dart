@@ -11,6 +11,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sheasy/core/api/api_models.dart' as models;
 import 'package:sheasy/core/navigation/main_shell.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
 import 'package:sheasy/core/widgets/time_wheel.dart';
@@ -50,6 +53,28 @@ final services = [
 
 const leyla = {'id': 'c1', 'name': 'Leyla Məmmədova', 'phoneNumber': '+994559876543'};
 
+/// `GET /v1/clients` answer: [clients] need only id, name and phoneNumber.
+Map<String, Object> clientPage(List<Object> clients) => {
+      'items': [
+        for (final c in clients)
+          {
+            'phoneNumber': null,
+            'notes': null,
+            'visitsCount': 0,
+            'lastVisitAt': null,
+            'nextAppointmentAt': null,
+            'totalSpentAmount': '0.00',
+            'currency': 'AZN',
+            'createdAt': '2026-12-01T08:00:00Z',
+            'updatedAt': '2026-12-01T08:00:00Z',
+            ...c as Map<String, Object?>,
+          }
+      ],
+      'page': 0,
+      'size': 20,
+      'totalItems': clients.length,
+    };
+
 /// [overlapOnce] → the first save answers `409 APPOINTMENT_OVERLAP`.
 /// Like the server (FB-05), a POST with `serviceName` adds that service to the list.
 /// [clients] → `GET /v1/clients` items; [clientsFail] → no network there.
@@ -74,7 +99,7 @@ FakeBackend api({
     if (o.method == 'GET' && path == '/v1/services') return (200, {'items': list});
     if (o.method == 'GET' && path == '/v1/clients') {
       if (clientsFail) throw const SocketException('offline');
-      return (200, {'items': clients});
+      return (200, clientPage(clients));
     }
     if (o.method == 'GET' && path == '/v1/appointments/other') {
       return (
@@ -372,7 +397,7 @@ void main() {
     final fake = api();
     await pumpForm(tester, fake);
     await pickLeyla(tester);
-    await tap(tester, find.text('+ Başqa xidmət'));
+    await tap(tester, find.text('Başqa xidmət'));
     await tap(tester, find.text('Saxla'));
     expect(find.text('Xidmət seçin və ya adını yazın'), findsOneWidget);
     expect(sent(fake, 'POST'), isEmpty);
@@ -384,7 +409,7 @@ void main() {
     final fake = api();
     await pumpForm(tester, fake);
     await pickLeyla(tester);
-    await tap(tester, find.text('+ Başqa xidmət'));
+    await tap(tester, find.text('Başqa xidmət'));
     final name = find.descendant(
         of: find.byWidgetPredicate((w) => w is LabeledTextField && w.label == 'Xidmətin adı'),
         matching: find.byType(TextField));
@@ -412,7 +437,7 @@ void main() {
     });
     await pumpForm(tester, fake);
     await pickLeyla(tester);
-    await tap(tester, find.text('+ Başqa xidmət'));
+    await tap(tester, find.text('Başqa xidmət'));
     await tester.enterText(
         find.descendant(
             of: find.byWidgetPredicate((w) => w is LabeledTextField && w.label == 'Xidmətin adı'),
@@ -459,7 +484,7 @@ void main() {
     await pumpForm(tester, fake, appointment: a);
 
     expect(chip('Saç boyama', selected: true), findsOneWidget);
-    expect(chip('+ Başqa xidmət', selected: false), findsOneWidget);
+    expect(chip('Başqa xidmət', selected: false), findsOneWidget);
     expect(find.text('Xidmətin adı'), findsNothing);
     await drain(tester);
   });
@@ -621,12 +646,12 @@ void main() {
       await tap(tester, find.text(pickBtn));
       expect(nameField(tester), 'Ivan Petrov');
       expect(phoneField(tester), '');
-      expect(find.text('Nömrə +994 formatında deyil — əl ilə yazın'), findsOneWidget);
+      expect(find.text('Azərbaycan nömrəsi lazımdır: +994 və 9 rəqəm'), findsOneWidget);
       expect(clientRequests(fake), isEmpty);
 
       await tester.enterText(find.byType(TextField).at(1), '50');
       await settle(tester, 2);
-      expect(find.text('Nömrə +994 formatında deyil — əl ilə yazın'), findsNothing);
+      expect(find.text('Azərbaycan nömrəsi lazımdır: +994 və 9 rəqəm'), findsNothing);
       await drain(tester);
     });
 
@@ -729,7 +754,7 @@ void main() {
       await tap(tester, find.text(pickBtn));
       expect(nameField(tester), 'Ivan Petrov');
       expect(phoneField(tester), '');
-      expect(find.text('Nömrə +994 formatında deyil — əl ilə yazın'), findsOneWidget);
+      expect(find.text('Azərbaycan nömrəsi lazımdır: +994 və 9 rəqəm'), findsOneWidget);
       await tap(tester, find.text('Saxla'));
       expect(sent(fake, 'PATCH').single, {
         'client': {'name': 'Ivan Petrov'}
@@ -867,7 +892,7 @@ void main() {
     String field(WidgetTester t, int i) =>
         t.widget<TextField>(find.byType(TextField).at(i)).controller!.text;
 
-    testWidgets('«Yeni müştəri: «Kamran»» is the last row → PATCH only '
+    testWidgets('«Yeni müştəri: «Kamran»» is the first row → PATCH only '
         '{client: {name}}', (tester) async {
       final fake = api();
       await pumpEdit(tester, fake);
@@ -875,7 +900,7 @@ void main() {
       await settle(tester, 6);
       final row = find.text('Yeni müştəri: «Kamran»');
       expect(tester.getTopLeft(row).dy,
-          greaterThan(tester.getTopLeft(find.text('Leyla Məmmədova')).dy));
+          lessThan(tester.getTopLeft(find.text('Leyla Məmmədova')).dy));
       expect(find.text('Redaktədə yalnız mövcud müştərini seçmək olar'), findsNothing);
       await tap(tester, row);
       await tap(tester, find.text('Saxla'));
@@ -1180,7 +1205,7 @@ void main() {
       final fake = api();
       await pumpForm(tester, fake);
       await pickLeyla(tester);
-      await tap(tester, find.text('+ Başqa xidmət'));
+      await tap(tester, find.text('Başqa xidmət'));
       await tester.enterText(
           find.descendant(
               of: find.byWidgetPredicate(
@@ -1260,7 +1285,7 @@ void main() {
     testWidgets('A-10: «+ Başqa xidmət» removes the text too', (tester) async {
       await filled(tester, refusing('SERVICE_NOT_FOUND'));
       await tap(tester, find.text('Saxla'));
-      await tap(tester, find.textContaining('+ '));
+      await tap(tester, find.text('Başqa xidmət'));
       expect(find.text(serviceGone), findsNothing);
       await drain(tester);
     });
@@ -1451,7 +1476,7 @@ void main() {
     Future<Finder> custom(WidgetTester tester, FakeBackend fake) async {
       await pumpForm(tester, fake);
       await pickLeyla(tester);
-      await tap(tester, find.textContaining('+ '));
+      await tap(tester, find.text('Başqa xidmət'));
       await enterPrice(tester, '10');
       return find.descendant(
           of: find.byWidgetPredicate(
@@ -1630,4 +1655,141 @@ void main() {
       });
     }
   }
+
+  group('AUD-08 service chips', () {
+    Finder box(String label) => find.descendant(
+        of: chip(label), matching: find.byType(Container));
+    const other = 'Başqa xidmət';
+
+    for (final lang in ['az', 'ru', 'en']) {
+      for (final width in [320.0, 393.0]) {
+        for (final scale in [1.0, 2.0]) {
+          testWidgets('AC1, AC3: $lang, $width, ×$scale: as wide as the text, '
+              'the long name whole', (tester) async {
+            useTextScale(tester, scale);
+            final long = 'Uzun xidmət adı ' * 3 + 'və daha nəsə';
+            expect(long.length, 60);
+            AppTextStyles.labelLg();
+            await loadInter(tester);
+            await pumpForm(tester, api(more: [service('s3', long, 60, '0.00')]),
+                locale: Locale(lang), size: Size(width, 1600));
+            await loadInter(tester);
+            final wrap = find.ancestor(
+                of: chip(long), matching: find.byType(Wrap));
+            expect(tester.getSize(box('Manikür')).width,
+                lessThan(tester.getSize(wrap).width));
+            expect(tester.getSize(box(long)).width,
+                lessThanOrEqualTo(tester.getSize(wrap).width));
+            expectNotCut(tester, box(long));
+            expect(tester.takeException(), isNull);
+            await drain(tester);
+          });
+        }
+      }
+    }
+
+    testWidgets('AC1: two short services share a row, «other» is last',
+        (tester) async {
+      AppTextStyles.labelLg();
+      await loadInter(tester);
+      await pumpForm(tester, api(), size: const Size(393, 1200));
+      await loadInter(tester);
+      final a = tester.getRect(box('Manikür'));
+      final b = tester.getRect(box('Pedikür'));
+      final last = tester.getRect(box(lookupAppLocalizations(const Locale('az'))
+          .appt_other_service));
+      expect(b.top, a.top);
+      expect(b.left - a.right, 8);
+      expect(last.top > b.top || last.left > b.right, isTrue);
+      await drain(tester);
+    });
+
+    testWidgets('AC2: no services → only «other»', (tester) async {
+      final base = api();
+      await pumpForm(
+          tester,
+          FakeBackend((o) async => o.uri.path == '/v1/services'
+              ? (200, {'items': <Object>[]})
+              : base.handler(o)));
+      expect(tester.widgetList(find.descendant(
+          of: find.ancestor(of: chip(other), matching: find.byType(Wrap)),
+          matching: find.byType(InkWell))), hasLength(1));
+      await drain(tester);
+    });
+
+    testWidgets('AC4: a one-letter name is at least 44 × 44', (tester) async {
+      await pumpForm(tester, api(more: [service('s3', 'i', 60, '0.00')]));
+      final size = tester.getSize(box('i'));
+      expect(size.width, 44);
+      expect(size.height, 44);
+      await drain(tester);
+    });
+
+    for (final dark in [false, true]) {
+      testWidgets('AC5, AC6, AC28: «other» outlined, then as selected, '
+          'dark: $dark', (tester) async {
+        final semantics = tester.ensureSemantics();
+        await pumpForm(tester, api(), dark: dark);
+        final t = tester.element(chip(other)).tokens;
+        BoxDecoration deco(String label) =>
+            tester.widget<Container>(box(label)).decoration! as BoxDecoration;
+        Icon plus() => tester.widget<Icon>(find.descendant(
+            of: chip(other), matching: find.byType(Icon)));
+        final text = find.descendant(of: chip(other), matching: find.text(other));
+
+        expect(deco(other).color, isNull);
+        expect(deco(other).border, Border.all(color: t.borderStrong));
+        expect(deco(other).borderRadius, BorderRadius.circular(20));
+        expect(textColor(tester, text), t.textAccent);
+        expect((plus().icon, plus().size, plus().color),
+            (LucideIcons.plus, 16, t.textAccent));
+        expect(deco('Manikür').color, t.bgSurfaceRaised);
+        expect(textColor(tester,
+            find.descendant(of: chip('Manikür'), matching: find.text('Manikür'))),
+            t.textPrimary);
+        for (final (text, fill) in [
+          (t.textAccent, t.bgSurface),
+          (t.textPrimary, t.bgSurfaceRaised),
+          (t.textOnAccent, t.accentFill),
+        ]) {
+          expect(contrast(text, fill, t.bgSurface), greaterThanOrEqualTo(4.5));
+        }
+        expect(tester.getSemantics(chip(other)),
+            containsSemantics(label: other, isButton: true, isSelected: false));
+
+        await tap(tester, chip(other));
+        expect(deco(other).color, t.accentFill);
+        expect(deco(other).border, Border.all(color: t.accentFill));
+        expect(textColor(tester, text), t.textOnAccent);
+        expect(plus().color, t.textOnAccent);
+        expect(
+            find.byWidgetPredicate(
+                (w) => w is LabeledTextField && w.label == 'Xidmətin adı'),
+            findsOneWidget);
+        expect(tester.getSemantics(chip(other)),
+            containsSemantics(label: other, isButton: true, isSelected: true));
+        semantics.dispose();
+        await drain(tester);
+      });
+    }
+
+    testWidgets('AC8: while saving a chip tap changes nothing', (tester) async {
+      final base = api();
+      final reply = Completer<(int, Object)>();
+      await pumpForm(
+          tester,
+          FakeBackend((o) async =>
+              o.method == 'POST' ? reply.future : base.handler(o)));
+      await pickLeyla(tester);
+      await tap(tester, find.text('Manikür'));
+      await tap(tester, find.text('Saxla'));
+      await tester.tap(chip('Pedikür'), warnIfMissed: false);
+      await tester.pump();
+      expect(chip('Manikür', selected: true), findsOneWidget);
+      expect(chip('Pedikür', selected: false), findsOneWidget);
+      reply.complete((500, err('INTERNAL')));
+      await settle(tester, 6);
+      await drain(tester);
+    });
+  });
 }

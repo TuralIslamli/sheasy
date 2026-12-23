@@ -18,6 +18,10 @@ final appointmentsRepositoryProvider = Provider<AppointmentsRepository>(
 /// Set from elsewhere to show that day after a save (UI-26 rule 5).
 final calendarFocusDayProvider = StateProvider<DateTime?>((ref) => null);
 
+/// Bumped once a minute by `MainShell`; Home and the Calendar then reload what
+/// they show with [AppointmentsNotifier.refreshQuietly] (TECH-88).
+final appointmentsTickProvider = StateProvider<int>((ref) => 0);
+
 /// Inclusive local (Asia/Baku) calendar-day range requested from the API.
 class DateRange {
   final DateTime from;
@@ -77,21 +81,76 @@ class AppointmentsNotifier
     extends AutoDisposeFamilyAsyncNotifier<List<Appointment>, DateRange> {
   AppointmentsRepository get _repo => ref.read(appointmentsRepositoryProvider);
 
+  /// The loads of this range are numbered as they start.
+  int _started = 0;
+
+  /// The newest load whose answer was taken.
+  int _taken = 0;
+  int _running = 0;
+
+  /// The live list, or null if the answer (or error) is out of date: a newer
+  /// load was taken, or something was written or a client deleted meanwhile.
+  Future<List<Appointment>?> _load() async {
+    final repo = _repo;
+    final number = ++_started;
+    final run = repo.cacheRun;
+    bool isOld() => number < _taken || run != repo.cacheRun;
+    _running++;
+    try {
+      final items = await repo.list(arg.from, arg.to);
+      if (isOld()) return null;
+      _taken = number;
+      return items;
+    } catch (_) {
+      if (isOld()) return null;
+      rethrow;
+    } finally {
+      _running--;
+    }
+  }
+
   @override
   Future<List<Appointment>> build(DateRange arg) async {
+    var live = true;
+    ref.onDispose(() => live = false); // also on a rebuild
     // Instant display from the encrypted cache, then revalidate from the API.
     // On a rebuild (invalidate) the previous value is fresher than the cache.
     if (!state.hasValue) {
+      final started = _started;
+      final run = _repo.cacheRun;
       final cached = await _repo.cached(arg.from, arg.to);
       // Seed the state so the UI paints immediately while the network runs.
-      if (cached != null) state = AsyncData(cached);
+      if (!live) return cached ?? const []; // nobody gets it
+      if (cached != null && started == _started && run == _repo.cacheRun) {
+        state = AsyncData(cached);
+      }
     }
-    return _repo.list(arg.from, arg.to);
+    while (true) {
+      final items = await _load();
+      if (items != null || !live) return items ?? const [];
+      // Out of date: what is on the screen stays; with nothing there, ask again.
+      if (state.valueOrNull case final shown?) return shown;
+    }
   }
 
   /// Pull-to-refresh, app resume and push (business rule: always revalidate).
   Future<void> refresh() async {
-    state = await AsyncValue.guard(() => _repo.list(arg.from, arg.to));
+    final next = await AsyncValue.guard(_load);
+    if (next case AsyncData(value: null)) return;
+    state = next.whenData((items) => items!);
+  }
+
+  /// Once a minute (TECH-88): only a success changes the screen. Skipped while
+  /// the range is loading; dropped if another load has started since.
+  Future<void> refreshQuietly() async {
+    if (_running > 0 || state.isLoading) return;
+    final number = _started + 1;
+    try {
+      final items = await _load();
+      if (items != null && number == _started) state = AsyncData(items);
+    } catch (_) {
+      // The screen stays as it is; the next minute asks again.
+    }
   }
 
   /// `POST /status`. On success replaces the item in place and returns null;
@@ -99,8 +158,9 @@ class AppointmentsNotifier
   /// the caller to show. `INVALID_STATUS_TRANSITION` means another device
   /// changed the appointment, so every screen reloads.
   Future<ApiError?> changeStatus(String id, AppointmentStatus status) async {
+    final run = _repo.cacheRun;
     try {
-      _apply(await _repo.changeStatus(id, status));
+      _apply(await _repo.changeStatus(id, status), run);
       return null;
     } catch (error) {
       final e = error is ApiError ? error : const ApiError(ApiError.unknown);
@@ -118,21 +178,26 @@ class AppointmentsNotifier
   /// lost. Not awaited, so the error shows at once.
   Future<void> savePrice(String id,
       {required bool complete, String? priceAmount}) async {
+    final run = _repo.cacheRun;
     try {
-      _apply(complete
-          ? await _repo.changeStatus(id, AppointmentStatus.completed,
-              priceAmount: priceAmount)
-          : await _repo.update(id, {'priceAmount': priceAmount}));
+      _apply(
+          complete
+              ? await _repo.changeStatus(id, AppointmentStatus.completed,
+                  priceAmount: priceAmount)
+              : await _repo.update(id, {'priceAmount': priceAmount}),
+          run);
     } catch (_) {
       unawaited(refresh());
       rethrow;
     }
   }
 
-  void _apply(Appointment updated) {
+  /// [run]: before the write, which bumps it by one. More means that a client
+  /// may be deleted since, so only the reload shows the change.
+  void _apply(Appointment updated, int run) {
     final current = state.valueOrNull;
     // A range that is not loaded must not become an empty one.
-    if (current != null) {
+    if (current != null && _repo.cacheRun <= run + 1) {
       state = AsyncData([
         for (final a in current)
           if (a.id == updated.id) updated else a,

@@ -92,7 +92,10 @@ class LabeledTextField extends StatelessWidget {
         constraints: const BoxConstraints(minHeight: AppSize.buttonHeight),
         contentPadding: const EdgeInsets.symmetric(
             horizontal: AppSpace.s4, vertical: 18),
-        prefixIcon: prefix,
+        // In the middle of the 24 px below, or it stands above the typed text.
+        prefixIcon: prefix == null
+            ? null
+            : Align(widthFactor: 1, heightFactor: 1, child: prefix),
         prefixIconConstraints: const BoxConstraints(minHeight: 24),
         suffixIcon: suffix == null
             ? null

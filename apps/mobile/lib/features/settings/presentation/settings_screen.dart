@@ -10,6 +10,7 @@ import 'package:sheasy/core/providers/theme_provider.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/confirm_dialog.dart';
+import 'package:sheasy/features/clients/domain/client_format.dart';
 import 'package:sheasy/features/legal/domain/legal_document.dart';
 import 'package:sheasy/features/legal/presentation/legal_document_screen.dart';
 import 'package:sheasy/features/onboarding/presentation/sector_step.dart';
@@ -106,7 +107,8 @@ class SettingsScreen extends ConsumerWidget {
             label: profile!.displayName ?? me.email,
             sub: [
               for (final c in profile.sectors) sectorLabel(l, c),
-              if (profile.contactPhone != null) profile.contactPhone!,
+              if (profile.contactPhone != null)
+                formatClientPhone(profile.contactPhone!),
             ].join(' · '),
             onTap: () => _open(context, const ProfileEditScreen()),
           ),

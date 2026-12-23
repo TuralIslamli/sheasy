@@ -58,7 +58,11 @@ class SignInScreen extends ConsumerWidget {
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(AppRadius.md)),
                 ),
-                onPressed: () => ref.read(legalProvider.notifier).load(),
+                // The fading banner can still be tapped: one request.
+                onPressed: () {
+                  if (ref.read(legalProvider).loading) return;
+                  ref.read(legalProvider.notifier).load();
+                },
                 icon: const Icon(LucideIcons.refreshCw, size: AppSize.iconSm),
                 label: Text(l.retry, style: AppTextStyles.labelSmStrong()),
               ),

@@ -25,6 +25,17 @@ class ClientsRepository {
         return api.ClientPage.fromJson(r.data!);
       });
 
+  /// The client with exactly this number (9 national digits), if any.
+  Future<api.ClientRef?> findByPhone(String digits) async {
+    final phone = '+994$digits';
+    for (final c in (await list(query: digits)).items) {
+      if (c.phoneNumber == phone) {
+        return api.ClientRef(id: c.id, name: c.name, phoneNumber: phone);
+      }
+    }
+    return null;
+  }
+
   Future<api.Client> get(String id) => _call(() async {
         final r = await _dio.get<Map<String, dynamic>>('/v1/clients/$id');
         return api.Client.fromJson(r.data!);

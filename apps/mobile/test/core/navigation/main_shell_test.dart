@@ -6,6 +6,7 @@ import 'package:sheasy/core/navigation/sheasy_fab.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/day_cell.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
@@ -70,8 +71,24 @@ void main() {
             isSelected: i == 1,
               hasTapAction: true));
     }
-    expect(tester.getSemantics(find.byType(SheasyFab)),
-        containsSemantics(label: l.appt_new, isButton: true, hasTapAction: true));
+    // AUD-08 AC12: on the Calendar the day «+» books is read out too.
+    Future<void> expectFab(String label) async {
+      await settle(tester);
+      expect(tester.getSemantics(find.byType(SheasyFab)),
+          containsSemantics(label: label, isButton: true, hasTapAction: true));
+      expect(tester.getSize(find.byType(SheasyFab)), const Size(56, 56));
+    }
+
+    String on(DateTime day) =>
+        '${l.appt_new}, ${CalendarLabels(l).dayMonth(day)}';
+    await expectFab(on(bakuToday()));
+    for (final d in [24, 25]) {
+      c.read(calendarFocusDayProvider.notifier).state = DateTime(2026, 12, d);
+      await expectFab(on(DateTime(2026, 12, d)));
+    }
+    expect(on(DateTime(2026, 12, 24)), 'Yeni qeyd, 24 dekabr');
+    c.read(mainTabIndexProvider.notifier).state = 2;
+    await expectFab(l.appt_new);
     semantics.dispose();
   });
 

@@ -324,10 +324,10 @@ class MockAdapter implements HttpClientAdapter {
       final conflict = b['allowOverlap'] == true ? null : _overlap(start, end, null);
       if (conflict != null) return (409, conflict, null);
       final newClient = b['client'] as Map?;
-      final existing = _clientById(b['clientId']);
-      if (b['clientId'] != null && existing == null) {
+      if (b['clientId'] != null && _clientById(b['clientId']) == null) {
         return (404, _error('CLIENT_NOT_FOUND'), null);
       }
+      final existing = _linkedClient(b);
       final now = DateTime.now().toUtc().toIso8601String();
       final a = <String, Object?>{
         'id': '00000000-0000-0000-0000-${(900000 + _appointments.length).toString().padLeft(12, '0')}',
@@ -384,22 +384,17 @@ class MockAdapter implements HttpClientAdapter {
       for (final k in ['serviceId', 'serviceName', 'priceAmount', 'notes']) {
         if (b.containsKey(k)) a[k] = b[k];
       }
-      // TECH-56: a known number is that client, its name stays.
       // shortcut: a client left without appointments leaves the mock list
       // (built from appointments), keep a client list when that matters.
       final newClient = b['client'] as Map?;
-      final phone = newClient?['phoneNumber'];
-      final client = _clients
-          .where((c) =>
-              c['id'] == b['clientId'] || (phone != null && c['phoneNumber'] == phone))
-          .firstOrNull;
+      final client = _linkedClient(b);
       if (client != null) {
         a['client'] = client;
       } else if (newClient != null) {
         a['client'] = {
           'id': 'c-edit-${++_clientSeq}',
           'name': newClient['name'],
-          'phoneNumber': phone,
+          'phoneNumber': newClient['phoneNumber'],
         };
       }
       a
@@ -576,6 +571,17 @@ class MockAdapter implements HttpClientAdapter {
 
   /// One per appointment that still has a client.
   Iterable<Map> get _clients => _appointments.map((a) => a['client']).whereType<Map>();
+
+  /// The existing client of a create or edit body. TECH-56: a known number is
+  /// that client, its name stays.
+  Map? _linkedClient(Map body) {
+    final phone = (body['client'] as Map?)?['phoneNumber'];
+    return _clients
+        .where((c) =>
+            c['id'] == body['clientId'] ||
+            (phone != null && c['phoneNumber'] == phone))
+        .firstOrNull;
+  }
 
   Map? _clientById(Object? id) => _clients.where((c) => c['id'] == id).firstOrNull;
 
