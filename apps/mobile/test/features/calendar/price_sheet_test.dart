@@ -98,7 +98,7 @@ void main() {
           if (r.method == 'PATCH') r.data,
       ];
 
-  testWidgets('completion: the sheet, unchanged price is not sent',
+  testWidgets('completion: the sheet, the price on the button is always sent',
       (tester) async {
     final api = await open(tester);
     expect(api.statusBodies(), isEmpty);
@@ -116,7 +116,7 @@ void main() {
     await submit(tester);
 
     expect(api.statusBodies(), [
-      {'status': 'completed'},
+      {'status': 'completed', 'priceAmount': '20.00'},
     ]);
     expect(find.byType(PriceSheet), findsNothing);
   });

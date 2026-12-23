@@ -74,12 +74,13 @@ class _PriceSheetState extends ConsumerState<PriceSheet> {
       _busy = true;
       _failure = null;
     });
-    final changed = price != widget.appointment.priceAmount;
     try {
       await ref.read(appointmentsProvider(widget.range).notifier).savePrice(
             widget.appointment.id,
             complete: widget.complete,
-            priceAmount: changed ? price : null,
+            // Always the amount on the button: the saved price may differ
+            // from the one this phone knows (lost answer, second phone).
+            priceAmount: price,
           );
       if (mounted) Navigator.of(context).pop();
     } catch (error) {
