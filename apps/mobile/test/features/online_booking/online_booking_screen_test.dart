@@ -61,9 +61,9 @@ void main() {
     });
 
     // -----------------------------------------------------------------------
-    // 3. Not ready: checklist shows all 5 items
+    // 3. Not ready: checklist shows the 4 steps (the switch is not one)
     // -----------------------------------------------------------------------
-    testWidgets('not ready state shows ReadinessChecklist with 5 items',
+    testWidgets('not ready state shows ReadinessChecklist with 4 items',
         (tester) async {
       final fake = bookingBackend(meInitial: notReadyMe);
       await pumpBookingScreen(tester, fake);
@@ -72,12 +72,13 @@ void main() {
 
       expect(find.byType(ReadinessChecklist), findsOneWidget);
       expect(find.byType(ShareLinkCard), findsNothing);
-      // 5 checklist labels
+      // 4 checklist labels
       expect(find.text('Adınızı yazın'), findsOneWidget);
       expect(find.text('Telefon nömrənizi yazın'), findsOneWidget);
       expect(find.text('Ən azı 1 xidmət əlavə edin'), findsOneWidget);
       expect(find.text('İş saatlarını təyin edin'), findsOneWidget);
-      expect(find.text('Online qeydi aktiv edin'), findsOneWidget);
+      expect(find.text('Online qeydi aktiv edin'), findsNothing);
+      expect(find.byType(Switch), findsOneWidget);
     });
 
     // -----------------------------------------------------------------------

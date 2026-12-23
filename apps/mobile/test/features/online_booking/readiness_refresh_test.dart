@@ -195,7 +195,7 @@ void main() {
     await _back(t);
     expect(find.text('ready: false'), findsOneWidget);
     await tapText(t, 'online');
-    await tapText(t, 'Online qeydi aktiv edin');
+    await tapText(t, 'Online qeyd qəbulu');
     await _back(t);
     expect(find.text('ready: true'), findsOneWidget);
     await drain(t);
