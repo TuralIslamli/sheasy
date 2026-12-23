@@ -67,7 +67,7 @@ final offlineProvider = StateProvider<bool>((ref) => false);
 final backOnlineProvider =
     NotifierProvider<BackOnlineNotifier, int>(BackOnlineNotifier.new);
 
-class BackOnlineNotifier extends Notifier<int> {
+class BackOnlineNotifier extends Notifier<int> with WidgetsBindingObserver {
   static const pause = Duration(seconds: 10);
   Timer? _pause;
 
@@ -83,11 +83,14 @@ class BackOnlineNotifier extends Notifier<int> {
     });
     // What waited belongs to the account before.
     ref.listen(accountEpochProvider, (_, __) => _stop());
-    final app = AppLifecycleListener(onResume: _reload);
-    ref.onDispose(app.dispose);
+    WidgetsBinding.instance.addObserver(this);
+    ref.onDispose(() => WidgetsBinding.instance.removeObserver(this));
     ref.onDispose(_stop);
     return 0;
   }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) => _reload();
 
   void _reload() {
     final app = WidgetsBinding.instance.lifecycleState;
