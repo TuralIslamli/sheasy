@@ -32,7 +32,7 @@ Future<void> showAppointmentDetail(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
     builder: (_) => AppointmentDetailSheet(
-      appointmentId: appointment.id,
+      appointment: appointment,
       range: range,
       clock: clock,
     ),
@@ -42,13 +42,14 @@ Future<void> showAppointmentDetail(
 /// Reads the live appointment from the range provider so a status change
 /// re-renders the sheet in place.
 class AppointmentDetailSheet extends ConsumerStatefulWidget {
-  final String appointmentId;
+  /// As the list showed it; used while [range] itself is not loaded.
+  final Appointment appointment;
   final DateRange range;
   final DateTime? clock;
 
   const AppointmentDetailSheet({
     super.key,
-    required this.appointmentId,
+    required this.appointment,
     required this.range,
     this.clock,
   });
@@ -67,8 +68,9 @@ class _AppointmentDetailSheetState
   bool _failed = false;
 
   Appointment? _current(List<Appointment>? list) {
-    for (final a in list ?? const <Appointment>[]) {
-      if (a.id == widget.appointmentId) return a;
+    if (list == null) return widget.appointment;
+    for (final a in list) {
+      if (a.id == widget.appointment.id) return a;
     }
     return null;
   }
@@ -84,7 +86,7 @@ class _AppointmentDetailSheetState
     final messenger = ScaffoldMessenger.of(context);
     final ok = await ref
         .read(appointmentsProvider(widget.range).notifier)
-        .changeStatus(widget.appointmentId, status);
+        .changeStatus(widget.appointment.id, status);
     if (!mounted) return ok;
     setState(() {
       _busy = false;

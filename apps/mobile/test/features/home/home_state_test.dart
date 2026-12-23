@@ -37,7 +37,7 @@ class _MapBox<T> implements Box<T> {
   @override
   T? get(dynamic key, {T? defaultValue}) => _data[key] as T? ?? defaultValue;
   @override
-  Future<void> put(dynamic key, T value) async => _data[key] = value;
+  Future<void> putAll(Map<dynamic, T> entries) async => _data.addAll(entries);
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -448,7 +448,7 @@ void main() {
 
     // A logs out: Sign-in replaces the signed-in screens, the cache is wiped.
     final aCache = Map.of(cache.data);
-    expect('${aCache.values}', contains('Aysel A'));
+    expect('${aCache.values.toList()}', contains('Aysel A'));
     signedIn.value = false;
     await tester.pumpAndSettle();
     await container.read(sessionProvider.notifier).signOutLocally();

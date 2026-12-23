@@ -24,7 +24,9 @@ class SignInScreen extends ConsumerWidget {
     final reopen = pending != null && !pending.isExpired;
     final email = reopen
         ? pending.email
-        : await ref.read(sessionStoreProvider).lastEmail() ?? '';
+        : ref.read(emailChangeUncertainProvider)
+            ? ''
+            : await ref.read(sessionStoreProvider).lastEmail() ?? '';
     nav.push(MaterialPageRoute<void>(
         builder: (_) => EmailEntryScreen(initialEmail: email)));
     // After LEGAL_VERSION_MISMATCH: back to the same challenge (UI-21).

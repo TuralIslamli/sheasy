@@ -10,7 +10,9 @@ import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/features/auth/domain/email_format.dart';
+import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
 import 'package:sheasy/features/auth/presentation/widgets/countdown.dart';
+import 'package:sheasy/features/auth/presentation/widgets/email_maybe_changed_hint.dart';
 import 'package:sheasy/features/settings/domain/account_providers.dart';
 import 'package:sheasy/core/widgets/code_field.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
@@ -37,6 +39,10 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
   bool _busy = false;
   bool _pinError = false;
   String? _message;
+
+  /// A `confirm` ended without a clear answer: the change may be done. Kept
+  /// until the screen closes, whatever happens next (D-187).
+  bool _maybeDone = false;
 
   @override
   void dispose() {
@@ -152,6 +158,16 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
       _message = null;
     });
     final store = ref.read(sessionStoreProvider);
+    // The answer can come after this screen is closed (the session expired
+    // meanwhile), but not after the next sign-in: that is another account.
+    final uncertain = ref.read(emailChangeUncertainProvider.notifier);
+    final epoch = ref.read(accountEpochProvider.notifier);
+    final account = epoch.state;
+    void maybeDone() {
+      _maybeDone = true;
+      if (epoch.state == account) uncertain.state = true;
+    }
+
     try {
       final refresh = await store.refreshToken();
       if (refresh == null) {
@@ -172,19 +188,26 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
       try {
         await store.saveLastEmail(r.me.email);
       } catch (_) {} // only a pre-fill for the next sign-in; the change is done
+      uncertain.state = false;
       ref.invalidate(meProvider);
       messenger.showSnackBar(SnackBar(content: Text(l.email_changed_toast)));
       nav.pop();
     } on ApiError catch (e) {
+      if (e.isOffline || e.code == ApiError.unknown || (e.status ?? 0) >= 500) {
+        maybeDone();
+      }
       if (mounted) _fail(e);
     } catch (_) {
+      maybeDone();
       if (mounted) _crash();
     }
   }
 
+  /// While confirming, leaving would let the success close one screen more.
+  bool get _backBlocked => _busy && _step == _Step.newCode;
+
   void _back() {
-    // While confirming, leaving would let the success close one screen more.
-    if (_busy && _step == _Step.newCode) return;
+    if (_backBlocked) return;
     if (_step == _Step.newEmail) {
       Navigator.of(context).pop();
     } else {
@@ -240,7 +263,16 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
         appBar: AppBar(
           backgroundColor: t.bgScreen,
           elevation: 0,
-          leading: BackButton(color: t.textPrimary, onPressed: _back),
+          // `BackButton` without `onPressed` pops the route: it has no
+          // disabled state.
+          leading: _backBlocked
+              ? IconButton(
+                  icon: const BackButtonIcon(),
+                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                  disabledColor: t.textTertiary,
+                  onPressed: null,
+                )
+              : BackButton(color: t.textPrimary, onPressed: _back),
           title: Text(isCode ? l.code_title : l.email_new_title,
               style: AppTextStyles.titleSm().copyWith(color: t.textPrimary)),
         ),
@@ -258,6 +290,7 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
                   error: _message,
                   onChanged: (_) => setState(() => _message = null),
                 ),
+                if (_maybeDone) const EmailMaybeChangedHint(),
                 const SizedBox(height: AppSpace.s6),
                 PrimaryButton(
                   label: l.email_send_code,
@@ -302,6 +335,7 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
                       ]),
                     ),
                   ),
+                if (_maybeDone) const EmailMaybeChangedHint(),
                 const SizedBox(height: AppSpace.s4),
                 _resend(l, t),
                 if (_step == _Step.currentCode) ...[
