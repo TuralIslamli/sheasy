@@ -14,6 +14,7 @@ import 'package:sheasy/features/auth/presentation/email_code_screen.dart';
 import 'package:sheasy/features/auth/presentation/widgets/auth_app_bar.dart';
 import 'package:sheasy/features/auth/presentation/widgets/auth_banner.dart';
 import 'package:sheasy/features/auth/presentation/widgets/countdown.dart';
+import 'package:sheasy/features/auth/presentation/widgets/email_maybe_changed_hint.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 /// A2 §4: email field → `POST /v1/auth/email/start` → Code screen.
@@ -275,6 +276,8 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
                         ],
                       ),
                     ),
+                    if (ref.watch(emailChangeUncertainProvider))
+                      const EmailMaybeChangedHint(),
                   ],
                 ),
               ),

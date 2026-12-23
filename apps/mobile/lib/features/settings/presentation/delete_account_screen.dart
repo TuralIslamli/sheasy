@@ -7,6 +7,7 @@ import 'package:sheasy/core/providers/locale_provider.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/time/baku_time.dart';
+import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
 import 'package:sheasy/features/clients/domain/client_format.dart';
 import 'package:sheasy/features/settings/domain/account_providers.dart';
 import 'package:sheasy/features/settings/presentation/session_exit.dart';
@@ -91,10 +92,12 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
       _codeError = false;
     });
     final session = ref.read(sessionProvider.notifier);
+    final uncertain = ref.read(emailChangeUncertainProvider.notifier);
     try {
       await ref
           .read(accountRepositoryProvider)
           .deleteAccount(_challengeId!, _code.text);
+      uncertain.state = false; // about the deleted account
       await session.signOutLocally(forgetEmail: true);
       if (!mounted) return;
       openSignIn(context, message: l.account_deleted);

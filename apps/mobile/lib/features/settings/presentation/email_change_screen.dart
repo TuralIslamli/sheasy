@@ -10,7 +10,9 @@ import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/features/auth/domain/email_format.dart';
+import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
 import 'package:sheasy/features/auth/presentation/widgets/countdown.dart';
+import 'package:sheasy/features/auth/presentation/widgets/email_maybe_changed_hint.dart';
 import 'package:sheasy/features/settings/domain/account_providers.dart';
 import 'package:sheasy/core/widgets/code_field.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
@@ -156,6 +158,16 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
       _message = null;
     });
     final store = ref.read(sessionStoreProvider);
+    // The answer can come after this screen is closed (the session expired
+    // meanwhile), but not after the next sign-in: that is another account.
+    final uncertain = ref.read(emailChangeUncertainProvider.notifier);
+    final epoch = ref.read(accountEpochProvider.notifier);
+    final account = epoch.state;
+    void maybeDone() {
+      _maybeDone = true;
+      if (epoch.state == account) uncertain.state = true;
+    }
+
     try {
       final refresh = await store.refreshToken();
       if (refresh == null) {
@@ -176,19 +188,18 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
       try {
         await store.saveLastEmail(r.me.email);
       } catch (_) {} // only a pre-fill for the next sign-in; the change is done
+      uncertain.state = false;
       ref.invalidate(meProvider);
       messenger.showSnackBar(SnackBar(content: Text(l.email_changed_toast)));
       nav.pop();
     } on ApiError catch (e) {
-      if (!mounted) return;
       if (e.isOffline || e.code == ApiError.unknown || (e.status ?? 0) >= 500) {
-        _maybeDone = true;
+        maybeDone();
       }
-      _fail(e);
+      if (mounted) _fail(e);
     } catch (_) {
-      if (!mounted) return;
-      _maybeDone = true;
-      _crash();
+      maybeDone();
+      if (mounted) _crash();
     }
   }
 
@@ -235,22 +246,6 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
     );
   }
 
-  Widget _maybeDoneHint(AppLocalizations l, AppTokens t) => Padding(
-        padding: const EdgeInsets.only(top: AppSpace.s4),
-        child: Semantics(
-          liveRegion: true,
-          child: Row(children: [
-            Icon(LucideIcons.info, size: AppSize.iconSm, color: t.textSecondary),
-            const SizedBox(width: AppSpace.s1),
-            Expanded(
-              child: Text(l.email_change_maybe_done,
-                  style:
-                      AppTextStyles.labelSm().copyWith(color: t.textSecondary)),
-            ),
-          ]),
-        ),
-      );
-
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
@@ -295,7 +290,7 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
                   error: _message,
                   onChanged: (_) => setState(() => _message = null),
                 ),
-                if (_maybeDone) _maybeDoneHint(l, t),
+                if (_maybeDone) const EmailMaybeChangedHint(),
                 const SizedBox(height: AppSpace.s6),
                 PrimaryButton(
                   label: l.email_send_code,
@@ -340,7 +335,7 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
                       ]),
                     ),
                   ),
-                if (_maybeDone) _maybeDoneHint(l, t),
+                if (_maybeDone) const EmailMaybeChangedHint(),
                 const SizedBox(height: AppSpace.s4),
                 _resend(l, t),
                 if (_step == _Step.currentCode) ...[

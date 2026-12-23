@@ -16,6 +16,7 @@ import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/providers/locale_provider.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/time/baku_time.dart';
+import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
 import 'package:sheasy/features/profile/presentation/profile_edit_screen.dart';
 import 'package:sheasy/features/settings/presentation/account_email_screen.dart';
@@ -698,6 +699,41 @@ void main() {
       });
     }
 
+    bool uncertain(WidgetTester tester) =>
+        ProviderScope.containerOf(tester.element(find.byType(MaterialApp)))
+            .read(emailChangeUncertainProvider);
+
+    for (final nextAccount in [false, true]) {
+      testWidgets('TECH-68: the unclear answer comes after the screen is gone'
+          '${nextAccount ? ' and another account signed in → no flag' : ' → flag'}',
+          (tester) async {
+        final api = AccountApi();
+        await openChange(tester, api);
+        await submitNew(tester, 'yeni@salon.az');
+        await enterCode(tester, '123456');
+        final c = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
+        api
+          ..hold = Completer<void>()
+          ..offline = true;
+        await enterCode(tester, '123456');
+        Navigator.of(tester.element(find.byType(EmailChangeScreen)))
+            .pushAndRemoveUntil(
+                MaterialPageRoute<void>(builder: (_) => const Scaffold()),
+                (_) => false);
+        await settle(tester, 8);
+        if (nextAccount) {
+          await c.read(completeSignInProvider)(
+              'b@sheasy.az',
+              AuthSessionResponse.fromJson(
+                  {...tokens('acc-b', 'ref-b'), 'isNewUser': true}));
+        }
+        api.hold!.complete();
+        await settle(tester, 8);
+        expect(c.read(emailChangeUncertainProvider), !nextAccount);
+        await drain(tester);
+      });
+    }
+
     Future<void> openConfirm(WidgetTester tester, AccountApi api) async {
       await openChange(tester, api);
       await submitNew(tester, 'yeni@salon.az');
@@ -721,6 +757,7 @@ void main() {
         await openConfirm(tester, api);
         await enterCode(tester, '123456');
         expect(find.text(error), findsOneWidget);
+        expect(uncertain(tester), isTrue);
         expect(find.text(_l.email_change_maybe_done), findsOneWidget);
         for (final text in [error, _l.email_change_maybe_done]) {
           expect(tester.getSemantics(find.text(text)),
@@ -743,6 +780,7 @@ void main() {
         await openConfirm(tester, api);
         await enterCode(tester, '123456');
         expect(find.text(apiErrorText(_l, apiErrorMessageKey(code))), findsOneWidget);
+        expect(uncertain(tester), isFalse);
         expect(find.text(_l.email_change_maybe_done), findsNothing);
         await drain(tester);
       });
@@ -782,6 +820,7 @@ void main() {
       await enterCode(tester, '123456');
       expect(find.text(_l.email_changed_toast), findsOneWidget);
       expect(hint, findsNothing);
+      expect(uncertain(tester), isFalse);
       await drain(tester);
     });
 
