@@ -345,7 +345,7 @@ final _cases = <String, _Case>{
 
 /// The cases outside a sheet or a dialog that report a failure in a message.
 final _onPage =
-    RegExp(r'^(onboarding|profile|online booking: (switch|break))');
+    RegExp(r'^(onboarding|profile|home: undo|online booking: (switch|break))');
 
 /// A press by a finger, or by a screen reader.
 void Function() _presser(WidgetTester t, Finder button, bool reader) {

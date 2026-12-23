@@ -48,7 +48,9 @@ void expectNotCut(WidgetTester t, Finder root) {
   final texts = find.descendant(of: root, matching: find.byType(RichText));
   for (final p in t.renderObjectList<RenderParagraph>(texts)) {
     expect(p.didExceedMaxLines, isFalse, reason: p.text.toPlainText());
-    expect(p.size.height, greaterThanOrEqualTo(p.getMaxIntrinsicHeight(p.size.width)),
+    // The width of a line that just fits is rounded down.
+    expect(p.size.height,
+        greaterThanOrEqualTo(p.getMaxIntrinsicHeight(p.size.width + 0.01)),
         reason: p.text.toPlainText());
   }
 }
