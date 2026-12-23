@@ -12,6 +12,7 @@ import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/providers/locale_provider.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
+import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/calendar_screen.dart';
 import 'package:sheasy/features/clients/presentation/clients_screen.dart';
@@ -49,6 +50,9 @@ class _MainShellState extends ConsumerState<MainShell>
   /// `/v1/me` said that onboarding is not finished; it opens once nothing is
   /// open above the shell (D-181).
   bool _onboardingDue = false;
+
+  /// Keeps «+» on the top edge of the bar, wherever the bar is.
+  final _barLink = LayerLink();
 
   @override
   void initState() {
@@ -133,17 +137,33 @@ class _MainShellState extends ConsumerState<MainShell>
     }
     final index = ref.watch(mainTabIndexProvider);
 
-    return Scaffold(
-      backgroundColor: context.screenBg,
-      body: SafeArea(
-        bottom: false,
-        child: IndexedStack(
-          index: index,
-          children: MainShell.tabs,
+    // «+» sticks out of the bar and must take taps there too: a parent passes
+    // no taps to a child outside its bounds, so it lies over the Scaffold.
+    return Stack(
+      children: [
+        Scaffold(
+          backgroundColor: context.screenBg,
+          body: SafeArea(
+            bottom: false,
+            child: IndexedStack(
+              index: index,
+              children: MainShell.tabs,
+            ),
+          ),
+          extendBody: true,
+          bottomNavigationBar: CompositedTransformTarget(
+            link: _barLink,
+            child: const _BottomNavBar(),
+          ),
         ),
-      ),
-      extendBody: true,
-      bottomNavigationBar: const _BottomNavBar(),
+        CompositedTransformFollower(
+          link: _barLink,
+          targetAnchor: Alignment.topCenter,
+          followerAnchor: Alignment.topCenter,
+          offset: const Offset(0, AppSize.borderWidth + AppFab.top),
+          child: const SheasyFab(),
+        ),
+      ],
     );
   }
 }
@@ -162,52 +182,41 @@ class _BottomNavBar extends ConsumerWidget {
         color: context.surface,
         border: Border(top: BorderSide(color: context.surfaceBorder)),
       ),
-      child: Stack(
-        clipBehavior: Clip.none,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              _NavItem(
-                key: const ValueKey('nav_tab_home'),
-                icon: LucideIcons.house,
-                label: l10n.nav_home,
-                active: selected == 0,
-                onTap: () =>
-                    ref.read(mainTabIndexProvider.notifier).state = 0,
-              ),
-              _NavItem(
-                key: const ValueKey('nav_tab_calendar'),
-                icon: LucideIcons.calendar,
-                label: l10n.nav_calendar,
-                active: selected == 1,
-                onTap: () =>
-                    ref.read(mainTabIndexProvider.notifier).state = 1,
-              ),
-              const SizedBox(width: 80),
-              _NavItem(
-                key: const ValueKey('nav_tab_clients'),
-                icon: LucideIcons.users,
-                label: l10n.nav_clients,
-                active: selected == 2,
-                onTap: () =>
-                    ref.read(mainTabIndexProvider.notifier).state = 2,
-              ),
-              _NavItem(
-                key: const ValueKey('nav_tab_settings'),
-                icon: LucideIcons.settings,
-                label: l10n.nav_settings,
-                active: selected == 3,
-                onTap: () =>
-                    ref.read(mainTabIndexProvider.notifier).state = 3,
-              ),
-            ],
+          _NavItem(
+            key: const ValueKey('nav_tab_home'),
+            icon: LucideIcons.house,
+            label: l10n.nav_home,
+            active: selected == 0,
+            onTap: () =>
+                ref.read(mainTabIndexProvider.notifier).state = 0,
           ),
-          const Positioned(
-            top: -16,
-            left: 0,
-            right: 0,
-            child: Center(child: SheasyFab()),
+          _NavItem(
+            key: const ValueKey('nav_tab_calendar'),
+            icon: LucideIcons.calendar,
+            label: l10n.nav_calendar,
+            active: selected == 1,
+            onTap: () =>
+                ref.read(mainTabIndexProvider.notifier).state = 1,
+          ),
+          const SizedBox(width: 80),
+          _NavItem(
+            key: const ValueKey('nav_tab_clients'),
+            icon: LucideIcons.users,
+            label: l10n.nav_clients,
+            active: selected == 2,
+            onTap: () =>
+                ref.read(mainTabIndexProvider.notifier).state = 2,
+          ),
+          _NavItem(
+            key: const ValueKey('nav_tab_settings'),
+            icon: LucideIcons.settings,
+            label: l10n.nav_settings,
+            active: selected == 3,
+            onTap: () =>
+                ref.read(mainTabIndexProvider.notifier).state = 3,
           ),
         ],
       ),
