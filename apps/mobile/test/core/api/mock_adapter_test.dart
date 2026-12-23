@@ -105,9 +105,9 @@ void main() {
         baseUrl: 'http://mock', validateStatus: (_) => true))
       ..httpClientAdapter = MockAdapter();
     Future<Map> get(String path) async => (await dio.get<Map>(path)).data!;
-    Future<Map> add(String name, int days) async =>
+    Future<Map> add(String name, String phone, int days) async =>
         (await dio.post<Map>('/v1/appointments', data: {
-          'client': {'name': name, 'phoneNumber': '+994501112233'},
+          'client': {'name': name, 'phoneNumber': phone},
           'serviceName': 'Manikür',
           'priceAmount': '20.00',
           'notes': 'x',
@@ -122,13 +122,13 @@ void main() {
         dio.delete<Object?>('/v1/clients/$id');
 
     // A future appointment: refused, nothing changes.
-    final future = await add('Kamran', 3);
+    final future = await add('Kamran', '+994501112233', 3);
     var r = await delete(future['client']['id']);
     expect(r.statusCode, 409);
     expect((r.data! as Map)['code'], 'CLIENT_HAS_APPOINTMENTS');
     expect((await get('/v1/appointments/${future['id']}'))['client'], isNotNull);
 
-    final past = await add('Aysel', -2);
+    final past = await add('Aysel', '+994501112244', -2);
     final id = past['client']['id'];
     final before = (await get('/v1/clients'))['totalItems'] as int;
     r = await delete(id);
@@ -147,6 +147,9 @@ void main() {
     expect((await get('/v1/me/schedule-conflicts'))['items'], isNotEmpty);
     expect((await get('/v1/clients/${future['client']['id']}/appointments'))['items'],
         hasLength(1));
+
+    // TECH-75: a known number is that client, as on the server.
+    expect((await add('Nigar', '+994501112233', 4))['client'], future['client']);
 
     Future<Response<Map>> patch(Map<String, Object?> body) =>
         dio.patch<Map>(url, data: {...body, 'allowOverlap': true});

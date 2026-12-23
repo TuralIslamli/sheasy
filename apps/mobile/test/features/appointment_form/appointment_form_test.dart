@@ -53,6 +53,28 @@ final services = [
 
 const leyla = {'id': 'c1', 'name': 'Leyla Məmmədova', 'phoneNumber': '+994559876543'};
 
+/// `GET /v1/clients` answer: [clients] need only id, name and phoneNumber.
+Map<String, Object> clientPage(List<Object> clients) => {
+      'items': [
+        for (final c in clients)
+          {
+            'phoneNumber': null,
+            'notes': null,
+            'visitsCount': 0,
+            'lastVisitAt': null,
+            'nextAppointmentAt': null,
+            'totalSpentAmount': '0.00',
+            'currency': 'AZN',
+            'createdAt': '2026-12-01T08:00:00Z',
+            'updatedAt': '2026-12-01T08:00:00Z',
+            ...c as Map<String, Object?>,
+          }
+      ],
+      'page': 0,
+      'size': 20,
+      'totalItems': clients.length,
+    };
+
 /// [overlapOnce] → the first save answers `409 APPOINTMENT_OVERLAP`.
 /// Like the server (FB-05), a POST with `serviceName` adds that service to the list.
 /// [clients] → `GET /v1/clients` items; [clientsFail] → no network there.
@@ -77,7 +99,7 @@ FakeBackend api({
     if (o.method == 'GET' && path == '/v1/services') return (200, {'items': list});
     if (o.method == 'GET' && path == '/v1/clients') {
       if (clientsFail) throw const SocketException('offline');
-      return (200, {'items': clients});
+      return (200, clientPage(clients));
     }
     if (o.method == 'GET' && path == '/v1/appointments/other') {
       return (
@@ -624,12 +646,12 @@ void main() {
       await tap(tester, find.text(pickBtn));
       expect(nameField(tester), 'Ivan Petrov');
       expect(phoneField(tester), '');
-      expect(find.text('Nömrə +994 formatında deyil — əl ilə yazın'), findsOneWidget);
+      expect(find.text('Azərbaycan nömrəsi lazımdır: +994 və 9 rəqəm'), findsOneWidget);
       expect(clientRequests(fake), isEmpty);
 
       await tester.enterText(find.byType(TextField).at(1), '50');
       await settle(tester, 2);
-      expect(find.text('Nömrə +994 formatında deyil — əl ilə yazın'), findsNothing);
+      expect(find.text('Azərbaycan nömrəsi lazımdır: +994 və 9 rəqəm'), findsNothing);
       await drain(tester);
     });
 
@@ -732,7 +754,7 @@ void main() {
       await tap(tester, find.text(pickBtn));
       expect(nameField(tester), 'Ivan Petrov');
       expect(phoneField(tester), '');
-      expect(find.text('Nömrə +994 formatında deyil — əl ilə yazın'), findsOneWidget);
+      expect(find.text('Azərbaycan nömrəsi lazımdır: +994 və 9 rəqəm'), findsOneWidget);
       await tap(tester, find.text('Saxla'));
       expect(sent(fake, 'PATCH').single, {
         'client': {'name': 'Ivan Petrov'}
@@ -870,7 +892,7 @@ void main() {
     String field(WidgetTester t, int i) =>
         t.widget<TextField>(find.byType(TextField).at(i)).controller!.text;
 
-    testWidgets('«Yeni müştəri: «Kamran»» is the last row → PATCH only '
+    testWidgets('«Yeni müştəri: «Kamran»» is the first row → PATCH only '
         '{client: {name}}', (tester) async {
       final fake = api();
       await pumpEdit(tester, fake);
@@ -878,7 +900,7 @@ void main() {
       await settle(tester, 6);
       final row = find.text('Yeni müştəri: «Kamran»');
       expect(tester.getTopLeft(row).dy,
-          greaterThan(tester.getTopLeft(find.text('Leyla Məmmədova')).dy));
+          lessThan(tester.getTopLeft(find.text('Leyla Məmmədova')).dy));
       expect(find.text('Redaktədə yalnız mövcud müştərini seçmək olar'), findsNothing);
       await tap(tester, row);
       await tap(tester, find.text('Saxla'));

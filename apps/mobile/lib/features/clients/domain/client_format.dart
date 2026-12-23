@@ -12,6 +12,17 @@ bool isClientNameValid(String raw) {
   return n >= 2 && n <= 60;
 }
 
+/// The same name to the eye (TECH-75 rule 25): case, extra spaces and the kind
+/// of apostrophe do not count.
+bool isSameClientName(String a, String b) {
+  String plain(String s) => s
+      .trim()
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .replaceAll(RegExp('[\u2018\u2019\u02BC]'), "'")
+      .toLowerCase();
+  return plain(a) == plain(b);
+}
+
 /// Text for a server field code of a client name (`client.name`, `name`).
 String clientNameError(AppLocalizations l, String code) => switch (code) {
       'format' => l.err_name_chars, // an invisible character (TECH-06)

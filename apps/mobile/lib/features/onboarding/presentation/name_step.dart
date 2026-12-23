@@ -5,6 +5,7 @@ import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/info_line.dart';
 import 'package:sheasy/core/widgets/text_context_menu.dart';
 import 'package:sheasy/features/onboarding/domain/onboarding_providers.dart';
 import 'package:sheasy/features/onboarding/domain/profile_format.dart';
@@ -45,6 +46,9 @@ class _NameStepState extends ConsumerState<NameStep> {
   final _phoneFocus = FocusNode();
   bool _nameTouched = false;
   bool _phoneTouched = false;
+
+  /// The last paste was no Azerbaijani number: `err_phone_not_az`.
+  bool _phoneRefused = false;
   String? _nameServerError;
   String? _phoneServerError;
   bool _saving = false;
@@ -72,7 +76,7 @@ class _NameStepState extends ConsumerState<NameStep> {
   String get _nameText => _name.text.trim();
   String get _digits => phoneDigits(_phone.text);
   bool get _nameOk => _nameText.isEmpty || isNameValid(_nameText);
-  bool get _phoneOk => _digits.isEmpty || _digits.length == 9;
+  bool get _phoneOk => _digits.isEmpty || isPhoneComplete(_digits);
   bool get _canContinue =>
       (_nameText.isNotEmpty || _digits.isNotEmpty) &&
       _nameOk &&
@@ -102,7 +106,10 @@ class _NameStepState extends ConsumerState<NameStep> {
                 ? l.err_name_reserved
                 : l.err_name_invalid;
           }
-          if (fields.containsKey('contactPhone')) _phoneServerError = l.err_phone_invalid;
+          if (fields.containsKey('contactPhone')) {
+            _phoneServerError = l.err_phone_invalid;
+            _phoneRefused = false;
+          }
         }
       });
       if (e.code != 'VALIDATION_ERROR' || fields.isEmpty) {
@@ -117,11 +124,13 @@ class _NameStepState extends ConsumerState<NameStep> {
     final t = context.tokens;
     final nameError = _nameServerError ??
         (_nameTouched && !_nameOk ? l.err_name_invalid : null);
-    final phoneError = _phoneServerError ??
-        (_phoneTouched && !_phoneFocus.hasFocus && !_phoneOk
-            ? l.err_phone_incomplete
-            : null);
-    final phoneComplete = _digits.length == 9 && phoneError == null;
+    final phoneError = _phoneRefused
+        ? l.err_phone_not_az
+        : _phoneServerError ??
+            (_phoneTouched && !_phoneFocus.hasFocus && !_phoneOk
+                ? l.err_phone_incomplete
+                : null);
+    final phoneComplete = isPhoneComplete(_digits) && phoneError == null;
 
     return OnboardingShell(
       step: 2,
@@ -169,8 +178,15 @@ class _NameStepState extends ConsumerState<NameStep> {
                 contextMenuBuilder: flutterTextContextMenu,
                 autofillHints: const [AutofillHints.telephoneNumberNational],
                 textInputAction: TextInputAction.done,
-                inputFormatters: [AzPhoneInputFormatter()],
-                onChanged: (_) => setState(() => _phoneServerError = null),
+                inputFormatters: [
+                  AzPhoneInputFormatter(
+                      onInsert: ({required refused}) =>
+                          setState(() => _phoneRefused = refused)),
+                ],
+                onChanged: (_) => setState(() {
+                  _phoneServerError = null;
+                  _phoneRefused = false;
+                }),
                 style: AppTextStyles.bodyMd().copyWith(color: t.textPrimary),
                 decoration: _decoration(
                   context,
@@ -193,6 +209,8 @@ class _NameStepState extends ConsumerState<NameStep> {
               ),
             ),
           ),
+          if (phoneError == null && startsWithCountryCode(_digits))
+            InfoLine(l.phone_starts_994_hint),
         ],
       ),
     );

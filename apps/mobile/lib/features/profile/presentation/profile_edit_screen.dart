@@ -7,6 +7,7 @@ import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/info_line.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/core/widgets/state_message.dart';
 import 'package:sheasy/core/widgets/text_context_menu.dart';
@@ -60,6 +61,9 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
   bool _saving = false;
   bool _nameTouched = false;
   bool _phoneTouched = false;
+
+  /// The last paste was no Azerbaijani number: `err_phone_not_az`.
+  bool _phoneRefused = false;
   String? _nameServerError;
   String? _phoneServerError;
 
@@ -69,6 +73,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     _addressFocus.addListener(() {
       if (!_addressFocus.hasFocus) setState(() => _addressLeft = true);
     });
+    _phoneFocus.addListener(() => setState(() {}));
     _fill(ref.read(currentMeProvider)?.profile);
     ref.listenManual(currentMeProvider, (_, next) {
       if (!_filled) setState(() => _fill(next?.profile));
@@ -111,7 +116,9 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
   String get _nameText => _name.text.trim();
   String get _digits => phoneDigits(_phone.text);
   bool get _nameOk => _nameText.isEmpty || isNameValid(_nameText);
-  bool get _phoneOk => _digits.isEmpty || _digits.length == 9;
+  // An unchanged number is not sent: an odd saved one must not lock the form.
+  bool get _phoneOk =>
+      _digits.isEmpty || !_phoneChanged || isPhoneComplete(_digits);
   String get _addressText => normalizeAddress(_address.text);
   bool get _canSave =>
       _filled &&
@@ -189,6 +196,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
           }
           if (fields.containsKey('contactPhone')) {
             _phoneServerError = l.err_phone_invalid;
+            _phoneRefused = false;
           }
           if (fields.containsKey('address')) {
             _addressServerError = addressErrorFromCode(fields['address']!);
@@ -236,9 +244,13 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
 
     final nameError = _nameServerError ??
         (_nameTouched && !_nameOk ? l.err_name_invalid : null);
-    final phoneError = _phoneServerError ??
-        (_phoneTouched && !_phoneOk ? l.err_phone_incomplete : null);
-    final phoneComplete = _digits.length == 9 && phoneError == null;
+    final phoneError = _phoneRefused
+        ? l.err_phone_not_az
+        : _phoneServerError ??
+            (_phoneTouched && !_phoneFocus.hasFocus && !_phoneOk
+                ? l.err_phone_incomplete
+                : null);
+    final phoneComplete = isPhoneComplete(_digits) && phoneError == null;
 
     return PopScope(
       canPop: !(_saving ||
@@ -300,10 +312,15 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
               enabled: !_saving,
               keyboardType: TextInputType.phone,
               contextMenuBuilder: flutterTextContextMenu,
-              inputFormatters: [AzPhoneInputFormatter()],
+              inputFormatters: [
+                AzPhoneInputFormatter(
+                    onInsert: ({required refused}) =>
+                        setState(() => _phoneRefused = refused)),
+              ],
               onChanged: (_) => setState(() {
                 _phoneTouched = true;
                 _phoneServerError = null;
+                _phoneRefused = false;
               }),
               style: AppTextStyles.bodyMd().copyWith(color: t.textPrimary),
               decoration: _decoration(
@@ -335,6 +352,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
               Text(l.onb_phone_hint,
                   style:
                       AppTextStyles.bodySm().copyWith(color: t.textSecondary)),
+              if (startsWithCountryCode(_digits)) InfoLine(l.phone_starts_994_hint),
             ],
             const SizedBox(height: AppSpace.s5),
 
@@ -443,8 +461,17 @@ class _ErrorText extends StatelessWidget {
     final t = context.tokens;
     return Padding(
       padding: const EdgeInsets.only(top: AppSpace.s2),
-      child: Text(text,
-          style: AppTextStyles.bodySm().copyWith(color: t.statusError)),
+      child: Semantics(
+        liveRegion: true,
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(LucideIcons.circleAlert, size: AppSize.iconSm, color: t.statusError),
+          const SizedBox(width: AppSpace.s1),
+          Expanded(
+            child: Text(text,
+                style: AppTextStyles.labelSm().copyWith(color: t.statusError)),
+          ),
+        ]),
+      ),
     );
   }
 }
