@@ -26,7 +26,7 @@ Existing calendar widgets, new `AppointmentDetailSheet`, `OnlineBadge`, `StatusA
 3. Status change → `POST /status`. Any failure (`409 INVALID_STATUS_TRANSITION`, network, 5xx) → the error line `error_generic` inside the detail sheet, under the scrollable content (visible at any scroll position), + reload; not a snackbar, which is drawn under the open sheet (ACC-D1, `b2ac51e`). If the reload no longer finds the appointment, the sheet closes and the page shows the snackbar `error_generic`. After a failed cancel the hint «tell the client» is not shown (ACC-D2): it appears only after the server accepted the cancel.
 4. Times shown in Asia/Baku.
 5. Push tap / deep link `appointmentId` opens the detail sheet (used by UI-29).
-6. Cache last loaded range in Hive `appointments_cache` opened through `SecureCache` (encrypted, UI-20) for instant display; always revalidate. The cache is wiped on logout, session expiry and account deletion.
+6. Cache loaded appointments **by day** in Hive `appointments_cache` opened through `SecureCache` (encrypted, UI-20) for instant display; always revalidate. The cache is wiped on logout, session expiry and account deletion. Updated 2026-12-23 (TECH-69 M-5, `ced9875`; was: the last loaded range): the week, the month and Home share loaded days, so «Ayı göstər» or «Yığ» with the server unavailable keeps the loaded days with «Məlumatlar köhnə ola bilər»; a day that is not loaded has no dots, a `text.tertiary` number and is announced as «Yüklənmədi», and when it is selected «Yüklənmədi» and «Yenidən cəhd et» replace the list — never «0 qeyd».
 7. Day-off markers in the calendar are implemented by UI-31 on these widgets; the detail sheet is also opened from the conflicts sheet (UI-31).
 
 ### Data
