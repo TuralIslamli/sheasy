@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
@@ -59,6 +60,14 @@ class _SlugEditSheetState extends ConsumerState<_SlugEditSheet> {
     final l10n = AppLocalizations.of(context);
     final slugState = ref.watch(slugAvailabilityProvider);
     final notifier = ref.read(slugAvailabilityProvider.notifier);
+
+    onBackOnline(ref, () {
+      // Only a failed check: `idle` with an error.
+      final s = ref.read(slugAvailabilityProvider);
+      if (s.status == SlugCheckStatus.idle && s.saveError != null) {
+        notifier.onValueChanged(_ctrl.text);
+      }
+    });
 
     final canSave = slugState.status == SlugCheckStatus.available &&
         !slugState.saving;
