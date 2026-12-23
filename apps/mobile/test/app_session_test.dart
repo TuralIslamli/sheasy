@@ -145,6 +145,22 @@ void main() {
     await _drain(tester);
   });
 
+  for (final gap in [50, 150]) {
+    testWidgets('TECH-114: a second tap on «+» after $gap ms leaves the form '
+        'open', (tester) async {
+      await _pumpApp(tester, _NoDiskCache());
+      final at = tester.getCenter(find.byType(SheasyFab));
+      await tester.tapAt(at);
+      await tester.pump(Duration(milliseconds: gap));
+      await tester.tapAt(at);
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      expect(find.byType(AppointmentFormSheet), findsOneWidget);
+      await _drain(tester);
+    });
+  }
+
   testWidgets('session expired → Sign-in opens with session_expired, '
       'tokens and cache are wiped', (tester) async {
     final cache = _NoDiskCache();
@@ -191,6 +207,7 @@ void main() {
     expect(find.byType(SettingsScreen), findsOneWidget);
     await tester.scrollUntilVisible(find.text('Çıxış'), 200);
     await tester.tap(find.text('Çıxış'));
+    await tester.pump(); // the dialog starts to come in
     await tester.pump(const Duration(milliseconds: 500));
     // UI-30: the exit asks for confirmation first.
     await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.text('Çıxış')));
@@ -240,6 +257,7 @@ void main() {
       await tester.ensureVisible(find.text(exit)); // above the tab bar
       await tester.pump();
       await tester.tap(find.text(exit));
+      await tester.pump(); // the dialog starts to come in
       await tester.pump(const Duration(milliseconds: 500));
       await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.text(exit)));
       for (var i = 0; i < 6; i++) {
