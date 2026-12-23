@@ -1,6 +1,6 @@
 # M1 Home — R1 version
 
-> **Решение D-54 (29.11.2026):** баннер «Online qeyd linkinizi paylaşın» на Home — обязателен, показывается до первой онлайн-записи.
+> **Решение D-54 (29.11.2026):** баннер «Online qeyd linkinizi paylaşın» на Home — обязателен, показывается до первой онлайн-записи. Когда показывать какой вариант, с 23.12.2026 решает таблица в пункте 5 (TECH-135).
 
 Status: draft for approval (Nigar) · Author: Aleksandra · 29.11.2026, quick actions 08.12.2026 · Tasks: UI-25 (Home part), UI-32 (quick actions) · Decisions: D-20, D-41, D-26, D-57, D-60, D-102, D-142, D-143, D-144 (block «Bağlanmamış qeydlər»: FB-13)
 **Source: Figma `docs/design/figma-export/home/home.png` (node `<TO_FILL_FROM_FIGMA_MCP>`) + changes in prototype `docs/design/prototypes/mobile-r1/index.html?screen=home`.** This file adds the R1 specifics to `M1-home.md` (the old stub stays as is).
@@ -11,7 +11,21 @@ Status: draft for approval (Nigar) · Author: Aleksandra · 29.11.2026, quick ac
 2. «Bu gün»: two tiles «Qeydlər» (count of today's non-cancelled appointments) and «Məbləğ» (sum ₼ of `priceAmount` of today's appointments with status «Tamamlandı» only, Asia/Baku date; money appears after the appointment is completed, not when it is created — D-142, Tural 22.12.2026). The Calendar day total uses the same rule (D-143). The Figma tiles «Maliyyə / Müştərilər» are replaced. Wallet plate = `status.successSubtle` as in Figma.
 3. Appointment cards: initials avatar (no photos in R1), name, service, time (`text.accent`), pill «Online» (globe icon) when `source=online`. The ⋮ menu is removed: the whole card opens the detail. This fixes R-21 (17 pt target).
 4. Bottom nav R1: Əsas · Təqvim · SHEASY · **Müştərilər** (users icon) · Ayarlar (D-41). The label shows only on the active tab (as in code; 💡 P-6 suggests showing all labels).
-5. Banner «Online qeyd linkinizi paylaşın» (`bg.accentSubtle` card, CTA «Paylaş» → Online qeyd, «Sonra» hides it for the session). It shows until the first online booking arrives. Updated 2026-12-23 (D-196, TECH-69 M-6): when `bookingReadiness.ready = false` the card asks to turn the page on — title «Online qeydi aktivləşdirin» (`ob_readiness_title`), CTA «Aktiv et» / «Включить» / «Turn on» (`home_activate_cta`) → Online qeyd with its checklist; body and «Sonra» as above. TECH-102 (D-226): when the only entry in `missing` is `booking_disabled`, the card is not shown: the master switched bookings off on purpose. Back from Online qeyd opened from the card → Home reads `GET /v1/me` once and the card follows the new readiness. Without a master name the greeting has no trailing comma, there is no name line and the avatar circle shows a person icon (`user`, 20 pt). UI-28 marks it ⚠️; I recommend keeping it, because it drives the R1 success signal.
+5. Card about online booking (`bg.accentSubtle`; the button opens Online qeyd). Updated 2026-12-23 (D-54, D-196, TECH-69 M-6, TECH-102 / D-226, TECH-135 items 4 and 5). Three variants. «Steps» = `bookingReadiness.missing` without `booking_disabled`; «on / off» = `booking_disabled` is absent / present in `missing`:
+
+   | Booking | Steps missing | Online bookings | Card |
+   |---|---|---|---|
+   | on | yes | any number | `home_blocked_title`, `home_blocked_body`, button `home_blocked_cta` |
+   | on | no | 0 | `home_share_title`, `home_share_body`, button «Paylaş» |
+   | on | no | 1 or more | none |
+   | off | yes | 0 | `ob_readiness_title` «Online qeydi aktivləşdirin», `home_share_body`, button `home_activate_cta` «Aktiv et» / «Включить» / «Turn on» |
+   | off | yes | 1 or more | none |
+   | off | no | any number | none: the master switched bookings off on purpose |
+
+   - The profile of this account is not loaded yet (loading, error, no network) → no card. A loaded profile that is being read again keeps the card.
+   - «Sonra» hides only the variant it was tapped on, until the app is restarted.
+   - Home reads `GET /v1/me` again on return to the app, on pull-down and on return from Online qeyd, with any number of online bookings; the card follows the new answer.
+   - Without a master name the greeting has no trailing comma, there is no name line and the avatar circle shows a person icon (`user`, 20 pt).
 
 6. Block «Bağlanmamış qeydlər» (FB-13b, D-144, D-145, D-227: variant A «List»): one card above «Bu gün», shown only when there are appointments that ended within the last 30 days and are still «Gözlənilir». Up to 3 rows (client; service · price; date, time) with «Tamamlandı» and «⋯»; more than three → «Hamısı ({n})» opens the full list. Rules 13–20 and 26–30, texts and states: `specs/tasks/FB-13-unclosed-appointments-and-completed-price.md`.
 
@@ -28,7 +42,7 @@ Applies to every appointment card: Home «Gözləyən qeydlər» and the Calenda
   - Pressed: ripple / highlight in `text.accent` at 12 %; no disabled state (they are either there or not).
 - **Semantics:** label `appt_call` / `appt_message` + client name («Zəng et: Könül Rəhimova»); tooltip on long-press with the same label. Each button consumes its tap; the rest of the card opens the detail (UI-32 rule 7, D-50).
 - **Client without phone:** the buttons are **not rendered** (no disabled icons, no empty space): the card looks exactly as before UI-32 (UI-32 rule 1).
-- **All statuses** show both buttons when there is a phone; only the WhatsApp link differs (text for `scheduled`, none for others — UI-32 rule 3, D-102).
+- **All statuses** show both buttons when there is a phone; only the WhatsApp link differs: `scheduled` before the start — the reminder; `scheduled` at or after the start — only the greeting (`wa_greeting`, `wa_greeting_no_name`); other statuses — no text (UI-32 rule 3, D-102, TECH-135 item 6). The start is compared with the moment of the tap.
 - **Light / dark:** same tokens in both themes; contrast of the icon on `bg.surfaceRaised` ≥ 3:1 (non-text, WCAG 1.4.11).
 - **Narrow width (320 pt) / text scale 1.3:** badges wrap to more lines; the action pair keeps its size and stays right-aligned on the first badges line.
 
@@ -43,6 +57,9 @@ data · new master (banner + empty) · empty day («Bu gün qeyd yoxdur», ««+
 | `home_tile_count` / `home_tile_sum` | Qeydlər / Məbləğ | Записи / Сумма | Appointments / Amount |
 | `home_share_title` | Online qeyd linkinizi paylaşın | Поделитесь ссылкой онлайн-записи | Share your booking link |
 | `home_share_body` (TECH-84) | Müştərilər linklə özləri qeyd olunsun — qeydlər təqviminizdə görünəcək. | Пусть клиенты записываются сами по ссылке — записи появятся в вашем календаре. | Let clients book themselves via the link — bookings will appear in your calendar. |
+| `home_blocked_title` (TECH-135) | Müştərilər online yazıla bilmir | Клиенты не могут записаться онлайн | Clients can't book online |
+| `home_blocked_body` (TECH-135) | Online qeyd səhifəniz tam hazır deyil. Çatışmayanları tamamlayın — müştərilər linklə yazıla biləcək. | Страница записи не до конца готова. Завершите настройку — и клиенты смогут записываться по ссылке. | Your booking page isn't fully set up. Finish it and clients will be able to book via the link. |
+| `home_blocked_cta` (TECH-135) | Səbəbinə bax | Узнать причину | See why |
 | `home_empty_hint` (TECH-84) | «+» düyməsi ilə qeyd əlavə edin. | Добавьте запись кнопкой «+». | Add one with the “+” button. |
 | `later` | Sonra | Позже | Later |
 | `appt_call` (release-1 §9) | Zəng et | Позвонить | Call |
