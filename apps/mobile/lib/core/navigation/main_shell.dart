@@ -89,16 +89,23 @@ class _MainShellState extends ConsumerState<MainShell>
     super.dispose();
   }
 
+  /// The check is on its way: one at a time (TECH-111).
+  bool _checking = false;
+
   void _tick() {
+    if (_checking) return;
     final missing = ref.read(currentMeProvider) == null;
     if (missing ? ref.read(meProvider).isLoading : !ref.read(offlineProvider)) {
       return;
     }
+    // Back online reloads the profile with the screens, after the same pause.
+    final offline = ref.read(offlineProvider);
+    _checking = true;
     // Not through [meProvider]: a failed check must neither put it in error nor
     // blink the error on a screen that waits for the profile.
     ref.read(apiClientProvider).get<Object>('/v1/me').then((_) {
-      if (mounted) _loadMissingMe();
-    }).ignore();
+      if (mounted && !offline) _loadMissingMe();
+    }).whenComplete(() => _checking = false).ignore();
   }
 
   void _loadMissingMe() {
