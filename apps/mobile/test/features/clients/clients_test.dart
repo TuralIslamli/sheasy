@@ -3,6 +3,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter/services.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
@@ -10,9 +11,12 @@ import 'package:hive/hive.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/widgets/confirm_dialog.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sheasy/core/api/api_client.dart';
 import 'package:sheasy/core/navigation/main_shell.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/storage/secure_cache.dart';
+import 'package:sheasy/core/time/baku_time.dart';
+import 'package:sheasy/features/calendar/presentation/calendar_screen.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
 import 'package:sheasy/features/clients/domain/clients_providers.dart';
 import 'package:sheasy/features/clients/presentation/client_detail_screen.dart';
@@ -61,8 +65,14 @@ Map<String, Object?> client(String id, String name,
 /// The encrypted disk cache kept in memory.
 class _MemoryCache extends SecureCache {
   final data = <dynamic, Object?>{};
+
+  /// Set → the phone is slow.
+  Completer<void>? gate;
   @override
-  Future<Box<T>> open<T>(String name) async => _MapBox<T>(data);
+  Future<Box<T>> open<T>(String name) async {
+    await gate?.future;
+    return _MapBox<T>(data);
+  }
 }
 
 class _MapBox<T> implements Box<T> {
@@ -97,6 +107,15 @@ class ClientsApi {
   (int, Object) historyError = (500, err('INTERNAL'));
   bool historyOffline = false;
 
+  /// Nothing connects.
+  bool offline = false;
+
+  /// Answer for the card instead of the client.
+  (int, Object)? cardReply;
+
+  /// Set → the answer for the card waits for it.
+  Completer<void>? cardGate;
+
   /// Answers for the next DELETEs, null = no network; then the in-memory one.
   final deleteReplies = <(int, Object)?>[];
 
@@ -104,6 +123,9 @@ class ClientsApi {
   final (int, Object)? patchReply;
 
   late final fake = FakeBackend((o) async {
+    if (offline) {
+      throw DioException.connectionError(requestOptions: o, reason: 'offline');
+    }
     final segs = o.uri.pathSegments; // v1, clients, {id}, appointments
     if (o.method == 'GET' && o.uri.path == '/v1/clients') {
       if (fail) return (500, err('INTERNAL'));
@@ -129,6 +151,10 @@ class ClientsApi {
       );
     }
     if (segs.length >= 3 && segs[1] == 'clients') {
+      if (o.method == 'GET' && segs.length == 3) {
+        await cardGate?.future;
+        if (cardReply != null) return cardReply!;
+      }
       final c = clients.where((x) => x['id'] == segs[2]).firstOrNull;
       if (o.method == 'DELETE' && deleteReplies.isNotEmpty) {
         final reply = deleteReplies.removeAt(0);
@@ -419,7 +445,7 @@ void main() {
     final before = api.gets('/v1/appointments').length;
 
     unawaited(showClientEditSheet(tester.element(find.byType(HomeScreen)),
-        Client.fromJson(client('c1', 'Aysel'))));
+        Client.fromJson(client('c1', 'Aysel')), onGone: () async {}));
     await settle(tester, 6);
     await tester.enterText(find.byType(TextField).at(0), 'Aysel Hüseynova');
     await tester.enterText(find.byType(TextField).at(1), '50 222-14-09');
@@ -713,12 +739,15 @@ void main() {
 
     /// The list with Leyla and Aysel, Leyla's card open over it.
     Future<void> openFromList(WidgetTester tester, ClientsApi api,
-        {SecureCache? cache, String? search}) async {
+        {SecureCache? cache,
+        String? search,
+        List<Override> overrides = const []}) async {
       await pumpAuth(tester, api.fake,
           size: const Size(390, 1200),
           home: const Scaffold(body: ClientsScreen()),
           overrides: [
             secureCacheProvider.overrideWithValue(cache ?? _NoCache()),
+            ...overrides,
           ]);
       if (search != null) {
         await tester.enterText(find.byType(TextField), search);
@@ -939,7 +968,7 @@ void main() {
         (409, err('CLIENT_HAS_APPOINTMENTS')),
         (404, err('NOT_FOUND')),
       ]);
-      api.clients.removeAt(0);
+      api.cardReply = (500, err('INTERNAL'));
       await tester.tap(sil);
       await settle(tester, 6);
       await tester.tap(sil);
@@ -1032,6 +1061,334 @@ void main() {
       expect(cache.data.values.join(), isNot(contains('Leyla')));
       expect(cache.data.values.join(), isNot(contains('+994')));
       await drain(tester);
+    });
+
+    group('TECH-96: the client is already deleted', () {
+      final message = find.text(l.client_already_deleted);
+      final card = find.byType(ClientDetailScreen);
+      final name = find.text('Leyla Məmmədova');
+      _MemoryCache leylaCache() => _MemoryCache()..data['2026-01-05'] = '["Leyla"]';
+
+      /// As the app: every answer sets [offlineProvider].
+      List<Override> network(ClientsApi api) => [
+            apiClientProvider.overrideWith((ref) => buildApiDio(
+                  store: ref.watch(sessionStoreProvider),
+                  onSessionExpired: () async {},
+                  onOffline: (v) => ref.read(offlineProvider.notifier).state = v,
+                  adapter: api.fake,
+                  debug: false,
+                )),
+          ];
+      List<RequestOptions> cards(ClientsApi api) => api.gets('/v1/clients/c1');
+
+      void expectGone(_MemoryCache cache) {
+        expect(card, findsNothing);
+        expect(dialog, findsNothing);
+        expect(find.byType(ClientEditSheet), findsNothing);
+        expect(find.byType(ClientsScreen), findsOneWidget);
+        expect(name, findsNothing);
+        expect(find.text('Aysel Hüseynova'), findsOneWidget);
+        expect(message, findsOneWidget);
+        expect(cache.data.values.join(), isNot(contains('Leyla')));
+      }
+
+      void expectUntouched(_MemoryCache cache) {
+        expect(card, findsOneWidget);
+        expect(message, findsNothing);
+        expect(cache.data['2026-01-05'], '["Leyla"]');
+      }
+
+      Future<void> expectInList(WidgetTester tester) async {
+        await tester.tap(find.byTooltip(l.a11y_back));
+        await settle(tester, 6);
+        expect(name, findsOneWidget);
+      }
+
+      /// «Sil» fails with [reply] (null = the answer got lost), «Geri».
+      Future<void> failDelete(WidgetTester tester, ClientsApi api,
+          (int, Object)? reply) async {
+        api.deleteReplies.add(reply);
+        await ask(tester);
+        await tester.tap(sil);
+        await settle(tester, 6);
+        await tester.tap(find.text('Geri'));
+      }
+
+      testWidgets('AC1: the answer to «Sil» got lost, «Geri» → gone, on Home and '
+          'in the Calendar too', (tester) async {
+        final day = bakuToday();
+        final a = appt(
+            id: 'a1',
+            startsAt: bakuToUtcIso(day, 1380),
+            endsAt: bakuToUtcIso(day, 1410),
+            clientName: 'Leyla Məmmədova');
+        final cache = _MemoryCache();
+        final api = ClientsApi([leyla, client('c2', 'Aysel Hüseynova')], history: [a]);
+        await pumpAuth(tester, api.fake,
+            size: const Size(390, 1400),
+            home: const MainShell(),
+            overrides: [
+              secureCacheProvider.overrideWithValue(cache),
+              ...network(api),
+            ]);
+        Finder on(Type screen, String text) => find.descendant(
+            of: find.byType(screen, skipOffstage: false),
+            matching: find.text(text, skipOffstage: false));
+        for (final screen in [HomeScreen, CalendarScreen]) {
+          expect(on(screen, 'Leyla Məmmədova'), findsWidgets);
+        }
+        expect(cache.data.values.join(), contains('Leyla'));
+        await tester.tap(find.byKey(const ValueKey('nav_tab_clients')));
+        await settle(tester, 6);
+        await tester.tap(name.hitTestable());
+        await settle(tester, 6);
+        final before = cards(api).length;
+        api.clients.removeAt(0);
+        a['client'] = null;
+        await failDelete(tester, api, null);
+        await settle(tester, 8);
+        expectGone(cache);
+        expect(cards(api).length, before + 1);
+        for (final screen in [HomeScreen, CalendarScreen]) {
+          expect(on(screen, 'Leyla Məmmədova'), findsNothing);
+          expect(on(screen, 'Silinmiş müştəri'), findsWidgets);
+        }
+        await drain(tester);
+      });
+
+      testWidgets('AC2: still no network → nothing changes; back → gone',
+          (tester) async {
+        final cache = leylaCache();
+        final api = two();
+        await openFromList(tester, api, cache: cache, overrides: network(api));
+        api.offline = true;
+        await failDelete(tester, api, null);
+        await settle(tester, 6);
+        expectUntouched(cache);
+        expect(name, findsOneWidget);
+        expect(find.text(l.retry), findsNothing);
+        final before = cards(api).length;
+        api
+          ..offline = false
+          ..clients.removeAt(0);
+        // As the check of MainShell every 10 s: any answer.
+        ProviderScope.containerOf(tester.element(card))
+            .read(apiClientProvider)
+            .get<Object>('/v1/clients')
+            .ignore();
+        await settle(tester, 8);
+        expectGone(cache);
+        expect(cards(api).length, before + 1);
+        await drain(tester);
+      });
+
+      for (final historyOnly in [false, true]) {
+        testWidgets('AC3: deleted on another phone, a tap on the row → gone, '
+            'no error on the way (history only: $historyOnly)', (tester) async {
+          final cache = leylaCache();
+          final api = two();
+          await pumpAuth(tester, api.fake,
+              size: const Size(390, 1200),
+              home: const Scaffold(body: ClientsScreen()),
+              overrides: [secureCacheProvider.overrideWithValue(cache)]);
+          final c = api.clients.removeAt(0);
+          if (historyOnly) api.cardReply = (200, c);
+          final gate = cache.gate = Completer();
+          await tester.tap(name);
+          for (var i = 0; i < 40; i++) {
+            await tester.pump(const Duration(milliseconds: 20));
+            expect(find.text(l.error_generic), findsNothing);
+            expect(find.text(l.retry), findsNothing);
+          }
+          expect(card, findsOneWidget);
+          gate.complete();
+          await settle(tester, 6);
+          expectGone(cache);
+          await drain(tester);
+        });
+      }
+
+      testWidgets('AC4: «Saxla» in the edit sheet → the sheet and the card close',
+          (tester) async {
+        final cache = leylaCache();
+        final api = two();
+        await openFromList(tester, api, cache: cache);
+        await tester.tap(find.byTooltip(l.edit));
+        await settle(tester, 6);
+        await tester.enterText(find.byType(TextField).at(0), 'Leyla M.');
+        await tester.pump();
+        api.clients.removeAt(0);
+        await tester.tap(find.text('Saxla'));
+        for (var i = 0; i < 20; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+          expect(find.text(l.error_generic), findsNothing);
+        }
+        expectGone(cache);
+        await drain(tester);
+      });
+
+      testWidgets('rule 2: the history says so under an edit sheet with changes',
+          (tester) async {
+        final cache = leylaCache();
+        final api = two()..historyFail = true;
+        await openFromList(tester, api, cache: cache);
+        await tester.tap(find.byTooltip(l.edit));
+        await settle(tester, 6);
+        await tester.enterText(find.byType(TextField).at(0), 'Leyla M.');
+        await tester.pump();
+        api.clients.removeAt(0);
+        ProviderScope.containerOf(tester.element(card))
+            .invalidate(clientHistoryProvider('c1'));
+        await settle(tester, 8);
+        expectGone(cache);
+        await drain(tester);
+      });
+
+      testWidgets('AC5: 404 without the code → the error and «retry»', (tester) async {
+        final cache = leylaCache();
+        final api = two()..cardReply = (404, 'x');
+        await openFromList(tester, api, cache: cache);
+        expect(find.text(l.error_generic), findsOneWidget);
+        expect(find.text(l.retry), findsOneWidget);
+        expectUntouched(cache);
+        await expectInList(tester);
+        await drain(tester);
+      });
+
+      for (final (code, reply, more) in [
+        ('409', (409, err('CLIENT_HAS_APPOINTMENTS')), 1),
+        ('429', (429, err('RATE_LIMITED')), 0),
+        // AC7; one request, also when the check itself fails.
+        ('500', (500, err('INTERNAL')), 1),
+        ('500, check 500', (500, err('INTERNAL')), 1),
+      ]) {
+        testWidgets('AC6, AC7: $code, «Geri» → card requests: $more, all stays',
+            (tester) async {
+          final cache = leylaCache();
+          final api = two();
+          await openFromList(tester, api, cache: cache, overrides: network(api));
+          final before = cards(api).length;
+          if (code.endsWith('check 500')) api.cardReply = (500, err('INTERNAL'));
+          await failDelete(tester, api, reply);
+          await settle(tester, 6);
+          expect(cards(api).length, before + more);
+          expect(find.text(l.retry), findsNothing);
+          expect(name, findsOneWidget);
+          expectUntouched(cache);
+          await expectInList(tester);
+          await drain(tester);
+        });
+      }
+
+      testWidgets('AC7: no network, then the check gets an answer: one request',
+          (tester) async {
+        final cache = leylaCache();
+        final api = two();
+        await openFromList(tester, api, cache: cache, overrides: network(api));
+        for (final offline in [true, false]) {
+          api.offline = offline;
+          final before = cards(api).length;
+          await failDelete(tester, api, null);
+          await settle(tester, 6);
+          expect(cards(api).length, before + 1);
+          expectUntouched(cache);
+        }
+        // Settled: the next return of the network does not ask again.
+        final before = cards(api).length;
+        final c = ProviderScope.containerOf(tester.element(card));
+        c.read(offlineProvider.notifier).state = true;
+        await tester.pump();
+        c.read(offlineProvider.notifier).state = false;
+        await settle(tester, 4);
+        expect(cards(api).length, before);
+        await drain(tester);
+      });
+
+      for (final (last, more) in [
+        ((409, err('CLIENT_HAS_APPOINTMENTS')), 1),
+        ((429, err('RATE_LIMITED')), 1),
+      ]) {
+        testWidgets('rule 4: a lost answer, then ${last.$1}, «Geri»: $more',
+            (tester) async {
+          final api = two()..deleteReplies.add(null);
+          await openFromList(tester, api);
+          final before = cards(api).length;
+          await ask(tester);
+          await tester.tap(sil);
+          await settle(tester, 6);
+          api.deleteReplies.add(last);
+          await tester.tap(sil);
+          await settle(tester, 6);
+          await tapText(tester, 'Geri');
+          expect(cards(api).length, before + more);
+          await drain(tester);
+        });
+      }
+
+      testWidgets('409, and the card reloading under the question says that the '
+          'client is gone → both close', (tester) async {
+        final cache = leylaCache();
+        final api = two()
+          ..deleteReplies.add((409, err('CLIENT_HAS_APPOINTMENTS')));
+        await openFromList(tester, api, cache: cache);
+        await ask(tester);
+        api.clients.removeAt(0);
+        await tester.tap(sil);
+        await settle(tester, 8);
+        expectGone(cache);
+        // The card and the history both said it: one message.
+        await settle(tester, 45);
+        expect(message, findsNothing);
+        await drain(tester);
+      });
+
+      testWidgets('rule 5: the check is quiet; closed before its answer → the '
+          'list without the client', (tester) async {
+        final cache = leylaCache();
+        final api = two();
+        await openFromList(tester, api, cache: cache);
+        final gate = api.cardGate = Completer();
+        api.clients.removeAt(0);
+        await failDelete(tester, api, null);
+        await settle(tester, 6);
+        expect(dialog, findsNothing);
+        expect(name, findsOneWidget);
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+        await expectInList(tester);
+        gate.complete();
+        await settle(tester, 6);
+        expectGone(cache);
+        await drain(tester);
+      });
+
+      for (final lang in ['az', 'ru', 'en']) {
+        testWidgets('AC8, rule 8: 320×568, text ×2, $lang', (tester) async {
+          useTextScale(tester, 2);
+          final semantics = tester.ensureSemantics();
+          final l = lookupAppLocalizations(Locale(lang));
+          final api = two();
+          await pumpAuth(tester, api.fake,
+              locale: Locale(lang),
+              size: const Size(320, 568),
+              home: const Scaffold(body: ClientsScreen()),
+              overrides: [secureCacheProvider.overrideWithValue(_NoCache())]);
+          await loadInter(tester);
+          api.clients.removeAt(0);
+          await tester.tap(name);
+          await settle(tester, 12);
+          final text = find.text(l.client_already_deleted);
+          expectNotCut(tester, find.byType(SnackBar));
+          final box = tester.getRect(text);
+          expect(box.left, greaterThanOrEqualTo(0));
+          expect(box.right, lessThanOrEqualTo(320));
+          expect(box.bottom, lessThanOrEqualTo(568));
+          expect(tester.getSemantics(text),
+              containsSemantics(label: l.client_already_deleted, isLiveRegion: true));
+          expect(tester.takeException(), isNull);
+          semantics.dispose();
+          await drain(tester);
+        });
+      }
     });
 
     for (final lang in ['az', 'ru', 'en']) {

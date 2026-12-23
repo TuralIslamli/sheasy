@@ -15,6 +15,7 @@ class ApiError implements Exception {
   final Duration? retryAfter;
 
   bool get isOffline => code == network;
+  bool get isNotFound => code == 'NOT_FOUND';
   String get messageKey => _rangeTooLarge
       ? 'err_range_too_large'
       : _notStarted

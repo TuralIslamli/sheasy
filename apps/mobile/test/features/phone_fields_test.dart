@@ -42,6 +42,7 @@ final fields = <(String, Open)>[
           dark: dark,
           home: Scaffold(
               body: ClientEditSheet(
+                  onGone: () async {},
                   client: Client.fromJson((form.clientPage([
             {'id': 'c1', 'name': 'Leyla'}
           ])['items'] as List)
@@ -259,6 +260,7 @@ void main() {
     await pumpAuth(t, form.api(),
         home: Scaffold(
             body: ClientEditSheet(
+                onGone: () async {},
                 client: Client.fromJson((form.clientPage([
           {'id': 'c1', 'name': 'Leyla', 'phoneNumber': '+994050123456'}
         ])['items'] as List)

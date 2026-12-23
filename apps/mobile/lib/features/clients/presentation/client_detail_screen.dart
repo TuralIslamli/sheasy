@@ -24,37 +24,108 @@ import 'package:sheasy/l10n/app_localizations.dart';
 /// Failed and not already loading again (a tab may have asked first).
 bool _failed(AsyncValue<Object?> v) => v.hasError && !v.isLoading;
 
+bool _isGone(Object? e) => e is ApiError && e.isNotFound;
+
 /// M10 client card: contact, three stats, notes, appointment history.
-class ClientDetailScreen extends ConsumerWidget {
+class ClientDetailScreen extends ConsumerStatefulWidget {
   const ClientDetailScreen({super.key, required this.clientId});
 
   final String clientId;
 
-  Future<void> _delete(BuildContext context, WidgetRef ref) async {
+  @override
+  ConsumerState<ClientDetailScreen> createState() => _ClientDetailScreenState();
+}
+
+class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
+  // Kept here: the answer of [_check] may come after the card was closed.
+  late ProviderContainer _container;
+  late ScaffoldMessengerState _messenger;
+  late AppLocalizations _l;
+  late ModalRoute<Object?> _route;
+
+  /// A failed deletion may have been done, and no answer has settled it yet.
+  bool _unsure = false;
+  bool _left = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _container = ProviderScope.containerOf(context, listen: false);
+    _messenger = ScaffoldMessenger.of(context);
+    _l = AppLocalizations.of(context);
+    _route = ModalRoute.of(context)!;
+  }
+
+  Future<void> _delete() async {
+    var unsure = false;
     final deleted = await showDialog<bool>(
       context: context,
       barrierLabel: AppLocalizations.of(context).close,
-      builder: (_) => _DeleteDialog(clientId: clientId),
+      builder: (_) => _DeleteDialog(
+          clientId: widget.clientId, onUnsure: (v) => unsure = v),
     );
-    if (deleted != true || !context.mounted) return;
-    if (ref.exists(clientsListProvider)) {
-      ref.read(clientsListProvider.notifier).remove(clientId);
+    if (deleted == true) {
+      _left = true;
+      _removeAndClose();
+    } else if (unsure && mounted) {
+      await _check();
+    }
+  }
+
+  /// TECH-96 rule 4: asks quietly, not through [clientProvider], whose loading
+  /// and error would show on the card.
+  Future<void> _check() async {
+    _unsure = false; // an answer turns offline off, and that asks again
+    try {
+      await ref.read(clientsRepositoryProvider).get(widget.clientId);
+    } catch (e) {
+      if (_isGone(e)) return _gone();
+      _unsure = true;
+    }
+  }
+
+  /// The server says that the client does not exist (TECH-96 rule 2).
+  Future<void> _gone() async {
+    if (_left) return;
+    _left = true;
+    await _container.read(appointmentsRepositoryProvider).clearCache();
+    _removeAndClose();
+    _messenger.showSnackBar(SnackBar(content: Text(_l.client_already_deleted)));
+  }
+
+  /// CLIENT-02 rule 23, after the cache.
+  void _removeAndClose() {
+    if (_container.exists(clientsListProvider)) {
+      _container.read(clientsListProvider.notifier).remove(widget.clientId);
     }
     // Not invalidateAppointmentData: this card is on screen while it closes and
     // would ask for the deleted client again.
-    ref
+    _container
       ..invalidate(clientsListProvider)
       ..invalidate(appointmentsProvider)
       ..invalidate(cachedDaysProvider);
-    Navigator.of(context).pop();
+    if (!_route.isActive) return; // closed meanwhile
+    _route.navigator!
+      ..popUntil((r) => r == _route) // a sheet or a question over the card
+      ..pop();
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    final clientId = widget.clientId;
     final l = AppLocalizations.of(context);
     final t = context.tokens;
     final client = ref.watch(clientProvider(clientId));
+    ref.listen(clientProvider(clientId), (_, next) {
+      if (_isGone(next.error)) _gone();
+    });
+    final loading = Center(
+        child: Semantics(
+            label: l.a11y_loading, child: const CircularProgressIndicator()));
+    void edit() =>
+        showClientEditSheet(context, client.requireValue, onGone: _gone);
     onBackOnline(ref, () {
+      if (_unsure) _check();
       final card = clientProvider(clientId);
       if (ref.exists(card) && _failed(ref.read(card))) ref.invalidate(card);
       final visits = clientHistoryProvider(clientId);
@@ -79,17 +150,15 @@ class ClientDetailScreen extends ConsumerWidget {
                 IconButton(
                   tooltip: l.edit,
                   icon: Icon(LucideIcons.pencil, color: t.textPrimary),
-                  onPressed: () => showClientEditSheet(context, client.requireValue),
+                  onPressed: edit,
                 ),
               const SizedBox(width: AppSpace.s2),
             ]),
           ),
           Expanded(
             child: client.when(
-              loading: () => Center(
-                  child: Semantics(
-                      label: l.a11y_loading, child: const CircularProgressIndicator())),
-              error: (e, _) => Center(
+              loading: () => loading,
+              error: (e, _) => _isGone(e) ? loading : Center(
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   Text(e is ApiError ? apiErrorText(l, e.messageKey) : l.error_generic,
                       style: AppTextStyles.titleSm().copyWith(color: t.textPrimary)),
@@ -98,7 +167,8 @@ class ClientDetailScreen extends ConsumerWidget {
                       child: Text(l.retry)),
                 ]),
               ),
-              data: (c) => _Body(client: c, onDelete: () => _delete(context, ref)),
+              data: (c) => _Body(
+                  client: c, onEdit: edit, onDelete: _delete, onGone: _gone),
             ),
           ),
         ]),
@@ -109,9 +179,12 @@ class ClientDetailScreen extends ConsumerWidget {
 
 /// Asks, deletes and shows why it could not; pops true when the client is gone.
 class _DeleteDialog extends ConsumerStatefulWidget {
-  const _DeleteDialog({required this.clientId});
+  const _DeleteDialog({required this.clientId, required this.onUnsure});
 
   final String clientId;
+
+  /// True after an error that does not say whether the client is still there.
+  final ValueChanged<bool> onUnsure;
 
   @override
   ConsumerState<_DeleteDialog> createState() => _DeleteDialogState();
@@ -140,6 +213,9 @@ class _DeleteDialogState extends ConsumerState<_DeleteDialog> {
         ref
           ..invalidate(clientProvider(widget.clientId))
           ..invalidate(clientHistoryProvider(widget.clientId));
+        widget.onUnsure(false);
+      } else if (e is! ApiError || e.code != 'RATE_LIMITED') {
+        widget.onUnsure(true);
       }
       setState(() {
         _busy = false;
@@ -167,10 +243,16 @@ class _DeleteDialogState extends ConsumerState<_DeleteDialog> {
 }
 
 class _Body extends ConsumerWidget {
-  const _Body({required this.client, required this.onDelete});
+  const _Body(
+      {required this.client,
+      required this.onEdit,
+      required this.onDelete,
+      required this.onGone});
 
   final api.Client client;
+  final VoidCallback onEdit;
   final VoidCallback onDelete;
+  final VoidCallback onGone;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -180,6 +262,9 @@ class _Body extends ConsumerWidget {
     final phone = c.phoneNumber;
     final next = c.nextAppointmentAt;
     final history = ref.watch(clientHistoryProvider(c.id));
+    ref.listen(clientHistoryProvider(c.id), (_, next) {
+      if (_isGone(next.error)) onGone();
+    });
 
     Widget tile(String caption, String value) => Expanded(
           child: Container(
@@ -244,7 +329,7 @@ class _Body extends ConsumerWidget {
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(AppRadius.md)),
                     ),
-                    onPressed: () => showClientEditSheet(context, c),
+                    onPressed: onEdit,
                     icon: const Icon(LucideIcons.plus, size: AppSize.iconMd),
                     label: Text(l.client_add_phone, style: AppTextStyles.buttonTitle()),
                   ),
@@ -274,7 +359,7 @@ class _Body extends ConsumerWidget {
             style: TextButton.styleFrom(
                 minimumSize: const Size(0, AppSize.touchTargetMin),
                 foregroundColor: t.textAccent),
-            onPressed: () => showClientEditSheet(context, c),
+            onPressed: onEdit,
             child: Text(l.edit, style: AppTextStyles.labelLg()),
           ),
         ]),
@@ -295,7 +380,9 @@ class _Body extends ConsumerWidget {
         ),
         history.when(
           loading: () => const SizedBox.shrink(),
-          error: (e, _) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          error: (e, _) => _isGone(e)
+              ? const SizedBox.shrink()
+              : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             const SizedBox(height: AppSpace.s5),
             Text(l.client_history,
                 style: AppTextStyles.labelLg().copyWith(color: t.textPrimary)),
