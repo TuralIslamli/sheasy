@@ -1,7 +1,12 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
+import 'package:sheasy/features/schedule/presentation/schedule_screen.dart';
+import 'package:sheasy/features/schedule/presentation/days_off_text.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/features/schedule/data/days_off_repository.dart';
 import 'package:sheasy/features/schedule/domain/days_off_models.dart';
@@ -330,7 +335,7 @@ void main() {
       await tapText(tester, '31 dekabr');
       await tapText(tester, 'Sil');
       expect(find.text('İstirahət günü silinsin?'), findsOneWidget);
-      expect(find.textContaining('31 dekabr yenidən iş günü olacaq'), findsOneWidget);
+      expect(find.textContaining('31 dekabr üçün adi iş qrafiki qayıdacaq'), findsOneWidget);
       await tester.tap(find.descendant(of: find.byType(Dialog), matching: find.text('Sil')));
       await settle(tester, 10);
 
@@ -365,5 +370,65 @@ void main() {
       expect(api.requests('GET', '/v1/me/days-off'), hasLength(2));
       await drain(tester);
     });
+  });
+
+  group('TECH-105: the delete question of a day off', () {
+    test('AC5: the old promise is in none of the arb files', () {
+      for (final lang in ['az', 'ru', 'en']) {
+        final arb = File('lib/l10n/intl_$lang.arb').readAsStringSync();
+        for (final old in [
+          'yenidən iş günü olacaq',
+          'снова станет рабочим днём',
+          'becomes a working day again',
+        ]) {
+          expect(arb.contains(old), isFalse, reason: '$lang: $old');
+        }
+      }
+    });
+
+    for (final lang in ['az', 'ru', 'en']) {
+      for (final dark in [false, true]) {
+        testWidgets('AC5, AC7: a range, 320, text ×2, $lang, dark: $dark',
+            (tester) async {
+          final l = lookupAppLocalizations(Locale(lang));
+          final labels = CalendarLabels(l);
+          final range = dayOffRangeText(
+              labels, DateTime(2026, 12, 20), DateTime(2027, 1, 5));
+          await pumpAuth(
+              tester,
+              ScheduleApi(
+                      daysOff: [dayOff('d2', '2026-12-20', '2027-01-05')])
+                  .fake,
+              home: const ScheduleScreen(),
+              dark: dark,
+              locale: Locale(lang),
+              size: const Size(390, 1600),
+              overrides: [
+                bakuTodayProvider.overrideWithValue(testToday),
+                secureCacheProvider.overrideWithValue(NoCache()),
+              ]);
+          await tester.ensureVisible(find.text(range));
+          await tapText(tester, range);
+          await tester.ensureVisible(find.text(l.days_off_delete));
+          await tapText(tester, l.days_off_delete);
+
+          tester.platformDispatcher.textScaleFactorTestValue = 2;
+          addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+          tester.view.physicalSize = const Size(320, 568);
+          await settle(tester);
+          await loadInter(tester);
+          Finder inDialog(String s) => find.descendant(
+              of: find.byType(Dialog), matching: find.text(s));
+          expect(inDialog(l.days_off_delete_body(range)), findsOneWidget);
+          expectNotCut(tester, find.byType(Dialog));
+          for (final button in [l.days_off_delete, l.back]) {
+            await tester.ensureVisible(inDialog(button));
+            await settle(tester, 3);
+            expect(inDialog(button).hitTestable(), findsOneWidget);
+          }
+          await drain(tester);
+        });
+      }
+    }
   });
 }
