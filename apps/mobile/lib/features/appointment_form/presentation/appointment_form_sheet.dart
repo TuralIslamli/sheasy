@@ -47,6 +47,10 @@ Future<void> showAppointmentForm(BuildContext context,
 
 enum _Open { none, time, duration }
 
+/// Days either side of today (Baku) an appointment can start on. The API takes
+/// now ± 365 days, so every time of these days passes.
+const _dayLimit = 364;
+
 class AppointmentFormSheet extends ConsumerStatefulWidget {
   const AppointmentFormSheet({super.key, this.appointment, this.now, this.day});
 
@@ -82,7 +86,13 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
 
   /// Server `details.fields` shown at their fields; editing a field clears it.
   Map<String, String> _fieldErrors = const {};
-  static const _atField = {'client.name', 'client.phoneNumber', 'serviceName', 'priceAmount'};
+  static const _atField = {
+    'client.name',
+    'client.phoneNumber',
+    'serviceName',
+    'priceAmount',
+    'startsAt',
+  };
 
   @override
   void initState() {
@@ -131,7 +141,17 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
   bool get _priceMissing => _priceEmpty && (_priceLeft || _showErrors);
   bool get _isEmpty =>
       _client == null && _serviceId == null && !_custom && _price.text.isEmpty;
+  /// CAL-03: checked only when `startsAt` is going to be sent.
+  bool get _dateOutOfRange {
+    final a = _orig;
+    if (a != null && !_patchBody(a).containsKey('startsAt')) return false;
+    final today = bakuToday(widget.now);
+    return _day.isBefore(addDays(today, -_dayLimit)) ||
+        _day.isAfter(addDays(today, _dayLimit));
+  }
+
   bool get _canSave =>
+      !_dateOutOfRange &&
       !_isEmpty &&
       _priceOk &&
       !_priceMissing &&
@@ -331,9 +351,8 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                 today: today,
                 start: _day,
                 end: _day,
-                // API: startsAt within now ± 365 days.
-                minDate: addDays(today, -364),
-                maxDate: addDays(today, 364),
+                minDate: addDays(today, -_dayLimit),
+                maxDate: addDays(today, _dayLimit),
                 onTap: (d) => Navigator.of(ctx).pop(d),
               ),
             ),
@@ -341,7 +360,12 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
         ]),
       ),
     );
-    if (picked != null) setState(() => _day = picked);
+    if (picked != null) {
+      setState(() {
+        _day = picked;
+        _clearField('startsAt');
+      });
+    }
   }
 
   @override
@@ -476,11 +500,16 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                   ),
                 ),
               ]),
+              if (_dateOutOfRange || _fieldErrors.containsKey('startsAt'))
+                FieldError(l.err_appt_date_range),
               if (_open == _Open.time)
                 TimeWheel(
                   minutes: _time,
                   step: 5,
-                  onChanged: (m) => setState(() => _time = m),
+                  onChanged: (m) => setState(() {
+                    _time = m;
+                    _clearField('startsAt');
+                  }),
                 ),
               const SizedBox(height: AppSpace.s5),
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [

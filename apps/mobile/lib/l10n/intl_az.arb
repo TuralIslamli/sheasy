@@ -350,6 +350,7 @@
   "err_service_gone": "Bu xidmət silinib. Başqasını seçin",
   "err_client_gone": "Bu müştəri silinib. Başqasını seçin",
   "err_service_name": "Ad 1–60 simvoldan ibarət olmalıdır. Bir emoji bir neçə simvol sayıla bilər",
+  "err_appt_date_range": "Tarix bu gündən ən çox 1 il əvvəl və ya sonra ola bilər",
   "err_client_name": "Ad 2–60 simvoldan ibarət olmalıdır",
   "err_name_chars": "Adda görünməyən simvol var. Silib yenidən yazın",
   "err_price_required": "Qiymət daxil edin",
