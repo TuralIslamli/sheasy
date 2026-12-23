@@ -588,7 +588,7 @@ void main() {
   group('email', () {
     Future<void> openChange(WidgetTester tester, AccountApi api) async {
       await pumpAccount(tester, api, home: const AccountEmailScreen());
-      await tapText(tester, 'E-poçtu dəyiş');
+      await tapText(tester, 'E\u2011poçtu dəyiş');
     }
 
     Future<void> submitNew(WidgetTester tester, String email) async {
@@ -702,6 +702,55 @@ void main() {
         });
       }
 
+      for (final second in [false, true]) {
+        testWidgets(
+            'TECH-101 AC24: no resend while the ${second ? 'new' : 'current'} '
+            'address code is checked', (tester) async {
+          final api = await openCode(tester, second: second);
+          await _wait(tester, 61);
+          final hold = api.hold = api.holdCodes = Completer<void>();
+          await enterCode(tester, '111111');
+          final sent = api.fake.requests.length;
+          expect(_enabled<TextButton>(tester, _resendBtn), isFalse);
+          await tapText(tester, _resendBtn);
+          expect(api.fake.requests.length, sent);
+          hold.complete();
+          await settle(tester);
+          expect(_enabled<TextButton>(tester, _resendBtn), isTrue);
+          await tapText(tester, _resendBtn);
+          expect(api.fake.requests.length, sent + 1);
+          await drain(tester);
+        });
+      }
+
+      // A long message: the icon stands at its first line, not in the middle.
+      for (final delete in [false, true]) {
+        testWidgets('the error icon is at the first line, delete: $delete',
+            (tester) async {
+          useTextScale(tester, 2);
+          final api = AccountApi();
+          if (delete) {
+            await _openCode(tester, api);
+            await enterCode(tester, '111111');
+            await tester.tap(find.text(_deleteBtn));
+            await settle(tester);
+            expect(tester.widget<Text>(find.text(_deleteBtn)).textAlign,
+                TextAlign.center);
+          } else {
+            await openCode(tester);
+            await enterCode(tester, '111111');
+          }
+          tester.view.physicalSize = const Size(320, 1400);
+          await settle(tester, 2);
+          await loadInter(tester);
+          final text = tester.getRect(find.text(_l.err_otp_attempts_left(2)));
+          final icon = tester.getRect(find.byIcon(LucideIcons.circleAlert));
+          expect(text.height, greaterThan(40), reason: 'two lines');
+          expect(icon.top, text.top);
+          await drain(tester);
+        });
+      }
+
       testWidgets('a wrong code of the account deletion', (tester) async {
         final api = AccountApi();
         await pumpAccount(tester, api, home: const DeleteAccountScreen());
@@ -753,7 +802,7 @@ void main() {
               if (step == 'storage')
                 sessionStoreProvider.overrideWithValue(_BrokenStore()),
             ]);
-        await tapText(tester, 'E-poçtu dəyiş');
+        await tapText(tester, 'E\u2011poçtu dəyiş');
         await submitNew(tester, 'yeni@salon.az');
         if (step != 'start') await enterCode(tester, '123456');
         if (step == 'resend') {
@@ -789,7 +838,7 @@ void main() {
           overrides: [
             sessionStoreProvider.overrideWithValue(_NoLastEmailStore()),
           ]);
-      await tapText(tester, 'E-poçtu dəyiş');
+      await tapText(tester, 'E\u2011poçtu dəyiş');
       await submitNew(tester, 'yeni@salon.az');
       await enterCode(tester, '123456');
       await enterCode(tester, '123456');
@@ -808,7 +857,7 @@ void main() {
         Navigator.of(tester.element(find.byType(SettingsScreen))).push(
             MaterialPageRoute<void>(builder: (_) => const AccountEmailScreen()));
         await settle(tester);
-        await tapText(tester, 'E-poçtu dəyiş');
+        await tapText(tester, 'E\u2011poçtu dəyiş');
         await submitNew(tester, 'yeni@salon.az');
         await enterCode(tester, '123456');
         await enterCode(tester, '123456');
@@ -1028,7 +1077,7 @@ void main() {
       await enterCode(tester, '123456');
       await tester.tap(find.byType(BackButton));
       await settle(tester, 6);
-      expect(find.text('Yeni e-poçt'), findsOneWidget);
+      expect(find.text('Yeni e\u2011poçt'), findsOneWidget);
       expect(find.byType(Pinput), findsNothing);
       await drain(tester);
     });
@@ -1289,7 +1338,7 @@ void resendTests() {
       final api = AccountApi();
       await _openCode(tester, api);
       expect(find.text(_l.code_check_spam), findsOneWidget);
-      expect(find.textContaining(RegExp(r'^(60|59) san sonra')), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^(60|59)\u00a0san sonra')), findsOneWidget);
       expect(find.text(_resendBtn), findsNothing);
       await _wait(tester, 60);
       expect(_countdown(), findsNothing);
@@ -1607,7 +1656,7 @@ void resendTests() {
       await enterCode(tester, '111111');
       await tapText(tester, _deleteBtn);
       expect(find.text(_l.err_otp_attempts_left(2)), findsOneWidget);
-      expect(find.textContaining(RegExp(r'^(2\d) san sonra')), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^(2\d)\u00a0san sonra')), findsOneWidget);
       expect(cache.wipes, 0);
       expect(await _stored('sheasy_refresh_token'), 'ref-1');
       await drain(tester);

@@ -101,18 +101,26 @@ class StaleNotice extends StatelessWidget {
     final t = context.tokens;
     // Large text: the button goes under the message, or they do not fit.
     final stacked = MediaQuery.textScalerOf(context).scale(14) > 14 * 1.3;
-    final message = Semantics(
-      liveRegion: true,
-      child: Text(text ?? l.home_data_stale,
-          style: AppTextStyles.bodySm().copyWith(color: t.textSecondary)),
+    // Only the text is inset: with one line the button sets the height, 48.
+    final message = Padding(
+      padding: EdgeInsets.only(
+          top: AppSpace.s2, bottom: stacked ? 0 : AppSpace.s2),
+      child: Semantics(
+        liveRegion: true,
+        child: Text(text ?? l.home_data_stale,
+            style: AppTextStyles.bodySm().copyWith(color: t.textPrimary)),
+      ),
     );
     final button = TextButton(
-        style: TextButton.styleFrom(foregroundColor: t.textAccent),
+        style: TextButton.styleFrom(
+          foregroundColor: t.textAccent,
+          // Under the text it starts where the text does.
+          padding: stacked ? const EdgeInsets.only(right: AppSpace.s4) : null,
+        ),
         onPressed: onRetry,
         child: Text(l.cal_retry, style: AppTextStyles.labelLg()));
     return Container(
-      padding: const EdgeInsets.fromLTRB(
-          AppSpace.s4, AppSpace.s2, 0, AppSpace.s2),
+      padding: const EdgeInsets.only(left: AppSpace.s4),
       decoration: BoxDecoration(
         color: t.bgSurfaceRaised,
         borderRadius: BorderRadius.circular(AppRadius.md),

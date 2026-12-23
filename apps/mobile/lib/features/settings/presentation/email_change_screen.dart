@@ -339,16 +339,18 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
                     padding: const EdgeInsets.only(top: AppSpace.s4),
                     child: Semantics(
                       liveRegion: true,
-                      child: Row(children: [
-                        Icon(LucideIcons.circleAlert,
-                            size: AppSize.iconSm, color: t.statusError),
-                        const SizedBox(width: AppSpace.s1),
-                        Expanded(
-                          child: Text(_message!,
-                              style: AppTextStyles.labelSm()
-                                  .copyWith(color: t.statusError)),
-                        ),
-                      ]),
+                      child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(LucideIcons.circleAlert,
+                                size: AppSize.iconSm, color: t.statusError),
+                            const SizedBox(width: AppSpace.s1),
+                            Expanded(
+                              child: Text(_message!,
+                                  style: AppTextStyles.labelSm()
+                                      .copyWith(color: t.statusError)),
+                            ),
+                          ]),
                     ),
                   ),
                 if (_maybeDone) const EmailMaybeChangedHint(),

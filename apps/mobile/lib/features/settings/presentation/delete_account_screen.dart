@@ -269,9 +269,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                   Padding(
                     padding: const EdgeInsets.only(top: AppSpace.s4),
                     child: Row(
-                        crossAxisAlignment: locked
-                            ? CrossAxisAlignment.start
-                            : CrossAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
                           Icon(
                               locked
@@ -351,6 +349,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                         child: CircularProgressIndicator(strokeWidth: 2.5))
                     : Text(
                         codeStage ? l.delete_confirm_btn : l.delete_send_code,
+                        textAlign: TextAlign.center,
                         style: AppTextStyles.buttonTitle()),
               ),
             ),
