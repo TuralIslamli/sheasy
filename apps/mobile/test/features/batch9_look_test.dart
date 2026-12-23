@@ -1,4 +1,4 @@
-// TECH-124: the look fixes of batch 9.
+// TECH-124, TECH-132: the look fixes of batch 9.
 import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sheasy/core/api/api_client.dart';
 import 'package:sheasy/core/navigation/main_shell.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
+import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/core/widgets/confirm_dialog.dart';
@@ -23,6 +24,7 @@ import 'package:sheasy/features/profile/presentation/profile_edit_screen.dart';
 import 'package:sheasy/features/services/presentation/service_edit_sheet.dart';
 import 'package:sheasy/features/settings/presentation/email_change_screen.dart';
 import 'package:sheasy/features/settings/presentation/settings_screen.dart';
+import 'package:sheasy/features/splash/splash_screen.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 import '../core/api/fake_backend.dart';
@@ -231,6 +233,60 @@ void main() {
       });
     }
   }
+
+  // TECH-132 П1.
+  for (final (width, rows) in [(393.0, 2), (320.0, 3)]) {
+    for (final scale in [1.0, 2.0]) {
+      testWidgets('«Müddət» is a row of chips that wraps ($width, ×$scale)',
+          (t) async {
+        useTextScale(t, scale);
+        await pumpAuth(t, _me(),
+            home: const Scaffold(body: ServiceEditSheet()),
+            size: Size(width, 1600));
+        await loadInter(t);
+        final wrap = find.byType(Wrap);
+        final chips = find.descendant(of: wrap, matching: find.byType(InkWell));
+        expect(chips, findsNWidgets(6));
+        final r = [for (var i = 0; i < 6; i++) t.getRect(chips.at(i))];
+        for (var i = 0; i < 6; i++) {
+          final label = t.getRect(
+              find.descendant(of: chips.at(i), matching: find.byType(Text)));
+          expect(r[i].width, lessThan(width - 2 * AppSpace.s5));
+          expect(r[i].height, scale == 1 ? 44 : greaterThanOrEqualTo(44));
+          // The border is 1.
+          expect(label.left - r[i].left, moreOrLessEquals(17));
+          expect(r[i].right - label.right, moreOrLessEquals(17));
+        }
+        expectNotCut(t, wrap);
+        if (scale == 1) expect({for (final chip in r) chip.top}, hasLength(rows));
+        expect(r[1].left - r[0].right, 8);
+        await drain(t);
+      });
+    }
+  }
+
+  // TECH-132 П2.
+  testWidgets('the splash: the wordmark as on sign-in, the rest in Inter',
+      (t) async {
+    final semantics = t.ensureSemantics();
+    await pumpAuth(t, _me(), home: SplashScreen(onComplete: () {}));
+    await settle(t, 10);
+    final word = t.widget<Text>(find.text('sheasy')).style!;
+    expect(word.fontFamily, 'BricolageGrotesque_800');
+    expect((word.fontWeight, word.fontSize, word.letterSpacing),
+        (FontWeight.w800, 44, -1));
+    expect(word.color, Colors.white);
+    expect(word.shadows, hasLength(1));
+    final rest = _fonts(t).where((f) => f.$1 != 'sheasy');
+    final slogan = upperFor(t.element(find.text('sheasy')),
+        lookupAppLocalizations(const Locale('az')).auth_slogan);
+    expect(rest.map((f) => f.$1), unorderedEquals([slogan, 'v 1.0.0']));
+    expect(rest.map((f) => f.$2), everyElement(startsWith('Inter_')));
+    // The name is read once, by the icon.
+    expect(find.bySemanticsLabel('Sheasy\n$slogan\nv 1.0.0'), findsOneWidget);
+    semantics.dispose();
+    await drain(t);
+  });
 
   for (final width in [390.0, 393.0]) {
     for (final (what, home) in [

@@ -174,12 +174,14 @@ class _SplashScreenState extends State<SplashScreen>
                     const SizedBox(height: 36),
                     FadeTransition(
                       opacity: _textFade,
-                      child: Text(
-                        'Sheasy',
-                        style: GoogleFonts.inter(
-                          fontSize: 42, fontWeight: FontWeight.w700,
-                          color: Colors.white, letterSpacing: -1,
-                          shadows: const [Shadow(color: Color(0x33000000), blurRadius: 20, offset: Offset(0, 2))],
+                      // The icon says the name, as on the sign-in screen.
+                      child: ExcludeSemantics(
+                        child: Text(
+                          'sheasy',
+                          style: AppTextStyles.wordmark().copyWith(
+                            color: Colors.white,
+                            shadows: const [Shadow(color: Color(0x33000000), blurRadius: 20, offset: Offset(0, 2))],
+                          ),
                         ),
                       ),
                     ),
@@ -344,7 +346,7 @@ class _SplashScreenState extends State<SplashScreen>
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(28),
-                child: CustomPaint(size: const Size(112, 112), painter: const TwoAnchorsPainter()),
+                child: const TwoAnchorsIcon(size: 112),
               ),
             ),
           ),
