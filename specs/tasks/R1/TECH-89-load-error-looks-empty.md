@@ -171,6 +171,7 @@ CLIENT-02 уже в базе: в `clients_providers.dart` она добавил�
 
 - `flutter analyze` без замечаний, `flutter test` зелёный; тест на каждый критерий AC1–AC19 и AC24–AC26.
 - Готовые компоненты (`FieldError`, `StaleNotice`), новых нет.
+- Тест Idrak на правило 22 — `test/features/clients/client_deletion_race_test.dart`, первый тест, ветка `test/client02-qa` (сейчас помечен `skip`): снять `skip`.
 - Снимки пяти мест: светлая и тёмная тема, AZ/RU/EN, 393 и 320.
 - Ревью Ivan, вердикт Idrak.
 

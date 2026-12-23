@@ -128,6 +128,7 @@ CLIENT-02 уже в базе: в `appointments_repository.dart` она доба�
 
 - `flutter analyze` без замечаний, `flutter test` зелёный; тесты AC1–AC18, AC20 и AC21 с управляемым временем, без настоящего ожидания.
 - Прежние тесты не зависают из-за нового таймера.
+- Тест Idrak на правило 15 — `test/features/clients/client_deletion_race_test.dart`, второй тест, ветка `test/client02-qa` (сейчас помечен `skip`): влить в ветку задачи и снять `skip`.
 - Вердикт Idrak. В чеклист Tural: записаться со страницы мастера и подождать минуту с открытым Календарём.
 
 ### 📎 Dependencies
