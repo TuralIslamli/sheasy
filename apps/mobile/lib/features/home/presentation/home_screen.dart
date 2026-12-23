@@ -302,7 +302,7 @@ class _Content extends StatelessWidget {
         // Silence would look like «nothing is unclosed».
         if (unclosed.hasError && !unclosed.hasValue) ...[
           StaleNotice(
-              text: errorText(unclosed.error),
+              text: l10n.home_unclosed_load_failed,
               onRetry: retrying ? null : onRetry),
           const SizedBox(height: AppSpace.s6),
         ] else if (open.isNotEmpty) ...[
