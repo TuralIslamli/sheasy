@@ -233,6 +233,10 @@ public class AppointmentService {
         if (!startsAt.equals(current.startsAt()) || !endsAt.equals(current.endsAt())) {
             checkOverlap(businessId, startsAt, endsAt, id, changes.allowOverlap());
         }
+        // After every refusal: a refused edit creates no client (TECH-56 rule 8).
+        if (changes.clientName() != null && !isRepeatedClient(current, changes)) {
+            clientId = clients.findOrCreate(businessId, changes.clientName(), changes.clientPhone());
+        }
         repository.update(businessId, id, clientId, serviceId, serviceName, duration, price, startsAt, endsAt,
                 changes.setNotes() ? changes.notes() : current.notes(), now);
         return repository.find(businessId, id).orElseThrow();
@@ -266,6 +270,12 @@ public class AppointmentService {
         events.publish(businessId, actorUserId, "appointment.status_changed", id,
                 Map.of("from", from.name(), "to", to.name(), "source", current.source()));
         return repository.find(businessId, id).orElseThrow();
+    }
+
+    /** TECH-56 rule 5: without phones, the same name is a resent edit (the response was lost), not a second client. */
+    private static boolean isRepeatedClient(AppointmentView current, AppointmentChanges changes) {
+        return changes.clientPhone() == null && current.clientPhone() == null
+                && PersonName.normalize(current.clientName()).equals(changes.clientName());
     }
 
     private AppointmentView setPrice(UUID businessId, AppointmentView current, BigDecimal price) {
