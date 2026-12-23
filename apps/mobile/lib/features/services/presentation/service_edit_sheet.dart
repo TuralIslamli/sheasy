@@ -84,6 +84,7 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
       };
 
   Future<void> _run(Future<void> Function() action) async {
+    if (_busy) return; // two taps in one frame
     setState(() {
       _busy = true;
       _failure = null;
@@ -137,6 +138,7 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
   }
 
   Future<void> _confirmDelete() async {
+    if (_busy) return; // «Saxla» tapped in the same frame
     final l = AppLocalizations.of(context);
     final repo = ref.read(servicesRepositoryProvider);
     final done = await showDeleteDialog(

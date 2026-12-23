@@ -130,7 +130,7 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
   }
 
   Future<void> _save() async {
-    if (_localError != null) return;
+    if (_busy || _localError != null) return; // two taps in one frame
     final repo = ref.read(daysOffRepositoryProvider);
     final old = widget.existing;
     final changes = <String, Object?>{
@@ -176,6 +176,7 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
   }
 
   Future<void> _delete() async {
+    if (_busy) return; // «Saxla» tapped in the same frame
     final l = AppLocalizations.of(context);
     final text = dayOffRangeText(
         CalendarLabels(l), widget.existing!.start, widget.existing!.end);

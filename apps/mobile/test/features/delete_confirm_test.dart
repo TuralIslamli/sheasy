@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sheasy/core/widgets/confirm_dialog.dart';
 
@@ -110,6 +111,14 @@ Future<void> _confirm(WidgetTester t, _Place p,
   p.fake.write = null;
 }
 
+/// As a screen reader does it: twice before the next frame, with no pointer.
+void _activateTwice(WidgetTester t, Finder f) {
+  final node = t.getSemantics(f);
+  for (var i = 0; i < 2; i++) {
+    node.owner!.performAction(node.id, SemanticsAction.tap);
+  }
+}
+
 /// The dialog and the form are gone, the list no longer has the item.
 void _expectDeleted(_Place p) {
   expect(_dialog, findsNothing);
@@ -167,6 +176,26 @@ void main() {
         await tester.tap(find.text(p.button), warnIfMissed: false);
         await settle(tester);
         expect(_dialog, findsOneWidget);
+        await drain(tester);
+      });
+
+      testWidgets(
+          'TECH-103 AC7: activated twice without a pointer → one dialog, '
+          'one request', (tester) async {
+        final semantics = tester.ensureSemantics();
+        final p = make();
+        await p.open(tester);
+        _activateTwice(tester, find.text(p.button));
+        await settle(tester);
+        expect(_dialog, findsOneWidget);
+        final write = p.fake.write = Completer<(int, Object)?>();
+        _activateTwice(tester, _in('Sil'));
+        await settle(tester, 3);
+        write.complete(null);
+        await settle(tester);
+        expect(p.sent, 1);
+        _expectDeleted(p);
+        semantics.dispose();
         await drain(tester);
       });
 
@@ -247,6 +276,30 @@ void main() {
       });
 
       if (name != 'common break') {
+        testWidgets(
+            'TECH-103: «Saxla» twice and «Sil» in one frame → one save, no '
+            'question', (tester) async {
+          final p = make();
+          await p.open(tester);
+          await tester.enterText(find.byType(TextField).first, 'Yeni ad');
+          await settle(tester, 3);
+          await tester.ensureVisible(find.text(p.button));
+          await settle(tester, 3);
+          final write = p.fake.write = Completer<(int, Object)?>();
+          await tester.tap(find.widgetWithText(FilledButton, 'Saxla'));
+          await tester.tap(find.widgetWithText(FilledButton, 'Saxla'));
+          await tester.tap(find.text(p.button));
+          await settle(tester);
+          expect(_dialog, findsNothing);
+          write.complete(null);
+          await settle(tester);
+          expect(find.byType(BottomSheet), findsNothing);
+          expect(p.fake.requests.where((r) => r.method == 'PATCH'),
+              hasLength(1));
+          expect(p.sent, 0);
+          await drain(tester);
+        });
+
         testWidgets(
             'TECH-103 AC11: a dirty form closes without the unsaved '
             'question', (tester) async {

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/widgets/confirm_dialog.dart';
@@ -394,6 +395,24 @@ void main() {
       expect(find.byType(BottomSheet), findsNothing);
       expect(find.text('Ümumi fasilə'), findsOneWidget); // the screen stays
       expect(api.requests('PUT', '/v1/me/working-hours'), isEmpty);
+      await drain(tester);
+    });
+
+    testWidgets('AC4: activated twice without a pointer → only the sheet '
+        'closes', (tester) async {
+      final semantics = tester.ensureSemantics();
+      await open(tester);
+      for (final d in _sixDays.split(', ')) {
+        await tapText(tester, d);
+      }
+      final node = tester.getSemantics(find.text('Fasiləni sil'));
+      for (var i = 0; i < 2; i++) {
+        node.owner!.performAction(node.id, SemanticsAction.tap);
+      }
+      await settle(tester);
+      expect(find.byType(BottomSheet), findsNothing);
+      expect(find.text('Ümumi fasilə'), findsOneWidget);
+      semantics.dispose();
       await drain(tester);
     });
 
