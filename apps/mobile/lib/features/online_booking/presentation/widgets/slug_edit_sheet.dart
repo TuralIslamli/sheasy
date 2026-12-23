@@ -80,77 +80,94 @@ class _SlugEditSheetState extends ConsumerState<_SlugEditSheet> {
           color: t.bgSurface,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
         ),
-        padding: const EdgeInsets.fromLTRB(20, 16, 20, 32),
+        padding: const EdgeInsets.only(bottom: 32),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Row(children: [
-              Expanded(
-                child: Text(
-                  l10n.ob_slug_edit_title,
-                  style: AppTextStyles.titleSm().copyWith(color: t.textPrimary),
-                ),
+            // The header of the other form sheets: ✕ is 12 from the edge.
+            Padding(
+              padding: const EdgeInsets.only(
+                  left: AppSpace.s5, right: AppSpace.s3, top: AppSpace.s2),
+              child: SizedBox(
+                height: 52,
+                child: Row(children: [
+                  Expanded(
+                    child: Text(
+                      l10n.ob_slug_edit_title,
+                      style: AppTextStyles.titleSm().copyWith(color: t.textPrimary),
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: l10n.close,
+                    icon: Icon(LucideIcons.x, color: t.textPrimary),
+                    onPressed: slugState.saving
+                        ? null
+                        : () => Navigator.of(context).maybePop(),
+                  ),
+                ]),
               ),
-              IconButton(
-                tooltip: l10n.close,
-                icon: Icon(LucideIcons.x, color: t.textPrimary),
-                onPressed: slugState.saving
-                    ? null
-                    : () => Navigator.of(context).maybePop(),
-              ),
-            ]),
-            const SizedBox(height: AppSpace.s4),
-            LabeledTextField(
-              controller: _ctrl,
-              label: 'sheasy.az/',
-              hint: 'your-slug',
-              onChanged: (v) {
-                // spec rule 2: lowercase, strip disallowed chars
-                final clean = v.toLowerCase().replaceAll(
-                    RegExp(r'[^a-z0-9\-]'), '');
-                if (clean != v) {
-                  _ctrl
-                    ..text = clean
-                    ..selection = TextSelection.collapsed(
-                        offset: clean.length);
-                }
-                notifier.onValueChanged(clean);
-                setState(() {}); // `canPop` follows the text
-              },
-              suffix: _statusIcon(t, slugState.status),
             ),
-            const SizedBox(height: AppSpace.s1),
-            _StatusLine(status: slugState.status, l10n: l10n, t: t),
-            if (slugState.status == SlugCheckStatus.available) ...[
-              const SizedBox(height: AppSpace.s1),
-              Text(
-                l10n.ob_slug_old_works,
-                style: AppTextStyles.bodySm()
-                    .copyWith(color: t.textSecondary),
-              ),
-            ],
-            if (slugState.saveError != null) ...[
-              const SizedBox(height: AppSpace.s2),
-              Text(
-                apiErrorText(
-                    l10n, apiErrorMessageKey(slugState.saveError!)),
-                style: AppTextStyles.bodySm()
-                    .copyWith(color: t.statusError),
-              ),
-            ],
-            const SizedBox(height: AppSpace.s5),
-            PrimaryButton(
-              label: l10n.save,
-              onPressed: canSave
-                  ? () async {
-                      final saved = await notifier.save(_ctrl.text);
-                      if (saved && context.mounted) {
-                        Navigator.of(context).pop(true);
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.s5),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const SizedBox(height: AppSpace.s4),
+                  LabeledTextField(
+                    controller: _ctrl,
+                    label: 'sheasy.az/',
+                    hint: 'your-slug',
+                    onChanged: (v) {
+                      // spec rule 2: lowercase, strip disallowed chars
+                      final clean = v.toLowerCase().replaceAll(
+                          RegExp(r'[^a-z0-9\-]'), '');
+                      if (clean != v) {
+                        _ctrl
+                          ..text = clean
+                          ..selection = TextSelection.collapsed(
+                              offset: clean.length);
                       }
-                    }
-                  : null,
-              busy: slugState.saving,
+                      notifier.onValueChanged(clean);
+                      setState(() {}); // `canPop` follows the text
+                    },
+                    readOnly: slugState.saving,
+                    suffix: _statusIcon(t, slugState.status),
+                  ),
+                  const SizedBox(height: AppSpace.s1),
+                  _StatusLine(status: slugState.status, l10n: l10n, t: t),
+                  if (slugState.status == SlugCheckStatus.available) ...[
+                    const SizedBox(height: AppSpace.s1),
+                    Text(
+                      l10n.ob_slug_old_works,
+                      style: AppTextStyles.bodySm()
+                          .copyWith(color: t.textSecondary),
+                    ),
+                  ],
+                  if (slugState.saveError != null) ...[
+                    const SizedBox(height: AppSpace.s2),
+                    Text(
+                      apiErrorText(
+                          l10n, apiErrorMessageKey(slugState.saveError!)),
+                      style: AppTextStyles.bodySm()
+                          .copyWith(color: t.statusError),
+                    ),
+                  ],
+                  const SizedBox(height: AppSpace.s5),
+                  PrimaryButton(
+                    label: l10n.save,
+                    onPressed: canSave
+                        ? () async {
+                            final saved = await notifier.save(_ctrl.text);
+                            if (saved && context.mounted) {
+                              Navigator.of(context).pop(true);
+                            }
+                          }
+                        : null,
+                    busy: slugState.saving,
+                  ),
+                ],
+              ),
             ),
           ],
         ),

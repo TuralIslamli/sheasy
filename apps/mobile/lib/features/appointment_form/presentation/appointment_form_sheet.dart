@@ -205,6 +205,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
     if (allowOverlap) body['allowOverlap'] = true;
     setState(() {
       _busy = true;
+      _open = _Open.none; // an open wheel would still change what is saved
       _failure = null;
     });
     try {
@@ -220,18 +221,22 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
       if (!mounted) return;
       // The form cannot be left while saving: any failure must unlock it.
       final e = error is ApiError ? error : const ApiError(ApiError.unknown);
-      setState(() => _busy = false);
       if (e.code == 'APPOINTMENT_OVERLAP' && !allowOverlap) {
-        if (await _confirmOverlap(e) && mounted) await _save(allowOverlap: true);
-      } else {
-        final fields = e.fieldErrors;
-        // Errors the fields show need no line under the form.
-        final atFields = fields.isNotEmpty && fields.keys.every(_atField.contains);
-        setState(() {
-          _fieldErrors = fields;
-          _failure = atFields ? null : e;
-        });
+        // D-189: locked until the question is answered.
+        final anyway = await _confirmOverlap(e);
+        if (!mounted) return;
+        if (anyway) return _save(allowOverlap: true);
+        setState(() => _busy = false);
+        return;
       }
+      final fields = e.fieldErrors;
+      // Errors the fields show need no line under the form.
+      final atFields = fields.isNotEmpty && fields.keys.every(_atField.contains);
+      setState(() {
+        _busy = false;
+        _fieldErrors = fields;
+        _failure = atFields ? null : e;
+      });
     }
   }
 
@@ -273,7 +278,8 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
             child: Text(l.back),
           ),
           FilledButton(
-            style: FilledButton.styleFrom(backgroundColor: t.accentFill),
+            style: FilledButton.styleFrom(
+                backgroundColor: t.accentFill, foregroundColor: t.textOnAccent),
             onPressed: () => Navigator.of(ctx).pop(true),
             child: Text(l.appt_save_anyway),
           ),
@@ -466,6 +472,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                 readOnly: _busy,
                 hint: l.appt_notes_placeholder,
                 maxLength: 500,
+                maxLengthInCodePoints: true,
                 maxLines: 4,
                 textCapitalization: TextCapitalization.sentences,
                 onChanged: (_) => setState(() {}),

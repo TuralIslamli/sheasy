@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { Check, Info, Phone } from 'lucide-react';
 import type { PublicBookingConfirmation } from '@/lib/types';
 import type { Locale } from '@/i18n/config';
+import { formatPhone } from '@/lib/phone';
 import { AddressCard } from './MasterAddress';
 import { formatDuration, formatLongDate, formatMoney } from '@/lib/format';
 
@@ -63,10 +64,10 @@ export function Confirmation({ data }: { data: PublicBookingConfirmation }) {
       <AddressCard address={data.master.address} />
 
       <div className="mt-3 rounded-lg border border-border-default bg-surface p-4 shadow-card">
-        <span className="text-xs text-secondary">{t('master_phone')}</span>
+        <span className="block text-xs text-secondary">{t('master_phone')}</span>
         <div className="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-          <span className="text-base font-semibold">
-            {data.master.phoneNumber}
+          <span className="whitespace-nowrap text-base font-semibold">
+            {formatPhone(data.master.phoneNumber)}
           </span>
           <a
             href={telHref}

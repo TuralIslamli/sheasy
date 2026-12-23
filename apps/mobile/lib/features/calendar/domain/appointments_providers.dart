@@ -61,6 +61,14 @@ final appointmentsProvider = AsyncNotifierProvider.autoDispose
   AppointmentsNotifier.new,
 );
 
+/// The days of a range the phone has, for a range that is not loaded yet or
+/// failed: the week inside a month that cannot load. Apart from
+/// [appointmentsProvider], so nobody takes a missing day for an empty one.
+final cachedDaysProvider = FutureProvider.autoDispose
+    .family<Map<DateTime, List<Appointment>>, DateRange>((ref, range) => ref
+        .watch(appointmentsRepositoryProvider)
+        .cachedDays(range.from, range.to));
+
 class AppointmentsNotifier
     extends AutoDisposeFamilyAsyncNotifier<List<Appointment>, DateRange> {
   AppointmentsRepository get _repo => ref.read(appointmentsRepositoryProvider);
@@ -88,11 +96,14 @@ class AppointmentsNotifier
   Future<bool> changeStatus(String id, AppointmentStatus status) async {
     try {
       final updated = await _repo.changeStatus(id, status);
-      final current = state.valueOrNull ?? const <Appointment>[];
-      state = AsyncData([
-        for (final a in current)
-          if (a.id == id) updated else a,
-      ]);
+      final current = state.valueOrNull;
+      // A range that is not loaded must not become an empty one.
+      if (current != null) {
+        state = AsyncData([
+          for (final a in current)
+            if (a.id == id) updated else a,
+        ]);
+      }
       invalidateAppointmentData(ref.invalidate);
       return true;
     } catch (_) {

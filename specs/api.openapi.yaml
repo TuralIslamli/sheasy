@@ -65,6 +65,8 @@ info:
     - Description update 2026-12-23 (TECH-64 B-1…B-3, PO decision 23.12; no schema change, no new codes): in client names and the master
       address U+200D is allowed between two emoji also before an emoji outside the category So, such as ↔ U+2194 (🙂‍↔️), the tag flags of England, Scotland and
       Wales are allowed, and U+FFFC, U+303F, U+1D159, U+13441, U+13442 do not count as visible characters, like U+2800.
+    - Response update 2026-12-23 (SLUG-01, D-194; documentation of existing server behaviour, no schema change, no new codes):
+      `GET /v1/me/profile/slug-availability` lists `400 VALIDATION_ERROR` for a request without the `slug` parameter.
 
     Changes vs 0.5.3 (2026-12-22, one contract for the R1 feature branches merged together):
     - `Sector` gained `fitness`, `yoga`, `pilates` (before `other`); `sectors` of `MasterProfile` and `UpdateProfileRequest`: `maxItems: 13`
@@ -829,6 +831,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SlugAvailabilityResponse"
+        "400":
+          description: "VALIDATION_ERROR when the `slug` parameter is missing (`details.fields[] = {field: slug, code: required}`). A value that breaks the slug format is not an error, it is `200` with `available = false` and `reason = invalid`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "429":

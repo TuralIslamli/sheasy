@@ -53,15 +53,15 @@ class OnlineBookingRepository {
     }
   }
 
-  Future<SlugAvailabilityResult> checkSlugAvailability(String value) async {
+  Future<SlugAvailabilityResult> checkSlugAvailability(String slug) async {
     try {
       final r = await _dio.get<Map<String, dynamic>>(
         '/v1/me/profile/slug-availability',
-        queryParameters: {'value': value},
+        queryParameters: {'slug': slug},
       );
       final data = r.data!;
       return SlugAvailabilityResult(
-        available: data['available'] as bool? ?? false,
+        available: data['available'] as bool,
         reason: data['reason'] as String?,
       );
     } on DioException catch (e) {

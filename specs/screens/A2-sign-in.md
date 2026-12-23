@@ -79,6 +79,7 @@ Field gets focus on open; keyboard opens.
 | State | What changes | `state=` |
 |---|---|---|
 | Pre-filled (last email `sheasy_last_email`, or provider email after 409) | Value shown, cursor at end; button enabled if the local check passes | `filled` |
+| After an uncertain email change (TECH-68, D-193; updated 2026-12-23) | Field empty, nothing pre-filled; under the field the hint `email_change_maybe_done`: icon `info` `iconSm`, text `labelSm`, both `text.secondary`, 16 pt above, live region. Until a successful sign-in, a successful email change or an app restart | — |
 | Empty | Placeholder; button disabled | `empty` |
 | Invalid format (FB-14 rule 2, on every change; error style after the first blur or on «Send») | Field border `status.error` + 1 pt ring; the hint line shows the reason as an error (`labelSm`, alert icon `size.icon.sm`, `status.error`); button disabled; a tap on the disabled button or keyboard «Send» moves the focus to the field, switches the hint to the error style and gives a light haptic (`selectionClick`); no request | `invalid` |
 | Sending (`POST /v1/auth/email/start`) | Field disabled; button spinner (title hidden), not tappable; Back stays enabled (cancels the request) | `sending` |

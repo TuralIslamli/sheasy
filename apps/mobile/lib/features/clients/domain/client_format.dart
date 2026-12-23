@@ -36,6 +36,14 @@ String initialOf(String word) {
   return first == 'i' ? 'İ' : first.toUpperCase();
 }
 
+/// The search `query` is at most 60 UTF-16 units (API); a cut there must
+/// not split an emoji's surrogate pair.
+String cutSearchQuery(String q) {
+  if (q.length <= 60) return q;
+  final last = q.codeUnitAt(59);
+  return q.substring(0, last >= 0xD800 && last <= 0xDBFF ? 59 : 60);
+}
+
 /// `+994559876543` → «+994 55 987-65-43».
 String formatClientPhone(String e164) =>
     '+994 ${formatPhoneDigits(phoneDigits(e164))}';

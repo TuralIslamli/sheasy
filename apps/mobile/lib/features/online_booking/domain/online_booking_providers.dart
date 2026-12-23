@@ -45,11 +45,15 @@ class ProfileState {
 }
 
 class ProfileNotifier extends StateNotifier<ProfileState> {
-  ProfileNotifier(this._repo, this._dio) : super(const ProfileState()) {
+  ProfileNotifier(this._repo, this._dio, {required this.onSettingsSaved})
+      : super(const ProfileState()) {
     _load();
   }
 
   final OnlineBookingRepository _repo;
+
+  /// The switch changes the readiness that Home shows from [meProvider].
+  final void Function() onSettingsSaved;
 
   /// Raw Dio client needed to call GET /v1/me (reuses [apiClientProvider]).
   final dynamic _dio;
@@ -73,6 +77,7 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
 
   Future<void> refresh() => _load();
 
+  /// Throws on any failure so that the screen can say it was not saved.
   Future<void> updateBookingSettings({
     bool? bookingEnabled,
     int? bufferMinutes,
@@ -81,9 +86,13 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
     try {
       final me = await _repo.updateBookingSettings(
           bookingEnabled: bookingEnabled, bufferMinutes: bufferMinutes);
+      if (!mounted) return;
       state = state.copyWith(isLoading: false, me: me);
-    } on ApiError catch (e) {
-      state = state.copyWith(isLoading: false, errorCode: e.code);
+      onSettingsSaved();
+    } catch (_) {
+      // The answer may be lost after the save: ask what the server holds.
+      if (mounted) unawaited(_load());
+      rethrow;
     }
   }
 
@@ -117,8 +126,18 @@ final profileNotifierProvider =
   return ProfileNotifier(
     ref.watch(onlineBookingRepositoryProvider),
     ref.watch(apiClientProvider),
+    onSettingsSaved: () => ref.invalidate(meProvider),
   );
 });
+
+/// Call after saving what `bookingReadiness` depends on (services, working
+/// hours): Home reads it from [meProvider], «Online qeyd» from its own state.
+void reloadReadiness(WidgetRef ref) {
+  ref.invalidate(meProvider);
+  if (ref.exists(profileNotifierProvider)) {
+    ref.read(profileNotifierProvider.notifier).refresh();
+  }
+}
 
 // ---------------------------------------------------------------------------
 // Slug availability notifier
@@ -150,17 +169,28 @@ class SlugAvailabilityState {
       );
 }
 
+/// The server rule (`SlugService.FORMAT`, OpenAPI `ChangeSlugRequest`).
+final _slugFormat = RegExp(r'^[a-z0-9](?:[a-z0-9]|-(?!-)){1,28}[a-z0-9]$');
+
 class SlugAvailabilityNotifier extends StateNotifier<SlugAvailabilityState> {
   SlugAvailabilityNotifier(this._repo) : super(const SlugAvailabilityState());
 
   final OnlineBookingRepository _repo;
   Timer? _debounce;
 
+  /// The text the status is about; a late answer about another one is dropped.
+  String _value = '';
+
   /// Triggers debounced availability check (400 ms, spec §business-rules 2).
   void onValueChanged(String value) {
     _debounce?.cancel();
+    _value = value;
     if (value.isEmpty) {
       state = const SlugAvailabilityState();
+      return;
+    }
+    if (!_slugFormat.hasMatch(value)) {
+      state = state.copyWith(status: SlugCheckStatus.invalid, clearSaveError: true);
       return;
     }
     state = state.copyWith(status: SlugCheckStatus.loading, clearSaveError: true);
@@ -170,7 +200,7 @@ class SlugAvailabilityNotifier extends StateNotifier<SlugAvailabilityState> {
   Future<void> _check(String value) async {
     try {
       final result = await _repo.checkSlugAvailability(value);
-      if (!mounted) return;
+      if (!mounted || value != _value) return;
       if (result.available) {
         state = state.copyWith(status: SlugCheckStatus.available);
       } else {
@@ -178,17 +208,16 @@ class SlugAvailabilityNotifier extends StateNotifier<SlugAvailabilityState> {
           'invalid' => SlugCheckStatus.invalid,
           'reserved' => SlugCheckStatus.reserved,
           'taken' => SlugCheckStatus.taken,
-          _ => SlugCheckStatus.invalid,
+          _ => throw const FormatException('unknown slug reason'),
         };
         state = state.copyWith(status: s);
       }
-    } on ApiError catch (e) {
-      if (!mounted) return;
-      if (e.code == 'SLUG_CHANGE_LIMIT') {
-        state = state.copyWith(status: SlugCheckStatus.limitReached);
-      } else {
-        state = state.copyWith(status: SlugCheckStatus.idle);
-      }
+    } catch (e) {
+      if (!mounted || value != _value) return;
+      // Shown under the field; the next edit clears it and checks again.
+      state = state.copyWith(
+          status: SlugCheckStatus.idle,
+          saveError: e is ApiError ? e.code : ApiError.unknown);
     }
   }
 

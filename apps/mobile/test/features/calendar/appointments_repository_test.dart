@@ -12,7 +12,7 @@ import 'package:sheasy/features/calendar/data/appointments_repository.dart';
 import '../../core/api/fake_backend.dart';
 
 void main() {
-  test('TECH-55: ranges that ended before today leave the disk cache', () async {
+  test('TECH-55: days before the current month grid leave the disk cache', () async {
     initBakuTime();
     FlutterSecureStorage.setMockInitialValues({});
     final dir = await Directory.systemTemp.createTemp('hive');
@@ -32,15 +32,15 @@ void main() {
         DateTime(today.year, today.month, today.day + offset);
 
     var repo = launch();
-    await repo.list(day(-8), day(-1)); // Home, yesterday
+    await repo.list(day(-60), day(-50)); // a past month
     await repo.list(day(-3), day(3)); // the current week
-    // A past range opened today stays for going back offline (TECH-64 M-2).
-    expect(await repo.cached(day(-8), day(-1)), isNotNull);
+    // Past days opened today stays for going back offline (TECH-64 M-2).
+    expect(await repo.cached(day(-60), day(-50)), isNotNull);
 
     repo = launch(); // the next start of the app
     await repo.list(day(-7), today); // Home, today
 
-    expect(await repo.cached(day(-8), day(-1)), isNull);
+    expect(await repo.cached(day(-60), day(-50)), isNull);
     expect(await repo.cached(day(-3), day(3)), isNotNull);
     expect(await repo.cached(day(-7), today), isNotNull);
   });

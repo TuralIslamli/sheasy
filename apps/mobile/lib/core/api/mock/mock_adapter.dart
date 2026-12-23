@@ -119,27 +119,29 @@ class MockAdapter implements HttpClientAdapter {
     'GET /v1/me/working-hours': (_) => (200, _workingHours(), null),
     // UI-28 slug management. A few reserved/taken examples for manual QA.
     'GET /v1/me/profile/slug-availability': (o) {
-      final value = (o.uri.queryParameters['value'] ?? '').toLowerCase();
-      if (value.length < 3 || value.length > 30 ||
-          !RegExp(r'^[a-z0-9-]+$').hasMatch(value)) {
-        return (200, {'available': false, 'reason': 'invalid'}, null);
-      }
-      if (['admin', 'sheasy', 'api', 'www'].contains(value)) {
-        return (200, {'available': false, 'reason': 'reserved'}, null);
-      }
-      if (value == 'taken') {
-        return (200, {'available': false, 'reason': 'taken'}, null);
-      }
-      return (200, {'available': true}, null);
+      final value = o.uri.queryParameters['slug']?.toLowerCase();
+      if (value == null) return (400, _error('VALIDATION_ERROR'), null);
+      final reason = _slugProblem(value);
+      return (200, {
+        'slug': value,
+        'available': reason == null,
+        if (reason != null) 'reason': reason,
+      }, null);
     },
     'PUT /v1/me/profile/slug': (o) {
-      final slug = (o.data as Map)['slug'] as String;
+      final slug = ((o.data as Map)['slug'] as String).toLowerCase();
       final profile = _me['profile'] as Map<String, Object?>;
+      if (slug == profile['slug']) return (200, _me, null);
+      final problem = _slugProblem(slug);
+      if (problem != null) {
+        return (problem == 'taken' ? 409 : 400,
+            _error('SLUG_${problem.toUpperCase()}'), null);
+      }
       profile
         ..['slug'] = slug
         ..['slugCustomized'] = true
         ..['publicUrl'] = 'https://sheasy.az/$slug';
-      return (200, {'slug': slug}, null);
+      return (200, _me, null);
     },
     'PUT /v1/me/working-hours': (o) => (200, o.data as Object, null),
     // UI-31: one ongoing vacation + one single day; conflicts are fixtures.
@@ -715,6 +717,15 @@ class MockAdapter implements HttpClientAdapter {
               },
         ],
       };
+
+  /// `SlugService`: the format, then a few reserved / taken examples.
+  static String? _slugProblem(String slug) {
+    if (!RegExp(r'^[a-z0-9](?:[a-z0-9]|-(?!-)){1,28}[a-z0-9]$').hasMatch(slug)) {
+      return 'invalid';
+    }
+    if (['admin', 'sheasy', 'api', 'www'].contains(slug)) return 'reserved';
+    return slug == 'taken' ? 'taken' : null;
+  }
 
   static Map<String, Object> _error(String code) =>
       {'code': code, 'message': code, 'traceId': 'mock'};

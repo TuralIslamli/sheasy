@@ -6,13 +6,20 @@ import 'dart:async';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/core/api/api_models.dart' as models;
+import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/features/clients/presentation/client_edit_sheet.dart';
+import 'package:sheasy/features/online_booking/data/online_booking_repository.dart';
+import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
 import 'package:sheasy/features/online_booking/presentation/online_booking_screen.dart';
 import 'package:sheasy/features/profile/presentation/profile_edit_screen.dart';
+import 'package:sheasy/features/schedule/data/days_off_repository.dart';
+import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
 import 'package:sheasy/features/schedule/presentation/common_break_sheet.dart';
+import 'package:sheasy/features/schedule/presentation/date_range_picker.dart';
 import 'package:sheasy/features/schedule/presentation/day_editor_sheet.dart';
 import 'package:sheasy/features/schedule/presentation/day_off_editor_sheet.dart';
 
@@ -27,6 +34,18 @@ import 'features/schedule/schedule_harness.dart';
 import 'features/services/services_screen_test.dart' as services;
 
 const _question = 'Dəyişikliklər saxlanılmasın?';
+
+class _BrokenSlugRepo extends OnlineBookingRepository {
+  _BrokenSlugRepo(super.dio);
+  @override
+  Future<void> updateSlug(String slug) async => throw StateError('x');
+}
+
+class _BrokenDeleteRepo extends DaysOffRepository {
+  _BrokenDeleteRepo(super.dio);
+  @override
+  Future<void> delete(String id) async => throw StateError('x');
+}
 
 typedef _Open = Future<FakeBackend> Function(WidgetTester);
 
@@ -201,6 +220,116 @@ void main() {
         await drain(t);
       });
     }
+  }
+
+  testWidgets('slug: the field is read-only while saving (CAND4-3)', (t) async {
+    final fake = await _forms['slug']!.$2(t);
+    final answer = fake.write = Completer();
+    TextField field() => t.widget(find.byType(TextField));
+    await t.tap(find.widgetWithText(FilledButton, 'Saxla').last);
+    await t.pump(const Duration(milliseconds: 100));
+    expect(field().readOnly, isTrue);
+    answer.complete((500, err('INTERNAL')));
+    await settle(t);
+    expect(field().readOnly, isFalse);
+    expect(field().controller!.text, 'yeni-link');
+    await drain(t);
+  });
+
+  testWidgets('slug: a failure that is not an ApiError unlocks the sheet', (t) async {
+    await pumpAuth(t, bookingBackend(meInitial: readyMe),
+        home: const OnlineBookingScreen(),
+        overrides: [
+          onlineBookingRepositoryProvider
+              .overrideWith((ref) => _BrokenSlugRepo(ref.watch(apiClientProvider))),
+        ]);
+    await t.tap(find.byKey(const Key('slug_edit_btn')));
+    await settle(t);
+    await t.enterText(find.byType(TextField), 'yeni-link');
+    await settle(t);
+    await t.tap(find.widgetWithText(FilledButton, 'Saxla').last);
+    await settle(t);
+    expect(find.textContaining('Xəta baş verdi'), findsOneWidget);
+    expect(saveEnabled(t), isTrue);
+    await t.binding.handlePopRoute();
+    await settle(t, 6);
+    expect(find.text(_question), findsOneWidget);
+    await drain(t);
+  });
+
+  testWidgets('slug: ✕ is where the other sheets have it (TECH-69)', (t) async {
+    Offset cross() =>
+        t.getCenter(find.byTooltip('Bağla').last) -
+        t.getTopRight(find.byType(BottomSheet));
+    await _forms['service']!.$2(t);
+    final expected = cross();
+    await drain(t);
+    await _forms['slug']!.$2(t);
+    expect(cross(), expected);
+    await drain(t);
+  });
+
+  testWidgets('day off: the month arrows are off while saving (TECH-69)', (t) async {
+    final fake = await _forms['day off']!.$2(t);
+    VoidCallback? next() => t
+        .widget<IconButton>(find.ancestor(
+            of: find.byIcon(LucideIcons.chevronRight),
+            matching: find.descendant(
+                of: find.byType(DateRangePicker), matching: find.byType(IconButton))))
+        .onPressed;
+    expect(next(), isNotNull);
+    final answer = fake.write = Completer();
+    await t.tap(find.widgetWithText(FilledButton, 'Saxla').last);
+    await t.pump(const Duration(milliseconds: 100));
+    expect(next(), isNull);
+    answer.complete((500, err('INTERNAL')));
+    await settle(t);
+    expect(next(), isNotNull);
+    await drain(t);
+  });
+
+  for (final (what, reply, gets) in [
+    ('a malformed answer', (201, <String, Object>{}), 1),
+    ('500', (500, err('INTERNAL')), 0),
+  ]) {
+    testWidgets('day off: $what → the list is asked for $gets more times (TECH-69)',
+        (t) async {
+      final fake = await _forms['day off']!.$2(t);
+      int lists() => fake.requests
+          .where((r) => r.method == 'GET' && r.uri.path == '/v1/me/days-off')
+          .length;
+      final before = lists();
+      fake.write = Completer()..complete(reply);
+      await t.tap(find.widgetWithText(FilledButton, 'Saxla').last);
+      await settle(t);
+      expect(find.textContaining('Xəta baş verdi'), findsOneWidget);
+      expect(lists(), before + gets);
+      await drain(t);
+    });
+  }
+
+  for (final (what, reply, gets) in [
+    ('not an ApiError', null, 1),
+    ('500', (500, err('INTERNAL')), 0),
+  ]) {
+    testWidgets('day off, delete: $what → the list is asked for $gets more times',
+        (t) async {
+      final api = ScheduleApi(daysOff: [dayOff('d2', '2026-12-31', '2026-12-31')])
+        ..deleteError = reply;
+      await pumpSchedule(t, api, overrides: [
+        if (reply == null)
+          daysOffRepositoryProvider
+              .overrideWith((ref) => _BrokenDeleteRepo(ref.watch(apiClientProvider))),
+      ]);
+      final before = api.requests('GET', '/v1/me/days-off').length;
+      await tapText(t, '31 dekabr');
+      await tapText(t, 'Sil');
+      await t.tap(find.descendant(of: find.byType(Dialog), matching: find.text('Sil')));
+      await settle(t);
+      expect(find.textContaining('Xəta baş verdi'), findsOneWidget);
+      expect(api.requests('GET', '/v1/me/days-off'), hasLength(before + gets));
+      await drain(t);
+    });
   }
 
   testWidgets('day off, delete with nothing changed: Back does not close it',

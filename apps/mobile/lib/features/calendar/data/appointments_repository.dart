@@ -11,9 +11,10 @@ import 'package:sheasy/features/calendar/domain/appointment.dart';
 /// `GET/POST /v1/appointments`, `GET/PATCH /v1/appointments/{id}`,
 /// `POST /v1/appointments/{id}/status`, `GET /v1/clients` (OpenAPI 0.5.0).
 ///
-/// The last loaded range is cached in the encrypted Hive box
-/// `appointments_cache` (business rule 6, D-48): a read-through for instant
-/// display, always revalidated by a live request. The cache is wiped on
+/// Every loaded day is cached in the encrypted Hive box `appointments_cache`
+/// (business rule 6, D-48): a read-through for instant display, always
+/// revalidated by a live request. By day, not by range: the week, the month
+/// and Home share what any of them has loaded. The cache is wiped on
 /// logout / session expiry / account deletion via [SecureCache.wipe].
 class AppointmentsRepository {
   AppointmentsRepository(this._dio, this._cache);
@@ -21,14 +22,18 @@ class AppointmentsRepository {
   final Dio _dio;
   final SecureCache _cache;
 
-  /// The day of the last clean-up of past ranges, yyyy-MM-dd.
+  /// The day of the last clean-up of past days, yyyy-MM-dd.
   String? _cleanedOn;
 
   static const boxName = 'appointments_cache';
   static final _ymd = DateFormat('yyyy-MM-dd');
 
-  static String rangeKey(DateTime from, DateTime to) =>
-      '${_ymd.format(from)}_${_ymd.format(to)}';
+  static String dayKey(DateTime day) => _ymd.format(day);
+
+  static List<DateTime> _days(DateTime from, DateTime to) => [
+        for (var d = from; !d.isAfter(to); d = DateTime(d.year, d.month, d.day + 1))
+          d
+      ];
 
   /// Appointments whose local date is in `[from, to]` (inclusive), sorted by
   /// `startsAt` asc. `from`/`to` are local (Asia/Baku) calendar days.
@@ -41,8 +46,17 @@ class AppointmentsRepository {
           },
         );
         final items = (r.data!['items'] as List).cast<Map<String, dynamic>>();
-        await _writeCache(rangeKey(from, to), items);
-        return [for (final j in items) Appointment.fromApi(api.Appointment.fromJson(j))];
+        final list = [
+          for (final j in items) Appointment.fromApi(api.Appointment.fromJson(j))
+        ];
+        final byDay = {
+          for (final d in _days(from, to)) d: <Map<String, dynamic>>[]
+        };
+        for (final (i, a) in list.indexed) {
+          byDay[a.day]?.add(items[i]);
+        }
+        await _writeCache(byDay);
+        return list;
       });
 
   Future<Appointment> get(String id) => _call(() async {
@@ -83,34 +97,55 @@ class AppointmentsRepository {
         ];
       });
 
-  /// Last cached snapshot for a range, or null if none. Never throws:
-  /// a missing key or a cipher failure just yields no cached data.
+  /// The cached appointments of a range, or null unless every day of it is
+  /// cached.
   Future<List<Appointment>?> cached(DateTime from, DateTime to) async {
+    final byDay = await cachedDays(from, to);
+    return byDay.length < _days(from, to).length
+        ? null
+        : [for (final day in byDay.values) ...day];
+  }
+
+  /// The days of a range that are cached. Never throws: a missing key or a
+  /// cipher failure just yields no cached data.
+  Future<Map<DateTime, List<Appointment>>> cachedDays(
+      DateTime from, DateTime to) async {
     try {
       final box = await _cache.open<String>(boxName);
-      final raw = box.get(rangeKey(from, to));
-      if (raw == null) return null;
-      final items = (jsonDecode(raw) as List).cast<Map<String, dynamic>>();
-      return [
-        for (final j in items) Appointment.fromApi(api.Appointment.fromJson(j))
-      ];
+      return {
+        for (final d in _days(from, to))
+          if (box.get(dayKey(d)) case final String raw)
+            d: [
+              for (final j in (jsonDecode(raw) as List).cast<Map<String, dynamic>>())
+                Appointment.fromApi(api.Appointment.fromJson(j))
+            ]
+      };
     } catch (_) {
-      return null;
+      return const {};
     }
   }
 
-  Future<void> _writeCache(String key, List<Map<String, dynamic>> items) async {
+  Future<void> _writeCache(
+      Map<DateTime, List<Map<String, dynamic>>> byDay) async {
     try {
       final box = await _cache.open<String>(boxName);
-      await box.put(key, jsonEncode(items));
-      // Ranges that ended before today would pile up on the phone, one per day.
-      // Once a day: a past month opened today can be reopened offline (M-2).
-      final today = _ymd.format(bakuToday());
-      if (_cleanedOn == today) return;
-      _cleanedOn = today;
+      final entries = {
+        for (final e in byDay.entries) dayKey(e.key): jsonEncode(e.value)
+      };
+      await box.putAll(entries);
+      // Past days would pile up on the phone. What the current month's grid
+      // and Home (7 days back) show stays. Once a day: a past month opened
+      // today can be reopened offline (M-2).
+      final today = bakuToday();
+      if (_cleanedOn == dayKey(today)) return;
+      _cleanedOn = dayKey(today);
+      final first = DateTime(today.year, today.month);
+      final grid = DateTime(first.year, first.month, 2 - first.weekday);
+      final home = DateTime(today.year, today.month, today.day - 7);
+      final oldest = dayKey(grid.isBefore(home) ? grid : home);
       await box.deleteAll([
         for (final String k in box.keys)
-          if (k != key && k.split('_').last.compareTo(today) < 0) k
+          if (!entries.containsKey(k) && k.compareTo(oldest) < 0) k
       ]);
     } catch (_) {
       // Caching is best-effort; a failure must not break a successful load.

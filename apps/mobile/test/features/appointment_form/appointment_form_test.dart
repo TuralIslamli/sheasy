@@ -104,11 +104,14 @@ FakeBackend api({
 }
 
 Future<ProviderContainer> pumpForm(WidgetTester tester, FakeBackend fake,
-    {Appointment? appointment, List<Override> overrides = const []}) async {
+    {Appointment? appointment,
+    List<Override> overrides = const [],
+    bool dark = true}) async {
   final c = await pumpAuth(
     tester,
     fake,
     overrides: overrides,
+    dark: dark,
     size: const Size(390, 1200),
     home: Builder(
       builder: (context) => Scaffold(
@@ -941,5 +944,24 @@ void main() {
       expect(sent(fake, 'POST').single['priceAmount'], '0.00');
       await drain(tester);
     });
+  });
+
+  testWidgets('TECH-69: appointment note of flags is cut at 500 code points',
+      (tester) async {
+    final fake = api();
+    await pumpForm(tester, fake);
+    await pickLeyla(tester);
+    await tap(tester, find.text('Manikür'));
+    final note = find.descendant(
+        of: find.byWidgetPredicate(
+            (w) => w is LabeledTextField && w.label == 'Şərh'),
+        matching: find.byType(TextField));
+    await tester.ensureVisible(note);
+    await tester.enterText(note, '🇦🇿' * 251);
+    await settle(tester, 2);
+    expect(find.text('500/500'), findsOneWidget);
+    await tap(tester, find.text('Saxla'));
+    expect(sent(fake, 'POST').single['notes'], '🇦🇿' * 250);
+    await drain(tester);
   });
 }

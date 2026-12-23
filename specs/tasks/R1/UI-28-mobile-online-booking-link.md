@@ -14,7 +14,7 @@ Not drawn. HTML prototype by Aleksandra `docs/design/prototypes/mobile-r1/`. nod
 - Ready: link card `{publicUrl}` with «Kopyala» and «Paylaş», info line `phone_shown_to_client` followed by `profile.contactPhone` (formatted `+994 XX XXX-XX-XX`, tap → Profile edit), switch «Online qeyd aktivdir», buffer picker (0/5/10/15/20/30 dəq), «Linki dəyiş», row «İş qrafiki» → UI-24.
 - Not ready: checklist from `bookingReadiness.missing` with shortcuts: `display_name` → name edit, `contact_phone` → Profile edit (phone field focused), `services` → UI-23, `working_hours` → «İş qrafiki» (UI-24), `booking_disabled` → switch.
 - Push disabled warning (`push_disabled_warning` + «Ayarları aç»).
-- Slug edit sheet: input with live availability (debounce 400 ms) — available ✓ / `invalid` / `reserved` / `taken`; save; `429 SLUG_CHANGE_LIMIT` → `err_slug_limit`.
+- Slug edit sheet: input with live availability (debounce 400 ms; `GET /v1/me/profile/slug-availability?slug=…`, SLUG-01, D-194) — available ✓ / `invalid` / `reserved` / `taken`; save; `429 SLUG_CHANGE_LIMIT` → `err_slug_limit`. A failed check shows its error under the field and keeps «Saxla» inactive: no answer → `offline`, `429` → «Çox sayda sorğu. Sonra yenidən cəhd edin», `400`, `5xx` or an unreadable answer → `error_generic`; the time from `Retry-After` is not shown (D-195). An answer about a previous text is ignored. `slug_invalid` text and the app's format check follow D-195 (TECH-69, SLUG-01 part B). While saving: the input is read-only (CAND4-3), ✕, Back and a tap outside do nothing (CAND4-1); a failure, also one that is not an `ApiError`, unlocks the sheet with the typed address kept. Header like the other form sheets, ✕ 12 pt from the right edge (TECH-69 M-2; `specs/screens/M-online-booking.md`).
 - Light/dark.
 - Entry points: Settings → «Online qeyd»; Home banner «Online qeyd linkinizi paylaşın» while no online bookings exist ⚠️ (Aleksandra/Nigar may drop).
 
@@ -44,7 +44,7 @@ Not drawn. HTML prototype by Aleksandra `docs/design/prototypes/mobile-r1/`. nod
 | `slug_change` | Linki dəyiş | Изменить ссылку | Change link |
 | `slug_old_works` | Köhnə link də işləyəcək | Старая ссылка тоже будет работать | The old link will keep working |
 | `slug_taken` | Bu link artıq tutulub | Эта ссылка уже занята | This link is taken |
-| `slug_invalid` | 3–30 simvol: latın hərfləri, rəqəmlər, «-» | 3–30 символов: латиница, цифры, «-» | 3–30 characters: latin letters, digits, “-” |
+| `slug_invalid` (D-195, 2026-12-23) | 3–30 simvol: latın hərfləri, rəqəmlər və «-». «-» əvvəldə, sonda və ya iki dəfə yanaşı ola bilməz | 3–30 символов: латиница, цифры и «-». «-» не может стоять в начале, в конце и дважды подряд | 3–30 characters: Latin letters, digits and «-». «-» cannot be first, last or doubled |
 | `slug_reserved` | Bu link istifadə edilə bilməz | Эту ссылку нельзя использовать | This link cannot be used |
 | `err_slug_limit` | Linki 30 gündə 3 dəfədən çox dəyişmək olmaz | Ссылку можно менять не чаще 3 раз за 30 дней | You can change the link up to 3 times in 30 days |
 | `missing_display_name` | Adınızı yazın | Укажите имя | Add your name |

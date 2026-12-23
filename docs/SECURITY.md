@@ -71,12 +71,13 @@ Source: `docs/security/R1-spec-review.md`. Recommended by Leyla; adoption into s
 - Client consent: required, not pre-ticked; stored with time, Privacy Policy version and locale.
 
 ### Push
-- Push payload: no phone, notes, price or tokens; client name ≤ 30 chars and service name only. Android notifications use `visibility = PRIVATE`.
+- Push payload: no phone, notes, price or tokens; client name and service name only, each at most 30 visible characters + `…` (TECH-69 B-1). Android notifications use `visibility = PRIVATE`.
 
 ### Data on the device (mobile)
 - Hive boxes with client or appointment data are encrypted (`HiveAesCipher`, key in `flutter_secure_storage`) and deleted on logout, session expiry and account deletion.
 - Android app data backup is disabled or excludes Hive and preferences.
 - Network logging only in debug builds, never `/auth/**` bodies, `Authorization`, tokens.
+- API models with tokens or personal data print only their class name and `***` in `toString()`: `AuthTokensResponse`, `AuthSessionResponse`, `MeResponse`, `MasterProfile`, `ClientRef`, `Client`, `ClientPage`, `Appointment` (TECH-67). A model in a log, an exception text or `debugPrint` shows no token, email, name, phone, address or notes. A new model with such fields gets the same `toString()` and a test.
 
 ### Logs, URLs, monitoring
 - Never logged: sign-in codes, any tokens (incl. Google / Apple tokens and codes), FCM tokens, notes, client names, raw IPs, `X-Device-Id`; phones only masked (`+99450***4567`); emails only masked (`a***@gmail.com`).

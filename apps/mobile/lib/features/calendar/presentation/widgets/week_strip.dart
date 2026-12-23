@@ -11,6 +11,9 @@ class WeekStrip extends StatelessWidget {
   /// Dates inside a day off (UI-31); null = none.
   final bool Function(DateTime day)? isDayOff;
 
+  /// Dates that could not be loaded; null = none.
+  final bool Function(DateTime day)? isFailed;
+
   const WeekStrip({
     super.key,
     required this.selectedDay,
@@ -18,6 +21,7 @@ class WeekStrip extends StatelessWidget {
     required this.dotCounts,
     required this.onSelect,
     this.isDayOff,
+    this.isFailed,
   });
 
   @override
@@ -37,6 +41,7 @@ class WeekStrip extends StatelessWidget {
             dotCount: dotCounts[day] ?? 0,
             onTap: () => onSelect(day),
             isDayOff: isDayOff?.call(day) ?? false,
+            isFailed: isFailed?.call(day) ?? false,
           ),
         );
       }),

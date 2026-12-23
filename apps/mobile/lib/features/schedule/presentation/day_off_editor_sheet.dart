@@ -163,6 +163,9 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
     } catch (e) {
       final error = e is ApiError ? e : const ApiError(ApiError.unknown);
       if (!mounted || _handleGone(error)) return;
+      // It may be saved with an unreadable answer: show it, so that the
+      // master does not add the same day again.
+      if (e is! ApiError) ref.invalidate(daysOffProvider);
       setState(() {
         _busy = false;
         _failure = error;
@@ -190,6 +193,7 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
     } catch (e) {
       final error = e is ApiError ? e : const ApiError(ApiError.unknown);
       if (!mounted || _handleGone(error)) return;
+      if (e is! ApiError) ref.invalidate(daysOffProvider); // may be deleted
       setState(() {
         _busy = false;
         _failure = error;

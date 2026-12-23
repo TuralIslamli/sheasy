@@ -209,7 +209,7 @@ export function TimeStep({
         </button>
       </div>
 
-      <div className="mt-3 flex min-h-touch flex-wrap items-center justify-between gap-x-2">
+      <div className="mt-3 flex min-h-touch flex-wrap items-center justify-between gap-x-2 pb-2">
         <h2 className="whitespace-nowrap text-lg font-bold">{t('steps.choose_time')}</h2>
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           {showTz && (

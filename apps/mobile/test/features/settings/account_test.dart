@@ -10,10 +10,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:pinput/pinput.dart';
+import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/providers/locale_provider.dart';
+import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/time/baku_time.dart';
+import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
 import 'package:sheasy/features/profile/presentation/profile_edit_screen.dart';
 import 'package:sheasy/features/settings/presentation/account_email_screen.dart';
@@ -124,6 +127,9 @@ class AccountApi {
   Completer<void>? hold;
   String newEmail = '';
 
+  /// Non-null → the answer of the e-mail `confirm`.
+  (int, Object)? confirmAnswer;
+
   /// Non-null → both deletion calls answer 409 (SUP-T8) with these details.
   Map<String, Object>? deleteLock;
 
@@ -165,6 +171,8 @@ class AccountApi {
         return (202, _challenge('c3'));
       case 'POST /v1/me/email/confirm':
         await hold?.future;
+        if (offline) throw DioException.connectionError(requestOptions: o, reason: 'offline');
+        if (confirmAnswer != null) return confirmAnswer!;
         if (body['code'] != '123456') return code(200, <String, Object>{});
         me = {...me, 'email': newEmail};
         return (200, {'me': me, 'tokens': tokens('new-acc', 'new-ref')});
@@ -690,6 +698,158 @@ void main() {
         await drain(tester);
       });
     }
+
+    bool uncertain(WidgetTester tester) =>
+        ProviderScope.containerOf(tester.element(find.byType(MaterialApp)))
+            .read(emailChangeUncertainProvider);
+
+    for (final nextAccount in [false, true]) {
+      testWidgets('TECH-68: the unclear answer comes after the screen is gone'
+          '${nextAccount ? ' and another account signed in → no flag' : ' → flag'}',
+          (tester) async {
+        final api = AccountApi();
+        await openChange(tester, api);
+        await submitNew(tester, 'yeni@salon.az');
+        await enterCode(tester, '123456');
+        final c = ProviderScope.containerOf(tester.element(find.byType(MaterialApp)));
+        api
+          ..hold = Completer<void>()
+          ..offline = true;
+        await enterCode(tester, '123456');
+        Navigator.of(tester.element(find.byType(EmailChangeScreen)))
+            .pushAndRemoveUntil(
+                MaterialPageRoute<void>(builder: (_) => const Scaffold()),
+                (_) => false);
+        await settle(tester, 8);
+        if (nextAccount) {
+          await c.read(completeSignInProvider)(
+              'b@sheasy.az',
+              AuthSessionResponse.fromJson(
+                  {...tokens('acc-b', 'ref-b'), 'isNewUser': true}));
+        }
+        api.hold!.complete();
+        await settle(tester, 8);
+        expect(c.read(emailChangeUncertainProvider), !nextAccount);
+        await drain(tester);
+      });
+    }
+
+    Future<void> openConfirm(WidgetTester tester, AccountApi api) async {
+      await openChange(tester, api);
+      await submitNew(tester, 'yeni@salon.az');
+      await enterCode(tester, '123456');
+      expect(find.text(_l.email_change_code_new('yeni@salon.az')), findsOneWidget);
+      expect(find.text(_l.email_change_maybe_done), findsNothing);
+    }
+
+    for (final (name, answer, error) in <(String, (int, Object)?, String)>[
+      ('no connection', null, _l.err_network),
+      ('500', (500, err('INTERNAL_ERROR')), _l.error_generic),
+      ('502 without a code', (502, 'Bad gateway'), _l.error_generic),
+      ('200 with an unexpected body', (200, <String, Object>{}), _l.error_generic),
+    ]) {
+      testWidgets('TECH-68: confirm ends with $name → the error and the hint',
+          (tester) async {
+        final semantics = tester.ensureSemantics();
+        final api = AccountApi()
+          ..offline = answer == null
+          ..confirmAnswer = answer;
+        await openConfirm(tester, api);
+        await enterCode(tester, '123456');
+        expect(find.text(error), findsOneWidget);
+        expect(uncertain(tester), isTrue);
+        expect(find.text(_l.email_change_maybe_done), findsOneWidget);
+        for (final text in [error, _l.email_change_maybe_done]) {
+          expect(tester.getSemantics(find.text(text)),
+              containsSemantics(label: text, isLiveRegion: true));
+        }
+        semantics.dispose();
+        await drain(tester);
+      });
+    }
+
+    for (final (status, code) in [
+      (400, 'OTP_INVALID'),
+      (400, 'OTP_EXPIRED'),
+      (409, 'EMAIL_TAKEN'),
+      (429, 'OTP_ATTEMPTS_EXCEEDED'),
+      (429, 'RATE_LIMITED'),
+    ]) {
+      testWidgets('TECH-68: confirm refused with $code → no hint', (tester) async {
+        final api = AccountApi()..confirmAnswer = (status, err(code));
+        await openConfirm(tester, api);
+        await enterCode(tester, '123456');
+        expect(find.text(apiErrorText(_l, apiErrorMessageKey(code))), findsOneWidget);
+        expect(uncertain(tester), isFalse);
+        expect(find.text(_l.email_change_maybe_done), findsNothing);
+        await drain(tester);
+      });
+    }
+
+    testWidgets('TECH-68: the hint stays while typing, after a refused retry, '
+        'a new code and Back; success closes the screen', (tester) async {
+      final api = AccountApi()..offline = true;
+      await openConfirm(tester, api);
+      final hint = find.text(_l.email_change_maybe_done);
+      await enterCode(tester, '123456');
+      expect(hint, findsOneWidget);
+
+      await enterCode(tester, '12');
+      expect(find.text(_l.err_network), findsNothing);
+      expect(hint, findsOneWidget);
+
+      api
+        ..offline = false
+        ..confirmAnswer = (400, err('OTP_EXPIRED'));
+      await enterCode(tester, '123456');
+      expect(find.text(_l.err_otp_expired), findsOneWidget);
+      expect(hint, findsOneWidget);
+
+      await tester.pump(const Duration(seconds: 61));
+      await tapText(tester, 'Kodu yenidən göndər');
+      expect(hint, findsOneWidget);
+
+      await tester.tap(find.byType(BackButton));
+      await settle(tester, 6);
+      expect(find.byType(Pinput), findsNothing);
+      expect(hint, findsOneWidget);
+
+      api.confirmAnswer = null;
+      await submitNew(tester, 'yeni@salon.az');
+      await enterCode(tester, '123456');
+      await enterCode(tester, '123456');
+      expect(find.text(_l.email_changed_toast), findsOneWidget);
+      expect(hint, findsNothing);
+      expect(uncertain(tester), isFalse);
+      await drain(tester);
+    });
+
+    testWidgets('TECH-69: Back looks disabled only while confirming',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      final api = AccountApi();
+      await openConfirm(tester, api);
+      final back = find.byTooltip('Geri');
+      IconButton button() => tester.widget<IconButton>(
+          find.ancestor(of: find.byType(BackButtonIcon), matching: find.byType(IconButton)));
+      expect(button().onPressed, isNotNull);
+
+      api
+        ..hold = Completer<void>()
+        ..offline = true;
+      await enterCode(tester, '123456');
+      expect(button().onPressed, isNull);
+      expect(tester.getSemantics(back),
+          containsSemantics(isButton: true, hasEnabledState: true, isEnabled: false));
+      final icon = tester.element(find.byType(BackButtonIcon));
+      expect(IconTheme.of(icon).color, icon.tokens.textTertiary);
+
+      api.hold!.complete();
+      await settle(tester, 8);
+      expect(button().onPressed, isNotNull);
+      semantics.dispose();
+      await drain(tester);
+    });
 
     testWidgets('EMAIL_TAKEN in step 1 → err_email_taken', (tester) async {
       final api = AccountApi()..takenEmail = 'yeni@salon.az';
