@@ -28,7 +28,7 @@ No bottom nav (sub-screen). App bar: back + «İş qrafiki» (`titleLg`).
 4. Info line `wh_no_effect` (`caption`, `text.secondary`, info icon 16).
 5. **«İstirahət günləri»**: card list sorted by start; row = plate (calendar-off icon; plane icon when label is «Məzuniyyət» — decoration only, optional) + «20 dekabr – 5 yanvar» (`labelLg`) + label (`caption`) + pill «Davam edir» (`status.warning*`) for ongoing. Tap → editor. Button «+ İstirahət günü əlavə et» (`btn secondary`, full width).
 
-States: data / no conflicts (no banner) / common break not set («Təyin edilməyib») / 0 working days (row disabled) / days off empty («Hələ istirahət günü yoxdur» + new hint, see texts) / loading (skeleton rows) / error (`error_generic` + «Yenidən cəhd et», the days-off section hidden) / saved (toast «Yadda saxlanıldı», 112 px from bottom). Light / dark.
+States: data / no conflicts (no banner) / common break not set («Təyin edilməyib») / 0 working days (row disabled) / days off empty («Hələ istirahət günü yoxdur» + new hint, see texts) / loading (skeleton rows) / error (`error_generic` + «Yenidən cəhd et», the days-off section hidden) / saved (toast «Yadda saxlanıldı», `space.6` = 24 above the safe area; this screen has no bottom bar. The added or changed row is scrolled to stand fully above the toast, at least `space.2` apart, unless the master is scrolling — TECH-106). Light / dark.
 
 ## Day editor sheet (B) — `DayEditorSheet`
 
