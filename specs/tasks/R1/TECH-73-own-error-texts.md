@@ -1,10 +1,22 @@
 ## 🎫 TASK: [TECH-73, CAL-03] Свои тексты вместо общей ошибки «Xəta baş verdi. Yenidən cəhd edin»
 
-Статус: черновик для PO · Автор: Sergei · 23.12.2026
+Статус: принято PO 23.12.2026 (D-214) · Автор: Sergei · 23.12.2026
 База: сборка приёмки `chore/acceptance-all-22-12`, голова `cb8a4e3`. «Сейчас» описывает этот код.
 Исполнители: Yuri → Ivan (ревью) → Idrak. Размер: малый.
 Решения: D-198 (4) и (5), D-195, D-210 (3), D-175, D-189.
 Free и Pro: одинаково для обоих тарифов.
+
+### Решение PO (D-214, 23.12.2026)
+
+Спека принята. Ответы на «Вопросы к PO»:
+
+1. **Q1 — вариант A.** `404 NOT_FOUND` в собственных формах услуги, клиента и выходного сюда не входит; заведена задача TECH-79.
+2. **Q2 — вариант A.** `CLIENT_NOT_FOUND` делается сейчас. Текст `err_client_gone` изменён: «Bu müştəri silinib. Başqasını seçin». Из приложения этот отказ возможен только после удаления клиента (CLIENT-02), поэтому текст говорит об удалении, как у услуги.
+3. **Q3 — вариант A.** Постоянная подсказка о лимите в листе адреса делается сейчас; D-198 (5) этим дополняется. Остаток смен и дата следующей смены — по-прежнему после релиза 1, это требует сервера.
+
+Допущения A-a, A-b и A-c приняты. A-d: новые AZ-тексты добавлены в список на вычитку носителем языка.
+
+Порядок: задача делается после FB-13a и берёт за основу её ветку (обе меняют карточку записи и смену статуса).
 
 ### Context
 
@@ -67,7 +79,7 @@ Free и Pro: одинаково для обоих тарифов.
 | `INVALID_STATUS_TRANSITION`, `details.from` = `scheduled` | «Qeydin vaxtı hələ çatmayıb» | Как сейчас: внизу листа или `SnackBar` | Лист открыт, записи обновляются |
 | `INVALID_STATUS_TRANSITION`, остальное | «Qeydin statusu artıq dəyişib. Yeni statusa baxın» | то же | Лист открыт с новым статусом и его кнопками, записи обновляются |
 | `SERVICE_NOT_FOUND` | «Bu xidmət silinib. Başqasını seçin» | Под услугами | Форма открыта, выбор услуги снят, список услуг обновляется |
-| `CLIENT_NOT_FOUND` | «Bu müştəri tapılmadı. Başqasını seçin» | Под полем клиента | Форма открыта, выбор клиента снят, список клиентов обновляется |
+| `CLIENT_NOT_FOUND` | «Bu müştəri silinib. Başqasını seçin» | Под полем клиента | Форма открыта, выбор клиента снят, список клиентов обновляется |
 
 Почему `from = scheduled` означает «время не наступило»: сервер разрешает `scheduled → cancelled` всегда, а `scheduled → completed | no_show` запрещает только до начала записи.
 
@@ -238,7 +250,7 @@ Free и Pro: одинаково для обоих тарифов.
 | `err_appt_status_changed` | новый | Qeydin statusu artıq dəyişib. Yeni statusa baxın | Статус записи уже изменился. Проверьте новый статус | The appointment's status has already changed. Check the new status |
 | `err_appt_not_started` | новый | Qeydin vaxtı hələ çatmayıb | Время записи ещё не наступило | The appointment hasn't started yet |
 | `err_service_gone` | новый | Bu xidmət silinib. Başqasını seçin | Эта услуга удалена. Выберите другую | This service was deleted. Choose another one |
-| `err_client_gone` | новый | Bu müştəri tapılmadı. Başqasını seçin | Клиент не найден. Выберите другого | Client not found. Choose another one |
+| `err_client_gone` | новый | Bu müştəri silinib. Başqasını seçin | Этот клиент удалён. Выберите другого | This client was deleted. Choose another one |
 | `err_service_name` | новый | Ad 1–60 simvoldan ibarət olmalıdır. Bir emoji bir neçə simvol sayıla bilər | Название: от 1 до 60 символов. Один эмодзи может считаться за несколько | Name must be 1–60 characters. One emoji can count as several |
 | `err_appt_date_range` | новый | Tarix bu gündən ən çox 1 il əvvəl və ya sonra ola bilər | Дата может быть не дальше 1 года от сегодня | The date must be within 1 year of today |
 | `err_slug_limit` | **есть**, не менять | Linki 30 gündə 3 dəfədən çox dəyişmək olmaz | Ссылку можно менять не чаще 3 раз за 30 дней | You can change the link up to 3 times in 30 days |
