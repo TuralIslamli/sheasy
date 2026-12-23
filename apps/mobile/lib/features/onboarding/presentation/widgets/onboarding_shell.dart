@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
@@ -44,7 +45,8 @@ class OnboardingShell extends StatelessWidget {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final t = context.tokens;
-    return Scaffold(
+    return MessageAboveBlock(
+      child: Scaffold(
       backgroundColor: t.bgScreen,
       body: SafeArea(
         child: Column(
@@ -88,41 +90,43 @@ class OnboardingShell extends StatelessWidget {
                 ),
               ),
             ),
-            DecoratedBox(
-              decoration: BoxDecoration(
-                color: t.bgScreen,
-                border: Border(top: BorderSide(color: t.borderDefault)),
-              ),
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(
-                    AppSpace.screenX, AppSpace.s3, AppSpace.screenX, AppSpace.s2),
-                child: Column(children: [
-                  PrimaryButton(
-                    label: primaryLabel,
-                    busy: busy,
-                    onPressed: onPrimary,
-                    onBlocked: onBlocked,
-                    blockedReason: blockedReason,
-                  ),
-                  const SizedBox(height: AppSpace.s1),
-                  SizedBox(
-                    width: double.infinity,
-                    child: TextButton(
-                      style: TextButton.styleFrom(
-                        minimumSize: const Size.fromHeight(AppSize.touchTargetMin),
-                        foregroundColor: t.textSecondary,
-                      ),
-                      onPressed: busy ? null : onSkip,
-                      child: Text(l.skip, style: AppTextStyles.buttonTitle()),
+            PinnedBlock(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: t.bgScreen,
+                  border: Border(top: BorderSide(color: t.borderDefault)),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(
+                      AppSpace.screenX, AppSpace.s3, AppSpace.screenX, AppSpace.s2),
+                  child: Column(children: [
+                    PrimaryButton(
+                      label: primaryLabel,
+                      busy: busy,
+                      onPressed: onPrimary,
+                      onBlocked: onBlocked,
+                      blockedReason: blockedReason,
                     ),
-                  ),
-                ]),
+                    const SizedBox(height: AppSpace.s1),
+                    SizedBox(
+                      width: double.infinity,
+                      child: TextButton(
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size.fromHeight(AppSize.touchTargetMin),
+                          foregroundColor: t.textSecondary,
+                        ),
+                        onPressed: busy ? null : onSkip,
+                        child: Text(l.skip, style: AppTextStyles.buttonTitle()),
+                      ),
+                    ),
+                  ]),
+                ),
               ),
             ),
           ],
         ),
       ),
-    );
+    ));
   }
 }
 

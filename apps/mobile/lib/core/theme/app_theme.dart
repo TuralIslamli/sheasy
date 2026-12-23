@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:sheasy/core/theme/tokens.dart';
 
 class AppTheme {
   static const _blue = Color(0xFF3B82F6);
@@ -15,6 +16,7 @@ class AppTheme {
           error: Color(0xFFEF4444),
         ),
         inputDecorationTheme: _inputTheme(isDark: true),
+        snackBarTheme: _snackBarTheme,
       );
 
   static ThemeData get light => ThemeData(
@@ -28,7 +30,16 @@ class AppTheme {
           error: Color(0xFFEF4444),
         ),
         inputDecorationTheme: _inputTheme(isDark: false),
+        snackBarTheme: _snackBarTheme,
       );
+
+  /// The bottom inset is from the bottom bar, the keyboard or the safe area:
+  /// clear of «+», which sticks out of the bar (TECH-106).
+  static const _snackBarTheme = SnackBarThemeData(
+    behavior: SnackBarBehavior.floating,
+    insetPadding:
+        EdgeInsets.fromLTRB(AppSpace.s4, 0, AppSpace.s4, AppSpace.s6),
+  );
 
   static InputDecorationTheme _inputTheme({required bool isDark}) =>
       InputDecorationTheme(

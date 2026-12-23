@@ -8,6 +8,7 @@ import 'package:sheasy/core/providers/locale_provider.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
+import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/features/auth/domain/email_format.dart';
 import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
@@ -231,7 +232,7 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
       } catch (_) {} // only a pre-fill for the next sign-in; the change is done
       uncertain.state = false;
       ref.invalidate(meProvider);
-      messenger.showSnackBar(SnackBar(content: Text(l.email_changed_toast)));
+      showMessage(messenger, l.email_changed_toast);
       nav.pop();
     } on ApiError catch (e) {
       if (e.isOffline || e.code == ApiError.unknown || (e.status ?? 0) >= 500) {

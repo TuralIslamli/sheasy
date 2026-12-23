@@ -32,6 +32,11 @@ Color boxColor(WidgetTester t, Finder text) => (t
         .decoration! as BoxDecoration)
     .color!;
 
+/// The visible plate of the message at the bottom of the screen.
+Rect messageBox(WidgetTester t) => t.getRect(find
+    .descendant(of: find.byType(SnackBar), matching: find.byType(Material))
+    .first);
+
 /// Real Inter glyphs instead of the square test font.
 Future<void> loadInter(WidgetTester t) async {
   await t.runAsync(GoogleFonts.pendingFonts);
@@ -43,7 +48,9 @@ void expectNotCut(WidgetTester t, Finder root) {
   final texts = find.descendant(of: root, matching: find.byType(RichText));
   for (final p in t.renderObjectList<RenderParagraph>(texts)) {
     expect(p.didExceedMaxLines, isFalse, reason: p.text.toPlainText());
-    expect(p.size.height, greaterThanOrEqualTo(p.getMaxIntrinsicHeight(p.size.width)),
+    // The width of a line that just fits is rounded down.
+    expect(p.size.height,
+        greaterThanOrEqualTo(p.getMaxIntrinsicHeight(p.size.width + 0.01)),
         reason: p.text.toPlainText());
   }
 }

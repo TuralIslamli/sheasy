@@ -7,6 +7,7 @@ import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/providers/locale_provider.dart';
 import 'package:sheasy/core/providers/theme_provider.dart';
 import 'package:sheasy/core/theme/app_theme.dart';
+import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
 import 'package:sheasy/features/onboarding/presentation/onboarding_flow.dart';
 import 'package:sheasy/features/splash/splash_screen.dart';
@@ -31,11 +32,9 @@ class SheasyApp extends ConsumerWidget {
         MaterialPageRoute<void>(builder: (_) => const SignInScreen()),
         (_) => false,
       );
-      _messengerKey.currentState
-        ?..clearSnackBars() // «Geri al» of the account that is leaving
-        ..showSnackBar(SnackBar(
-          content: Text(lookupAppLocalizations(locale).session_expired),
-        ));
+      if (_messengerKey.currentState case final messenger?) {
+        showMessage(messenger, lookupAppLocalizations(locale).session_expired);
+      }
     });
 
     return MaterialApp(
