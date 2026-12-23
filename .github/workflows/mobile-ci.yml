@@ -61,6 +61,8 @@ jobs:
           strip() { python3 -c 'import re,sys; s=open(sys.argv[1]).read(); s=re.sub(r"<!--.*?-->","",s,flags=re.S); s=re.sub(r"<key>NSAppTransportSecurity</key>\s*<dict>.*?</dict>","",s,flags=re.S); s=re.sub(r"<key>CFBundleDisplayName</key>\s*<string>[^<]*</string>","",s); print(re.sub(r"\s+","",s))' "$1"; }
           test "$(strip ios/Runner/Info.plist)" = "$(strip ios/Runner/Info-Debug.plist)"
           grep -q '<string>Sheasy</string>' ios/Runner/Info.plist
+          # TECH-122: phones are portrait only (the ~ipad key is separate, Q-90).
+          python3 -c 'import plistlib; v=plistlib.load(open("ios/Runner/Info.plist","rb")).get("UISupportedInterfaceOrientations"); assert v==["UIInterfaceOrientationPortrait"], f"UISupportedInterfaceOrientations is {v}"'
           # The plist is chosen in the project only; an xcconfig override would bypass the checks above.
           if grep -n 'INFOPLIST_FILE' ios/Flutter/*.xcconfig; then
             echo "INFOPLIST_FILE in ios/Flutter/*.xcconfig"; exit 1
@@ -151,6 +153,8 @@ jobs:
           echo "$manifest" | grep -q 'allowBackup(0x[0-9a-f]*)=false'
           echo "$manifest" | grep -q 'dataExtractionRules'
           echo "$manifest" | grep -q 'networkSecurityConfig'
+          # TECH-122: MainActivity itself is portrait (1); a plugin's activity doesn't count.
+          echo "$manifest" | awk '/^ *E: /{main=0} /:name\(0x01010003\)="az\.sheasy\.app\.MainActivity"/{main=1} main && /:screenOrientation\(0x[0-9a-f]*\)=1$/{ok=1} END{exit !ok}' || { echo "::error::MainActivity screenOrientation is not portrait"; exit 1; }
           if echo "$manifest" | grep -q 'usesCleartextTraffic.*=true'; then echo "usesCleartextTraffic in release"; exit 1; fi
           # Cleartext is allowed only by the debug source set.
           if grep -q 'cleartextTrafficPermitted="true"' android/app/src/main/res/xml/network_security_config.xml; then
