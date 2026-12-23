@@ -88,6 +88,12 @@ void _expectReadable(WidgetTester t, String reason) {
 }
 
 void main() {
+  // Real glyphs in place of the square test font, as the text of the message
+  // is in the font of the system.
+  setUpAll(() => (FontLoader('Roboto')
+        ..addFont(rootBundle.load('assets/google_fonts/Inter-Regular.ttf')))
+      .load());
+
   test('AC6: one showSnackBar in the app, no inset of its own', () {
     final calls = <String>[];
     for (final f in Directory('lib').listSync(recursive: true).whereType<File>()) {

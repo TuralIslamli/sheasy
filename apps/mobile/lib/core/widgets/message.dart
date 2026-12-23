@@ -29,7 +29,8 @@ void showMessage(
               data: TextButtonThemeData(
                   style: TextButton.styleFrom(
                       padding: _line,
-                      minimumSize: const Size(0, AppSize.touchTargetMin))),
+                      minimumSize: const Size(48, AppSize.touchTargetMin),
+                      alignment: AlignmentDirectional.centerStart)),
               child: Wrap(
                 alignment: WrapAlignment.spaceBetween,
                 crossAxisAlignment: WrapCrossAlignment.center,
