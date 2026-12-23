@@ -389,4 +389,77 @@ void main() {
       await drain(t);
     });
   }
+
+  testWidgets('2.1: the number saved on this step and erased is removed',
+      (t) async {
+    final s = Server();
+    await _start(t, s);
+    await _tap(t, 'Keç');
+    await _type(t, 0, 'Aynur Test');
+    await _type(t, 1, '501112233');
+    await _tap(t, 'Davam et');
+    await t.binding.handlePopRoute();
+    await settle(t, 8);
+    await _type(t, 1, '');
+    await _tap(t, 'Davam et');
+    expect(s.sent('PATCH', _profilePath).last,
+        {'displayName': 'Aynur Test', 'contactPhone': ''});
+    expect(s.profile.contactPhone, isNull);
+    expect(find.byType(HoursStep).hitTestable(), findsOneWidget);
+    await drain(t);
+  });
+
+  testWidgets('2.2: an erased name from the profile → welcome without it',
+      (t) async {
+    final s = Server();
+    s.profile = s.profile
+        .copyWith(displayName: 'Aynur Test', contactPhone: '+994501112233');
+    await _start(t, s);
+    await _tap(t, 'Keç');
+    await _type(t, 0, '');
+    await _tap(t, 'Davam et');
+    expect(s.sent('PATCH', _profilePath).single,
+        {'displayName': '', 'contactPhone': '+994501112233'});
+    await _tap(t, 'Keç');
+    expect(find.text('Xoş gəlmisiniz!'), findsOneWidget);
+    await drain(t);
+  });
+
+  testWidgets('2.3: a new account, only a name → no contactPhone', (t) async {
+    final s = Server();
+    await _start(t, s);
+    await _tap(t, 'Keç');
+    await _type(t, 0, 'Aynur');
+    await _tap(t, 'Davam et');
+    expect(s.sent('PATCH', _profilePath).single, {'displayName': 'Aynur'});
+    await drain(t);
+  });
+
+  testWidgets('2.4: the answer with the number was lost, then erased', (t) async {
+    final s = Server()..losePatch = true;
+    await _start(t, s);
+    await _tap(t, 'Keç');
+    await _type(t, 0, 'Aynur');
+    await _type(t, 1, '501112233');
+    await _tap(t, 'Davam et');
+    await _type(t, 1, '');
+    await _tap(t, 'Davam et');
+    expect(s.sent('PATCH', _profilePath).last,
+        {'displayName': 'Aynur', 'contactPhone': ''});
+    expect(s.profile.contactPhone, isNull);
+    await drain(t);
+  });
+
+  testWidgets('2.5: a name only from the sign-in account, erased → not sent',
+      (t) async {
+    final s = Server();
+    await _start(t, s, initialName: 'Aynur');
+    await _tap(t, 'Keç');
+    await _type(t, 0, '');
+    await _type(t, 1, '501112233');
+    await _tap(t, 'Davam et');
+    expect(s.sent('PATCH', _profilePath).single,
+        {'contactPhone': '+994501112233'});
+    await drain(t);
+  });
 }

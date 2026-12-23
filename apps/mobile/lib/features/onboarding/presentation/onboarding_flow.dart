@@ -98,6 +98,7 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
               NameStep(
                 initialName: widget.initialName ?? profile?.displayName,
                 initialPhone: profile?.contactPhone,
+                savedName: profile?.displayName,
                 onBack: () => _go(0),
                 onDone: (me) {
                   if (me != null) _displayName = me.profile.displayName;

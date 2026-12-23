@@ -23,6 +23,7 @@ class NameStep extends ConsumerStatefulWidget {
     required this.onBack,
     this.initialName,
     this.initialPhone,
+    this.savedName,
   });
 
   /// Saved profile (or null when skipped).
@@ -35,6 +36,9 @@ class NameStep extends ConsumerStatefulWidget {
   /// `+994XXXXXXXXX` from the profile.
   final String? initialPhone;
 
+  /// The name in the profile; [initialName] may not be saved yet.
+  final String? savedName;
+
   @override
   ConsumerState<NameStep> createState() => _NameStepState();
 }
@@ -45,6 +49,10 @@ class _NameStepState extends ConsumerState<NameStep> {
   final _nameFocus = FocusNode();
   final _nameKey = GlobalKey();
   final _phoneKey = GlobalKey();
+
+  /// The server may have a value: an erased field is then sent as «».
+  late bool _nameSaved = widget.savedName?.isNotEmpty ?? false;
+  late bool _phoneSaved = widget.initialPhone?.isNotEmpty ?? false;
   bool _nameTouched = false;
 
   /// «Davam et» was pressed with both fields empty.
@@ -97,11 +105,17 @@ class _NameStepState extends ConsumerState<NameStep> {
     if (_saving) return; // the snackbar's retry, or the button after it
     final l = AppLocalizations.of(context);
     setState(() => _saving = true);
+    final body = {
+      if (_nameText.isNotEmpty || _nameSaved) 'displayName': _nameText,
+      if (_digits.isNotEmpty || _phoneSaved)
+        'contactPhone': _digits.isEmpty ? '' : '+994$_digits',
+    };
+    // Before the answer: the server may save it and the answer get lost.
+    _nameSaved |= _nameText.isNotEmpty;
+    _phoneSaved |= _digits.isNotEmpty;
     try {
-      final me = await ref.read(onboardingRepositoryProvider).updateProfile({
-        if (_nameText.isNotEmpty) 'displayName': _nameText,
-        if (_digits.isNotEmpty) 'contactPhone': '+994$_digits',
-      });
+      final me =
+          await ref.read(onboardingRepositoryProvider).updateProfile(body);
       if (!mounted) return;
       setState(() => _saving = false);
       widget.onDone(me);
