@@ -757,16 +757,15 @@ void main() {
       final c = await _failedPage(t, a);
       a.page1Down = false;
       a.clients.removeAt(0);
+      final before = a.gets(_clients);
       c.read(clientsListProvider.notifier).remove('c0');
       c.invalidate(clientsListProvider);
       await settle(t, 6);
       expect(find.text(_generic), findsNothing);
-      final before = a.gets(_clients);
-      await t.drag(find.byType(CustomScrollView), const Offset(0, 800));
-      await settle(t, 4);
-      await _toEnd(t);
-      expect(a.gets(_clients), before + 1);
+      // The reload, then page 1: the end is still in view (TECH-113).
+      expect(a.gets(_clients), before + 2);
       expect(a.fake.requests.last.uri.queryParameters['page'], '1');
+      expect(_loaded(c), hasLength(40));
       await drain(t);
     });
 

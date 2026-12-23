@@ -121,7 +121,7 @@ void main() {
       await toEnd();
       await toEnd();
       expect(pages, [0]); // nothing but the reload while it runs
-      gate!.complete();
+      gate.complete();
       await settle(t, 10);
       if (fails) {
         expect(pages, [0]);
