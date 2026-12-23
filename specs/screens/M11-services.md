@@ -5,7 +5,7 @@ Status: draft for approval (Nigar) · Author: Aleksandra · 29.11.2026 · Task: 
 
 - List card: row (56) = name (`labelLg`; hidden in `text.secondary`) + «45 dəq · 30 ₼» + pill «Gizli» when `publicVisible = false` or `isActive = false` (D-107) + chevron. Below: «+ Xidmət əlavə et» (`btn secondary`). No limit (D-45).
 - Empty: icon, «Hələ xidmət yoxdur», hint, CTA «İlk xidməti əlavə edin». Loading skeleton. Error block with retry.
-- Edit sheet (`ServiceEditSheet`): «Xidmətin adı»; «Müddət» chips 30 dəq / 45 dəq / 1 saat / 1 saat 30 dəq / 2 saat + «Başqa…» (opens `DurationPicker` 15–480, step 5); «Qiymət» `MoneyField` with «₼», help «0 – 10 000 ₼»; switch «Online qeyddə göstər» with sub-line — bound to `publicVisible` (D-107, FB-05; was `isActive`); a hidden service stays in the appointment form; «Sil» (ghost, error) → dialog `service_delete_confirm`. Errors: `err_service_exists` under the name.
+- Edit sheet (`ServiceEditSheet`): «Xidmətin adı»; «Müddət» chips 30 dəq / 45 dəq / 1 saat / 1 saat 30 dəq / 2 saat + «Başqa…» (opens `DurationPicker` 15–480, step 5); «Qiymət» `MoneyField` with «₼», help «0 – 10 000 ₼»; switch «Online qeyddə göstər» with sub-line — bound to `publicVisible` (D-107, FB-05; was `isActive`); a hidden service stays in the appointment form; «Sil» (ghost, error) → dialog with the title `service_delete_title` and the body `service_delete_body` (TECH-103; one key `service_delete_confirm` before it). Errors: `err_service_exists` under the name.
 
 | Key (proposed) | AZ | RU | EN |
 |---|---|---|---|
