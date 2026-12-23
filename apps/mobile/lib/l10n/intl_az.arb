@@ -68,6 +68,7 @@
   "home_unclosed_no_show": "{name} · Gəlmədi",
   "@home_unclosed_no_show": {"placeholders": {"name": {"type": "String"}}},
   "home_unclosed_failed": "Saxlanmadı. Yenidən cəhd edin",
+  "home_unclosed_load_failed": "Bağlanmamış qeydləri yükləmək alınmadı",
   "home_unclosed_retry": "Təkrar",
   "home_unclosed_open": "Qeydi aç",
   "home_unclosed_more_a11y": "Digər: {name}",

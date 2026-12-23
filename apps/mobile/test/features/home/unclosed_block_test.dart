@@ -7,16 +7,22 @@ import 'package:clock/clock.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:sheasy/app.dart';
 import 'package:sheasy/core/api/api_client.dart';
 import 'package:sheasy/core/navigation/main_shell.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/storage/secure_cache.dart';
+import 'package:sheasy/core/storage/session_store.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/core/widgets/state_message.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
+import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/price_sheet.dart';
 import 'package:sheasy/features/home/presentation/home_screen.dart';
@@ -69,11 +75,16 @@ class UnclosedServer {
   bool failUnclosed = false;
   bool failAll = false;
 
+  /// The session is over: every GET and the refresh of the token get 401.
+  bool expired = false;
+
   late final fake = FakeBackend((o) async {
     final path = o.uri.path;
     final q = o.uri.queryParameters;
     Never offline() =>
         throw DioException.connectionError(requestOptions: o, reason: 'x');
+    if (path == '/v1/auth/refresh') return (401, err('INVALID_REFRESH_TOKEN'));
+    if (expired && o.method == 'GET') return (401, err('UNAUTHORIZED'));
     if (path == '/v1/me') return (200, onboardedMe.toJson());
     if (path == '/v1/me/days-off' || path == '/v1/me/special-days') {
       return (200, {'items': <Object>[]});
@@ -195,6 +206,34 @@ Future<void> _open(WidgetTester t, UnclosedServer s,
             )),
       ]);
   await _settle(t);
+}
+
+/// The whole app, with the real end of the session.
+Future<void> _openApp(WidgetTester t, UnclosedServer s) async {
+  t.view
+    ..physicalSize = const Size(390, 1600)
+    ..devicePixelRatio = 1;
+  addTearDown(t.view.reset);
+  SharedPreferences.setMockInitialValues({});
+  FlutterSecureStorage.setMockInitialValues({
+    SessionStore.accessTokenKey: 'a',
+    SessionStore.refreshTokenKey: 'r',
+  });
+  await t.pumpWidget(ProviderScope(
+    overrides: [
+      secureCacheProvider.overrideWithValue(s.cache),
+      apiClientProvider.overrideWith((ref) => buildApiDio(
+            store: ref.watch(sessionStoreProvider),
+            onSessionExpired: () => ref.read(sessionProvider.notifier).expire(),
+            onOffline: (v) => ref.read(offlineProvider.notifier).state = v,
+            adapter: s.fake,
+            debug: false,
+          )),
+    ],
+    child: const SheasyApp(),
+  ));
+  await t.pump(const Duration(seconds: 3)); // splash
+  await _settle(t, 25);
 }
 
 Finder _in(String id, Finder f) =>
@@ -580,6 +619,55 @@ void main() {
       });
     }
 
+    for (final write in [null, Write.ok, Write.offline, Write.broken]) {
+      _test('the session expired: no name, no request, answer after it: $write',
+          (t) async {
+        final s = UnclosedServer(many(1));
+        await _openApp(t, s);
+        if (write != null) s.hold = Completer();
+        await _tap(t, _close('m0'));
+        expect(find.text('Geri al'), write == null ? findsOneWidget : findsNothing);
+        s.expired = true;
+        final c = ProviderScope.containerOf(t.element(find.byType(HomeScreen)));
+        final over = Completer<void>();
+        c.listen(sessionProvider, (_, status) {
+          if (status == SessionStatus.expired) over.complete();
+        });
+        c.read(appointmentsTickProvider.notifier).state++;
+        for (var i = 0; !over.isCompleted && i < 50; i++) {
+          await t.pump(const Duration(milliseconds: 5));
+        }
+        expect(over.isCompleted, isTrue);
+        await t.pump();
+        // Home is still under the coming Sign-in.
+        expect(find.byType(HomeScreen, skipOffstage: false), findsOneWidget);
+        final sent = s.fake.requests.length;
+        if (write != null) s.write = write;
+        s.hold?.complete();
+        for (var i = 0; i < 25; i++) {
+          await t.pump(const Duration(milliseconds: 50));
+          // A message that was there before slides away first.
+          if (write == null && i < 10) continue;
+          expect(find.descendant(of: _toast, matching: find.textContaining('m0')),
+              findsNothing);
+          expect(find.text('Geri al'), findsNothing);
+        }
+        expect(find.byType(SignInScreen), findsOneWidget);
+        expect(find.textContaining('Müştəri m0'), findsNothing);
+        expect(_said('Sessiyanın vaxtı bitib. Yenidən daxil olun'),
+            findsOneWidget);
+        expect(s.fake.requests.where((r) => r.path.endsWith('/status')),
+            hasLength(1));
+        // Home, still under Sign-in, may read its list again: with no token.
+        for (final r in s.fake.requests.skip(sent)) {
+          expect(r.method, 'GET');
+          expect(r.headers['Authorization'], isNull);
+        }
+        expect(t.takeException(), isNull);
+        await _settle(t, 200);
+      });
+    }
+
     _test('a screen reader has as long as it needs', (t) async {
       t.platformDispatcher.accessibilityFeaturesTestValue =
           const FakeAccessibilityFeatures(accessibleNavigation: true);
@@ -662,7 +750,11 @@ void main() {
       final s = UnclosedServer(many(2))..failUnclosed = true;
       await _open(t, s);
       expect(find.byType(TodaySummaryCard), findsOneWidget);
-      expect(find.byType(StaleNotice), findsOneWidget);
+      expect(
+          find.descendant(
+              of: find.byType(StaleNotice),
+              matching: find.text('Bağlanmamış qeydləri yükləmək alınmadı')),
+          findsOneWidget);
       expect(find.text('Məlumatlar köhnə ola bilər'), findsNothing);
       s.failUnclosed = false;
       await _tap(t, find.text('Yenidən cəhd et'));

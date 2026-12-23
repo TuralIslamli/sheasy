@@ -67,6 +67,7 @@
   "home_unclosed_no_show": "{name} · No-show",
   "@home_unclosed_no_show": {"placeholders": {"name": {"type": "String"}}},
   "home_unclosed_failed": "Not saved. Try again",
+  "home_unclosed_load_failed": "Couldn't load unclosed appointments",
   "home_unclosed_retry": "Try again",
   "home_unclosed_open": "Open appointment",
   "home_unclosed_more_a11y": "More: {name}",
