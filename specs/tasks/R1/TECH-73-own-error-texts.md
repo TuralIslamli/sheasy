@@ -18,6 +18,19 @@ Free и Pro: одинаково для обоих тарифов.
 
 Порядок: задача делается после FB-13a и берёт за основу её ветку (обе меняют карточку записи и смену статуса).
 
+### Дополнение PO (D-215, 23.12.2026)
+
+Источник: сверка находок аудита (Idrak, TECH-59, находка №14) и готовая FB-13a (ветка-основа `feat/FB-13-completion-price`).
+
+1. **Нет сети при смене статуса — свой текст.** Сейчас «Tamamlandı», «Gəlmədi», «Gözlənilir et» и «Ləğv et» без сети дают общий текст и в карточке записи, и в блоке на Главной. По правилам A2 и A3 и допущению A-b текст становится `err_network` («İnternet bağlantısı yoxdur»). Это проверяется критериями A-15 и A-16.
+2. **Лист цены из FB-13a.** `price_sheet.dart` при ответе `409` закрывается и сообщает карточке только «был конфликт»; карточка пишет общий текст. Нужно передать в карточку саму ошибку: после `409` на «Tamamla» или «Saxla» карточка показывает текст по правилу A1 (`err_appt_status_changed`, `err_appt_not_started` или `err_appt_not_editable`). Ошибка сети в листе цены уже показана своим текстом, её не менять. Критерии A-17 и A-18.
+3. Новых текстов это дополнение не добавляет.
+
+- [ ] **A-15.** Given the appointment sheet, When a status request gets no response (no network), Then `err_network` is shown inside the sheet, `error_generic` is not shown, the status and the buttons stay as they were, and a second tap sends the request again.
+- [ ] **A-16.** Given Home with «Bağlanmamış qeydlər», When «Tamamlandı» gets no response (no network), Then the snack bar shows `err_network` and the row stays in the block.
+- [ ] **A-17.** Given the price sheet «Qeydi tamamla», When «Tamamla · 25 ₼» gets `409 INVALID_STATUS_TRANSITION`, Then the price sheet closes, the appointments are requested again and the appointment sheet shows the text of A-3 or A-4, not `error_generic`.
+- [ ] **A-18.** Given the price sheet «Qiyməti dəyiş» of a completed appointment, When «Saxla» gets `409 APPOINTMENT_NOT_EDITABLE`, Then the price sheet closes, the appointments are requested again and the appointment sheet shows `err_appt_not_editable`.
+
 ### Context
 
 В нескольких местах приложение показывает мастеру «Xəta baş verdi. Yenidən cəhd edin», хотя причина известна, а повтор не поможет. В двух местах оно называет неверную причину. Мастер должен видеть, что случилось и что делать дальше.
