@@ -9,6 +9,7 @@ import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/confirm_dialog.dart';
+import 'package:sheasy/core/widgets/fade_swap.dart';
 import 'package:sheasy/core/widgets/one_tap.dart';
 import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
 import 'package:sheasy/features/appointment_form/presentation/client_picker.dart'
@@ -299,14 +300,17 @@ class _AppointmentDetailSheetState extends ConsumerState<AppointmentDetailSheet>
                 const SizedBox(height: AppSpace.s3),
               ] else
                 const SizedBox(height: 20),
-              _Actions(
-                appointment: a,
-                now: now,
-                busy: _busy,
-                onComplete: () => _openPrice(a, complete: true),
-                onNoShow: () => _change(AppointmentStatus.noShow),
-                onBackToScheduled: () => _change(AppointmentStatus.scheduled),
-                onCancel: () => _confirmCancel(a),
+              FadeSwap(
+                of: a.status,
+                child: _Actions(
+                  appointment: a,
+                  now: now,
+                  busy: _busy,
+                  onComplete: () => _openPrice(a, complete: true),
+                  onNoShow: () => _change(AppointmentStatus.noShow),
+                  onBackToScheduled: () => _change(AppointmentStatus.scheduled),
+                  onCancel: () => _confirmCancel(a),
+                ),
               ),
             ],
           ),

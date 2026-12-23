@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
+import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/fade_swap.dart';
 import 'package:sheasy/features/onboarding/domain/onboarding_providers.dart';
 import 'package:sheasy/features/onboarding/presentation/hours_step.dart';
 import 'package:sheasy/features/onboarding/presentation/name_step.dart';
@@ -37,21 +39,27 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && _step > 0) _go(_step - 1);
       },
-      child: IndexedStack(
-        index: _step,
-        children: [
-          SectorStep(onDone: () => _go(1)),
-          NameStep(
-            initialName: widget.initialName ?? profile?.displayName,
-            initialPhone: profile?.contactPhone,
-            onBack: () => _go(0),
-            onDone: (me) {
-              if (me != null) _displayName = me.profile.displayName;
-              _go(2);
-            },
+      child: ColoredBox(
+        color: context.tokens.bgScreen, // behind the step that fades in
+        child: FadeSwap(
+          of: _step,
+          child: IndexedStack(
+            index: _step,
+            children: [
+              SectorStep(onDone: () => _go(1)),
+              NameStep(
+                initialName: widget.initialName ?? profile?.displayName,
+                initialPhone: profile?.contactPhone,
+                onBack: () => _go(0),
+                onDone: (me) {
+                  if (me != null) _displayName = me.profile.displayName;
+                  _go(2);
+                },
+              ),
+              HoursStep(onBack: () => _go(1), onDone: _welcome),
+            ],
           ),
-          HoursStep(onBack: () => _go(1), onDone: _welcome),
-        ],
+        ),
       ),
     );
   }
