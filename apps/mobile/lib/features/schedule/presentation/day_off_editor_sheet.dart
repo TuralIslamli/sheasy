@@ -168,7 +168,7 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
       if (!mounted || _handleGone(error)) return;
       // It may be saved with an unreadable answer: show it, so that the
       // master does not add the same day again.
-      if (e is! ApiError) reloadDateExceptions(ref);
+      if (error.isUnreadable) reloadDateExceptions(ref);
       setState(() {
         _busy = false;
         _failure = error;

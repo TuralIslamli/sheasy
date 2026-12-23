@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:sheasy/core/api/api_config.dart';
+import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/api/auth_interceptor.dart';
 import 'package:sheasy/core/api/mock/mock_adapter.dart';
 import 'package:sheasy/core/storage/session_store.dart';
@@ -50,10 +51,24 @@ Dio buildApiDio({
     ..add(InterceptorsWrapper(
       onResponse: (r, h) {
         onOffline?.call(false);
+        // Another server's page with 200 is not a success, also where the app
+        // does not read the body (TECH-116 rule 4).
+        final data = r.data;
+        if (data is String &&
+            data.isNotEmpty &&
+            !Transformer.isJsonMimeType(
+                r.headers.value(Headers.contentTypeHeader))) {
+          return h.reject(
+              DioException(
+                  requestOptions: r.requestOptions,
+                  response: r,
+                  error: const FormatException('not JSON')),
+              true);
+        }
         h.next(r);
       },
       onError: (e, h) {
-        if (e.response != null) {
+        if (e.response != null || isUnreadableBody(e)) {
           onOffline?.call(false);
         } else if (!_saysNothingAboutConnection.contains(e.type)) {
           onOffline?.call(true);

@@ -13,7 +13,7 @@ class DaysOffRepository {
 
   final Dio _dio;
 
-  Future<List<DayOff>> list() => _call(() async {
+  Future<List<DayOff>> list() => apiCall(() async {
         final r = await _dio.get<Map<String, dynamic>>('/v1/me/days-off');
         return [
           for (final j in (r.data!['items'] as List).cast<Map<String, dynamic>>())
@@ -23,7 +23,7 @@ class DaysOffRepository {
 
   /// A single day sends `startDate == endDate`; an empty label is omitted.
   Future<DayOff> create(DateTime start, DateTime end, String? label) =>
-      _call(() async {
+      apiCall(() async {
         final r = await _dio.post<Map<String, dynamic>>('/v1/me/days-off',
             data: {
               'startDate': formatYmd(start),
@@ -35,24 +35,24 @@ class DaysOffRepository {
 
   /// [changes] holds only the changed fields (`startDate`, `endDate`, `label`).
   Future<DayOff> update(String id, Map<String, Object?> changes) =>
-      _call(() async {
+      apiCall(() async {
         final r = await _dio.patch<Map<String, dynamic>>('/v1/me/days-off/$id',
             data: changes);
         return DayOff.fromJson(r.data!);
       });
 
   Future<void> delete(String id) =>
-      _call(() => _dio.delete<Object>('/v1/me/days-off/$id'));
+      apiCall(() => _dio.delete<Object>('/v1/me/days-off/$id'));
 
   /// Closes one date (FB-10 rule 27); the server drops its special hours.
   Future<void> closeDay(DateTime date) =>
-      _call(() => _dio.post<Object>('/v1/me/days-off', data: {
+      apiCall(() => _dio.post<Object>('/v1/me/days-off', data: {
             'startDate': formatYmd(date),
             'endDate': formatYmd(date),
             'label': null,
           }));
 
-  Future<List<SpecialDay>> specialDays() => _call(() async {
+  Future<List<SpecialDay>> specialDays() => apiCall(() async {
         final r = await _dio.get<Map<String, dynamic>>('/v1/me/special-days');
         return [
           for (final j in (r.data!['items'] as List).cast<Map<String, dynamic>>())
@@ -62,18 +62,18 @@ class DaysOffRepository {
 
   /// Creates or replaces; the server drops a single-date day off on [date].
   Future<void> putSpecialDay(DateTime date, DayState hours) =>
-      _call(() => _dio.put<Object>('/v1/me/special-days/${formatYmd(date)}', data: {
+      apiCall(() => _dio.put<Object>('/v1/me/special-days/${formatYmd(date)}', data: {
             'start': hours.start.toHHmm(),
             'end': hours.end.toHHmm(),
             'breaks': [for (final b in sortedBreaks(hours)) b.toJson()],
           }));
 
   Future<void> deleteSpecialDay(DateTime date) =>
-      _call(() => _dio.delete<Object>('/v1/me/special-days/${formatYmd(date)}'));
+      apiCall(() => _dio.delete<Object>('/v1/me/special-days/${formatYmd(date)}'));
 
   /// Without [from] / [to] the server uses today … today + 365.
   Future<ScheduleConflicts> conflicts({DateTime? from, DateTime? to}) =>
-      _call(() async {
+      apiCall(() async {
         final r = await _dio.get<Map<String, dynamic>>(
             '/v1/me/schedule-conflicts',
             queryParameters: {
@@ -82,12 +82,4 @@ class DaysOffRepository {
             });
         return ScheduleConflicts.fromJson(r.data!);
       });
-
-  Future<T> _call<T>(Future<T> Function() f) async {
-    try {
-      return await f();
-    } on DioException catch (e) {
-      throw ApiError.from(e);
-    }
-  }
 }

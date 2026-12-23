@@ -141,38 +141,27 @@ WeekState mockWeekState() => [
 
 /// Parses GET /v1/me/working-hours response.
 WeekState parseWeekFromApi(List<dynamic> days) {
+  TimeOfDayMinutes time(Object? hhmm, [TimeOfDayMinutes? closed]) =>
+      TimeOfDayMinutes.tryParse(hhmm as String?) ??
+      closed ??
+      (throw const FormatException('no time'));
   final map = <int, DayState>{};
   for (final d in days) {
     final j = d as Map<String, dynamic>;
     final wd = j['weekday'] as int;
-    final isWorking = j['isWorking'] as bool? ?? false;
-    final start = TimeOfDayMinutes.tryParse(j['start'] as String?) ??
-        TimeOfDayMinutes(600);
-    final end =
-        TimeOfDayMinutes.tryParse(j['end'] as String?) ?? TimeOfDayMinutes(1140);
-    final rawBreaks = (j['breaks'] as List?) ?? [];
+    final isWorking = j['isWorking'] as bool;
+    final start = time(j['start'], isWorking ? null : TimeOfDayMinutes(600));
+    final end = time(j['end'], isWorking ? null : TimeOfDayMinutes(1140));
     final breaks = [
-      for (final b in rawBreaks)
-        WorkBreak(
-          start:
-              TimeOfDayMinutes.tryParse((b as Map)['start'] as String?) ??
-                  TimeOfDayMinutes(780),
-          end: TimeOfDayMinutes.tryParse(b['end'] as String?) ??
-              TimeOfDayMinutes(840),
-        ),
+      for (final b in (j['breaks'] as List).cast<Map<String, dynamic>>())
+        WorkBreak(start: time(b['start']), end: time(b['end'])),
     ];
     map[wd] = DayState(
         isWorking: isWorking, start: start, end: end, breaks: breaks);
   }
   return [
     for (var i = 1; i <= 7; i++)
-      map[i] ??
-          DayState(
-            isWorking: false,
-            start: TimeOfDayMinutes(600),
-            end: TimeOfDayMinutes(1140),
-            breaks: [],
-          ),
+      map[i] ?? (throw FormatException('no weekday $i')),
   ];
 }
 

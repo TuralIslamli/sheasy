@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 /// Typed failure for every API call: `ErrorResponse.code` from the server,
@@ -15,6 +16,10 @@ class ApiError implements Exception {
   final Duration? retryAfter;
 
   bool get isOffline => code == network;
+
+  /// The server said neither yes nor no in the form we know, so a write may
+  /// have gone through: load again what it changes.
+  bool get isUnreadable => code == unknown && (status ?? 200) < 300;
   bool get isNotFound => code == 'NOT_FOUND';
   String get messageKey => _rangeTooLarge
       ? 'err_range_too_large'
@@ -50,7 +55,7 @@ class ApiError implements Exception {
   factory ApiError.from(DioException e) {
     final res = e.response;
     if (res == null) {
-      return const ApiError(network);
+      return ApiError(isUnreadableBody(e) ? unknown : network);
     }
     final data = res.data;
     final code = data is Map && data['code'] is String
@@ -70,6 +75,27 @@ class ApiError implements Exception {
 
   @override
   String toString() => 'ApiError($code, $status)';
+}
+
+/// Dio gives a body that is not JSON, or not the expected JSON type, as a
+/// failure without a response. An answer did come, so it is not «no network».
+bool isUnreadableBody(DioException e) =>
+    e.error is FormatException || e.error is TypeError;
+
+/// Every repository call, with the parsing of its answer: whatever fails, the
+/// screens get an [ApiError] (TECH-116).
+Future<T> apiCall<T>(Future<T> Function() call) async {
+  try {
+    return await call();
+  } on ApiError {
+    rethrow;
+  } on DioException catch (e) {
+    throw ApiError.from(e);
+  } catch (e) {
+    // The type only: the text of a parsing error can quote the body.
+    if (kDebugMode) debugPrint('[api] unreadable answer: ${e.runtimeType}');
+    throw const ApiError(ApiError.unknown);
+  }
 }
 
 /// release-1 §9 + feature specs. Field-level codes (VALIDATION_ERROR,

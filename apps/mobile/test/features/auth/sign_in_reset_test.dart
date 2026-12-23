@@ -27,7 +27,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/api/fake_backend.dart';
 import '../../test_me.dart';
-import '../calendar/appointments_harness.dart' show appt;
+import '../calendar/appointments_harness.dart' show appt, closedWeek;
 import '../online_booking/online_booking_harness.dart' show meJson;
 import '../schedule/schedule_harness.dart' show dayOff;
 import 'auth_harness.dart';
@@ -49,7 +49,7 @@ void main() {
       SessionStore.refreshTokenKey: 'ref-a',
     });
     final fake = FakeBackend((o) async => o.path == '/v1/me/working-hours'
-        ? (200, {'days': <Object>[]})
+        ? (200, {'days': closedWeek})
         : (404, err('NOT_FOUND')));
     final store = SessionStore();
     final c = ProviderContainer(overrides: [
