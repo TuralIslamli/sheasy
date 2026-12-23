@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sheasy/features/onboarding/domain/onboarding_providers.dart';
 import 'package:sheasy/features/onboarding/domain/profile_format.dart';
@@ -18,6 +19,35 @@ void main() {
     expect(phoneDigits('050 123 45 67'), '501234567');
     expect(phoneDigits('5012345678'), '501234567');
     expect(formatPhoneDigits('50123'), '50 123');
+  });
+
+  // TECH-84 D. «|» marks the cursor.
+  TextEditingValue value(String marked) => TextEditingValue(
+      text: marked.replaceAll('|', ''),
+      selection: TextSelection.collapsed(offset: marked.indexOf('|')));
+  String edit(String before, String typed) {
+    final v = AzPhoneInputFormatter()
+        .formatEditUpdate(value(before), value(typed));
+    final at = v.selection.baseOffset;
+    return '${v.text.substring(0, at)}|${v.text.substring(at)}';
+  }
+
+  test('TECH-84 D: the cursor stays where the edit was', () {
+    // D-1, D-2
+    expect(edit('50 55|5-01-02', '50 5|5-01-02'), '50 5|50-10-2');
+    expect(edit('50 5|50-10-2', '50 57|50-10-2'), '50 57|5-01-02');
+    // D-3
+    expect(edit('50|', '505|'), '50 5|');
+    // D-4
+    expect(edit('50| 123', '50789| 123'), '50 789|-12-3');
+    // D-5: over the separator, then the digit.
+    expect(edit('50 |555', '50|555'), '50| 555');
+    expect(edit('50| 555', '5| 555'), '5|5 55');
+    // D-6
+    expect(edit('50 555-01-02|', '50 555-01-023|'), '50 555-01-02|');
+    // A pasted prefix is dropped in front of the cursor.
+    expect(edit('|', '+994501234567|'), '50 123-45-67|');
+    expect(edit('|', '050|1234567'), '50| 123-45-67');
   });
 
   test('FB-06 contact phone: +994 forms → 9 digits (AC-V1, V2b)', () {
