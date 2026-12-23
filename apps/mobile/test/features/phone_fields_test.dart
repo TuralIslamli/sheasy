@@ -73,9 +73,39 @@ final fields = <(String, Open)>[
 /// Name first, phone second on every screen.
 final phone = find.byType(TextField).at(1);
 
+/// The baseline of the text on the screen.
+double baseline(WidgetTester t, Finder f) {
+  final box = t.renderObject<RenderBox>(f);
+  return box.localToGlobal(Offset.zero).dy +
+      box.getDryBaseline(box.constraints, TextBaseline.alphabetic)!;
+}
+
 void main() {
   for (final (name, open) in fields) {
     group(name, () {
+      for (final scale in [1.0, 1.3, 2.0]) {
+        for (final dark in [false, true]) {
+          testWidgets(
+              '«+994» on the line of the digits, ×$scale ${dark ? 'dark' : 'light'}',
+              (t) async {
+            useTextScale(t, scale);
+            await open(t, form.api(), dark: dark);
+            await loadInter(t);
+            await insertAt(t, phone, '501234567');
+            final prefix = find.descendant(
+                of: find.descendant(of: phone, matching: find.text('+994')),
+                matching: find.byType(RichText));
+            final digits = find.descendant(
+                of: phone,
+                matching: find.byElementPredicate((e) =>
+                    e is RenderObjectElement &&
+                    e.renderObject is RenderEditable));
+            expect(baseline(t, prefix), closeTo(baseline(t, digits), .5));
+            await drain(t);
+          });
+        }
+      }
+
       for (final full in ['00994501234567', '00994 50 123 45 67', '+994501234567']) {
         testWidgets('AC44: «$full» pasted', (t) async {
           await open(t, form.api());
