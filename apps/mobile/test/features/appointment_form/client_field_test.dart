@@ -195,6 +195,11 @@ void main() {
       final a = await open(t);
       await save(t);
       expect(find.text('Müştəri seçin'), findsOneWidget);
+      // Right under its field, above «Kontaktlardan seç».
+      final error = t.getRect(find.text('Müştəri seçin'));
+      expect(error.top - t.getRect(search).bottom, inInclusiveRange(0, 12));
+      expect(error.bottom,
+          lessThanOrEqualTo(t.getRect(find.text('Kontaktlardan seç')).top));
       expect(saveOn(t), isFalse);
       expect(a.saves, isEmpty);
       await drain(t);

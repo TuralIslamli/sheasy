@@ -448,6 +448,7 @@ class ClientPickerState extends ConsumerState<ClientPicker> {
             ),
           ),
         ),
+        if (widget.error != null && v == null) FieldError(widget.error!),
         if (!kIsWeb)
           Align(
             alignment: Alignment.centerLeft,
@@ -517,7 +518,8 @@ class ClientPickerState extends ConsumerState<ClientPicker> {
 
     return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
       body,
-      if (widget.error != null) FieldError(widget.error!),
+      // An empty search shows it right under the field, above the contacts.
+      if (widget.error != null && v != null) FieldError(widget.error!),
     ]);
   }
 }
