@@ -10,9 +10,14 @@ import 'package:sheasy/core/storage/secure_cache.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/features/calendar/presentation/calendar_screen.dart';
 import 'package:sheasy/features/calendar/data/appointments_repository.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/calendar_card.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/calendar_empty_state.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/day_cell.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/day_summary.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/month_grid.dart';
+import 'package:sheasy/features/home/presentation/home_screen.dart';
+import 'package:sheasy/features/home/presentation/widgets/today_summary_card.dart';
 
 import 'appointments_harness.dart';
 
@@ -28,7 +33,12 @@ class _MapBox<T> implements Box<T> {
   @override
   T? get(dynamic key, {T? defaultValue}) => _data[key] as T? ?? defaultValue;
   @override
-  Future<void> put(dynamic key, T value) async => _data[key] = value;
+  Future<void> putAll(Map<dynamic, T> entries) async => _data.addAll(entries);
+  @override
+  Iterable<dynamic> get keys => _data.keys;
+  @override
+  Future<void> deleteAll(Iterable<dynamic> keys) async =>
+      keys.forEach(_data.remove);
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -44,8 +54,8 @@ void main() {
 
   Map<String, Object?> aysel() => appt(
       id: 'a',
-      startsAt: '2026-04-23T10:00:00Z',
-      endsAt: '2026-04-23T11:00:00Z',
+      startsAt: '2026-04-23T06:00:00Z',
+      endsAt: '2026-04-23T07:00:00Z',
       clientName: 'Aysel');
 
   late _MemoryCache cache;
@@ -95,8 +105,11 @@ void main() {
   testWidgets('started offline with the week in the disk cache: cached '
       'appointments and the notice', (tester) async {
     final week = weekRange(DateTime(2026, 4, 23));
-    cache.data[AppointmentsRepository.rangeKey(week.from, week.to)] =
-        jsonEncode([aysel()]);
+    for (var i = 0; i < 7; i++) {
+      final day = week.from.add(Duration(days: i));
+      cache.data[AppointmentsRepository.dayKey(day)] =
+          jsonEncode([if (day.day == 23) aysel()]);
+    }
     await pump(tester, AppointmentsApi([])..offline = true);
     expect(find.text('Aysel'), findsOneWidget);
     expect(find.text(stale), findsOneWidget);
@@ -126,6 +139,114 @@ void main() {
     expect(find.text('Aysel'), findsOneWidget);
     expect(card(tester).dotCounts, isNotEmpty);
     expect(find.text(stale), findsOneWidget);
+  });
+
+  testWidgets('week → «Ayı göstər» offline: the loaded days stay, the other '
+      'days are not empty but failed; back to the week; reconnect loads the '
+      'month', (tester) async {
+    final semantics = tester.ensureSemantics();
+    final api = AppointmentsApi([
+      aysel(),
+      appt(
+          id: 'n',
+          startsAt: '2026-04-28T10:00:00Z',
+          endsAt: '2026-04-28T11:00:00Z',
+          clientName: 'Nigar'),
+    ]);
+    await pump(tester, api);
+    api.offline = true;
+    await tester.drag(find.byType(CalendarCard), const Offset(0, 400));
+    await tester.pumpAndSettle();
+    expect(find.text('Aysel'), findsOneWidget);
+
+    await tapIcon(tester, LucideIcons.chevronDown); // «Ayı göstər»
+    expect(card(tester).isMonthView, isTrue);
+    expect(find.text('Aysel'), findsOneWidget);
+    expect(find.text(stale), findsOneWidget);
+    expect(find.text(failed), findsNothing);
+    expect(card(tester).dotCounts, {DateTime(2026, 4, 23): 1});
+
+    // The appointment still opens. A status the server accepts while the month
+    // cannot load must not turn the month into an empty one.
+    await tester.tap(find.text('Aysel'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.descendant(
+        of: find.byType(AppointmentDetailSheet),
+        matching: find.text('Tamamlandı')));
+    await tester.pumpAndSettle();
+    expect(api.statusBodies(), hasLength(1));
+    expect(find.byType(AppointmentDetailSheet), findsOneWidget);
+    Navigator.of(tester.element(find.byType(AppointmentDetailSheet))).pop();
+    await tester.pumpAndSettle();
+    expect(card(tester).dotCounts, {DateTime(2026, 4, 23): 1});
+
+    // Outside the loaded week: marked in the grid, an error below.
+    Finder cell(String day) => find.descendant(
+        of: find.byType(MonthGrid), matching: find.widgetWithText(DayCell, day));
+    expect(tester.widget<DayCell>(cell('28')).isFailed, isTrue);
+    expect(tester.widget<DayCell>(cell('22')).isFailed, isFalse);
+    expect(find.bySemanticsLabel(RegExp('$failed\\s+28')), findsOneWidget);
+    await tester.tap(cell('28'));
+    await tester.pumpAndSettle();
+    expect(find.text(failed), findsOneWidget);
+    expect(find.byType(DaySummary), findsNothing, reason: 'no «0 qeyd»');
+    expect(find.byType(CalendarEmptyState), findsNothing);
+
+    await tester.tap(cell('23'));
+    await tester.pumpAndSettle();
+    await tapIcon(tester, LucideIcons.chevronUp); // the week again
+    expect(find.text('Aysel'), findsOneWidget);
+    expect(find.text(stale), findsOneWidget);
+    expect(find.text(failed), findsNothing);
+
+    await tapIcon(tester, LucideIcons.chevronDown);
+    final container =
+        ProviderScope.containerOf(tester.element(find.byType(CalendarScreen)));
+    container.read(offlineProvider.notifier).state = true;
+    await tester.pump();
+    api.offline = false;
+    container.read(offlineProvider.notifier).state = false;
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
+    expect(find.text(stale), findsNothing);
+    expect(card(tester).dotCounts.keys, contains(DateTime(2026, 4, 28)));
+    expect(tester.widget<DayCell>(cell('28')).isFailed, isFalse);
+    await tester.tap(cell('28'));
+    await tester.pumpAndSettle();
+    expect(find.text('Nigar'), findsOneWidget);
+    semantics.dispose();
+  });
+
+  testWidgets('month → another week offline: its days come from the month',
+      (tester) async {
+    final api = AppointmentsApi([
+      appt(
+          id: 'n',
+          startsAt: '2026-04-28T10:00:00Z',
+          endsAt: '2026-04-28T11:00:00Z',
+          clientName: 'Nigar'),
+    ]);
+    await pump(tester, api);
+    await tapIcon(tester, LucideIcons.chevronDown);
+    api.offline = true;
+    await tester.tap(find.descendant(
+        of: find.byType(MonthGrid), matching: find.widgetWithText(DayCell, '28')));
+    await tester.pumpAndSettle();
+    await tapIcon(tester, LucideIcons.chevronUp);
+    expect(find.text('Nigar'), findsOneWidget);
+    expect(find.text(stale), findsOneWidget);
+    expect(find.text(failed), findsNothing);
+  });
+
+  testWidgets('Home with only some of its days cached shows the error, '
+      'not zeros', (tester) async {
+    cache.data[AppointmentsRepository.dayKey(DateTime(2026, 4, 22))] = '[]';
+    await pumpScreen(tester,
+        api: AppointmentsApi([])..offline = true,
+        overrides: [secureCacheProvider.overrideWithValue(cache)],
+        home: HomeScreen(clock: clock));
+    expect(find.byType(TodaySummaryCard), findsNothing);
+    expect(find.text(stale), findsNothing);
   });
 
   for (final loaded in [true, false]) {
