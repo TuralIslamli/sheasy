@@ -1691,6 +1691,45 @@ void resendTests() {
       await drain(tester);
     });
 
+    for (final dark in [false, true]) {
+      testWidgets('TECH-117 AC7: the inactive label is readable, dark: $dark',
+          (tester) async {
+        final t = dark ? AppTokens.dark : AppTokens.light;
+        final api = AccountApi();
+        api.answer = _on(_codePath, (_) async {
+          api.fake.headers['retry-after'] = '50';
+          return (429, err('OTP_RESEND_TOO_EARLY'));
+        });
+        Color? fill() => tester
+            .widget<Material>(find
+                .descendant(
+                    of: find.byType(FilledButton),
+                    matching: find.byType(Material))
+                .first)
+            .color;
+        void expectInactive(String text) {
+          final c = Theme.of(tester.element(find.text(text))).colorScheme;
+          expect(textColor(tester, find.text(text)), t.textOnAccentDisabled);
+          expect(fill()!.toARGB32(), c.onSurface.withValues(alpha: 0.12).toARGB32());
+        }
+
+        await pumpAccount(tester, api,
+            home: const DeleteAccountScreen(), dark: dark);
+        await tapText(tester, 'Kodu göndər');
+        expect(_countdown(50), findsOneWidget);
+        expectInactive('Kodu göndər');
+        api.answer = null;
+        await _wait(tester, 50);
+        await tapText(tester, 'Kodu göndər');
+        await enterCode(tester, '12345');
+        expectInactive(_deleteBtn);
+        await enterCode(tester, '123456');
+        expect(fill(), AppStatusFill.error);
+        expect(textColor(tester, find.text(_deleteBtn)), AppStatusFill.onFill);
+        await drain(tester);
+      });
+    }
+
     testWidgets('AC12: closed during the resend → no errors', (tester) async {
       final hold = Completer<void>();
       var n = 0;
