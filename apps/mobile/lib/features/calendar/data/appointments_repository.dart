@@ -46,8 +46,11 @@ class AppointmentsRepository {
       ];
 
   /// Appointments whose local date is in `[from, to]` (inclusive), sorted by
-  /// `startsAt` asc. `from`/`to` are local (Asia/Baku) calendar days.
-  Future<List<Appointment>> list(DateTime from, DateTime to) => _call(() async {
+  /// `startsAt` asc. `from`/`to` are local (Asia/Baku) calendar days. With a
+  /// [status] the days are not whole, so nothing goes to the cache (FB-13b).
+  Future<List<Appointment>> list(DateTime from, DateTime to,
+          {AppointmentStatus? status}) =>
+      _call(() async {
         final run = _cacheRun;
         final number = ++_lists;
         final r = await _dio.get<Map<String, dynamic>>(
@@ -55,12 +58,14 @@ class AppointmentsRepository {
           queryParameters: {
             'from': _ymd.format(from),
             'to': _ymd.format(to),
+            if (status != null) 'status': status.api,
           },
         );
         final items = (r.data!['items'] as List).cast<Map<String, dynamic>>();
         final list = [
           for (final j in items) Appointment.fromApi(api.Appointment.fromJson(j))
         ];
+        if (status != null) return list;
         final byDay = {
           for (final d in _days(from, to)) d: <Map<String, dynamic>>[]
         };
@@ -76,7 +81,8 @@ class AppointmentsRepository {
         return Appointment.fromApi(api.Appointment.fromJson(r.data!));
       });
 
-  /// [priceAmount]: the final price, only with `completed` (FB-13a).
+  /// [priceAmount]: the final price with `completed` (FB-13a), the one before
+  /// it with `scheduled` (undo, FB-13b).
   Future<Appointment> changeStatus(String id, AppointmentStatus status,
           {String? priceAmount}) =>
       _call(() async {
@@ -170,15 +176,15 @@ class AppointmentsRepository {
       }
       await box.putAll(entries);
       // Past days would pile up on the phone. What the current month's grid
-      // and Home (7 days back) show stays. Once a day: a past month opened
+      // shows and the last 7 days stay. Once a day: a past month opened
       // today can be reopened offline (M-2).
       final today = bakuToday();
       if (_cleanedOn == dayKey(today)) return;
       _cleanedOn = dayKey(today);
       final first = DateTime(today.year, today.month);
       final grid = DateTime(first.year, first.month, 2 - first.weekday);
-      final home = DateTime(today.year, today.month, today.day - 7);
-      final oldest = dayKey(grid.isBefore(home) ? grid : home);
+      final week = DateTime(today.year, today.month, today.day - 7);
+      final oldest = dayKey(grid.isBefore(week) ? grid : week);
       await box.deleteAll([
         for (final String k in box.keys)
           if (!entries.containsKey(k) && k.compareTo(oldest) < 0) k

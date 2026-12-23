@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart' as c;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
@@ -7,6 +8,7 @@ import 'package:sheasy/core/time/baku_time.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/theme/colors.dart';
+import 'package:sheasy/core/navigation/main_tab.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/state_message.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
@@ -14,9 +16,12 @@ import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_card.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
+import 'package:sheasy/features/home/domain/unclosed_actions.dart';
+import 'package:sheasy/features/home/presentation/unclosed_screen.dart';
 import 'package:sheasy/features/home/presentation/widgets/home_header.dart';
 import 'package:sheasy/features/home/presentation/widgets/share_booking_banner.dart';
 import 'package:sheasy/features/home/presentation/widgets/today_summary_card.dart';
+import 'package:sheasy/features/home/presentation/widgets/unclosed_block.dart';
 import 'package:sheasy/features/online_booking/presentation/online_booking_screen.dart';
 import 'package:sheasy/features/services/domain/service_format.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
@@ -36,17 +41,20 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   Timer? _midnight;
   bool _bannerDismissed = false;
 
-  /// Today plus the [unclosedDays] before it, in one request: the past days
-  /// feed «Bağlanmamış qeydlər».
-  DateRange get _range => DateRange(
-      DateTime(_today.year, _today.month, _today.day - unclosedDays), _today);
+  DateRange get _range => DateRange(_today, _today);
+
+  /// «Bağlanmamış qeydlər», also shown by «Hamısı».
+  late final ValueNotifier<DateRange> _unclosed;
+
+  DateTime get _now => widget.clock ?? c.clock.now();
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     // «Today» and the greeting follow Asia/Baku, not the device zone.
-    _today = bakuToday(widget.clock);
+    _today = bakuToday(_now);
+    _unclosed = ValueNotifier(unclosedRange(_today));
     _scheduleMidnight();
   }
 
@@ -59,25 +67,25 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   void _scheduleMidnight() {
     _midnight?.cancel();
-    _midnight = Timer(untilBakuMidnight(widget.clock), _syncToday);
+    _midnight = Timer(untilBakuMidnight(_now), _syncToday);
   }
 
   /// Recomputes «today» (the app can sit in the background for days).
   /// Returns true if the day changed; the new range then loads by itself.
   bool _syncToday() {
     _scheduleMidnight();
-    final today = bakuToday(widget.clock);
+    final today = bakuToday(_now);
     if (today == _today || !mounted) return false;
     setState(() => _today = today);
+    _unclosed.value = unclosedRange(today);
     return true;
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      if (!_syncToday()) {
-        ref.read(appointmentsProvider(_range).notifier).refresh();
-      }
+      ref.read(unclosedActionsProvider.notifier).clearFailures();
+      if (!_syncToday()) _refresh();
       _refreshOnlineBookingCount();
     }
   }
@@ -90,24 +98,85 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     }
   }
 
+  Future<void> _refresh() => Future.wait([
+        for (final range in [_range, _unclosed.value])
+          ref.read(appointmentsProvider(range).notifier).refresh()
+      ]);
+
+  /// Up to three rows of the block and «Hamısı» report here (FB-13b rule 19).
+  void _onOutcome(UnclosedOutcome? o) {
+    // Signed out meanwhile: the name must not show on Sign-in.
+    if (o == null || ModalRoute.of(context)?.isActive == false) return;
+    final l = AppLocalizations.of(context);
+    final messenger = ScaffoldMessenger.of(context);
+    final name = o.appointment.clientName ?? l.client_deleted;
+    final closed = o.closed;
+    // Only the last one can be undone.
+    messenger.removeCurrentSnackBar();
+    if (closed?.status == AppointmentStatus.cancelled) return;
+    messenger.showSnackBar(SnackBar(
+      content: Text(switch (closed) {
+        null => o.error!.isOffline
+            ? l.err_network
+            : apiErrorText(l, o.error!.messageKey),
+        (status: AppointmentStatus.noShow, price: _) =>
+          l.home_unclosed_no_show(name),
+        (status: _, :final price) =>
+          l.home_unclosed_completed(name, formatMoney(price!)),
+      }),
+      duration: closed == null
+          ? const Duration(seconds: 4)
+          : const Duration(seconds: 5),
+      // Flutter measures «Geri al» without the text size of the phone.
+      actionOverflowThreshold:
+          MediaQuery.textScalerOf(context).scale(14) > 14 * 1.3 ? 0 : null,
+      // With a screen reader five seconds are too few to reach «Geri al».
+      persist: closed != null && MediaQuery.accessibleNavigationOf(context),
+      action: closed == null
+          ? null
+          : SnackBarAction(
+              label: l.undo,
+              onPressed: () {
+                if (!mounted) return;
+                ref
+                    .read(unclosedActionsProvider.notifier)
+                    .undo(_unclosed.value, o);
+              }),
+    ));
+  }
+
   bool _retrying = false;
 
   Future<void> _retry() async {
     if (_retrying) return;
     setState(() => _retrying = true);
-    await ref.read(appointmentsProvider(_range).notifier).refresh();
+    await _refresh();
     if (mounted) setState(() => _retrying = false);
   }
 
   @override
   Widget build(BuildContext context) {
-    final now = toBaku(widget.clock ?? DateTime.now());
+    final now = toBaku(_now);
     final async = ref.watch(appointmentsProvider(_range));
-    ref.listen(appointmentsTickProvider, (_, __) =>
-        ref.read(appointmentsProvider(_range).notifier).refreshQuietly());
+    final unclosedList = appointmentsProvider(_unclosed.value);
+    ref.listen(unclosedActionsProvider.select((s) => s.outcome),
+        (_, o) => _onOutcome(o));
+    ref.listen(appointmentsTickProvider, (_, __) {
+      ref.read(appointmentsProvider(_range).notifier).refreshQuietly();
+      ref.read(unclosedList.notifier).refreshQuietly();
+    });
+    // Back on Home: the errors of the rows are gone, the list is read again.
+    ref.listen(mainTabIndexProvider, (was, tab) {
+      if (tab == 0) {
+        ref.read(unclosedList.notifier).refreshQuietly();
+      } else {
+        ref.read(unclosedActionsProvider.notifier).clearFailures();
+      }
+    });
     onBackOnline(ref, () {
       final p = appointmentsProvider(_range);
       if (ref.read(p).hasError) ref.invalidate(p);
+      ref.read(unclosedList.notifier).refreshQuietly();
     });
     // D-54: the share banner hides once the first online booking arrives.
     final me = ref.watch(currentMeProvider);
@@ -124,7 +193,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       child: RefreshIndicator(
         onRefresh: () {
           _refreshOnlineBookingCount();
-          return ref.read(appointmentsProvider(_range).notifier).refresh();
+          return _refresh();
         },
         child: ListView(
           // 40 above the bottom bar (TECH-121).
@@ -154,6 +223,12 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   ],
                   _Content(
                     async: async,
+                    unclosed: ref.watch(unclosedList),
+                    unclosedRange: _unclosed.value,
+                    onAll: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                            builder: (_) => UnclosedScreen(
+                                range: _unclosed, now: () => _now))),
                     today: _today,
                     now: now,
                     range: _range,
@@ -170,11 +245,11 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   }
 }
 
-/// Days before today searched for past appointments still «Gözlənilir».
-const unclosedDays = 7;
-
 class _Content extends StatelessWidget {
   final AsyncValue<List<Appointment>> async;
+  final AsyncValue<List<Appointment>> unclosed;
+  final DateRange unclosedRange;
+  final Future<void> Function() onAll;
   final DateTime today;
   final DateTime now;
   final DateRange range;
@@ -183,6 +258,9 @@ class _Content extends StatelessWidget {
 
   const _Content({
     required this.async,
+    required this.unclosed,
+    required this.unclosedRange,
+    required this.onAll,
     required this.today,
     required this.now,
     required this.range,
@@ -193,8 +271,7 @@ class _Content extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final e = async.error;
-    final errorText = e is ApiError
+    String errorText(Object? e) => e is ApiError
         ? apiErrorText(l10n, e.messageKey)
         : l10n.cal_error_title;
     final all = async.valueOrNull;
@@ -205,7 +282,7 @@ class _Content extends StatelessWidget {
       }
       return StateMessage(
         icon: LucideIcons.cloudOff,
-        title: errorText,
+        title: errorText(async.error),
         error: true,
         action: SecondaryButton(
             label: l10n.cal_retry,
@@ -213,13 +290,25 @@ class _Content extends StatelessWidget {
             onPressed: onRetry),
       );
     }
+    final open = unclosedOf(unclosed.valueOrNull ?? const [], now);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (async.hasError) ...[
+        if (async.hasError || unclosed.hasError && unclosed.hasValue) ...[
           // The global strip already says why; this says what it means.
           StaleNotice(onRetry: retrying ? null : onRetry),
           const SizedBox(height: AppSpace.s4),
+        ],
+        // Silence would look like «nothing is unclosed».
+        if (unclosed.hasError && !unclosed.hasValue) ...[
+          StaleNotice(
+              text: errorText(unclosed.error),
+              onRetry: retrying ? null : onRetry),
+          const SizedBox(height: AppSpace.s6),
+        ] else if (open.isNotEmpty) ...[
+          UnclosedBlock(
+              items: open, range: unclosedRange, now: now, onAll: onAll),
+          const SizedBox(height: AppSpace.s6),
         ],
         _Loaded(all: all, today: today, now: now, range: range),
       ],
@@ -257,13 +346,6 @@ class _Loaded extends StatelessWidget {
         .toList()
       ..sort((a, b) => a.startsAt.compareTo(b.startsAt));
 
-    // «Bağlanmamış qeydlər»: ended but still scheduled, newest first.
-    final unclosed = all
-        .where((a) =>
-            a.status == AppointmentStatus.scheduled && !a.endsAt.isAfter(now))
-        .toList()
-      ..sort((a, b) => b.startsAt.compareTo(a.startsAt));
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -278,7 +360,6 @@ class _Loaded extends StatelessWidget {
         const SizedBox(height: 12),
         TodaySummaryCard(count: nonCancelled.length, sumLabel: sumLabel),
         const SizedBox(height: 24),
-        if (unclosed.isNotEmpty) _UnclosedBlock(items: unclosed, range: range),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Text(
@@ -307,118 +388,6 @@ class _Loaded extends StatelessWidget {
             ),
             if (a != pending.last) const SizedBox(height: 12),
           ],
-      ],
-    );
-  }
-}
-
-/// «Bağlanmamış qeydlər». A close moves the list up, so a quick second tap
-/// would close the next appointment (Idrak): after a tap the whole block
-/// ignores taps until the request is done and a short pause has passed.
-class _UnclosedBlock extends ConsumerStatefulWidget {
-  final List<Appointment> items;
-  final DateRange range;
-  const _UnclosedBlock({required this.items, required this.range});
-
-  @override
-  ConsumerState<_UnclosedBlock> createState() => _UnclosedBlockState();
-}
-
-class _UnclosedBlockState extends ConsumerState<_UnclosedBlock> {
-  bool _locked = false;
-  Timer? _unlock;
-
-  @override
-  void dispose() {
-    _unlock?.cancel();
-    super.dispose();
-  }
-
-  Future<void> _complete(Appointment a) async {
-    if (_locked) return;
-    final messenger = ScaffoldMessenger.of(context);
-    final l10n = AppLocalizations.of(context);
-    setState(() => _locked = true);
-    final e = await ref
-        .read(appointmentsProvider(widget.range).notifier)
-        .changeStatus(a.id, AppointmentStatus.completed);
-    if (e != null) {
-      messenger.showSnackBar(
-          SnackBar(content: Text(apiErrorText(l10n, e.messageKey))));
-    }
-    // > 300 ms (a double tap) and < 1 s (a deliberate next tap).
-    if (mounted) {
-      _unlock = Timer(const Duration(milliseconds: 500),
-          () => setState(() => _locked = false));
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return IgnorePointer(
-      ignoring: _locked,
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Text(
-            AppLocalizations.of(context).home_unclosed_title,
-            style: AppTextStyles.sectionLabel()
-                .copyWith(color: context.textSecondary),
-          ),
-        ),
-        const SizedBox(height: 12),
-        for (final a in widget.items) ...[
-          _UnclosedItem(
-            key: ValueKey(a.id),
-            appointment: a,
-            range: widget.range,
-            onComplete: _locked ? null : () => _complete(a),
-          ),
-          const SizedBox(height: 12),
-        ],
-        const SizedBox(height: 12),
-      ]),
-    );
-  }
-}
-
-/// A past appointment still «Gözlənilir»: one tap closes it as completed;
-/// the card opens the detail sheet for «Gəlmədi» / «Ləğv et».
-class _UnclosedItem extends StatelessWidget {
-  final Appointment appointment;
-  final DateRange range;
-  final VoidCallback? onComplete;
-  const _UnclosedItem({
-    super.key,
-    required this.appointment,
-    required this.range,
-    required this.onComplete,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final a = appointment;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        AppointmentCard(
-          appointment: a,
-          onTap: () =>
-              showAppointmentDetail(context, appointment: a, range: range),
-        ),
-        const SizedBox(height: AppSpace.s2),
-        FilledButton.icon(
-          style: FilledButton.styleFrom(
-            minimumSize: const Size.fromHeight(AppSize.touchTargetMin),
-            backgroundColor: AppColors.statusFillSuccess,
-            foregroundColor: AppColors.white,
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppRadius.md)),
-          ),
-          onPressed: onComplete,
-          icon: const Icon(LucideIcons.check, size: AppSize.iconMd),
-          label: Text(AppLocalizations.of(context).appt_complete),
-        ),
       ],
     );
   }

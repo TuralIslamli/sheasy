@@ -304,10 +304,12 @@ class MockAdapter implements HttpClientAdapter {
     'GET /v1/appointments': (o) {
       final from = o.uri.queryParameters['from'];
       final to = o.uri.queryParameters['to'];
+      final status = o.uri.queryParameters['status'];
       final items = _appointments.where((a) {
         final d = (a['startsAt'] as String).substring(0, 10);
         return (from == null || d.compareTo(from) >= 0) &&
-            (to == null || d.compareTo(to) <= 0);
+            (to == null || d.compareTo(to) <= 0) &&
+            (status == null || a['status'] == status);
       }).toList()
         ..sort((a, b) =>
             (a['startsAt'] as String).compareTo(b['startsAt'] as String));
@@ -493,7 +495,7 @@ class MockAdapter implements HttpClientAdapter {
       final price = (o.data as Map)['priceAmount'];
       // Checked before the transition, as the server does.
       if (price != null) {
-        final problem = next == 'completed'
+        final problem = next == 'completed' || next == 'scheduled'
             ? _priceProblem(price)
             : _priceError('format');
         if (problem != null) return (400, problem, null);
