@@ -137,7 +137,7 @@ class SchemaMigrationTest extends IntegrationTest {
                 .containsEntry("businesses_slug_fk", "a").containsEntry("working_days_business_fk", "c")
                 .containsEntry("working_breaks_day_fk", "c").containsEntry("days_off_business_fk", "c")
                 .containsEntry("services_business_fk", "c").containsEntry("clients_business_fk", "c")
-                .containsEntry("appointments_business_fk", "c").containsEntry("appointments_client_fk", "c")
+                .containsEntry("appointments_business_fk", "c").containsEntry("appointments_client_fk", "n")
                 .containsEntry("appointments_service_fk", "n").containsEntry("online_bookings_appointment_fk", "c")
                 .containsEntry("online_bookings_business_fk", "c").containsEntry("devices_user_fk", "c")
                 .containsEntry("business_entitlements_business_fk", "c").containsEntry("domain_events_business_fk", "c")
@@ -392,6 +392,21 @@ class SchemaMigrationTest extends IntegrationTest {
 
             assertThat(jdbc.queryForObject("SELECT service_id IS NULL AND business_id = ? FROM appointments WHERE id = ?", Boolean.class,
                     f.business(), appointment)).isTrue();
+            status.setRollbackOnly();
+        });
+    }
+
+    /** CLIENT-02 S21: even a direct delete keeps the appointments, and only {@code client_id} becomes NULL. */
+    @Test
+    void deletingAClientClearsOnlyTheClientIdOfItsAppointments() {
+        tx.executeWithoutResult(status -> {
+            Fixture f = fixture();
+            jdbc.update(f.bind(APPOINTMENT + "'2026-12-01T10:00:00Z', '2026-12-01T10:30:00Z', 'manual')"));
+
+            jdbc.update("DELETE FROM clients WHERE id = ?", f.client());
+
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM appointments WHERE business_id = ? AND client_id IS NULL", Integer.class,
+                    f.business())).isEqualTo(1);
             status.setRollbackOnly();
         });
     }

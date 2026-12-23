@@ -105,6 +105,30 @@ class ClientRepository {
                 Timestamp.from(now), id, businessId) == 1;
     }
 
+    /** The row lock of a client that is about to be deleted: a parallel PATCH waits and then finds no client. */
+    void lock(UUID businessId, UUID id) {
+        jdbc.queryForList("SELECT id FROM clients WHERE business_id = ? AND id = ? FOR UPDATE", UUID.class, businessId, id);
+    }
+
+    /**
+     * CLIENT-02 rules 1–5: deletes the client and clears its data in its appointments and in the online bookings made with
+     * its phone, also those moved to another client.
+     *
+     * @param phoneHash {@code null} when the client has no phone: matches no booking
+     */
+    void delete(UUID businessId, UUID id, String phoneHash, Instant now) {
+        Timestamp timestamp = Timestamp.from(now);
+        jdbc.update("UPDATE appointments SET booked_name = NULL, updated_at = ? WHERE business_id = ? AND booked_name IS NOT NULL "
+                        + "AND id IN (SELECT appointment_id FROM online_bookings WHERE business_id = ? AND client_phone_hash = ?)",
+                timestamp, businessId, businessId, phoneHash);
+        jdbc.update("UPDATE online_bookings SET client_phone_hash = NULL WHERE business_id = ? AND (client_phone_hash = ? "
+                        + "OR appointment_id IN (SELECT id FROM appointments WHERE business_id = ? AND client_id = ?))",
+                businessId, phoneHash, businessId, id);
+        jdbc.update("UPDATE appointments SET client_id = NULL, booked_name = NULL, notes = NULL, updated_at = ? "
+                + "WHERE business_id = ? AND client_id = ?", timestamp, businessId, id);
+        jdbc.update("DELETE FROM clients WHERE business_id = ? AND id = ?", businessId, id);
+    }
+
     Optional<UUID> findIdByPhone(UUID businessId, String phoneNumber) {
         return jdbc.queryForList("SELECT id FROM clients WHERE business_id = ? AND phone_number = ?", UUID.class,
                 businessId, phoneNumber).stream().findFirst();

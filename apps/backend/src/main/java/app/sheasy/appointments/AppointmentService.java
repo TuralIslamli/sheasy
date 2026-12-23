@@ -274,7 +274,7 @@ public class AppointmentService {
 
     /** TECH-56 rule 5: without phones, the same name is a resent edit (the response was lost), not a second client. */
     private static boolean isRepeatedClient(AppointmentView current, AppointmentChanges changes) {
-        return changes.clientPhone() == null && current.clientPhone() == null
+        return current.clientId() != null && changes.clientPhone() == null && current.clientPhone() == null
                 && PersonName.normalize(current.clientName()).equals(changes.clientName());
     }
 
