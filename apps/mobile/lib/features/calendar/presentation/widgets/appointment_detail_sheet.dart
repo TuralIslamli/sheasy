@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
@@ -68,8 +69,9 @@ class _AppointmentDetailSheetState
   bool _busy = false;
   bool _showCancelHint = false;
 
-  /// The last action failed; shown in the sheet, a SnackBar is drawn under it.
-  bool _failed = false;
+  /// Why the last action failed; shown in the sheet, a SnackBar is drawn
+  /// under it.
+  String? _error;
 
   Appointment? _current(List<Appointment>? list) {
     if (list == null) return widget.appointment;
@@ -84,27 +86,29 @@ class _AppointmentDetailSheetState
     if (_busy) return false;
     setState(() {
       _busy = true;
-      _failed = false;
+      _error = null;
     });
     final l10n = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
-    final ok = await ref
+    final e = await ref
         .read(appointmentsProvider(widget.range).notifier)
         .changeStatus(widget.appointment.id, status);
-    if (mounted) _settle(ok, l10n, messenger);
-    return ok;
+    if (mounted) _settle(e, l10n, messenger);
+    return e == null;
   }
 
-  void _settle(bool ok, AppLocalizations l10n, ScaffoldMessengerState messenger) {
+  void _settle(
+      ApiError? e, AppLocalizations l10n, ScaffoldMessengerState messenger) {
+    final text = e == null ? null : apiErrorText(l10n, e.messageKey);
     setState(() {
       _busy = false;
-      _failed = !ok;
+      _error = text;
     });
     // The reload dropped the appointment: the sheet closes, so the page shows it.
-    if (!ok &&
+    if (text != null &&
         _current(ref.read(appointmentsProvider(widget.range)).valueOrNull) ==
             null) {
-      messenger.showSnackBar(SnackBar(content: Text(l10n.error_generic)));
+      messenger.showSnackBar(SnackBar(content: Text(text)));
     }
   }
 
@@ -116,22 +120,26 @@ class _AppointmentDetailSheetState
   Future<void> _openPrice(Appointment a, {required bool complete}) async {
     if (_busy || _pricing) return;
     _pricing = true;
-    setState(() => _failed = false);
+    setState(() => _error = null);
     final l10n = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
     final conflict = await showPriceSheet(context,
         appointment: a, range: widget.range, complete: complete);
     _pricing = false;
-    if (!mounted || conflict != true) return;
+    if (!mounted) return;
+    // A card whose appointment left the range under the price sheet closes
+    // (the route change rebuilds it too; this does not depend on that).
+    setState(() {});
+    if (conflict == null) return;
     setState(() => _busy = true);
-    // Changed on another device: reload, then the common error.
+    // Changed on another device: reload, then say why.
     invalidateAppointmentData(ref.invalidate);
     try {
       await ref.read(appointmentsProvider(widget.range).future);
     } catch (_) {
       // The error below is shown anyway.
     }
-    if (mounted) _settle(false, l10n, messenger);
+    if (mounted) _settle(conflict, l10n, messenger);
   }
 
   Future<void> _confirmCancel(Appointment a) async {
@@ -158,11 +166,14 @@ class _AppointmentDetailSheetState
 
     final list = ref.watch(appointmentsProvider(widget.range)).valueOrNull;
     final a = _current(list);
-    // If the appointment vanished (e.g. reload after a conflict), close.
+    // If the appointment vanished (e.g. reload after a conflict), close. Not
+    // while a form is on top: maybePop would close that one instead.
     if (a == null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) Navigator.of(context).maybePop();
-      });
+      if (ModalRoute.isCurrentOf(context) != false) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) Navigator.of(context).maybePop();
+        });
+      }
       return const SizedBox.shrink();
     }
 
@@ -197,7 +208,9 @@ class _AppointmentDetailSheetState
                   appointment: a,
                   layout: ContactActionsLayout.row,
                   onResult: (ok) {
-                    if (mounted) setState(() => _failed = !ok);
+                    if (mounted) {
+                      setState(() => _error = ok ? null : l10n.error_generic);
+                    }
                   },
                 ),
               ],
@@ -252,7 +265,7 @@ class _AppointmentDetailSheetState
         ),
         ),
         // Outside the scroll view: visible at any scroll position.
-        if (_failed) FieldError(l10n.error_generic),
+        if (_error != null) FieldError(_error!),
         ]),
       ),
     );

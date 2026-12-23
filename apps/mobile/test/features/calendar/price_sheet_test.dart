@@ -167,6 +167,64 @@ void main() {
     expect(find.text('25'), findsOneWidget);
   });
 
+  testWidgets('a lost answer: the list is asked again, the typed price stays',
+      (tester) async {
+    final api = await open(tester);
+    await type(tester, '25');
+    // The server completed it; the answer never arrived.
+    api.items.single['status'] = 'completed';
+    api.writeOffline = true;
+    final lists = api.getCount;
+    await submit(tester);
+    expect(api.getCount, greaterThan(lists));
+    expect(find.byType(PriceSheet), findsOneWidget);
+    expect(find.text('25'), findsOneWidget);
+    expect(
+        find.descendant(
+            of: find.byType(AppointmentDetailSheet),
+            matching: find.text('Gəlmədi')),
+        findsOneWidget);
+    expect(
+        find.descendant(
+            of: find.byType(AppointmentDetailSheet),
+            matching: find.byIcon(LucideIcons.pencil)),
+        findsOneWidget); // the price row of a completed appointment
+  });
+
+  testWidgets('gone from the range under the price sheet: no empty card is left',
+      (tester) async {
+    final api = await open(tester);
+    api.items.clear();
+    ProviderScope.containerOf(tester.element(find.byType(PriceSheet)))
+        .invalidate(appointmentsProvider(range));
+    // The request runs on zero-length timers: pumpAndSettle alone returns first.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
+    // The card waits under the price sheet instead of closing it.
+    expect(find.byType(PriceSheet), findsOneWidget);
+    await tester.tap(find.byTooltip('Bağla'));
+    await tester.pumpAndSettle();
+    expect(find.byType(PriceSheet), findsNothing);
+    expect(find.byType(AppointmentDetailSheet), findsNothing);
+  });
+
+  testWidgets('system Back with a changed price asks first', (tester) async {
+    await open(tester);
+    await type(tester, '30');
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('Dəyişikliklər saxlanılmasın?'), findsOneWidget);
+    expect(find.byType(PriceSheet), findsOneWidget);
+  });
+
+  testWidgets('the price row is at least 44 high', (tester) async {
+    await open(tester, complete: false, sheet: false);
+    final row = find.ancestor(
+        of: find.byIcon(LucideIcons.pencil), matching: find.byType(InkWell));
+    expect(tester.getSize(row).height, greaterThanOrEqualTo(44));
+  });
+
   testWidgets('400 on priceAmount: the range error at the field',
       (tester) async {
     final api = await open(tester);
@@ -188,7 +246,7 @@ void main() {
     expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsNothing);
   });
 
-  testWidgets('409: the sheet closes, the list reloads, the common error',
+  testWidgets('409: the sheet closes, the list reloads, the status text',
       (tester) async {
     final api = await open(tester);
     api.statusError = true;
@@ -196,8 +254,36 @@ void main() {
     await submit(tester);
     expect(find.byType(PriceSheet), findsNothing);
     expect(api.getCount, greaterThan(lists));
-    expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsOneWidget);
+    expect(find.text('Qeydin statusu artıq dəyişib. Yeni statusa baxın'), findsOneWidget);
   });
+
+  for (final (name, complete, code, from, text) in [
+    ('A-17', true, 'INVALID_STATUS_TRANSITION', 'scheduled',
+        'Qeydin vaxtı hələ çatmayıb'),
+    ('A-18', false, 'APPOINTMENT_NOT_EDITABLE', null,
+        'Qeydin statusu dəyişib. Onu redaktə etmək olmaz'),
+  ]) {
+    testWidgets('TECH-73 $name: 409 $code → its text in the card',
+        (tester) async {
+      final api = await open(tester, complete: complete);
+      if (!complete) await type(tester, '30');
+      api.fake.write = Completer()
+        ..complete((
+          409,
+          {
+            ...err(code),
+            if (from != null) 'details': {'from': from, 'to': 'completed'},
+          }
+        ));
+      final lists = api.getCount;
+      await submit(tester);
+      expect(patches(api), hasLength(complete ? 0 : 1));
+      expect(find.byType(PriceSheet), findsNothing);
+      expect(api.getCount, greaterThan(lists));
+      expect(find.text(text), findsOneWidget);
+      expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsNothing);
+    });
+  }
 
   testWidgets('completed: «Saxla» waits for a change, one PATCH of the price',
       (tester) async {
@@ -324,7 +410,7 @@ void main() {
         (tester) async {
       tester.platformDispatcher.textScaleFactorTestValue = 2;
       addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
-      await open(tester,
+      final api = await open(tester,
           complete: complete, sheet: false, size: const Size(320, 568));
       expect(tester.takeException(), isNull); // the card with the price row
       final action = find.text(complete ? 'Tamamlandı' : 'Qiymət');
@@ -335,6 +421,23 @@ void main() {
       tester.view.viewInsets = const FakeViewPadding(bottom: 260);
       await tester.pumpAndSettle();
       await type(tester, '10000');
+      expect(tester.takeException(), isNull);
+      // No network with the keyboard up: the field lets go of it first.
+      final held = api.fake.write = Completer();
+      api.writeOffline = true;
+      await tester.tap(find.byType(PrimaryButton));
+      await tester.pump();
+      expect(
+          tester
+              .widget<EditableText>(find.byType(EditableText))
+              .focusNode
+              .hasFocus,
+          isFalse);
+      tester.view.viewInsets = FakeViewPadding.zero;
+      await tester.pump(const Duration(seconds: 1));
+      held.complete(null);
+      await tester.pumpAndSettle();
+      expect(find.text('İnternet bağlantısı yoxdur'), findsOneWidget);
       expect(tester.takeException(), isNull);
       for (final f in [find.byType(PrimaryButton), find.byType(IconButton)]) {
         expect(tester.getSize(f).height, greaterThanOrEqualTo(44));

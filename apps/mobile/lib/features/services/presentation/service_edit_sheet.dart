@@ -1,11 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/code_point_length_formatter.dart';
 import 'package:sheasy/core/widgets/confirm_dialog.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/core/widgets/unsaved_dialog.dart';
@@ -197,11 +197,11 @@ class _ServiceEditSheetState extends ConsumerState<ServiceEditSheet> {
                     readOnly: _busy,
                     textCapitalization: TextCapitalization.sentences,
                     // UI-23 rule 1: name 1–60, as the API.
-                    inputFormatters: [LengthLimitingTextInputFormatter(60)],
+                    inputFormatters: const [CodePointLengthFormatter(60)],
                     error: _nameTaken
                         ? l.err_service_exists
                         : _fieldErrors.containsKey('name')
-                            ? l.err_name_chars
+                            ? l.err_service_name
                             : _nameMissing
                                 ? l.err_service_name_required
                                 : null,

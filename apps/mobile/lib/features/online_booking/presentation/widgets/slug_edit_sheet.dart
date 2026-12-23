@@ -129,6 +129,10 @@ class _SlugEditSheetState extends ConsumerState<_SlugEditSheet> {
                     controller: _ctrl,
                     label: 'sheasy.az/',
                     hint: 'your-slug',
+                    // At the limit the status line below says the same in red.
+                    help: slugState.status == SlugCheckStatus.limitReached
+                        ? null
+                        : l10n.err_slug_limit,
                     onChanged: (v) {
                       // spec rule 2: lowercase, strip disallowed chars
                       final clean = v.toLowerCase().replaceAll(

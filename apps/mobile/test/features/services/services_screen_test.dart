@@ -401,6 +401,44 @@ void main() {
     await drain(tester);
   });
 
+  testWidgets('TECH-73 B-1: 13 family emoji → 12 whole ones are saved',
+      (tester) async {
+    final api = ServicesApi([]);
+    await pumpServices(tester, api);
+    await tapText(tester, 'İlk xidməti əlavə edin');
+    await fill(tester, name: '👩‍👩‍👧' * 13, price: '30');
+    await tapText(tester, 'Saxla');
+    expect((api.bodies('POST').single! as Map)['name'], '👩‍👩‍👧' * 12);
+    await drain(tester);
+  });
+
+  testWidgets('TECH-73 B-3: the server refuses the name → err_service_name',
+      (tester) async {
+    final api = ServicesApi([]);
+    await pumpServices(tester, api);
+    await tapText(tester, 'İlk xidməti əlavə edin');
+    await fill(tester, name: 'Masaj', price: '30');
+    api.fake.write = Completer()
+      ..complete((
+        400,
+        {
+          ...err('VALIDATION_ERROR'),
+          'details': {
+            'fields': [
+              {'field': 'name', 'code': 'too_long'}
+            ]
+          }
+        }
+      ));
+    await tapText(tester, 'Saxla');
+    expect(
+        find.text('Ad 1–60 simvoldan ibarət olmalıdır. '
+            'Bir emoji bir neçə simvol sayıla bilər'),
+        findsOneWidget);
+    expect(find.textContaining('görünməyən simvol'), findsNothing);
+    await drain(tester);
+  });
+
   testWidgets('audit №15: name without a price → «Qiymət daxil edin» says why '
       '«Saxla» is off', (tester) async {
     await pumpServices(tester, ServicesApi([]));

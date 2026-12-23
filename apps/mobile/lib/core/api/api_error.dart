@@ -17,7 +17,9 @@ class ApiError implements Exception {
   bool get isOffline => code == network;
   String get messageKey => _rangeTooLarge
       ? 'err_range_too_large'
-      : apiErrorMessageKey(code);
+      : _notStarted
+          ? 'err_appt_not_started'
+          : apiErrorMessageKey(code);
 
   /// `details.fields` of a `VALIDATION_ERROR` as {field: code}, so a form can
   /// show the error at the field the server named. Empty for other errors.
@@ -30,6 +32,11 @@ class ApiError implements Exception {
           if (f is Map && f['field'] is String) '${f['field']}': '${f['code']}'
     };
   }
+
+  /// The server always allows cancelling a scheduled appointment and refuses
+  /// completed / no-show only before its start.
+  bool get _notStarted =>
+      code == 'INVALID_STATUS_TRANSITION' && details?['from'] == 'scheduled';
 
   /// `GET /v1/appointments` over its row cap: only `details.fields` says so.
   bool get _rangeTooLarge {
@@ -97,6 +104,8 @@ const apiErrorMessageKeys = <String, String>{
   'CLIENT_PHONE_EXISTS': 'err_client_phone_exists',
   'APPOINTMENT_OVERLAP': 'appt_overlap_confirm',
   'APPOINTMENT_LIMIT': 'err_appointment_limit',
+  'APPOINTMENT_NOT_EDITABLE': 'err_appt_not_editable',
+  'INVALID_STATUS_TRANSITION': 'err_appt_status_changed',
 };
 
 String apiErrorMessageKey(String code) =>
@@ -131,5 +140,8 @@ String apiErrorText(AppLocalizations l, String key) => switch (key) {
       'appt_overlap_confirm' => l.appt_overlap_confirm,
       'err_appointment_limit' => l.err_appointment_limit,
       'err_range_too_large' => l.err_range_too_large,
+      'err_appt_not_editable' => l.err_appt_not_editable,
+      'err_appt_status_changed' => l.err_appt_status_changed,
+      'err_appt_not_started' => l.err_appt_not_started,
       _ => l.error_generic,
     };

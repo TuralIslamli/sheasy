@@ -317,10 +317,13 @@ class _UnclosedBlockState extends ConsumerState<_UnclosedBlock> {
     final messenger = ScaffoldMessenger.of(context);
     final l10n = AppLocalizations.of(context);
     setState(() => _locked = true);
-    final ok = await ref
+    final e = await ref
         .read(appointmentsProvider(widget.range).notifier)
         .changeStatus(a.id, AppointmentStatus.completed);
-    if (!ok) messenger.showSnackBar(SnackBar(content: Text(l10n.error_generic)));
+    if (e != null) {
+      messenger.showSnackBar(
+          SnackBar(content: Text(apiErrorText(l10n, e.messageKey))));
+    }
     // > 300 ms (a double tap) and < 1 s (a deliberate next tap).
     if (mounted) {
       _unlock = Timer(const Duration(milliseconds: 500),
