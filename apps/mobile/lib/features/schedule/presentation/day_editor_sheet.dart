@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/sheet_constraints.dart';
 import 'package:sheasy/core/widgets/unsaved_dialog.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.dart';
 import 'package:sheasy/features/schedule/domain/days_off_models.dart';
@@ -29,6 +30,7 @@ Future<DayState?> showDayEditorSheet(
       barrierLabel: AppLocalizations.of(context).close,
       isScrollControlled: true,
       useSafeArea: true,
+      constraints: sheetConstraints(context),
       backgroundColor: context.tokens.bgSurface,
       // A drag closes a sheet past PopScope; ✕, the barrier and Back ask first.
       enableDrag: false,

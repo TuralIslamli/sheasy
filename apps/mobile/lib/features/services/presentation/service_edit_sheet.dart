@@ -14,6 +14,7 @@ import 'package:sheasy/features/services/domain/service_format.dart';
 import 'package:sheasy/features/services/domain/services_providers.dart';
 import 'package:sheasy/features/services/presentation/widgets/duration_picker.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
+import 'package:sheasy/core/widgets/sheet_constraints.dart';
 import 'package:sheasy/features/services/presentation/widgets/money_field.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
@@ -26,6 +27,7 @@ Future<void> showServiceEditSheet(BuildContext context, {Service? service}) =>
       barrierLabel: AppLocalizations.of(context).close,
       isScrollControlled: true,
       useSafeArea: true,
+      constraints: sheetConstraints(context),
       backgroundColor: context.tokens.bgSurface,
       // A drag closes a sheet past PopScope; ✕, the barrier and Back ask first.
       enableDrag: false,
