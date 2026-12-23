@@ -121,6 +121,33 @@ void main() {
     expect(find.byType(PriceSheet), findsNothing);
   });
 
+  // QA batch 7, defect D1: the button names an amount the server is never told.
+  testWidgets('D1: lost answer, the first price typed back: the button and the server agree',
+      (tester) async {
+    final api = await open(tester);
+    await type(tester, '25');
+    // The server saved 25, the answer is lost.
+    api.items.single
+      ..['status'] = 'completed'
+      ..['priceAmount'] = '25.00';
+    api.writeOffline = true;
+    await submit(tester);
+    api.writeOffline = false;
+    await type(tester, '20');
+    expect(find.text('Tamamla · 20\u00a0₼'), findsOneWidget);
+    await submit(tester);
+    expect(api.items.single['priceAmount'], '20.00');
+  });
+
+  testWidgets('D1: the price was changed on another phone before «Tamamla · 20 ₼»',
+      (tester) async {
+    final api = await open(tester);
+    api.items.single['priceAmount'] = '50.00';
+    expect(find.text('Tamamla · 20\u00a0₼'), findsOneWidget);
+    await submit(tester);
+    expect(api.items.single['priceAmount'], '20.00');
+  });
+
   testWidgets('completion: «22,5» is sent as 22.50', (tester) async {
     final api = await open(tester);
     await type(tester, '22,5');
