@@ -12,6 +12,7 @@ class CodeField extends StatelessWidget {
   const CodeField({
     super.key,
     required this.controller,
+    required this.focusNode,
     required this.onChanged,
     this.onCompleted,
     this.enabled = true,
@@ -19,6 +20,9 @@ class CodeField extends StatelessWidget {
   });
 
   final TextEditingController controller;
+
+  /// The field loses the focus while [enabled] is false: request it again.
+  final FocusNode focusNode;
   final ValueChanged<String> onChanged;
   final ValueChanged<String>? onCompleted;
   final bool enabled;
@@ -44,6 +48,7 @@ class CodeField extends StatelessWidget {
       child: Pinput(
         length: 6,
         controller: controller,
+        focusNode: focusNode,
         enabled: enabled,
         autofocus: true,
         onChanged: onChanged,
