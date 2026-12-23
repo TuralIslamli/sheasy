@@ -17,6 +17,8 @@ class OnboardingShell extends StatelessWidget {
     required this.primaryLabel,
     required this.onPrimary,
     required this.onSkip,
+    this.onBlocked,
+    this.blockedReason,
     this.onBack,
     this.busy = false,
   });
@@ -31,6 +33,10 @@ class OnboardingShell extends StatelessWidget {
   /// null → disabled.
   final VoidCallback? onPrimary;
   final VoidCallback onSkip;
+
+  /// See [PrimaryButton].
+  final VoidCallback? onBlocked;
+  final String? blockedReason;
   final VoidCallback? onBack;
   final bool busy;
 
@@ -91,7 +97,13 @@ class OnboardingShell extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(
                     AppSpace.screenX, AppSpace.s3, AppSpace.screenX, AppSpace.s2),
                 child: Column(children: [
-                  PrimaryButton(label: primaryLabel, busy: busy, onPressed: onPrimary),
+                  PrimaryButton(
+                    label: primaryLabel,
+                    busy: busy,
+                    onPressed: onPrimary,
+                    onBlocked: onBlocked,
+                    blockedReason: blockedReason,
+                  ),
                   const SizedBox(height: AppSpace.s1),
                   SizedBox(
                     width: double.infinity,
