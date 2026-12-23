@@ -422,12 +422,12 @@ class _EmptyDay extends StatelessWidget {
           Container(
             width: 64,
             height: 64,
-            decoration: const BoxDecoration(
-              color: AppColors.blueIconBg,
+            decoration: BoxDecoration(
+              color: context.tokens.bgAccentSubtle,
               shape: BoxShape.circle,
             ),
-            child:
-                Icon(LucideIcons.calendar, size: 28, color: context.accentBlue),
+            child: Icon(LucideIcons.calendar,
+                size: 28, color: context.tokens.textAccent),
           ),
           const SizedBox(height: 16),
           Text(

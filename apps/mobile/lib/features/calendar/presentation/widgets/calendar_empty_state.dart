@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
+import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 /// Shown when the selected day has no appointments for the active filter.
@@ -32,11 +33,12 @@ class CalendarEmptyState extends StatelessWidget {
           Container(
             width: 64,
             height: 64,
-            decoration: const BoxDecoration(
-              color: AppColors.blueIconBg,
+            decoration: BoxDecoration(
+              color: context.tokens.bgAccentSubtle,
               shape: BoxShape.circle,
             ),
-            child: Icon(LucideIcons.calendar, size: 28, color: context.accentBlue),
+            child: Icon(LucideIcons.calendar,
+                size: 28, color: context.tokens.textAccent),
           ),
           const SizedBox(height: 16),
           Text(
