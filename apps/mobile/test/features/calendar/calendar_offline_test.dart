@@ -124,8 +124,14 @@ void main() {
     expect(card(tester).dotCounts, isNotEmpty);
 
     api.offline = true;
-    await tapIcon(tester, LucideIcons.chevronRight); // May
-    expect(card(tester).visibleMonth, DateTime(2026, 5));
+    // 1 May is in the April grid, so the phone has it: old data, no error.
+    await tapIcon(tester, LucideIcons.chevronRight);
+    expect(card(tester).selectedDay, DateTime(2026, 5));
+    expect(find.text(stale), findsOneWidget);
+    expect(find.text(failed), findsNothing);
+
+    await tapIcon(tester, LucideIcons.chevronRight); // June: nothing loaded
+    expect(card(tester).visibleMonth, DateTime(2026, 6));
     expect(card(tester).isMonthView, isTrue);
     expect(card(tester).dotCounts, isEmpty);
     expect(find.text(failed), findsOneWidget);
@@ -134,6 +140,7 @@ void main() {
     expect(find.byType(DaySummary), findsNothing, reason: 'no «0 qeyd»');
     expect(find.byType(CalendarEmptyState), findsNothing);
 
+    await tapIcon(tester, LucideIcons.chevronLeft);
     await tapIcon(tester, LucideIcons.chevronLeft); // April again
     expect(card(tester).visibleMonth, DateTime(2026, 4));
     expect(find.text('Aysel'), findsOneWidget);

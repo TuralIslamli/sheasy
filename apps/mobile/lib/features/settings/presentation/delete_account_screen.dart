@@ -26,6 +26,7 @@ class DeleteAccountScreen extends ConsumerStatefulWidget {
 
 class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
   final _code = TextEditingController();
+  final _codeFocus = FocusNode();
   String? _challengeId;
   bool _busy = false;
   bool _codeError = false;
@@ -34,8 +35,14 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
   @override
   void dispose() {
     _code.dispose();
+    _codeFocus.dispose();
     super.dispose();
   }
+
+  /// After the frame: a disabled field cannot take the focus.
+  void _focusCode() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _codeFocus.requestFocus();
+      });
 
   String _errorText(AppLocalizations l, ApiError e) {
     if (e.isOffline) return l.err_network;
@@ -104,7 +111,10 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
     } on ApiError catch (e) {
       if (!mounted) return;
       final left = e.details?['attemptsLeft'];
-      if (e.code == 'OTP_INVALID') _code.clear();
+      if (e.code == 'OTP_INVALID') {
+        _code.clear();
+        _focusCode();
+      }
       setState(() {
         _busy = false;
         _codeError = e.code == 'OTP_INVALID';
@@ -161,6 +171,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                   Center(
                     child: CodeField(
                       controller: _code,
+                      focusNode: _codeFocus,
                       enabled: !_busy,
                       error: _codeError,
                       onChanged: (_) => setState(() {

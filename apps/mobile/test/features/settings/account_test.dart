@@ -20,6 +20,7 @@ import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
 import 'package:sheasy/features/profile/presentation/profile_edit_screen.dart';
 import 'package:sheasy/features/settings/presentation/account_email_screen.dart';
+import 'package:sheasy/features/settings/presentation/delete_account_screen.dart';
 import 'package:sheasy/features/settings/presentation/email_change_screen.dart';
 import 'package:sheasy/features/settings/presentation/settings_screen.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
@@ -125,6 +126,9 @@ class AccountApi {
 
   /// Holds logout, logout-all and DELETE /v1/me and the e-mail `confirm` until completed.
   Completer<void>? hold;
+
+  /// The same for the other e-mail change calls.
+  Completer<void>? holdCodes;
   String newEmail = '';
 
   /// Non-null → the answer of the e-mail `confirm`.
@@ -161,13 +165,16 @@ class AccountApi {
         await hold?.future;
         return code(204, <String, Object>{});
       case 'POST /v1/me/email/change':
+        await holdCodes?.future;
         if (body['newEmail'] == takenEmail) return (409, err('EMAIL_TAKEN'));
         newEmail = body['newEmail']! as String;
         return (202, _challenge('c1'));
       case 'POST /v1/me/email/verify-current':
+        await holdCodes?.future;
         if (takenOnVerify) return (409, err('EMAIL_TAKEN'));
         return code(202, _challenge('c2'));
       case 'POST /v1/me/email/resend-new':
+        await holdCodes?.future;
         return (202, _challenge('c3'));
       case 'POST /v1/me/email/confirm':
         await hold?.future;
@@ -584,6 +591,69 @@ void main() {
       await tapText(tester, 'Kodu yenidən göndər');
       expect(api.last('POST', '/v1/me/email/resend-new').data, {'challengeId': 'c2'});
       await drain(tester);
+    });
+
+    group('the code field gets the focus back (TECH-76)', () {
+      /// [act] sends a request; the field is disabled until the answer.
+      Future<void> expectFocusBack(WidgetTester tester, AccountApi api,
+          Future<void> Function() act) async {
+        bool focused() => tester
+            .widget<EditableText>(find.byType(EditableText))
+            .focusNode
+            .hasFocus;
+        final hold = api.hold = api.holdCodes = Completer<void>();
+        await act();
+        expect(tester.widget<Pinput>(find.byType(Pinput)).enabled, isFalse);
+        expect(focused(), isFalse);
+        hold.complete();
+        await settle(tester);
+        expect(focused(), isTrue);
+        expect(tester.testTextInput.isVisible, isTrue);
+      }
+
+      Future<AccountApi> openCode(WidgetTester tester, {bool second = false}) async {
+        final api = AccountApi();
+        await openChange(tester, api);
+        await submitNew(tester, 'yeni@salon.az');
+        if (second) await enterCode(tester, '123456');
+        return api;
+      }
+
+      testWidgets('the second step', (tester) async {
+        final api = await openCode(tester);
+        await expectFocusBack(tester, api, () => enterCode(tester, '123456'));
+        expect(find.text(_l.email_change_code_new('yeni@salon.az')), findsOneWidget);
+        await drain(tester);
+      });
+
+      for (final second in [false, true]) {
+        final step = second ? 'new' : 'current';
+        testWidgets('a wrong code from the $step e-mail', (tester) async {
+          final api = await openCode(tester, second: second);
+          await expectFocusBack(tester, api, () => enterCode(tester, '111111'));
+          expect(find.text(_l.err_otp_attempts_left(2)), findsOneWidget);
+          await drain(tester);
+        });
+
+        testWidgets('resend to the $step e-mail', (tester) async {
+          final api = await openCode(tester, second: second);
+          await tester.pump(const Duration(seconds: 61));
+          await expectFocusBack(
+              tester, api, () => tapText(tester, 'Kodu yenidən göndər'));
+          await drain(tester);
+        });
+      }
+
+      testWidgets('a wrong code of the account deletion', (tester) async {
+        final api = AccountApi();
+        await pumpAccount(tester, api, home: const DeleteAccountScreen());
+        await tapText(tester, 'Kodu göndər');
+        await enterCode(tester, '111111');
+        await expectFocusBack(
+            tester, api, () => tapText(tester, 'Hesabı həmişəlik sil'));
+        expect(find.text(_l.err_otp_attempts_left(2)), findsOneWidget);
+        await drain(tester);
+      });
     });
 
     testWidgets('AC: confirm sends the stored tokens; new pair is stored first',

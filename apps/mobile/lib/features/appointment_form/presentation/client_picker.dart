@@ -53,7 +53,6 @@ class ClientPicker extends ConsumerStatefulWidget {
     this.nameError,
     this.phoneError,
     this.enabled = true,
-    this.allowNew = true,
   });
 
   final ClientChoice? value;
@@ -64,10 +63,6 @@ class ClientPicker extends ConsumerStatefulWidget {
   final String? nameError;
   final String? phoneError;
   final bool enabled;
-
-  /// False in the edit form: `PATCH /v1/appointments/{id}` takes only an
-  /// existing `clientId`, so a new client there would be silently dropped.
-  final bool allowNew;
 
   @override
   ConsumerState<ClientPicker> createState() => _ClientPickerState();
@@ -147,7 +142,7 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
   }
 
   /// FB-06: contact → existing client with the same phone, else a prefilled
-  /// [NewClient] (create only). Only the picked name and number are read; nothing is logged
+  /// [NewClient]. Only the picked name and number are read; nothing is logged
   /// or stored (rule 13).
   Future<void> _pickContact() async {
     final edits = _edits;
@@ -190,12 +185,6 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
       }
       if (!mounted) return;
       if (!widget.enabled || _edits != edits) return setState(() => _picking = false);
-    }
-    if (!widget.allowNew) {
-      // Edit takes only an existing client: search by the contact, with the note.
-      setState(() => _picking = false);
-      _query.text = name.isNotEmpty ? name : digits ?? '';
-      return _onQuery(_query.text);
     }
     setState(() {
       _picking = false;
@@ -332,30 +321,23 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
                 onTap: () => _change(ExistingClient(c)),
                 child: _ClientRow(client: c),
               ),
-            if (widget.allowNew)
-              InkWell(
-                onTap: _newClient,
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: 52),
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: AppSpace.s4),
-                    child: Row(children: [
-                      Icon(LucideIcons.plus, size: AppSize.iconMd, color: t.textAccent),
-                      const SizedBox(width: AppSpace.s3),
-                      Expanded(
-                        child: Text(l.appt_new_client_q(q),
-                            style: AppTextStyles.labelLg().copyWith(color: t.textAccent)),
-                      ),
-                    ]),
-                  ),
+            InkWell(
+              onTap: _newClient,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 52),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: AppSpace.s4),
+                  child: Row(children: [
+                    Icon(LucideIcons.plus, size: AppSize.iconMd, color: t.textAccent),
+                    const SizedBox(width: AppSpace.s3),
+                    Expanded(
+                      child: Text(l.appt_new_client_q(q),
+                          style: AppTextStyles.labelLg().copyWith(color: t.textAccent)),
+                    ),
+                  ]),
                 ),
-              )
-            else
-              Padding(
-                padding: const EdgeInsets.all(AppSpace.s4),
-                child: Text(l.appt_edit_existing_only,
-                    style: AppTextStyles.bodySm().copyWith(color: t.textSecondary)),
               ),
+            ),
           ]),
         ],
       ]);

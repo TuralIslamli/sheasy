@@ -359,6 +359,25 @@ class MockAdapter implements HttpClientAdapter {
       for (final k in ['serviceId', 'serviceName', 'priceAmount', 'notes']) {
         if (b.containsKey(k)) a[k] = b[k];
       }
+      // TECH-56: a known number is that client, its name stays.
+      // shortcut: a client left without appointments leaves the mock list
+      // (built from appointments), keep a client list when that matters.
+      final newClient = b['client'] as Map?;
+      final phone = newClient?['phoneNumber'];
+      final client = _appointments
+          .map((x) => x['client'] as Map)
+          .where((c) =>
+              c['id'] == b['clientId'] || (phone != null && c['phoneNumber'] == phone))
+          .firstOrNull;
+      if (client != null) {
+        a['client'] = client;
+      } else if (newClient != null) {
+        a['client'] = {
+          'id': 'c-edit-${++_clientSeq}',
+          'name': newClient['name'],
+          'phoneNumber': phone,
+        };
+      }
       a
         ..['durationMinutes'] = dur
         ..['startsAt'] = start.toIso8601String()
@@ -391,6 +410,7 @@ class MockAdapter implements HttpClientAdapter {
 
   late final List<Map<String, Object?>> _daysOff = _seedDaysOff();
   int _dayOffSeq = 2;
+  int _clientSeq = 0;
 
   static String _ymd(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';

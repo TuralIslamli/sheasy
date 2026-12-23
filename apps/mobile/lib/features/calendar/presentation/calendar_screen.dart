@@ -54,7 +54,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
   late DateTime _today;
   Timer? _midnight;
   late DateTime _selectedDay;
-  late DateTime _visibleMonth;
+
+  /// The day below the grid is always in the month on screen (D-207).
+  DateTime get _visibleMonth => DateTime(_selectedDay.year, _selectedDay.month);
   bool _isMonthView = false;
   CalendarFilter _filter = CalendarFilter.all;
 
@@ -64,7 +66,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
     WidgetsBinding.instance.addObserver(this);
     _today = bakuToday(widget.clock);
     _selectedDay = _today;
-    _visibleMonth = DateTime(_today.year, _today.month);
     _scheduleMidnight();
   }
 
@@ -88,10 +89,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
     if (today == _today || !mounted) return false;
     final range = _range;
     setState(() {
-      if (_selectedDay == _today) {
-        _selectedDay = today;
-        _visibleMonth = DateTime(today.year, today.month);
-      }
+      if (_selectedDay == _today) _selectedDay = today;
       _today = today;
     });
     return range != _range;
@@ -120,25 +118,17 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
   }
 
   void _selectDay(DateTime day) {
-    setState(() {
-      _selectedDay = day;
-      _visibleMonth = DateTime(day.year, day.month);
-    });
+    setState(() => _selectedDay = day);
   }
 
   void _toggleView() {
-    setState(() {
-      _isMonthView = !_isMonthView;
-      if (_isMonthView) {
-        _visibleMonth = DateTime(_selectedDay.year, _selectedDay.month);
-      }
-    });
+    setState(() => _isMonthView = !_isMonthView);
   }
 
   void _shiftMonth(int delta) {
-    setState(() {
-      _visibleMonth = DateTime(_visibleMonth.year, _visibleMonth.month + delta);
-    });
+    final first = DateTime(_selectedDay.year, _selectedDay.month + delta);
+    final isCurrent = first == DateTime(_today.year, _today.month);
+    _selectDay(isCurrent ? _today : first);
   }
 
   Map<DateTime, int> _dots(List<Appointment> all) {
