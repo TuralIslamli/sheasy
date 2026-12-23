@@ -18,6 +18,7 @@ import {
   addDays,
   daysBetween,
   deviceNotInBaku,
+  HORIZON_DAYS,
   partOfDay,
   PARTS_OF_DAY,
   todayInBaku,
@@ -25,7 +26,6 @@ import {
 import { ActionBar, ctaClass } from './ActionBar';
 import { Banner } from './BookingForm';
 
-const HORIZON_DAYS = 30;
 const WINDOW = 7;
 
 interface Props {

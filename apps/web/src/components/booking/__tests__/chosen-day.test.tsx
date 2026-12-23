@@ -188,6 +188,43 @@ describe('the chosen day survives', () => {
   });
 });
 
+describe('a damaged saved choice is dropped (Leyla L-1)', () => {
+  const slot = { startsAt: 'x', localTime: '10:00' };
+  const bad: [string, unknown][] = [
+    ['garbage text', 'zzz'],
+    ['garbage that starts like a date', `${date(3)}zzz`],
+    ['no such calendar day', `${today.slice(0, 8)}99`],
+    ['a past date', date(-1)],
+    ['a date beyond the window', date(31)],
+    ['a number', 99999999],
+    ['an object', { a: 1 }],
+    ['an array', [date(3)]],
+  ];
+  const open = async (saved: object) => {
+    free = { 0: ['12:00'], 3: ['10:00'] };
+    sessionStorage.setItem('sheasy:booking:aynur-nails', JSON.stringify({ serviceId: 's1', ...saved }));
+    window.history.replaceState({}, '', '/az/aynur-nails?step=3');
+    view();
+    expect(await screen.findByRole('option', { name: '12:00' })).toBeInTheDocument();
+    expect(chosen()).toBe(label(0));
+    expect(screen.getByRole('button', { name: 'Davam et' })).toBeDisabled();
+    expect(fetchSlots).toHaveBeenCalledTimes(1);
+  };
+
+  it.each(bad)('day: %s', (_l, day) => open({ day }));
+  it.each(bad)('slot date: %s', (_l, slotDate) => open({ slot, slotDate }));
+  it('a slot of a wrong type', () => open({ slot: { startsAt: 'x', localTime: {} }, slotDate: date(3) }));
+
+  it('the last day of the window is kept', async () => {
+    free = { 0: ['12:00'], 30: ['09:00'] };
+    sessionStorage.setItem('sheasy:booking:aynur-nails', JSON.stringify({ serviceId: 's1', day: date(30) }));
+    window.history.replaceState({}, '', '/az/aynur-nails?step=2');
+    view();
+    expect(await screen.findByRole('option', { name: '09:00' })).toBeInTheDocument();
+    expect(chosen()).toBe(label(30));
+  });
+});
+
 describe('a day without free time', () => {
   it('nothing later: offers the last free day before it', async () => {
     free = { 0: ['12:00'], 2: ['13:00'] };
