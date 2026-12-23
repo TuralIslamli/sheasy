@@ -116,8 +116,8 @@ Not counted in the 32 tasks above and not on the critical path.
 | [TECH-102](TECH-102-online-booking-switched-off.md) | «Online qeyd» with bookings switched off: the switch and the link stay, the screen says what clients see; no «turn it on» card on Home (D-226) | Yuri (review Ivan) | M | TECH-89 | — |
 | [TECH-103](TECH-103-delete-asks-first.md) | Every deletion sent to the server asks first: a question for the common break; service and day off delete inside the dialog, like a client (D-225, D-226) | Yuri (review Ivan) | S–M | — | — |
 | [TECH-105](TECH-105-off-day-hours-text.md) | Two texts on «İş qrafiki» promised what the server does not do: hours of a switched-off day, deleting a day off; new texts only (D-226) | Yuri (review Ivan) | S | — | — |
-| [TECH-106](TECH-106-snackbar-position.md) | All bottom messages: one place clear of the «+» and pinned buttons, one at a time, the changed row stays visible (D-226) | Ivan | M | TECH-101, 102, 103, 107 | — |
-| [TECH-107](TECH-107-phone-hint-and-inactive-button.md) | One look and one line of help for the four phone fields; a tap on the inactive main button shows what is missing (D-226) | Ivan | M | TECH-75, TECH-89 | — |
+| [TECH-106](TECH-106-snackbar-position.md) | All bottom messages: one place clear of the «+» and pinned buttons, one at a time, the changed row stays visible (D-226) | Ivan (checked by Idrak and Aleksandra, no code review) | M | TECH-101, 102, 103, 107 | — |
+| [TECH-107](TECH-107-phone-hint-and-inactive-button.md) | One look and one line of help for the four phone fields; a tap on the inactive main button shows what is missing (D-226) | Ivan (checked by Idrak and Aleksandra, no code review) | M | TECH-75, TECH-89 | — |
 
 Batch 8 order (D-220, D-222): AUD-08 → TECH-75 and TECH-88 in parallel → TECH-89 and TECH-96 in parallel.
 
