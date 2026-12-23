@@ -124,8 +124,8 @@ Free и Pro: одинаково (D-45).
 
 | Ключ | AZ | RU | EN | Статус |
 |---|---|---|---|---|
-| `phone_format_hint` | 9 rəqəm yazın. Nümunə: 50 123-45-67 | Введите 9 цифр. Пример: 50 123-45-67 | Enter 9 digits. Example: 50 123-45-67 | новый |
-| `err_phone_incomplete` | Nömrə tam deyil. Nümunə: 50 123-45-67 | Номер неполный. Пример: 50 123-45-67 | The number is incomplete. Example: 50 123-45-67 | заменить текст |
+| `phone_format_hint` | 9 rəqəm yazın. Nümunə: 50&nbsp;123-45-67 | Введите 9 цифр. Пример: 50&nbsp;123-45-67 | Enter 9 digits. Example: 50&nbsp;123-45-67 | новый |
+| `err_phone_incomplete` | Nömrə tam deyil. Nümunə: 50&nbsp;123-45-67 | Номер неполный. Пример: 50&nbsp;123-45-67 | The number is incomplete. Example: 50&nbsp;123-45-67 | заменить текст |
 | `onb_name_or_phone` | Adınızı və ya nömrənizi yazın, ya da «Keç» düyməsinə basın | Введите имя или номер либо нажмите «Пропустить» | Enter your name or number, or tap “Skip” | новый |
 | `onb_phone_hint`, `client_phone_help`, `phone_starts_994_hint`, `err_phone_not_az`, `err_appt_client`, `err_appt_service`, `err_price_required` | | | | есть, не менять |
 

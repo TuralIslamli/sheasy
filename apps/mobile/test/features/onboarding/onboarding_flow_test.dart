@@ -220,11 +220,11 @@ void main() {
       await tester.enterText(field(NameStep, 1), '50 123 45');
       await settle(tester, 2);
       expect(enabled(tester, 'Davam et'), isFalse);
-      expect(find.text('Nömrə tam deyil. Nümunə: 50 123-45-67'), findsNothing,
+      expect(find.text('Nömrə tam deyil. Nümunə: 50\u00a0123-45-67'), findsNothing,
           reason: 'no error while typing');
       await tester.tap(field(NameStep, 0));
       await settle(tester, 2);
-      expect(find.text('Nömrə tam deyil. Nümunə: 50 123-45-67'), findsOneWidget);
+      expect(find.text('Nömrə tam deyil. Nümunə: 50\u00a0123-45-67'), findsOneWidget);
       await drain(tester);
     });
 
