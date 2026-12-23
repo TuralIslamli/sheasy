@@ -121,30 +121,30 @@ class SignInScreen extends ConsumerWidget {
               ),
               PinnedBlock(
                 child: Column(children: [
-              SocialSignInButton(
-                variant: SocialSignInVariant.email,
-                label: l.auth_continue_email,
-                onPressed: legal.versions == null || legal.loading
-                    ? null
-                    : () => _continueWithEmail(context, ref),
-              ),
-              const SizedBox(height: AppSpace.s4),
-              if (legal.loading)
-                SizedBox(
-                  height: 36,
-                  child: Center(
-                    child: Semantics(
-                      label: l.a11y_loading,
-                      child: SizedBox.square(
-                        dimension: 20,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2.5, color: t.textSecondary),
-                      ),
-                    ),
+                  SocialSignInButton(
+                    variant: SocialSignInVariant.email,
+                    label: l.auth_continue_email,
+                    onPressed: legal.versions == null || legal.loading
+                        ? null
+                        : () => _continueWithEmail(context, ref),
                   ),
-                )
-              else
-                const LegalAcceptLine(),
+                  const SizedBox(height: AppSpace.s4),
+                  if (legal.loading)
+                    SizedBox(
+                      height: 36,
+                      child: Center(
+                        child: Semantics(
+                          label: l.a11y_loading,
+                          child: SizedBox.square(
+                            dimension: 20,
+                            child: CircularProgressIndicator(
+                                strokeWidth: 2.5, color: t.textSecondary),
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    const LegalAcceptLine(),
                 ]),
               ),
             ],

@@ -7,6 +7,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sheasy/core/api/api_error.dart';
+import 'package:sheasy/core/navigation/main_shell.dart';
+import 'package:sheasy/core/navigation/sheasy_fab.dart';
 import 'package:sheasy/core/theme/app_theme.dart';
 import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
@@ -240,7 +242,8 @@ void main() {
         for (final dark in [false, true]) {
           testWidgets('AC12: $lang, $width, ×$scale, ${dark ? 'dark' : 'light'}',
               (t) async {
-            final size = Size(width, width == 320 ? 568 : 852);
+            // 320 with a bottom inset: an iPhone with zoomed display.
+            final size = Size(width, width == 320 ? 693 : 852);
             final l = lookupAppLocalizations(Locale(lang));
             useTextScale(t, scale);
             Future<void> open(Widget home) async {
@@ -267,6 +270,15 @@ void main() {
             for (final MapEntry(key: name, value: screen)
                 in _screensWithBlock.entries) {
               await open(screen);
+              if (name == 'sign-in') {
+                // Its messages have no action.
+                showMessage(_messenger(t), l.session_expired);
+                await settle(t, 4);
+                _expectReadable(t, name);
+                _expectAboveBlock(t, bottom: size.height - 34, reason: name);
+                await drain(t);
+                continue;
+              }
               var pressed = 0;
               showRetrySnack(t.element(find.byType(PinnedBlock)),
                   const ApiError(ApiError.unknown), () => pressed++);
@@ -277,6 +289,22 @@ void main() {
               expect(pressed, 1, reason: name);
               await drain(t);
             }
+
+            // FB-13b on a tab.
+            await open(const MainShell());
+            showMessage(
+              _messenger(t),
+              l.home_unclosed_completed(
+                  'Aysel Əliyeva-Hüseynzadə (Gəncə)', '1 250 ₼'),
+              duration: const Duration(seconds: 5),
+              action: SnackBarAction(label: l.undo, onPressed: () {}),
+            );
+            await settle(t, 4);
+            _expectReadable(t, 'undo');
+            expect(messageBox(t).bottom, size.height - 96 - 24);
+            expect(messageBox(t).overlaps(t.getRect(find.byType(SheasyFab))),
+                isFalse);
+            await drain(t);
           });
         }
       }

@@ -365,20 +365,21 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
           ),
           PinnedBlock(
             child: Padding(
-            padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-            child: PrimaryButton(
-              label: l.save,
-              busy: _saving,
-              onPressed: _canSave ? _save : null,
-              onBlocked: _showReason,
-              blockedReason: !_nameOk
-                  ? l.err_name_invalid
-                  : _phone.incomplete
-                      ? l.err_phone_incomplete
-                      : addressErrorText(
-                          l, _addressServerError ?? addressError(_address.text)),
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+              child: PrimaryButton(
+                label: l.save,
+                busy: _saving,
+                onPressed: _canSave ? _save : null,
+                onBlocked: _showReason,
+                blockedReason: !_nameOk
+                    ? l.err_name_invalid
+                    : _phone.incomplete
+                        ? l.err_phone_incomplete
+                        : addressErrorText(
+                            l, _addressServerError ?? addressError(_address.text)),
+              ),
             ),
-          )),
+          ),
         ]),
       ),
     )));
