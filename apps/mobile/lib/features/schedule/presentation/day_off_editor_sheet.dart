@@ -167,9 +167,9 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
     } catch (e) {
       final error = e is ApiError ? e : const ApiError(ApiError.unknown);
       if (!mounted || _handleGone(error)) return;
-      // It may be saved with an unreadable answer: show it, so that the
-      // master does not add the same day again.
-      if (error.isUnreadable) reloadDateExceptions(ref);
+      // It may be saved with an unreadable or lost answer: show it, so that
+      // the master does not add the same day again.
+      if (error.isUnreadable || error.isOffline) reloadDateExceptions(ref);
       setState(() {
         _busy = false;
         _failure = error;

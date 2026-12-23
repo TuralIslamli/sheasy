@@ -34,8 +34,10 @@ Future<bool> deleteDateException(
             ? repo.deleteSpecialDay(date)
             : repo.delete(dayOff.id));
       } catch (e) {
-        // M-19: an unreadable answer may mean it is deleted.
-        if (e is ApiError && e.isUnreadable && context.mounted) {
+        // M-19: an unreadable or lost answer may mean it is deleted.
+        if (e is ApiError &&
+            (e.isUnreadable || e.isOffline) &&
+            context.mounted) {
           reloadDateExceptions(ref);
         }
         rethrow;
@@ -86,8 +88,10 @@ Future<bool> showSpecialDayEditor(
         after = (toast: past ? l.err_day_off_past : l.error_generic, check: false);
       } else {
         final overlap = error.code == 'DAY_OFF_OVERLAP';
-        // It may be saved with an unreadable answer.
-        if (error.isUnreadable || overlap) reloadDateExceptions(ref);
+        // It may be saved with an unreadable or lost answer.
+        if (error.isUnreadable || error.isOffline || overlap) {
+          reloadDateExceptions(ref);
+        }
         if (overlap && day.isWorking) {
           final daysOff = await ref
               .read(daysOffProvider.future)
