@@ -9,6 +9,7 @@ import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/state_message.dart';
+import 'package:sheasy/features/clients/domain/client_format.dart';
 import 'package:sheasy/features/clients/domain/clients_providers.dart';
 import 'package:sheasy/features/clients/presentation/client_detail_screen.dart';
 import 'package:sheasy/features/clients/presentation/widgets/client_list_item.dart';
@@ -52,7 +53,8 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
     setState(() {});
     _debounce?.cancel();
     _debounce = Timer(const Duration(milliseconds: 300), () {
-      ref.read(clientsQueryProvider.notifier).state = text.trim();
+      ref.read(clientsQueryProvider.notifier).state =
+          cutSearchQuery(text.trim());
     });
   }
 

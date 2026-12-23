@@ -42,14 +42,6 @@ class NewClient extends ClientChoice {
   bool get isValid => nameOk && phoneOk;
 }
 
-/// The search `query` is at most 60 UTF-16 units (API); a cut there must
-/// not split an emoji's surrogate pair.
-String _cut60(String q) {
-  if (q.length <= 60) return q;
-  final last = q.codeUnitAt(59);
-  return q.substring(0, last >= 0xD800 && last <= 0xDBFF ? 59 : 60);
-}
-
 /// M4 §1: search (debounce 300 ms) → result rows + «Yeni müştəri: «q»»;
 /// a selected client is a row with ✕; new client = name + phone card.
 class ClientPicker extends ConsumerStatefulWidget {
@@ -126,7 +118,7 @@ class _ClientPickerState extends ConsumerState<ClientPicker> {
       try {
         final found = await ref
             .read(appointmentsRepositoryProvider)
-            .searchClients(_cut60(query));
+            .searchClients(cutSearchQuery(query));
         if (mounted && seq == _requestSeq) setState(() => _results = found);
       } catch (_) {
         if (mounted && seq == _requestSeq) setState(() => _results = const []);
