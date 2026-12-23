@@ -114,9 +114,10 @@ Not counted in the 32 tasks above and not on the critical path.
 | [TECH-96](TECH-96-client-gone-elsewhere.md) | A client deleted elsewhere or after a lost answer: the card closes with a message, the list and the cache are cleaned (D-222) | Ivan | S | TECH-75, TECH-88 | — |
 | [TECH-101](TECH-101-delete-account-resend-code.md) | Account deletion: resend the code with a countdown; the three screens with an emailed code behave the same, dead end in the email change fixed (D-225) | Yuri (review Ivan) | S–M | — | yes |
 | [TECH-103](TECH-103-delete-asks-first.md) | Every deletion sent to the server asks first: a question for the common break; service and day off delete inside the dialog, like a client (D-225, D-226) | Yuri (review Ivan) | S–M | — | — |
+| [TECH-105](TECH-105-off-day-hours-text.md) | The text about the hours of a switched-off day promised what the server does not keep; new text only (D-226) | Yuri (review Ivan) | S | — | — |
 
 Batch 8 order (D-220, D-222): AUD-08 → TECH-75 and TECH-88 in parallel → TECH-89 and TECH-96 in parallel.
-Batch 9 order (D-225): TECH-101 and TECH-103 in any order or in parallel; TECH-102 is not specified yet.
+Batch 9 order (D-225, D-226): after TECH-89 is merged; TECH-101, TECH-103 and TECH-105 in any order or in parallel; TECH-102 is not specified yet.
 
 ## Order and critical path
 
