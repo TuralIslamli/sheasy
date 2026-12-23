@@ -125,11 +125,7 @@ class _AppointmentDetailSheetState
     final conflict = await showPriceSheet(context,
         appointment: a, range: widget.range, complete: complete);
     _pricing = false;
-    if (!mounted) return;
-    // A card whose appointment left the range under the price sheet closes
-    // (the route change rebuilds it too; this does not depend on that).
-    setState(() {});
-    if (conflict == null) return;
+    if (!mounted || conflict == null) return;
     setState(() => _busy = true);
     // Changed on another device: reload, then say why.
     invalidateAppointmentData(ref.invalidate);
