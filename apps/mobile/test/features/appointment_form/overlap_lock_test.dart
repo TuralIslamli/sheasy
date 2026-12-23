@@ -224,6 +224,85 @@ void main() {
     });
   }
 
+  for (final anyway in [true, false]) {
+    testWidgets('edit with a new client (TECH-56): one question, the card is '
+        'read-only until it is answered; anyway: $anyway', (t) async {
+      final fake = form.api(overlapOnce: true);
+      await form.pumpEdit(t, fake);
+      await form.newClient(t, 'Kamran', phone: '551112233');
+      final first = fake.write = Completer();
+      await form.tap(t, find.text('Saxla'));
+
+      Future<void> locked() async {
+        final card = t.widgetList<TextField>(find.descendant(
+            of: find.byType(ClientPicker), matching: find.byType(TextField)));
+        expect(card, hasLength(2));
+        expect(card.every((f) => f.readOnly), isTrue);
+        await t.tap(find.text('Mövcuddan seç'), warnIfMissed: false);
+        await settle(t, 3);
+        expect(find.text('Kamran'), findsOneWidget);
+      }
+
+      await locked();
+      fake.write = null;
+      first.complete(null);
+      await settle(t);
+      expect(find.text(_overlap), findsOneWidget);
+      expect(
+          t.widget<TextButton>(find.widgetWithText(TextButton, 'Mövcuddan seç')).onPressed,
+          isNull);
+
+      const client = {'name': 'Kamran', 'phoneNumber': '+994551112233'};
+      if (anyway) {
+        final second = fake.write = Completer();
+        await form.tap(t, find.text('Yenə də saxla'));
+        await locked();
+        second.complete(null);
+        await settle(t);
+        expect(form.sent(fake, 'PATCH'), [
+          {'client': client},
+          {'client': client, 'allowOverlap': true},
+        ]);
+        expect(find.text(_overlap), findsNothing);
+        expect(find.byType(AppointmentFormSheet), findsNothing);
+      } else {
+        await form.tap(t, find.text('Geri'));
+        expect(form.sent(fake, 'PATCH'), [
+          {'client': client}
+        ]);
+        expect(find.text('Kamran'), findsOneWidget);
+        expect(find.text('55 111-22-33'), findsOneWidget);
+        expect(find.byType(CircularProgressIndicator), findsNothing);
+      }
+      await drain(t);
+    });
+  }
+
+  testWidgets('edit: a phone contact found late does not replace the new client '
+      'being typed (TECH-56, D-201)', (t) async {
+    final byPhone = Completer<void>();
+    final inner = form.api();
+    final fake = FakeBackend((o) async {
+      if (o.uri.queryParameters['query'] != '501112233') return inner.handler(o);
+      await byPhone.future;
+      return (200, {'items': <Object>[]});
+    });
+    await form.pumpEdit(t, fake, overrides: [
+      contactPickerProvider.overrideWithValue(() async =>
+          Contact(fullName: 'Nigar', selectedPhoneNumber: '+994501112233')),
+    ]);
+    await form.tap(t, find.text('Kontaktlardan seç'));
+    await form.newClient(t, 'Kamran');
+    byPhone.complete();
+    await settle(t);
+    expect(find.text('Nigar'), findsNothing);
+    await form.tap(t, find.text('Saxla'));
+    expect(form.sent(fake, 'PATCH').single, {
+      'client': {'name': 'Kamran'}
+    });
+    await drain(t);
+  });
+
   for (final dark in [true, false]) {
     testWidgets('«Yenə də saxla» is a primary button, dark: $dark', (t) async {
       await form.pumpForm(t, form.api(overlapOnce: true), dark: dark);
