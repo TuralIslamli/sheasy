@@ -1,6 +1,8 @@
 // FB-10 rules 23–30: the editor of one date, one request per save.
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
 import 'package:sheasy/features/schedule/presentation/day_editor_sheet.dart';
 
 import '../../core/api/fake_backend.dart';
@@ -10,7 +12,7 @@ import 'schedule_harness.dart';
 import 'special_day_harness.dart';
 
 const _special = '/v1/me/special-days/2026-12-24';
-const _usual = 'Adi qrafik (cümə axşamı): 10:00 – 19:00 · fasilə 13:00 – 14:00';
+const _usual = 'Adi qrafik (cümə axşamı): 10:00\u00a0–\u2060\u00a019:00 · fasilə\u00a013:00\u00a0–\u2060\u00a014:00';
 const _back = 'Adi qrafikə qaytar';
 const _savedHours = 'Yadda saxlanıldı. Online qeyd yeni saatlarla açıqdır';
 
@@ -61,10 +63,25 @@ void main() {
       await openDate(
           t, ScheduleApi(specialDays: [specialDay('2026-12-24')]), thursday);
       expect(find.text('17:00'), findsOneWidget);
-      expect(find.text('13:00 – 15:00'), findsOneWidget);
-      expect(_old(t), ['19:00', '13:00 – 14:00']);
+      expect(find.text('13:00\u00a0–\u2060\u00a015:00'), findsOneWidget);
+      expect(_old(t), ['19:00', '13:00\u00a0–\u2060\u00a014:00']);
       expect(saveEnabled(t), isFalse);
       expect(find.text(_back), findsOneWidget);
+      await drain(t);
+    });
+
+    testWidgets('an old break is struck through next to the one that overlaps it',
+        (t) async {
+      final special = specialDay('2026-12-24', breaks: [
+        ('11:00', '11:30'),
+        ('13:00', '15:00'),
+        ('16:00', '16:15'),
+      ]);
+      await openDate(t, ScheduleApi(specialDays: [special]), thursday);
+      final old = find.text('13:00\u00a0–\u2060\u00a014:00');
+      expect(old, findsOneWidget);
+      expect(t.getCenter(old).dy,
+          closeTo(t.getCenter(find.text('13:00\u00a0–\u2060\u00a015:00')).dy, 4));
       await drain(t);
     });
 
@@ -85,7 +102,7 @@ void main() {
       await openDate(t, api, thursday);
       expect(_working(t), isFalse);
       expect(
-          find.text('Bu tarix istirahət günlərinə daxildir: 20 dekabr – 5 yanvar. '
+          find.text('Bu tarix istirahət günlərinə daxildir: 20\u00a0dekabr – 5\u00a0yanvar. '
               'Dəyişmək üçün İş qrafiki → Xüsusi günlər bölməsində onu açın'),
           findsOneWidget);
       expect(find.text('Saxla'), findsNothing);
@@ -108,7 +125,7 @@ void main() {
           thursday);
       await toggleWorking(t);
       expect(find.text('19:00'), findsOneWidget);
-      expect(find.text('13:00 – 14:00'), findsOneWidget);
+      expect(find.text('13:00\u00a0–\u2060\u00a014:00'), findsOneWidget);
       await drain(t);
     });
 
@@ -124,7 +141,7 @@ void main() {
       await toggleWorking(t);
       expect(find.text('09:00'), findsOneWidget);
       expect(find.text('15:00'), findsOneWidget);
-      expect(find.text('12:00 – 12:30'), findsOneWidget);
+      expect(find.text('12:00\u00a0–\u2060\u00a012:30'), findsOneWidget);
       // Closed by the week: there is no old value.
       expect(_old(t), isEmpty);
       expect(find.text('Adi qrafik (bazar): İstirahət'), findsOneWidget);
@@ -150,7 +167,7 @@ void main() {
       final api = ScheduleApi();
       await openDate(t, api, thursday);
       await shortenThursday(t);
-      expect(_old(t), ['19:00', '13:00 – 14:00']);
+      expect(_old(t), ['19:00', '13:00\u00a0–\u2060\u00a014:00']);
       await _save(t);
       expect(api.writes, ['PUT $_special']);
       expect(api.lastBody('PUT'), {
@@ -309,6 +326,22 @@ void main() {
     }
   });
 
+  testWidgets('a closed date back to the week → the banner follows the server',
+      (t) async {
+    final api = ScheduleApi(daysOff: [dayOff('d1', '2026-12-24', '2026-12-24')]);
+    api.conflictsFn = () =>
+        conflictsBody([if (api.daysOff.isNotEmpty) conflict('a1')]);
+    await openDate(t, api, thursday);
+    final banner = ProviderScope.containerOf(t.element(_sheet))
+        .listen(scheduleConflictsProvider, (_, __) {});
+    await settle(t);
+    expect(banner.read().value!.total, 1);
+    await tapText(t, _back);
+    expect(banner.read().value!.total, 0);
+    banner.close();
+    await drain(t);
+  });
+
   testWidgets('conflicts after a save → the UI-31 sheet, no toast (rule 29)',
       (t) async {
     final api = ScheduleApi(
@@ -335,7 +368,7 @@ void main() {
       await moveHour(t, 'Bitmə', -2);
       api.daysOff.add(dayOff('d9', '2026-12-20', '2026-12-26'));
       await _save(t);
-      expect(find.textContaining('istirahət günlərinə daxildir: 20 – 26 dekabr'),
+      expect(find.textContaining('istirahət günlərinə daxildir: 20 – 26\u00a0dekabr'),
           findsOneWidget);
       expect(_working(t), isFalse);
       expect(find.text('Saxla'), findsNothing);
@@ -467,14 +500,30 @@ void main() {
 
   for (final (locale, title, usual) in [
     ('ru', '24 декабря, четверг',
-        'Обычный график (четверг): 10:00 – 19:00 · перерыв 13:00 – 14:00'),
+        'Обычный график (четверг): 10:00\u00a0–\u2060\u00a019:00 · перерыв\u00a013:00\u00a0–\u2060\u00a014:00'),
     ('en', '24 December, Thursday',
-        'Usual schedule (Thursday): 10:00 – 19:00 · break 13:00 – 14:00'),
+        'Usual schedule (Thursday): 10:00\u00a0–\u2060\u00a019:00 · break\u00a013:00\u00a0–\u2060\u00a014:00'),
   ]) {
     testWidgets('dates in $locale', (t) async {
       await openDate(t, ScheduleApi(), thursday, locale: Locale(locale));
       expect(find.text(title), findsOneWidget);
       expect(find.text(usual), findsOneWidget);
+      await drain(t);
+    });
+  }
+
+  for (final (locale, width, scale) in [
+    ('az', 393.0, 1.0),
+    ('ru', 320.0, 2.0),
+  ]) {
+    testWidgets('the usual hours are not torn: $locale, $width, ×$scale', (t) async {
+      await openDate(t, ScheduleApi(), thursday,
+          size: Size(width, 1400), textScale: scale, locale: Locale(locale));
+      await loadInter(t);
+      final usual = find.textContaining('(');
+      expectOneLine(t, usual, '10:00\u00a0–\u2060\u00a019:00');
+      expectOneLine(t, usual,
+          '${locale == 'az' ? 'fasilə' : 'перерыв'}\u00a013:00\u00a0–\u2060\u00a014:00');
       await drain(t);
     });
   }

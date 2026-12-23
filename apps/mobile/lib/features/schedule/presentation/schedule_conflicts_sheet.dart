@@ -35,6 +35,11 @@ Future<void> showScheduleConflictsSheet(
           ScheduleConflictsSheet(initial: initial, from: from, to: to),
     );
 
+/// A separate key for one: gen-l10n treats `=1` and `one` as the same form,
+/// and the Russian `one` is also 21, 31…
+String conflictsBodyText(AppLocalizations l, int total) =>
+    total == 1 ? l.conflicts_body_one : l.conflicts_body(total);
+
 /// Appointments that no longer fit the schedule (D-49: shown, never cancelled
 /// automatically). Actions happen in the appointment detail (UI-25); on return
 /// the list is fetched again.
@@ -175,7 +180,7 @@ class _ScheduleConflictsSheetState
               )
             else ...[
               if (_data.total > 0)
-                Text(l.conflicts_body(_data.total),
+                Text(conflictsBodyText(l, _data.total),
                     style: AppTextStyles.bodyMd()
                         .copyWith(color: t.textPrimary)),
               const SizedBox(height: AppSpace.s2),

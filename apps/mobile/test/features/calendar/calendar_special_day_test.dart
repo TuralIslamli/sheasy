@@ -59,13 +59,13 @@ void main() {
     Finder inRow(String text) =>
         find.descendant(of: find.byType(DayHoursRow), matching: find.text(text));
 
-    expect(inRow('10:00 – 19:00'), findsOneWidget); // today
+    expect(inRow('10:00\u00a0–\u2060\u00a019:00'), findsOneWidget); // today
     expect(inRow('İş saatları'), findsOneWidget);
     await select(t, 24);
-    expect(inRow('10:00 – 17:00 · fasilə 13:00 – 15:00'), findsOneWidget);
+    expect(inRow('10:00\u00a0–\u2060\u00a017:00 · fasilə 13:00\u00a0–\u2060\u00a015:00'), findsOneWidget);
     expect(inRow('Bu gün üçün xüsusi saatlar'), findsOneWidget);
     await select(t, 25);
-    expect(inRow('10:00 – 19:00 · fasilə 13:00 – 14:00'), findsOneWidget);
+    expect(inRow('10:00\u00a0–\u2060\u00a019:00 · fasilə 13:00\u00a0–\u2060\u00a014:00'), findsOneWidget);
     for (final closed in [26, 27]) {
       await select(t, closed); // a day off, a closed Sunday
       expect(inRow('Bütün gün bağlı'), findsOneWidget);
@@ -100,7 +100,7 @@ void main() {
     expect(
         t.getSemantics(find.text('Dəyiş')),
         matchesSemantics(
-            label: '10:00 – 19:00 · fasilə 13:00 – 14:00\nİş saatları\nDəyiş',
+            label: '10:00\u00a0–\u2060\u00a019:00 · fasilə 13:00\u00a0–\u2060\u00a014:00\nİş saatları\nDəyiş',
             isButton: true,
             isFocusable: true,
             hasTapAction: true,
@@ -110,7 +110,7 @@ void main() {
     await shortenThursday(t);
     await tapText(t, 'Saxla');
     expect(backend.writes, ['PUT /v1/me/special-days/2026-12-24']);
-    expect(find.text('10:00 – 17:00 · fasilə 13:00 – 15:00'), findsOneWidget);
+    expect(find.text('10:00\u00a0–\u2060\u00a017:00 · fasilə 13:00\u00a0–\u2060\u00a015:00'), findsOneWidget);
     expect(marked(t), {24});
     handle.dispose();
     await drain(t);
@@ -141,6 +141,63 @@ void main() {
     await t.fling(find.byType(ListView), const Offset(0, 400), 1000);
     await t.pumpAndSettle();
     expect(paths.map(gets), [2, 2, 2]);
+  });
+
+  for (final scale in [1.0, 1.2, 1.3, 2.0]) {
+    testWidgets('RU, 320 pt, text ×$scale: no interval is torn', (t) async {
+      await pumpScreen(t,
+          api: api(),
+          locale: const Locale('ru'),
+          size: const Size(320, 1400),
+          home: Builder(
+            builder: (context) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(scale)),
+              child: CalendarScreen(clock: DateTime.utc(2026, 12, 24, 6)),
+            ),
+          ));
+      await loadInter(t);
+      expect(t.takeException(), isNull);
+      final row = find.byType(DayHoursRow);
+      final hours = find.descendant(
+          of: row, matching: find.textContaining('10:00'));
+      expectOneLine(t, hours, '10:00\u00a0–\u2060\u00a017:00');
+      expectOneLine(t, hours, 'перерыв');
+      expectOneLine(t, hours, '13:00\u00a0–\u2060\u00a015:00');
+      final change = t.getRect(find.text('Изменить'));
+      final caption = t.getRect(find.text('Особые часы на этот день'));
+      if (scale > 1.2) {
+        expect(change.left, caption.left);
+        expect(change.top - caption.bottom, 8);
+      } else {
+        expect(change.left, greaterThan(caption.right));
+      }
+      // The whole row is still the button.
+      await t.tapAt(t.getTopLeft(row) + const Offset(24, 24));
+      await t.pumpAndSettle();
+      expect(find.text('24 декабря, четверг'), findsOneWidget);
+    });
+  }
+
+  testWidgets('the month legend names both marks, 320 pt, text ×2', (t) async {
+    await pumpScreen(t,
+        api: api(),
+        size: const Size(320, 1400),
+        home: Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(context)
+                .copyWith(textScaler: const TextScaler.linear(2)),
+            child: CalendarScreen(clock: clock),
+          ),
+        ));
+    await loadInter(t);
+    await t.tap(find.text('Ayı göstər'));
+    await t.pumpAndSettle();
+    final off = find.text('İstirahət günləri'), hours = find.text('Xüsusi saatlar');
+    expect(t.getTopLeft(hours).dy, greaterThan(t.getTopLeft(off).dy));
+    for (final text in [off, hours]) {
+      expectOneLine(t, text, t.widget<Text>(text).data!);
+    }
   });
 
   for (final dark in [true, false]) {

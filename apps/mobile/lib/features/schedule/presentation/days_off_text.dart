@@ -12,13 +12,25 @@ String dayOffRangeText(CalendarLabels labels, DateTime start, DateTime end) =>
             ? '${start.day} – ${labels.dayMonth(end)}'
             : '${labels.dayMonth(start)} – ${labels.dayMonth(end)}';
 
-/// «10:00 – 17:00 · fasilə 13:00 – 15:00», «İstirahət» for a closed day.
-String dayHoursText(AppLocalizations l, DayState d) => !d.isWorking
-    ? l.wh_day_off
-    : [
-        '${d.start.toHHmm()} – ${d.end.toHHmm()}',
-        if (d.breaks.isNotEmpty)
-          '${l.wh_break.toLowerCase()} ${sortedBreaks(d).map(breakText).join(', ')}',
-      ].join(' · ');
+/// Dates inside a sentence: «28 dekabr» stays on one line.
+String unbrokenDates(String dates) => dates.replaceAllMapped(
+    RegExp(r'(\d) (?=\p{L})', unicode: true), (m) => '${m[1]}\u00a0');
 
-String breakText(WorkBreak b) => '${b.start.toHHmm()} – ${b.end.toHHmm()}';
+/// «10:00 – 17:00 · fasilə 13:00 – 15:00», «İstirahət» for a closed day.
+/// An interval never breaks in two lines: a dash allows a break even before a
+/// no-break space, hence the word joiner. [breakGap] = a plain space where
+/// «fasilə 13:00 – 15:00» may be wider than the line.
+String dayHoursText(AppLocalizations l, DayState d,
+        {String breakGap = '\u00a0'}) =>
+    !d.isWorking
+        ? l.wh_day_off
+        : [
+            _interval(d.start, d.end),
+            if (d.breaks.isNotEmpty)
+              '${l.wh_break.toLowerCase()}$breakGap${sortedBreaks(d).map(breakText).join(', ')}',
+          ].join(' · ');
+
+String breakText(WorkBreak b) => _interval(b.start, b.end);
+
+String _interval(TimeOfDayMinutes from, TimeOfDayMinutes to) =>
+    '${from.toHHmm()}\u00a0–\u2060\u00a0${to.toHHmm()}';

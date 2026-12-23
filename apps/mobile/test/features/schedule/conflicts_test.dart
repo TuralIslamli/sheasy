@@ -5,6 +5,7 @@ import 'package:sheasy/core/widgets/confirm_dialog.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
 import 'package:sheasy/features/schedule/presentation/conflict_list_item.dart';
 import 'package:sheasy/features/schedule/presentation/conflicts_banner.dart';
+import 'package:sheasy/features/schedule/presentation/schedule_conflicts_sheet.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 import '../../core/widgets/visual_check.dart';
@@ -277,19 +278,35 @@ void main() {
       expect(l.conflicts_banner(5), '5 записей вне графика');
     });
 
-    test('RU conflicts_body: 1, 3 and 5', () async {
+    test('RU conflicts text: 1, 2, 5 and 21', () async {
       final l = await load('ru');
-      expect(l.conflicts_body(1), startsWith('1 запись не попадает в новый график'));
-      expect(l.conflicts_body(3), startsWith('3 записи не попадают в новый график'));
-      expect(l.conflicts_body(5), startsWith('5 записей не попадают в новый график'));
+      const many = ' в новый график. Они не отменены — свяжитесь с клиентами';
+      expect(
+          [for (final n in [1, 2, 5, 21]) conflictsBodyText(l, n)],
+          [
+            '1 запись не попадает в новый график. Она не отменена — свяжитесь с клиентом',
+            '2 записи не попадают$many',
+            '5 записей не попадают$many',
+            '21 запись не попадает$many',
+          ]);
     });
 
-    test('EN conflicts_banner and conflicts_body: 1 and 3', () async {
+    test('AZ and EN conflicts text: 1 and 2', () async {
+      final az = await load('az'), en = await load('en');
+      expect(conflictsBodyText(az, 1),
+          '1 qeyd yeni qrafikə düşmür. O ləğv edilməyib — müştəri ilə əlaqə saxlayın');
+      expect(conflictsBodyText(az, 2),
+          '2 qeyd yeni qrafikə düşmür. Onlar ləğv edilməyib — müştərilərlə əlaqə saxlayın');
+      expect(conflictsBodyText(en, 1),
+          '1 appointment falls outside your new schedule. It is not cancelled — contact the client');
+      expect(conflictsBodyText(en, 2),
+          '2 appointments fall outside your new schedule. They are not cancelled — contact the clients');
+    });
+
+    test('EN conflicts_banner: 1 and 3', () async {
       final l = await load('en');
       expect(l.conflicts_banner(1), '1 appointment outside your schedule');
       expect(l.conflicts_banner(3), '3 appointments outside your schedule');
-      expect(l.conflicts_body(1), startsWith('1 appointment falls outside'));
-      expect(l.conflicts_body(3), startsWith('3 appointments fall outside'));
     });
 
     test('AZ has one form', () async {

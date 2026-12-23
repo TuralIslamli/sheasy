@@ -175,13 +175,26 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
     );
   }
 
-  /// Usual breaks that are gone, next to the new ones in order of time.
+  /// Usual breaks that are gone, each next to the new one that overlaps it;
+  /// the rest in order of time.
   Map<WorkBreak, WorkBreak> _replacedBreaks(DayState usual) {
     final gone = sortedBreaks(usual).where((b) => !_day.breaks.contains(b)).toList();
     final added = sortedBreaks(_day).where((b) => !usual.breaks.contains(b)).toList();
-    return {
-      for (var i = 0; i < gone.length && i < added.length; i++) added[i]: gone[i],
-    };
+    final replaced = <WorkBreak, WorkBreak>{};
+    for (final a in added) {
+      for (final g in gone) {
+        if (g.start < a.end && a.start < g.end) {
+          replaced[a] = g;
+          gone.remove(g);
+          break;
+        }
+      }
+    }
+    added.removeWhere(replaced.containsKey);
+    for (var i = 0; i < gone.length && i < added.length; i++) {
+      replaced[added[i]] = gone[i];
+    }
+    return replaced;
   }
 
   Future<void> _addBreak() async {
@@ -291,8 +304,8 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
                     if (longDayOff != null) ...[
                       const SizedBox(height: AppSpace.s3),
                       Text(
-                          l.special_in_vacation(dayOffRangeText(
-                              labels, longDayOff.start, longDayOff.end)),
+                          l.special_in_vacation(unbrokenDates(dayOffRangeText(
+                              labels, longDayOff.start, longDayOff.end))),
                           style: AppTextStyles.bodySm()
                               .copyWith(color: t.textSecondary)),
                     ],
@@ -833,8 +846,7 @@ class _BreakRow extends StatelessWidget {
                 ? l.wh_break_overlap
                 : serverError;
     final hasError = errorMsg != null;
-    final label =
-        '${breakItem.start.toHHmm()} – ${breakItem.end.toHHmm()}';
+    final label = breakText(breakItem);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,

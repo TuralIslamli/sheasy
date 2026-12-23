@@ -87,9 +87,7 @@ class DaysOffSection extends ConsumerWidget {
                         dayOff: d as DayOff,
                         ongoing: d.isOngoing(today),
                         last: i == items.length - 1,
-                        onTap: () => d.isSingle
-                            ? showSpecialDayEditor(context, ref, d.start)
-                            : _edit(context, ref, d),
+                        onTap: () => _edit(context, ref, d),
                       ),
                   },
               ]),

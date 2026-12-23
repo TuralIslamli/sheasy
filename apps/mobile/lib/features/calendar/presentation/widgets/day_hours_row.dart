@@ -22,6 +22,13 @@ class DayHoursRow extends StatelessWidget {
     final t = context.tokens;
     final day = schedule.state;
     final custom = day.isWorking && schedule.special != null;
+    // Next to large text «Dəyiş» leaves too little width for the hours.
+    final below = MediaQuery.textScalerOf(context).scale(1) > 1.2;
+    final change = onChange == null
+        ? null
+        : Text(l.special_change,
+            style: AppTextStyles.labelLg().copyWith(
+                color: t.textAccent, fontWeight: FontWeight.w500));
     final row = Container(
       constraints: const BoxConstraints(minHeight: 52),
       padding: const EdgeInsets.symmetric(
@@ -46,18 +53,23 @@ class DayHoursRow extends StatelessWidget {
         const SizedBox(width: AppSpace.s3),
         Expanded(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(day.isWorking ? dayHoursText(l, day) : l.special_list_closed,
+            Text(
+                day.isWorking
+                    ? dayHoursText(l, day, breakGap: ' ')
+                    : l.special_list_closed,
                 style: AppTextStyles.labelLg().copyWith(color: t.textPrimary)),
             Text(custom ? l.special_custom_hours : l.wh_hours_label,
                 style:
                     AppTextStyles.caption().copyWith(color: t.textSecondary)),
+            if (change != null && below) ...[
+              const SizedBox(height: AppSpace.s2),
+              change,
+            ],
           ]),
         ),
-        if (onChange != null) ...[
+        if (change != null && !below) ...[
           const SizedBox(width: AppSpace.s2),
-          Text(l.special_change,
-              style: AppTextStyles.labelLg().copyWith(
-                  color: t.textAccent, fontWeight: FontWeight.w500)),
+          change,
         ],
       ]),
     );

@@ -31,10 +31,11 @@ final specialDaysProvider =
 });
 
 /// After any write of either: the server keeps them apart, so saving one may
-/// delete the other (FB-10 rules 9 and 11).
+/// delete the other (FB-10 rules 9 and 11), and the banner depends on both.
 void reloadDateExceptions(WidgetRef ref) => ref
   ..invalidate(daysOffProvider)
-  ..invalidate(specialDaysProvider);
+  ..invalidate(specialDaysProvider)
+  ..invalidate(scheduleConflictsProvider);
 
 /// What applies on a date; null while the week, the days off or the special
 /// days are not loaded.

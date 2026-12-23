@@ -48,6 +48,18 @@ void expectNotCut(WidgetTester t, Finder root) {
   }
 }
 
+/// [part] of the one [text] is drawn on one line. Needs [loadInter]: the square
+/// test font is wider than any phone.
+void expectOneLine(WidgetTester t, Finder text, String part) {
+  final p = t.renderObject<RenderParagraph>(
+      find.descendant(of: text, matching: find.byType(RichText)));
+  final start = p.text.toPlainText().indexOf(part);
+  expect(start, isNonNegative, reason: part);
+  final boxes = p.getBoxesForSelection(
+      TextSelection(baseOffset: start, extentOffset: start + part.length));
+  expect({for (final b in boxes) b.top.round()}, hasLength(1), reason: part);
+}
+
 /// The open dialog looks as TECH-77 item 1 says.
 void expectConfirmDialog(WidgetTester t, {bool destructive = true}) {
   final buttons = find.descendant(

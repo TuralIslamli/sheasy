@@ -47,27 +47,27 @@ void main() {
             (x.widget as Text).data
         ]
     ], [
-      ['24 dekabr, cümə axşamı', 'Xüsusi saatlar · 10:00 – 17:00'],
+      ['24 dekabr, cümə axşamı', 'Xüsusi saatlar · 10:00\u00a0–\u2060\u00a017:00'],
       ['31 dekabr', 'Bütün gün bağlı'],
       ['1 – 5 yanvar', 'Məzuniyyət · bütün gün bağlı'],
-      ['7 yanvar, cümə axşamı', 'Xüsusi saatlar · 10:00 – 17:00'],
+      ['7 yanvar, cümə axşamı', 'Xüsusi saatlar · 10:00\u00a0–\u2060\u00a017:00'],
       ['8 yanvar', 'Toy · bütün gün bağlı'],
     ]);
     final handle = t.ensureSemantics();
     expect(
         find.bySemanticsLabel(
-            '24 dekabr, cümə axşamı, Xüsusi saatlar · 10:00 – 17:00. Redaktə et'),
+            '24 dekabr, cümə axşamı, Xüsusi saatlar · 10:00\u00a0–\u2060\u00a017:00. Redaktə et'),
         findsOneWidget);
     handle.dispose();
     await drain(t);
   });
 
-  testWidgets('a tap: one date → the date editor, a range → the day-off sheet',
+  testWidgets('a tap: a special day → the date editor, any day off → its sheet',
       (t) async {
     await pumpSchedule(t, _both());
     for (final (row, date) in [
       ('24 dekabr, cümə axşamı', true),
-      ('31 dekabr', true),
+      ('31 dekabr', false),
       ('1 – 5 yanvar', false),
     ]) {
       await tapText(t, row);
@@ -87,6 +87,30 @@ void main() {
     expect(find.text('7 yanvar, cümə axşamı'), findsOneWidget);
     await drain(t);
   });
+
+  for (final (row, buttons, daysOff) in [
+    ('24 dekabr, cümə axşamı', ['Adi qrafikə qaytar'], false),
+    ('24 dekabr', ['Sil', 'Sil'], true),
+  ]) {
+    testWidgets('$row removed → the conflicts banner follows the server', (t) async {
+      final api = ScheduleApi(
+        daysOff: [if (daysOff) dayOff('d1', '2026-12-24', '2026-12-24')],
+        specialDays: [if (!daysOff) specialDay('2026-12-24')],
+      );
+      api.conflictsFn = () => conflictsBody([
+            if (api.daysOff.isNotEmpty || api.specialDays.isNotEmpty) conflict('a1'),
+          ]);
+      await pumpSchedule(t, api);
+      expect(find.text('1 qeyd qrafikdən kənardadır'), findsOneWidget);
+      await tapText(t, row);
+      for (final b in buttons) {
+        await t.tap(find.text(b).last);
+        await settle(t);
+      }
+      expect(find.text('1 qeyd qrafikdən kənardadır'), findsNothing);
+      await drain(t);
+    });
+  }
 
   testWidgets('special days fail → the error, retry shows the list', (t) async {
     final api = _both()..specialDaysStatus = 500;
@@ -111,7 +135,7 @@ void main() {
     expect(find.textContaining('xüsusi saatlar silinəcək'), findsNothing);
     await t.tap(gridDay(26));
     await settle(t, 3);
-    expect(find.text('Bu tarixlərdəki xüsusi saatlar silinəcək: 24 dekabr'),
+    expect(find.text('Bu tarixlərdəki xüsusi saatlar silinəcək: 24\u00a0dekabr'),
         findsOneWidget);
     await tapText(t, 'Saxla');
     expect(api.writes, ['POST /v1/me/days-off']);

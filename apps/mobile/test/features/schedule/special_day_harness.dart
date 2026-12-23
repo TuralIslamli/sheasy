@@ -73,7 +73,7 @@ Future<void> moveHour(WidgetTester tester, String field, int hours) async {
 /// 10:00–17:00 with the break 13:00–15:00, as in the spec's flow.
 Future<void> shortenThursday(WidgetTester tester) async {
   await moveHour(tester, 'Bitmə', -2);
-  await tester.tap(find.text('13:00 – 14:00').first);
+  await tester.tap(find.text('13:00\u00a0–\u2060\u00a014:00').first);
   await settle(tester);
   await moveHour(tester, 'Bitmə', 1);
   await tester.tap(find.widgetWithText(FilledButton, 'Saxla').last);

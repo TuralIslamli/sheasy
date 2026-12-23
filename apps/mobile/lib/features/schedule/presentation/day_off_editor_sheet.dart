@@ -308,7 +308,8 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
                 if (special.isNotEmpty)
                   (
                     LucideIcons.info,
-                    l.special_removed_by_day_off(special.join(', '))
+                    l.special_removed_by_day_off(
+                        unbrokenDates(special.join(', ')))
                   ),
               ]) ...[
                 const SizedBox(height: AppSpace.s2),
