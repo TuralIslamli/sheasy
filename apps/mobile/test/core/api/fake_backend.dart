@@ -3,14 +3,21 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+import 'openapi_contract.dart';
 
 typedef Handler = Future<(int, Object)> Function(RequestOptions o);
 
-/// Test HttpClientAdapter: records requests, answers through [handler].
+/// Test HttpClientAdapter: records requests, answers through [handler]. A
+/// request that `specs/api.openapi.yaml` does not know fails the test (TECH-71).
 class FakeBackend implements HttpClientAdapter {
-  FakeBackend(this.handler);
+  FakeBackend(this.handler, {this.checkContract = true});
 
   final Handler handler;
+
+  /// false only where the test sends a made-up request, not one of the app.
+  final bool checkContract;
   final requests = <RequestOptions>[];
 
   /// Set → a write (not GET) waits for it and gets its answer; null in it → the
@@ -23,6 +30,11 @@ class FakeBackend implements HttpClientAdapter {
   Future<ResponseBody> fetch(RequestOptions options,
       Stream<Uint8List>? requestStream, Future<void>? cancelFuture) async {
     requests.add(options);
+    final problems = checkContract ? contractProblems(options) : const <String>[];
+    if (problems.isNotEmpty) {
+      // Not thrown here: the app would catch it as a failed request.
+      addTearDown(() => fail('OpenAPI contract:\n${problems.join('\n')}'));
+    }
     final held = options.method == 'GET' ? null : await write?.future;
     final (status, body) = held ?? await handler(options);
     return ResponseBody.fromString(jsonEncode(body), status, headers: {
