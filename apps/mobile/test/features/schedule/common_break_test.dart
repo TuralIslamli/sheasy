@@ -397,6 +397,22 @@ void main() {
       await drain(tester);
     });
 
+    testWidgets('AC7: «Saxla» and remove in one frame → no question',
+        (tester) async {
+      final api = await open(tester);
+      api.putGate = Completer<void>(); // the save stays in flight
+      await tapText(tester, 'Şə');
+      await _wheelHours(tester, 'Bitmə', 1);
+      await tester.tap(find.widgetWithText(FilledButton, 'Saxla'));
+      await tester.tap(find.text('Fasiləni sil'));
+      await settle(tester);
+      expect(find.byType(ConfirmDialog), findsNothing);
+      api.putGate!.complete();
+      await settle(tester);
+      expect(api.requests('PUT', '/v1/me/working-hours'), hasLength(1));
+      await drain(tester);
+    });
+
     testWidgets('AC5: 200 → closed, «saved», «Təyin edilməyib», conflicts '
         'checked', (tester) async {
       final api = await open(tester);

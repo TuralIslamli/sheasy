@@ -4,7 +4,7 @@ import 'package:sheasy/core/widgets/confirm_dialog.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 /// D-226: a [ConfirmDialog] that runs [delete] itself. The spinner and the
-/// error stay inside it. True when deleted; false when closed or not opened.
+/// error stay inside it. True when deleted; false when closed.
 /// [goneIsDone]: `404 NOT_FOUND` means a retry after a lost answer (TECH-103).
 Future<bool> showDeleteDialog(
   BuildContext context, {
@@ -14,8 +14,6 @@ Future<bool> showDeleteDialog(
   String? body,
   bool goneIsDone = false,
 }) async {
-  // A second tap in the same frame: a dialog already covers [context].
-  if (ModalRoute.of(context)?.isCurrent == false) return false;
   final done = await showDialog<bool>(
     context: context,
     barrierLabel: AppLocalizations.of(context).close,

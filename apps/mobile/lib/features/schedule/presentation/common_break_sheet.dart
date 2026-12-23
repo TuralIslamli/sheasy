@@ -114,8 +114,7 @@ class _CommonBreakSheetState extends State<CommonBreakSheet> {
 
   /// TECH-103: asks first; the request runs from the dialog.
   Future<void> _remove() async {
-    // A second tap after the dialog opened or the sheet closed.
-    if (_busy || ModalRoute.of(context)?.isCurrent == false) return;
+    if (_busy) return; // «Saxla» tapped in the same frame
     final old = _old!;
     final from = _days.intersection(daysWith(widget.week, old)).toList()..sort();
     // FB-04 rule 10: no selected day has it -> nothing to ask or send.
