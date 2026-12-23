@@ -17,6 +17,7 @@ import org.springframework.boot.builder.SpringApplicationBuilder;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MvcResult;
 
@@ -24,6 +25,8 @@ import org.springframework.test.web.servlet.MvcResult;
 @ExtendWith(OutputCaptureExtension.class)
 @TestPropertySource(properties = {"BOOKING_IP_MASTER_DAILY=4", "BOOKING_IP_HOURLY=11", "BOOKING_IP_DAILY=13",
         "BOOKING_PHONE_MASTER_FUTURE=1", "BOOKING_PHONE_DAILY=3", "BOOKING_DEVICE_DAILY=4", "BOOKING_MASTER_DAILY=5"})
+// Cached contexts keep their DB pools: one more reaches the 100 connections of the test PostgreSQL.
+@DirtiesContext
 class ConfiguredBookingLimitsTest extends BookingTestBase {
 
     @Autowired
