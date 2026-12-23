@@ -23,7 +23,7 @@ Not drawn. HTML prototype by Aleksandra `docs/design/prototypes/mobile-r1/`. nod
 
 ### Business rules
 1. Share text: AZ «Mənə online yazılın: {publicUrl}» · RU «Запишитесь ко мне онлайн: {publicUrl}» · EN «Book with me online: {publicUrl}».
-2. Slug input lower-cases, allows `a–z 0–9 -`, 3–30.
+2. Slug input (corrected 2026-12-23, TECH-135 item 11): typed and pasted text is turned into a link the way the server does it from a name — `İ` → `i`, lower case, `ə→e ı→i ö→o ü→u ş→s ç→c ğ→g`, spaces → one `-` (none at the start); any other character outside `a–z 0–9 -` is dropped. Length 3–30. While the text equals the current link there is no check request, no ✓, no `slug_old_works`, and «Saxla» is inactive. The placeholder is `ob_slug_hint`.
 3. Info under slug field: «Köhnə link də işləyəcək».
 4. First open triggers the push permission pre-prompt (UI-29).
 5. `publicUrl` is shown exactly as returned by `GET /v1/me` (never built in the app).
