@@ -291,7 +291,7 @@ void main() {
       await toName(tester);
       await tester.enterText(field(NameStep, 0), 'Aynur');
       await tester.tap(find.byTooltip('Geri'));
-      await settle(tester, 4);
+      await settle(tester, 6);
       expect(find.byType(SectorStep), findsOneWidget);
       await tapText(tester, 'Keç');
       expect(tester.widget<TextField>(field(NameStep, 0)).controller!.text, 'Aynur');
