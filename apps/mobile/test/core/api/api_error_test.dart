@@ -81,6 +81,21 @@ void main() {
     ]);
   });
 
+  test('plural texts show the number: gen-l10n prints «#» as it is', () {
+    for (final lang in ['az', 'ru', 'en']) {
+      final l = lookupAppLocalizations(Locale(lang));
+      for (final n in [1, 2, 5]) {
+        for (final text in [
+          l.wh_common_break_days('13:00', '14:00', n),
+          l.calendar_day_off_info(n),
+          l.err_otp_attempts_left(n),
+        ]) {
+          expect(text, allOf(contains('$n'), isNot(contains('#'))));
+        }
+      }
+    }
+  });
+
   test('OpenAPI list is read (guards the parser)', () {
     final codes = openApiErrorCodes();
     expect(codes, containsAll(['VALIDATION_ERROR', 'IDEMPOTENCY_CONFLICT']));

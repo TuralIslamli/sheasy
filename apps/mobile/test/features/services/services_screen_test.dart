@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/features/services/domain/service_format.dart';
+import 'package:sheasy/features/services/presentation/service_edit_sheet.dart';
 import 'package:sheasy/features/services/presentation/services_screen.dart';
 import 'package:sheasy/features/services/presentation/widgets/duration_picker.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
@@ -438,6 +439,42 @@ void main() {
     expect(find.textContaining('görünməyən simvol'), findsNothing);
     await drain(tester);
   });
+
+  for (final lang in ['az', 'ru', 'en']) {
+    testWidgets('TECH-73 L-1: 320 pt, text ×2, $lang: err_service_name fits',
+        (tester) async {
+      tester.platformDispatcher.textScaleFactorTestValue = 2;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      final l = lookupAppLocalizations(Locale(lang));
+      final api = ServicesApi([]);
+      await pumpAuth(tester, api.fake,
+          home: Scaffold(
+              body: Builder(
+                  builder: (context) => TextButton(
+                      onPressed: () => showServiceEditSheet(context),
+                      child: const Text('open')))),
+          locale: Locale(lang),
+          size: const Size(320, 568));
+      await tapText(tester, 'open');
+      await fill(tester, name: 'Masaj', price: '30');
+      api.fake.write = Completer()
+        ..complete((
+          400,
+          {
+            ...err('VALIDATION_ERROR'),
+            'details': {
+              'fields': [
+                {'field': 'name', 'code': 'too_long'}
+              ]
+            }
+          }
+        ));
+      await tapText(tester, l.save);
+      expect(find.text(l.err_service_name), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await drain(tester);
+    });
+  }
 
   testWidgets('audit №15: name without a price → «Qiymət daxil edin» says why '
       '«Saxla» is off', (tester) async {

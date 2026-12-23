@@ -119,7 +119,9 @@ class _SlugEditSheetState extends ConsumerState<_SlugEditSheet> {
                 ]),
               ),
             ),
-            Padding(
+            // Scrolls: with the keyboard up it is taller than a small screen.
+            Flexible(
+              child: SingleChildScrollView(
               padding: const EdgeInsets.symmetric(horizontal: AppSpace.s5),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -182,6 +184,7 @@ class _SlugEditSheetState extends ConsumerState<_SlugEditSheet> {
                     busy: slugState.saving,
                   ),
                 ],
+              ),
               ),
             ),
           ],

@@ -1278,7 +1278,15 @@ void main() {
 
     testWidgets('A-12, A-13: CLIENT_NOT_FOUND', (tester) async {
       final fake = await filled(tester, refusing('CLIENT_NOT_FOUND'));
+      // Rule A6: the open Clients list reloads.
+      final sub = ProviderScope.containerOf(
+              tester.element(find.byType(AppointmentFormSheet)))
+          .listen(clientsListProvider, (_, __) {});
+      addTearDown(sub.close);
+      await settle(tester, 2);
+      final loads = gets(fake, '/v1/clients');
       await tap(tester, find.text('Saxla'));
+      expect(gets(fake, '/v1/clients'), greaterThan(loads));
       expect(find.text(clientGone), findsOneWidget);
       expect(find.text(generic), findsNothing);
       expect(find.text('Müştəri seçin'), findsNothing);
@@ -1488,4 +1496,29 @@ void main() {
       });
     }
   });
+
+  for (final lang in ['az', 'ru', 'en']) {
+    final l = lookupAppLocalizations(Locale(lang));
+    for (final (reply, text) in [
+      ((404, err('SERVICE_NOT_FOUND')), l.err_service_gone),
+      ((404, err('CLIENT_NOT_FOUND')), l.err_client_gone),
+      ((409, err('APPOINTMENT_NOT_EDITABLE')), l.err_appt_not_editable),
+      (invalid('serviceName', 'too_long'), l.err_service_name),
+    ]) {
+      testWidgets('TECH-73 L-1: 320 pt, text ×2, $lang: «$text» fits',
+          (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await pumpForm(tester, api(saveReply: reply),
+            appointment: editable(),
+            locale: Locale(lang),
+            size: const Size(320, 568));
+        await tap(tester, find.text('Pedikür'));
+        await tap(tester, find.text(l.save));
+        expect(find.text(text), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await drain(tester);
+      });
+    }
+  }
 }
