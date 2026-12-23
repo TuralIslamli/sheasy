@@ -156,6 +156,10 @@ void main() {
         expect(textColor(t, day(26)), red);
         expect(textColor(t, find.text('Şə')), red);
         expect(textColor(t, find.text('Ba')), red);
+        // Item 8.
+        for (final d in ['Be', 'Ça', 'Çə', 'Ca', 'Cü']) {
+          expect(textColor(t, find.text(d)), grey);
+        }
       });
     }
   }

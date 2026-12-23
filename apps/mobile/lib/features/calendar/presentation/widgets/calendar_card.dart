@@ -180,7 +180,7 @@ class _WeekdayRow extends StatelessWidget {
             child: Text(
               labels[i],
               style: AppTextStyles.calendarWeekday().copyWith(
-                color: i >= 5 ? t.statusError : AppColors.weekdayLabel,
+                color: i >= 5 ? t.statusError : t.textSecondary,
               ),
             ),
           ),

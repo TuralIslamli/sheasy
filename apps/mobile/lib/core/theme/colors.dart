@@ -42,7 +42,6 @@ class AppColors {
 
   // Calendar (UI-02)
   static const calendarSelectedBg = Color(0xFF155DFC);
-  static const weekdayLabel = Color(0xFF6A7282);
   static const dayDot = blueGradientStart;
   static const badgeBlueBg = Color(0x331C398E);
   static const callGreen = Color(0xFF00D492);
