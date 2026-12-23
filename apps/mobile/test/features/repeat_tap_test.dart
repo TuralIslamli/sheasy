@@ -504,7 +504,7 @@ void main() {
         expect(find.byType(SnackBar), findsNothing);
         await drain(t);
       },
-          // Defect of batch 9 QA, D-2: the error of the settings of «Online
+          // TECH-130, defect D-2 of batch 9 QA: the error of the settings of «Online
           // qeyd» shows after a sign-out too. Remove with the fix.
           skip: what != 'saved' &&
               name.startsWith('online booking: ') &&

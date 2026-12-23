@@ -16,6 +16,14 @@ import 'package:sheasy/app.dart';
 import 'package:sheasy/core/api/api_client.dart';
 import 'package:sheasy/core/api/api_models.dart' hide Appointment;
 import 'package:sheasy/core/navigation/main_shell.dart';
+import 'package:sheasy/core/api/api_error.dart';
+import 'package:sheasy/core/widgets/message.dart';
+import 'package:sheasy/features/onboarding/presentation/hours_step.dart';
+import 'package:sheasy/features/onboarding/presentation/name_step.dart';
+import 'package:sheasy/features/onboarding/presentation/sector_step.dart';
+import 'package:sheasy/features/onboarding/presentation/welcome_screen.dart';
+import 'package:sheasy/features/onboarding/presentation/widgets/retry_snack.dart';
+import 'package:sheasy/features/profile/presentation/profile_edit_screen.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/storage/session_store.dart';
 import 'package:sheasy/core/time/baku_time.dart';
@@ -386,7 +394,7 @@ void main() {
         expect(_on(t), isFalse);
         await drain(t);
       },
-          // Defect of batch 9 QA, D-1: opened again, it shows the old position
+          // TECH-130, defect D-1 of batch 9 QA: opened again, it shows the old position
           // and does not ask the server. Remove with the fix.
           skip: leave);
     }
@@ -527,6 +535,47 @@ void main() {
       ], ['/v1/appointments/m0/status']);
       await drain(t);
     });
+  });
+
+  // The developer's check of 320 is 693 high; the small iPhone SE is 568.
+  group('TECH-106 at 320 × 568: the message is whole and above the buttons', () {
+    for (final (name, screen) in <(String, Widget)>[
+      ('sectors', SectorStep(onDone: () {})),
+      ('name', NameStep(onDone: (_) {}, onBack: () {}, initialName: 'Leyla')),
+      ('hours', HoursStep(onDone: () {}, onBack: () {})),
+      ('welcome', const WelcomeScreen()),
+      ('profile', const ProfileEditScreen()),
+    ]) {
+      for (final scale in [1.0, 1.3, 2.0]) {
+        for (final keyboard in [
+          0.0,
+          if (name == 'name' || name == 'profile') 253.0,
+        ]) {
+          _test('$name, ×$scale, keyboard $keyboard', (t) async {
+            useTextScale(t, scale);
+            await _screen(t, _Server(), screen, size: const Size(320, 568));
+            await loadInter(t);
+            if (keyboard > 0) {
+              await t.showKeyboard(find.byType(TextField).first);
+              t.view.viewInsets = FakeViewPadding(bottom: keyboard);
+            }
+            await settle(t, 4);
+            var pressed = 0;
+            showRetrySnack(t.element(find.byType(PinnedBlock)),
+                const ApiError(ApiError.unknown), () => pressed++);
+            await settle(t, 6);
+            expect(t.takeException(), isNull);
+            final box = messageBox(t);
+            expect(box.top, greaterThanOrEqualTo(0));
+            expect(box.bottom,
+                lessThanOrEqualTo(t.getRect(find.byType(PinnedBlock)).top - 7.9));
+            await t.tap(find.byType(SnackBarAction));
+            expect(pressed, 1);
+            await drain(t);
+          });
+        }
+      }
+    }
   });
 
   for (final locale in ['az', 'ru', 'en']) {
