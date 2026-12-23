@@ -8,8 +8,10 @@ import 'package:flutter/semantics.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:pinput/pinput.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
+import 'package:sheasy/features/auth/presentation/email_entry_screen.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/price_sheet.dart';
@@ -26,6 +28,8 @@ import 'package:sheasy/features/schedule/presentation/day_off_editor_sheet.dart'
 import 'package:sheasy/features/schedule/presentation/schedule_screen.dart';
 import 'package:sheasy/features/services/presentation/service_edit_sheet.dart';
 import 'package:sheasy/features/services/presentation/services_screen.dart';
+import 'package:sheasy/features/settings/presentation/delete_account_screen.dart';
+import 'package:sheasy/features/settings/presentation/email_change_screen.dart';
 
 import '../core/api/fake_backend.dart';
 import '../test_me.dart';
@@ -119,6 +123,14 @@ Future<FakeBackend> _settings(WidgetTester t) async {
   return api.fake;
 }
 
+Future<FakeBackend> _changeEmail(WidgetTester t) async {
+  final api = account.AccountApi();
+  await account.pumpAccount(t, api, home: const EmailChangeScreen());
+  await t.enterText(find.byType(TextField), 'yeni@salon.az');
+  await settle(t, 2);
+  return api.fake;
+}
+
 final _cases = <String, _Case>{
   'onboarding: sectors': _case('PATCH /v1/me/profile', (t) async {
     final fake = await _screen(t, SectorStep(onDone: () {}));
@@ -205,6 +217,12 @@ final _cases = <String, _Case>{
       'PUT /v1/me/working-hours', (t) => _schedule(t, 'Bazar ertəsi')),
   'schedule: common break': _case(
       'PUT /v1/me/working-hours', (t) => _schedule(t, 'Ümumi fasilə')),
+  'schedule: common break, delete': _case('PUT /v1/me/working-hours', (t) async {
+    final api = ScheduleApi(); // 13:00–14:00 on every working day
+    await pumpSchedule(t, api);
+    await _tapText(t, 'Ümumi fasilə');
+    return api.fake;
+  }, to: (t) => _tapText(t, 'Fasiləni sil'), button: _inDialog('Sil')),
   'schedule: day off': _case(
       'POST /v1/me/days-off', (t) => _schedule(t, 'İstirahət günü əlavə et')),
   'schedule: day off, delete': _case('DELETE /v1/me/days-off/d2', (t) async {
@@ -245,6 +263,35 @@ final _cases = <String, _Case>{
   }),
   'settings: language': _case('PATCH /v1/me', _settings,
       to: (t) => _tapText(t, 'Dil'), button: find.widgetWithText(ListTile, 'Azərbaycanca')),
+  'sign-in: address': _case('POST /v1/auth/email/start', (t) async {
+    final fake = backend();
+    await pumpAuth(t, fake,
+        home: const EmailEntryScreen(initialEmail: 'leyla@salon.az'));
+    return fake;
+  }),
+  'e-mail change: address': _case('POST /v1/me/email/change', _changeEmail),
+  'account: code': _case('POST /v1/me/deletion-code', (t) async {
+    final api = account.AccountApi();
+    await account.pumpAccount(t, api, home: const DeleteAccountScreen());
+    return api.fake;
+  }),
+  'account: delete': _case('DELETE /v1/me', (t) async {
+    final api = account.AccountApi();
+    await account.pumpAccount(t, api, home: const DeleteAccountScreen());
+    await t.tap(_main);
+    await settle(t);
+    await account.enterCode(t, '123456');
+    api.fake.requests.clear();
+    return api.fake;
+  }),
+  'client: delete': _case('DELETE /v1/clients/c1', (t) async {
+    final api = clients.ClientsApi([clients.leyla]);
+    await clients.pumpDetail(t, api);
+    return api.fake;
+  }, to: (t) async {
+    await t.ensureVisible(find.text('Müştərini sil'));
+    await _tapText(t, 'Müştərini sil');
+  }, button: _inDialog('Sil')),
   // Signs out without the server too: nothing to try again.
   'settings: log out': _case('POST /v1/auth/logout', _settings,
       to: (t) => _tapText(t, 'Çıxış'),
@@ -519,15 +566,18 @@ void main() {
     for (final cancelFirst in [false, true]) {
       testWidgets('card: no-show and cancel in one frame, cancel first: '
           '$cancelFirst', (t) async {
+        // The navigator drops touches after a push; a screen reader's it does not.
+        final semantics = t.ensureSemantics();
         final fake = await _detail(t, 'scheduled');
-        final noShow = _presser(t, find.text('Gəlmədi'), false);
-        final cancel = _presser(t, find.text('Ləğv et'), false);
+        final noShow = _presser(t, find.text('Gəlmədi'), true);
+        final cancel = _presser(t, find.text('Ləğv et'), true);
         fake.write = Completer();
         cancelFirst ? cancel() : noShow();
         cancelFirst ? noShow() : cancel();
         await settle(t, 6);
         expect(_writes(fake), hasLength(cancelFirst ? 0 : 1));
         expect(find.byType(Dialog), cancelFirst ? findsOneWidget : findsNothing);
+        semantics.dispose();
         await drain(t);
       });
     }
@@ -575,6 +625,45 @@ void main() {
       });
     }
   });
+
+  for (final (name, request, open) in [
+    ('sign-in', 'POST /v1/auth/email/verify', (WidgetTester t) async {
+      final fake = backend();
+      await pumpAuth(t, fake,
+          home: const EmailEntryScreen(initialEmail: 'leyla@salon.az'));
+      await t.tap(_main);
+      await settle(t);
+      return fake;
+    }),
+    ('e-mail change, current', 'POST /v1/me/email/verify-current',
+        (WidgetTester t) async {
+      final fake = await _changeEmail(t);
+      await t.tap(_main);
+      await settle(t);
+      return fake;
+    }),
+    ('e-mail change, new', 'POST /v1/me/email/confirm', (WidgetTester t) async {
+      final fake = await _changeEmail(t);
+      await t.tap(_main);
+      await settle(t);
+      await account.enterCode(t, '123456');
+      return fake;
+    }),
+  ]) {
+    testWidgets('AC1: $name: the sixth digit reported twice sends one request',
+        (t) async {
+      final fake = await open(t);
+      fake.requests.clear();
+      fake.write = Completer();
+      final done = t.widget<Pinput>(find.byType(Pinput)).onCompleted!;
+      done('123456');
+      await t.idle();
+      done('123456');
+      await settle(t, 2);
+      expect(_writes(fake), [request]);
+      await drain(t);
+    });
+  }
 
   testWidgets('settings: the same language again while it is sent', (t) async {
     final fake = await _settings(t);
