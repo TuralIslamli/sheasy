@@ -135,7 +135,7 @@ describe('the chosen day survives', () => {
     view();
     await toForm(10, '10:00');
     await send();
-    const next = await screen.findByRole('button', { name: `Növbəti boş gün: ${label(25)}` });
+    const next = await screen.findByRole('button', { name: `Ən yaxın boş gün: ${label(25)}` });
     expect(screen.getByText('Bu tarix üçün boş vaxt yoxdur')).toBeInTheDocument();
     expect(chosen()).toContain(label(10));
 
@@ -196,7 +196,7 @@ describe('a day without free time', () => {
     await screen.findByRole('option', { name: '12:00' });
     await userEvent.click(tile(20));
     expect(
-      await screen.findByRole('button', { name: `Növbəti boş gün: ${label(2)}` }),
+      await screen.findByRole('button', { name: `Ən yaxın boş gün: ${label(2)}` }),
     ).toBeInTheDocument();
   });
 

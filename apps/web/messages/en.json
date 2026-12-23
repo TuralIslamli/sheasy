@@ -20,7 +20,7 @@
     "today_short": "Today",
     "no_slots_day": "No free time on this date",
     "no_slots_horizon": "No free time in the next 30 days",
-    "next_free_day": "Next free day: {date}",
+    "next_free_day": "Nearest free day: {date}",
     "choose_other_service": "Choose another service",
     "slot_taken": "This time is already taken. Choose another",
     "tomorrow": "Tomorrow",
