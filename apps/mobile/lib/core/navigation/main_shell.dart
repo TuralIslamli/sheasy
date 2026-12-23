@@ -86,11 +86,15 @@ class _MainShellState extends ConsumerState<MainShell>
   }
 
   void _tick() {
-    if (ref.read(currentMeProvider) == null) return _loadMissingMe();
-    // Not through [meProvider]: a failed check must not put it in error.
-    if (ref.read(offlineProvider)) {
-      ref.read(apiClientProvider).get<Object>('/v1/me').ignore();
+    final missing = ref.read(currentMeProvider) == null;
+    if (missing ? ref.read(meProvider).isLoading : !ref.read(offlineProvider)) {
+      return;
     }
+    // Not through [meProvider]: a failed check must neither put it in error nor
+    // blink the error on a screen that waits for the profile.
+    ref.read(apiClientProvider).get<Object>('/v1/me').then((_) {
+      if (mounted) _loadMissingMe();
+    }).ignore();
   }
 
   void _loadMissingMe() {

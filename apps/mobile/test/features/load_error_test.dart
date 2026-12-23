@@ -8,11 +8,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:hive/hive.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/api/api_models.dart' as api;
+import 'package:sheasy/core/navigation/main_shell.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/storage/secure_cache.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
 import 'package:sheasy/core/widgets/state_message.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
+import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/calendar_screen.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/day_summary.dart';
 import 'package:sheasy/features/clients/data/clients_repository.dart';
@@ -812,6 +814,62 @@ void main() {
     void screen(String name, String path, Widget Function() home,
         Finder Function() shown,
         {Finder Function()? loading}) {
+  group('a background check does not touch the error on the screen', () {
+    for (final (name, screen, shown) in [
+      ('account e-mail', const AccountEmailScreen(), onboardedMe.email),
+      ('profile edit', const ProfileEditScreen(), 'Saxla'),
+    ]) {
+      testWidgets('$name: the shell asks for the profile every 10 s',
+          (t) async {
+        final a = _Api()..down.add('/v1/me');
+        await _pump(t, a, const MainShell(), overrides: [
+          // The real one: [pumpAuth] replaces it.
+          meProvider.overrideWith((ref) async => api.MeResponse.fromJson(
+              (await ref
+                      .watch(apiClientProvider)
+                      .get<Map<String, dynamic>>('/v1/me'))
+                  .data!)),
+        ]);
+        unawaited(Navigator.of(t.element(find.byType(MainShell)))
+            .push(MaterialPageRoute<void>(builder: (_) => screen)));
+        await settle(t);
+        expect(_retryButton, findsOneWidget);
+        final asked = a.gets('/v1/me');
+        final gate = a.gates['/v1/me'] = Completer<void>();
+        for (var i = 0; i < 110; i++) {
+          await t.pump(const Duration(milliseconds: 100));
+          expect(_retryButton, findsOneWidget, reason: '$i');
+          expect(find.byType(CircularProgressIndicator), findsNothing);
+        }
+        expect(a.gets('/v1/me'), greaterThan(asked), reason: 'it did ask');
+        gate.complete();
+        await settle(t);
+        expect(_retryButton, findsOneWidget);
+        a.down.clear();
+        await settle(t, 110);
+        expect(find.text(shown), findsOneWidget);
+        await drain(t);
+      });
+    }
+
+    testWidgets('Calendar: the minute tick leaves the notice alone', (t) async {
+      final a = _Api()..down.add(_daysOff);
+      final c = await _pump(t, a, _tab(CalendarScreen(clock: _clock)));
+      expect(find.text(_stale), findsOneWidget);
+      final (appts, off) = (a.gets(_appts), a.gets(_daysOff));
+      final gate = a.gates[_appts] = Completer<void>();
+      c.read(appointmentsTickProvider.notifier).state++;
+      for (var i = 0; i < 10; i++) {
+        await t.pump(const Duration(milliseconds: 100));
+        if (i == 5) gate.complete();
+        expect(find.text(_stale), findsOneWidget);
+        expect(_noticeTap(t), isNotNull);
+      }
+      expect((a.gets(_appts), a.gets(_daysOff)), (appts + 1, off));
+      await drain(t);
+    });
+  });
+
       testWidgets('AC28: $name', (t) async {
         final a = _Api()..down.add(path);
         await _pump(t, a, home());
