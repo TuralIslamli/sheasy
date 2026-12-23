@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sheasy/core/widgets/confirm_dialog.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
@@ -230,6 +231,28 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.byType(AppointmentFormSheet), findsOneWidget);
     expect(find.text('Qeydi redaktə et'), findsOneWidget);
+  });
+
+  testWidgets('TECH-103 AC15: «Ləğv et» asks; «Geri» sends nothing',
+      (tester) async {
+    final api = AppointmentsApi([
+      appt(
+        id: 'a1',
+        startsAt: '2026-04-23T06:00:00Z',
+        endsAt: '2026-04-23T07:00:00Z',
+      ),
+    ]);
+    await pumpScreen(tester, api: api, home: host(range, 'a1'));
+    await open(tester);
+    int writes() => api.fake.requests.where((r) => r.method != 'GET').length;
+    await tester.tap(find.text('Ləğv et'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ConfirmDialog), findsOneWidget);
+    expect(writes(), 0);
+    await tester.tap(find.text('Geri'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ConfirmDialog), findsNothing);
+    expect(writes(), 0);
   });
 
   group('QA 22.12: a failed status change', () {

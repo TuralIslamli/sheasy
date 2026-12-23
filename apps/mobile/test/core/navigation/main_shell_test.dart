@@ -76,7 +76,7 @@ void main() {
       await settle(tester);
       expect(tester.getSemantics(find.byType(SheasyFab)),
           containsSemantics(label: label, isButton: true, hasTapAction: true));
-      expect(tester.getSize(find.byType(SheasyFab)), const Size(56, 56));
+      expect(tester.getSize(find.byType(SheasyFab)), const Size(60, 60));
     }
 
     String on(DateTime day) =>

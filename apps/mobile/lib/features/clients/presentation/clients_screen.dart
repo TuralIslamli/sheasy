@@ -36,11 +36,13 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
   @override
   void initState() {
     super.initState();
-    _scroll.addListener(() {
-      if (_scroll.hasClients && _scroll.position.extentAfter < 400) {
-        ref.read(clientsListProvider.notifier).loadMore();
-      }
-    });
+    _scroll.addListener(_loadMoreAtEnd);
+  }
+
+  void _loadMoreAtEnd() {
+    if (_scroll.hasClients && _scroll.position.extentAfter < 400) {
+      ref.read(clientsListProvider.notifier).loadMore();
+    }
   }
 
   @override
@@ -79,6 +81,14 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
         ref.read(clientsListProvider.notifier).loadMore(retry: true);
       }
     });
+
+    // TECH-113: a change of the list or of the screen size brings no scroll
+    // event, so look after every build. Not on a hidden tab (IndexedStack).
+    if (Visibility.of(context)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _loadMoreAtEnd();
+      });
+    }
 
     // AC: the first page loads whenever the tab opens.
     ref.listen<int>(mainTabIndexProvider, (prev, next) {
@@ -134,6 +144,8 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
                       onPressed: () => ref.invalidate(clientsListProvider)),
                 ),
                 data: (d) {
+                  // A page that was on the way when a reload began is dropped.
+                  final loadingMore = d.loadingMore && !list.isLoading;
                   if (d.items.isEmpty) {
                     return query.isEmpty
                         ? StateMessage(
@@ -154,13 +166,13 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
                         for (var i = 0; i < d.items.length; i++)
                           ClientListItem(
                             client: d.items[i],
-                            last: i == d.items.length - 1 && !d.loadingMore,
+                            last: i == d.items.length - 1 && !loadingMore,
                             onTap: () => Navigator.of(context).push(
                                 MaterialPageRoute<void>(
                                     builder: (_) =>
                                         ClientDetailScreen(clientId: d.items[i].id))),
                           ),
-                        if (d.loadingMore) const _SkeletonRow(last: true),
+                        if (loadingMore) const _SkeletonRow(last: true),
                       ]),
                     ),
                     // A reload of the list starts the pages anew.

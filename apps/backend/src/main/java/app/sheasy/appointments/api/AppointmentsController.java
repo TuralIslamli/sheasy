@@ -107,7 +107,7 @@ public class AppointmentsController {
     @Operation(operationId = "changeAppointmentStatus", summary = "Change appointment status",
             description = "Allowed: scheduled→completed|no_show (only if startsAt ≤ now), scheduled→cancelled, completed↔no_show, "
                     + "completed|no_show→scheduled. cancelled is terminal. Setting the current status again returns 200 without changes. "
-                    + "priceAmount (only with completed) sets the final price in the same request, also when the appointment is already completed.")
+                    + "priceAmount (only with completed or scheduled) sets the price in the same request, also when the appointment already has this status.")
     @ApiResponse(responseCode = "200", description = "Status changed", content = @Content(mediaType = JSON, schema = @Schema(implementation = AppointmentResponse.class)))
     @ApiResponse(responseCode = "400", description = "VALIDATION_ERROR", content = @Content(mediaType = JSON, schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "401", description = "UNAUTHORIZED", content = @Content(mediaType = JSON, schema = @Schema(implementation = ErrorResponse.class)))
