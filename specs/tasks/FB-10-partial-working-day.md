@@ -29,10 +29,12 @@ OpenAPI 0.9.0: `GET /v1/me/special-days`, `PUT` и `DELETE /v1/me/special-days/{
 | Ключ | Есть сейчас | AZ | RU | EN |
 |---|---|---|---|---|
 | `special_legend` | новый | Xüsusi saatlar | Особые часы | Custom hours |
-| `conflicts_body`, одна запись | новая форма | 1 qeyd yeni qrafikə düşmür. O ləğv edilməyib — müştəri ilə əlaqə saxlayın | 1 запись не попадает в новый график. Она не отменена — свяжитесь с клиентом | 1 appointment falls outside your new schedule. It is not cancelled — contact the client |
+| `conflicts_body_one` | новый | 1 qeyd yeni qrafikə düşmür. O ləğv edilməyib — müştəri ilə əlaqə saxlayın | 1 запись не попадает в новый график. Она не отменена — свяжитесь с клиентом | 1 appointment falls outside your new schedule. It is not cancelled — contact the client |
 | `conflicts_body`, две и больше | **есть**, слова не менять | {count} qeyd yeni qrafikə düşmür. Onlar ləğv edilməyib — müştərilərlə əlaqə saxlayın | {count} запись не попадает / записи не попадают / записей не попадают в новый график. Они не отменены — свяжитесь с клиентами | {count} appointments fall outside your new schedule. They are not cancelled — contact the clients |
 
-Форма для одной записи задаётся точным совпадением `=1`, а не категорией `one`: в русском `one` включает 21, 31 и так далее.
+Текст для одной записи — отдельный ключ `conflicts_body_one`; приложение берёт его, когда вне графика ровно одна запись. Через `=1` внутри `conflicts_body` это не делается: генератор Flutter считает `=1` и `one` одной формой и первую отбрасывает, для 21 записи в русском получился бы текст единственного числа (проверено Ivan при правке, `331ad00`).
+
+Сделано в `331ad00` с отличиями от пунктов 2 и 3, принятыми PO: внутри интервала после тире добавлен невидимый знак U+2060 — одного неразрывного пробела мало, перенос после тире оставался; в строке часов Календаря перенос после слова «fasilə» разрешён (на ширине 320 «перерыв 13:00 – 15:00» шире колонки); «Dəyiş» уходит под текст при тексте крупнее ×1.2; неразрывная дата сделана в подсказке листа выходного и в тексте отпуска, в заголовках и строках списков дата при крупном тексте ещё может разорваться (TECH-78). Баннер конфликтов обновляется после любого изменения выходного или особого дня (`reloadDateExceptions`).
 
 ### Context
 
