@@ -104,7 +104,7 @@ Future<bool> showSpecialDayEditor(
   await showDayEditorSheet(
     context,
     weekdayIndex: date.weekday - 1,
-    initial: schedule.state,
+    initial: (_) => schedule.state,
     date: schedule,
     onSave: (day, _) => save(day),
     onBackToUsual: (context) async {

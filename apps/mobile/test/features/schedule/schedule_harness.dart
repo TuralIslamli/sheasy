@@ -99,6 +99,9 @@ class ScheduleApi {
   List<Object>? weekDays;
   int weekStatus = 200;
 
+  /// Holds the answer of `GET /v1/me/working-hours`, taken before the wait.
+  Completer<void>? weekGate;
+
   /// Answer of `PUT /v1/me/working-hours`; [putGate] holds it until completed.
   int putStatus = 200;
   Completer<void>? putGate;
@@ -133,7 +136,9 @@ class ScheduleApi {
     switch ('${o.method} ${o.uri.path}') {
       case 'GET /v1/me/working-hours':
         if (weekStatus != 200) return (weekStatus, err('INTERNAL'));
-        return (200, weekDays == null ? _week() : {'days': weekDays!});
+        final week = weekDays == null ? _week() : {'days': weekDays!};
+        await weekGate?.future;
+        return (200, week);
       case 'PUT /v1/me/working-hours':
         if (putGate != null) await putGate!.future;
         if (putStatus != 200) return (putStatus, err('WORKING_HOURS_INVALID'));
