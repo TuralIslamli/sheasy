@@ -9,6 +9,7 @@ import 'package:sheasy/core/providers/locale_provider.dart';
 import 'package:sheasy/core/providers/theme_provider.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/confirm_dialog.dart';
 import 'package:sheasy/features/legal/domain/legal_document.dart';
 import 'package:sheasy/features/legal/presentation/legal_document_screen.dart';
 import 'package:sheasy/features/onboarding/presentation/sector_step.dart';
@@ -317,109 +318,13 @@ class _LogoutDialogState extends ConsumerState<_LogoutDialog> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    return _DialogShell(
+    return ConfirmDialog(
       title: widget.all ? l.logout_all_confirm : l.logout_confirm,
       body: widget.all ? l.logout_all_body : l.logout_body,
       confirm: widget.all ? l.logout_all : l.settings_logout,
       busy: _busy,
       error: _error,
       onConfirm: _run,
-    );
-  }
-}
-
-class _DialogShell extends StatelessWidget {
-  const _DialogShell({
-    required this.title,
-    required this.body,
-    required this.confirm,
-    required this.busy,
-    required this.onConfirm,
-    this.error,
-  });
-
-  final String title;
-  final String body;
-  final String confirm;
-  final bool busy;
-  final String? error;
-  final VoidCallback onConfirm;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    final t = context.tokens;
-    // Closing it while it works would wipe the session with no way to Sign-in.
-    return PopScope(
-      canPop: !busy,
-      child: _dialog(context, l, t),
-    );
-  }
-
-  Widget _dialog(BuildContext context, AppLocalizations l, AppTokens t) {
-    return Dialog(
-      backgroundColor: t.bgSurface,
-      insetPadding: const EdgeInsets.symmetric(horizontal: AppSpace.s6),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: t.borderDefault),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-            AppSpace.s5, AppSpace.s6, AppSpace.s5, AppSpace.s4),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(title,
-              textAlign: TextAlign.center,
-              style: AppTextStyles.titleSm().copyWith(color: t.textPrimary)),
-          const SizedBox(height: AppSpace.s2),
-          Text(body,
-              textAlign: TextAlign.center,
-              style: AppTextStyles.bodySm().copyWith(color: t.textSecondary)),
-          if (error != null) ...[
-            const SizedBox(height: AppSpace.s3),
-            Semantics(
-              liveRegion: true,
-              child: Text(error!,
-                  textAlign: TextAlign.center,
-                  style: AppTextStyles.labelSm().copyWith(color: t.statusError)),
-            ),
-          ],
-          const SizedBox(height: AppSpace.s5),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(AppSize.buttonHeight),
-                backgroundColor: AppStatusFill.error,
-                foregroundColor: AppStatusFill.onFill,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppRadius.lg)),
-              ),
-              onPressed: busy ? null : onConfirm,
-              child: busy
-                  ? const SizedBox.square(
-                      dimension: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2.5))
-                  : Text(confirm, style: AppTextStyles.buttonTitle()),
-            ),
-          ),
-          const SizedBox(height: AppSpace.s2),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(AppSize.buttonHeight),
-                backgroundColor: t.bgSurfaceRaised,
-                foregroundColor: t.textPrimary,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppRadius.lg)),
-              ),
-              onPressed: busy ? null : () => Navigator.of(context).pop(false),
-              child: Text(l.back, style: AppTextStyles.buttonTitle()),
-            ),
-          ),
-        ]),
-      ),
     );
   }
 }

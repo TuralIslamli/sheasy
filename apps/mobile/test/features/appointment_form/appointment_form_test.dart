@@ -22,6 +22,7 @@ import 'package:sheasy/features/clients/domain/clients_providers.dart';
 
 import '../../core/api/fake_backend.dart';
 import '../../core/widgets/unsaved_close.dart';
+import '../../core/widgets/visual_check.dart';
 import '../auth/auth_harness.dart';
 import '../calendar/appointments_harness.dart' show appt;
 import '../schedule/schedule_harness.dart' show NoCache;
@@ -318,6 +319,7 @@ void main() {
     await pickLeyla(tester);
     await tap(tester, find.text('Manikür'));
     await tap(tester, find.text('Saxla'));
+    expectConfirmDialog(tester, destructive: false);
     await tap(tester, find.text('Geri'));
     expect(sent(fake, 'POST'), hasLength(1));
     expect(find.byType(AppointmentFormSheet), findsOneWidget);
@@ -833,6 +835,7 @@ void main() {
     await tap(tester, find.text('Manikür'));
     await tap(tester, find.byTooltip('Bağla'));
     expect(find.text('Dəyişikliklər saxlanılmasın?'), findsOneWidget);
+    expectConfirmDialog(tester);
     await tap(tester, find.text('Geri'));
     expect(find.byType(AppointmentFormSheet), findsOneWidget);
     expect(find.text('Manikür'), findsOneWidget);

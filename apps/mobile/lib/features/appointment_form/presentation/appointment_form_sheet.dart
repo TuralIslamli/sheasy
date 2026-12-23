@@ -8,6 +8,7 @@ import 'package:sheasy/core/navigation/main_tab.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/time/baku_time.dart';
+import 'package:sheasy/core/widgets/confirm_dialog.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/core/widgets/time_wheel.dart';
@@ -265,28 +266,13 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
       } catch (_) {}
     }
     if (!mounted) return false;
-    final t = context.tokens;
     final ok = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: t.bgSurface,
-        title: Text(l.appt_overlap_confirm,
-            style: AppTextStyles.titleSm().copyWith(color: t.textPrimary)),
-        content: body.isEmpty
-            ? null
-            : Text(body, style: AppTextStyles.bodyMd().copyWith(color: t.textSecondary)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(l.back),
-          ),
-          FilledButton(
-            style: FilledButton.styleFrom(
-                backgroundColor: t.accentFill, foregroundColor: t.textOnAccent),
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(l.appt_save_anyway),
-          ),
-        ],
+      builder: (_) => ConfirmDialog(
+        title: l.appt_overlap_confirm,
+        body: body.isEmpty ? null : body,
+        confirm: l.appt_save_anyway,
+        destructive: false,
       ),
     );
     return ok == true;

@@ -25,6 +25,7 @@ import 'package:sheasy/features/settings/presentation/settings_screen.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 import '../../core/api/fake_backend.dart';
+import '../../core/widgets/visual_check.dart';
 import '../../test_me.dart';
 import '../auth/auth_harness.dart';
 import '../online_booking/online_booking_harness.dart' show meJson;
@@ -195,11 +196,13 @@ class AccountApi {
 Future<SpyCache> pumpAccount(WidgetTester tester, AccountApi api,
     {Widget home = const Scaffold(body: SettingsScreen()),
     SpyCache? disk,
+    bool dark = true,
     List<Override> overrides = const []}) async {
   final cache = disk ?? SpyCache();
   await pumpAuth(tester, api.fake,
       home: home,
       secure: _session,
+      dark: dark,
       size: const Size(390, 1600),
       overrides: [
         secureCacheProvider.overrideWithValue(cache),
@@ -1036,5 +1039,20 @@ void main() {
       }
       await drain(tester);
     });
+  });
+
+  group('TECH-77', () {
+    for (final dark in [true, false]) {
+      testWidgets('both sign-out questions have the common look, dark: $dark',
+          (tester) async {
+        await pumpAccount(tester, AccountApi(), dark: dark);
+        for (final row in ['Çıxış', 'Bütün cihazlardan çıx']) {
+          await tapText(tester, row);
+          expectConfirmDialog(tester);
+          await tapInDialog(tester, 'Geri');
+        }
+        await drain(tester);
+      });
+    }
   });
 }

@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
+import 'package:sheasy/core/widgets/confirm_dialog.dart';
 import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
 import 'package:sheasy/features/appointment_form/presentation/client_picker.dart'
     show FieldError;
@@ -105,29 +106,10 @@ class _AppointmentDetailSheetState
     final l10n = AppLocalizations.of(context);
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: context.surface,
-        title: Text(
-          l10n.appt_cancel_confirm,
-          style: AppTextStyles.titleSm().copyWith(color: context.textPrimary),
-        ),
-        content: Text(
-          l10n.appt_cancel_body,
-          style: AppTextStyles.bodySm().copyWith(color: context.textSecondary),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(l10n.appt_cancel_back),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(
-              l10n.appt_cancel,
-              style: TextStyle(color: context.statusError),
-            ),
-          ),
-        ],
+      builder: (_) => ConfirmDialog(
+        title: l10n.appt_cancel_confirm,
+        body: l10n.appt_cancel_body,
+        confirm: l10n.appt_cancel,
       ),
     );
     if (confirmed != true) return;

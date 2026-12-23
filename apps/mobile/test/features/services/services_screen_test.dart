@@ -12,6 +12,7 @@ import 'package:sheasy/l10n/app_localizations.dart';
 
 import '../../core/api/fake_backend.dart';
 import '../../core/widgets/unsaved_close.dart';
+import '../../core/widgets/visual_check.dart';
 import '../auth/auth_harness.dart';
 
 const _nb = ' ';
@@ -287,6 +288,7 @@ void main() {
     await tapText(tester, 'Manikür');
     await tapText(tester, 'Sil');
     expect(find.text('Xidmət silinsin? Mövcud qeydlər dəyişməyəcək'), findsOneWidget);
+    expectConfirmDialog(tester);
 
     await tapText(tester, 'Geri');
     expect(api.bodies('DELETE'), isEmpty);

@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/confirm_dialog.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/core/widgets/unsaved_dialog.dart';
@@ -179,7 +180,11 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
         CalendarLabels(l), widget.existing!.start, widget.existing!.end);
     final ok = await showDialog<bool>(
       context: context,
-      builder: (_) => _DeleteDialog(dates: text),
+      builder: (_) => ConfirmDialog(
+        title: l.days_off_delete_confirm,
+        body: l.days_off_delete_body(text),
+        confirm: l.days_off_delete,
+      ),
     );
     if (ok != true || !mounted) return;
     setState(() {
@@ -464,70 +469,6 @@ class _SummaryCard extends StatelessWidget {
           ),
         ],
       ]),
-    );
-  }
-}
-
-/// «İstirahət günü silinsin?» + what changes for the clients.
-class _DeleteDialog extends StatelessWidget {
-  const _DeleteDialog({required this.dates});
-
-  final String dates;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    final t = context.tokens;
-    return Dialog(
-      backgroundColor: t.bgSurface,
-      insetPadding: const EdgeInsets.symmetric(horizontal: AppSpace.s6),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: t.borderDefault),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-            AppSpace.s5, AppSpace.s6, AppSpace.s5, AppSpace.s4),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(l.days_off_delete_confirm,
-              textAlign: TextAlign.center,
-              style: AppTextStyles.titleSm().copyWith(color: t.textPrimary)),
-          const SizedBox(height: AppSpace.s2),
-          Text(l.days_off_delete_body(dates),
-              textAlign: TextAlign.center,
-              style: AppTextStyles.bodySm().copyWith(color: t.textSecondary)),
-          const SizedBox(height: AppSpace.s5),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(AppSize.buttonHeight),
-                backgroundColor: AppStatusFill.error,
-                foregroundColor: AppStatusFill.onFill,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppRadius.lg)),
-              ),
-              onPressed: () => Navigator.of(context).pop(true),
-              child: Text(l.days_off_delete, style: AppTextStyles.buttonTitle()),
-            ),
-          ),
-          const SizedBox(height: AppSpace.s2),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(AppSize.buttonHeight),
-                backgroundColor: t.bgSurfaceRaised,
-                foregroundColor: t.textPrimary,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppRadius.lg)),
-              ),
-              onPressed: () => Navigator.of(context).pop(false),
-              child: Text(l.back, style: AppTextStyles.buttonTitle()),
-            ),
-          ),
-        ]),
-      ),
     );
   }
 }
