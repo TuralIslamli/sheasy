@@ -41,6 +41,7 @@ class DaysOffSection extends ConsumerWidget {
       ),
       const SizedBox(height: AppSpace.s3),
       async.when(
+        skipLoadingOnRefresh: !async.hasError,
         loading: () => Semantics(
           label: l.a11y_loading,
           child: _Card(children: [

@@ -89,6 +89,7 @@ class AppointmentsApi {
       throw DioException.connectionError(requestOptions: o, reason: 'offline');
     }
     if (o.uri.path == '/v1/me/days-off') return (200, {'items': daysOff});
+    if (o.uri.path == '/v1/services') return (200, {'items': <Object>[]});
     if (o.method == 'GET' && segs.length == 2) {
       await hold?.future;
       if (offline) {

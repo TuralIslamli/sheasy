@@ -50,8 +50,11 @@ class OnlineBookingScreen extends ConsumerWidget {
           : state.me == null
               ? _ErrorState(
                   errorCode: state.errorCode,
-                  onRetry: () =>
-                      ref.read(profileNotifierProvider.notifier).refresh(),
+                  // Two taps in one frame: one request.
+                  onRetry: () {
+                    if (ref.read(profileNotifierProvider).isLoading) return;
+                    ref.read(profileNotifierProvider.notifier).refresh();
+                  },
                 )
               : _Body(state: state),
     );

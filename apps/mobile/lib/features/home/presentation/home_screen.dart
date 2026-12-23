@@ -90,6 +90,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     }
   }
 
+  bool _retrying = false;
+
+  Future<void> _retry() async {
+    if (_retrying) return;
+    setState(() => _retrying = true);
+    await ref.read(appointmentsProvider(_range).notifier).refresh();
+    if (mounted) setState(() => _retrying = false);
+  }
+
   @override
   Widget build(BuildContext context) {
     final now = toBaku(widget.clock ?? DateTime.now());
@@ -141,9 +150,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     today: _today,
                     now: now,
                     range: _range,
-                    onRetry: () => ref
-                        .read(appointmentsProvider(_range).notifier)
-                        .refresh(),
+                    retrying: _retrying,
+                    onRetry: _retry,
                   ),
                 ],
               ),
@@ -163,6 +171,7 @@ class _Content extends StatelessWidget {
   final DateTime today;
   final DateTime now;
   final DateRange range;
+  final bool retrying;
   final VoidCallback onRetry;
 
   const _Content({
@@ -170,6 +179,7 @@ class _Content extends StatelessWidget {
     required this.today,
     required this.now,
     required this.range,
+    required this.retrying,
     required this.onRetry,
   });
 
@@ -183,7 +193,9 @@ class _Content extends StatelessWidget {
     final all = async.valueOrNull;
     // Never fake zeros: without data show the error, with stale data a notice.
     if (all == null) {
-      if (!async.hasError || async.isLoading) return const _HomeSkeleton();
+      if (!async.hasError || async.isLoading || retrying) {
+        return const _HomeSkeleton();
+      }
       return StateMessage(
         icon: LucideIcons.cloudOff,
         title: errorText,
@@ -199,7 +211,7 @@ class _Content extends StatelessWidget {
       children: [
         if (async.hasError) ...[
           // The global strip already says why; this says what it means.
-          StaleNotice(onRetry: onRetry),
+          StaleNotice(onRetry: retrying ? null : onRetry),
           const SizedBox(height: AppSpace.s4),
         ],
         _Loaded(all: all, today: today, now: now, range: range),

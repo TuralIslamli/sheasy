@@ -454,6 +454,7 @@
   "conflicts_none_left": "List updated: no appointments outside your schedule left",
   "conflicts_more": "and {n} more",
   "@conflicts_more": {"placeholders": {"n": {"type": "int"}}},
+  "conflicts_check_failed": "Couldn't check appointments outside your schedule",
   "conflict_reason_day_off": "Day off",
   "conflict_reason_outside": "Outside working hours",
   "a11y_prev_month": "Previous month",

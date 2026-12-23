@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/api/api_models.dart' show ClientRef, Service;
 import 'package:sheasy/core/navigation/main_tab.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/time/baku_time.dart';
@@ -478,7 +479,12 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final t = context.tokens;
-    final services = ref.watch(servicesProvider).valueOrNull ?? const <Service>[];
+    final loaded = ref.watch(servicesProvider);
+    final services = loaded.valueOrNull ?? const <Service>[];
+    onBackOnline(ref, () {
+      final s = ref.read(servicesProvider);
+      if (s.hasError && !s.isLoading) ref.invalidate(servicesProvider);
+    });
     final active = [
       for (final s in services)
         if (s.isActive || s.id == _orig?.serviceId) s
@@ -548,6 +554,24 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
               const SizedBox(height: AppSpace.s5),
               KeyedSubtree(key: _serviceKey, child: head(l.appt_service)),
               const SizedBox(height: AppSpace.s2),
+              // With an earlier list, a failed reload stays silent.
+              if (!loaded.hasValue) ...[
+                if (loaded.hasError)
+                  loadError(
+                      context,
+                      loaded.error!,
+                      loaded.isLoading
+                          ? null
+                          : () => ref.invalidate(servicesProvider))
+                else
+                  Semantics(
+                    label: l.a11y_loading,
+                    child: const SizedBox.square(
+                        dimension: 20,
+                        child: CircularProgressIndicator(strokeWidth: 2)),
+                  ),
+                const SizedBox(height: AppSpace.s2),
+              ],
               Wrap(spacing: AppSpace.s2, runSpacing: AppSpace.s2, children: [
                 for (final s in active)
                   _Chip(

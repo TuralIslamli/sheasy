@@ -59,6 +59,26 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
   bool _isMonthView = false;
   CalendarFilter _filter = CalendarFilter.all;
 
+  /// Ranges whose «retry» is running.
+  final _retrying = <DateRange>{};
+
+  /// Reloads what failed: the appointments, the days off, or both (TECH-89).
+  Future<void> _retry(DateRange range) async {
+    if (_retrying.contains(range)) return;
+    final appointments = appointmentsProvider(range);
+    final failed = ref.read(appointments).hasError;
+    final daysOff = ref.read(daysOffProvider);
+    setState(() => _retrying.add(range));
+    await Future.wait([
+      if (failed) ref.read(appointments.notifier).refresh(),
+      if (daysOff.hasError && !daysOff.isLoading)
+        ref
+            .refresh(daysOffProvider.future)
+            .then<void>((_) {}, onError: (_) {}),
+    ]);
+    if (mounted) setState(() => _retrying.remove(range));
+  }
+
   @override
   void initState() {
     super.initState();
@@ -159,9 +179,10 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
         : async.valueOrNull ?? [...?cached?.values.expand((day) => day)];
     bool isLoaded(DateTime d) =>
         !tooLarge && (async.hasValue || (cached?.containsKey(d) ?? false));
-    // UI-31 rule 7: days off cached for the session; a failed load just
-    // shows no markers.
-    final daysOff = ref.watch(daysOffProvider).valueOrNull ?? const <DayOff>[];
+    // Days off are cached for the session. A failed load keeps the marks it
+    // has and says they may be old (TECH-89 rule 13).
+    final daysOffLoad = ref.watch(daysOffProvider);
+    final daysOff = daysOffLoad.valueOrNull ?? const <DayOff>[];
     ref.listen(appointmentsTickProvider, (_, __) =>
         ref.read(appointmentsProvider(_range).notifier).refreshQuietly());
     onBackOnline(ref, () {
@@ -182,8 +203,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
         child: _CalendarBody(
           all: isLoaded(_selectedDay) ? all : null,
           error: async.error,
-          onRetry: () =>
-              ref.read(appointmentsProvider(range).notifier).refresh(),
+          daysOffFailed: daysOffLoad.hasError,
+          retrying: _retrying.contains(range),
+          onRetry: () => _retry(range),
           dots: _dots(all ?? const []),
           selectedDay: _selectedDay,
           today: _today,
@@ -218,6 +240,8 @@ bool _tooLarge(Object? e) =>
 class _CalendarBody extends StatelessWidget {
   final List<Appointment>? all;
   final Object? error;
+  final bool daysOffFailed;
+  final bool retrying;
   final VoidCallback onRetry;
   final Map<DateTime, int> dots;
   final DateTime selectedDay;
@@ -238,6 +262,8 @@ class _CalendarBody extends StatelessWidget {
   const _CalendarBody({
     required this.all,
     required this.error,
+    required this.daysOffFailed,
+    required this.retrying,
     required this.onRetry,
     required this.dots,
     required this.selectedDay,
@@ -289,12 +315,12 @@ class _CalendarBody extends StatelessWidget {
         ),
         const SizedBox(height: 16),
         if (all == null)
-          error == null
+          error == null || retrying
               ? const _DaySkeleton()
               : _CalendarError(error: error, onRetry: onRetry)
         else ...[
-          if (error != null) ...[
-            StaleNotice(onRetry: onRetry),
+          if (error != null || daysOffFailed) ...[
+            StaleNotice(onRetry: retrying ? null : onRetry),
             const SizedBox(height: 12),
           ],
           DaySummary(
