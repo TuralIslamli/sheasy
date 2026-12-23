@@ -20,6 +20,8 @@ import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
+import 'package:sheasy/features/auth/presentation/widgets/email_maybe_changed_hint.dart';
+import 'package:sheasy/features/auth/presentation/widgets/resend_code.dart';
 import 'package:sheasy/features/profile/presentation/profile_edit_screen.dart';
 import 'package:sheasy/features/settings/presentation/account_email_screen.dart';
 import 'package:sheasy/features/settings/presentation/delete_account_screen.dart';
@@ -140,8 +142,13 @@ class AccountApi {
   /// Non-null → both deletion calls answer 409 (SUP-T8) with these details.
   Map<String, Object>? deleteLock;
 
+  /// A non-null answer replaces the default one (TECH-101).
+  Future<(int, Object)?> Function(RequestOptions o)? answer;
+
   late final fake = FakeBackend((o) async {
     final body = o.data is Map ? o.data as Map : const {};
+    final own = await answer?.call(o);
+    if (own != null) return own;
     (int, Object) code(int status, Object ok) => body['code'] == '123456'
         ? (status, ok)
         : (400, {...err('OTP_INVALID'), 'details': {'attemptsLeft': 2}});
@@ -911,10 +918,11 @@ void main() {
         ..confirmAnswer = (400, err('OTP_EXPIRED'));
       await enterCode(tester, '123456');
       expect(find.text(_l.err_otp_expired), findsOneWidget);
+      // TECH-101 rule 16: back at the address step, a new code from there.
+      expect(find.byType(Pinput), findsNothing);
       expect(hint, findsOneWidget);
 
-      await tester.pump(const Duration(seconds: 61));
-      await tapText(tester, 'Kodu yenidən göndər');
+      await tapText(tester, 'Kodu göndər');
       expect(hint, findsOneWidget);
 
       await tester.tap(find.byType(BackButton));
@@ -1012,6 +1020,8 @@ void main() {
       await drain(tester);
     });
   });
+
+  group('TECH-101', resendTests);
 
   group('profile', () {
     testWidgets('AC: phone «50 123 45 67» → PATCH contactPhone +994501234567',
@@ -1209,5 +1219,615 @@ void main() {
       expect(tester.getSize(row).height, 56);
       await drain(tester);
     });
+  });
+}
+
+const _resendBtn = 'Kodu yenidən göndər';
+const _deleteBtn = 'Hesabı həmişəlik sil';
+const _codePath = '/v1/me/deletion-code';
+
+Finder _countdown([int? s]) => s == null
+    ? find.textContaining('sonra yenidən göndərmək olar')
+    : find.text(_l.code_resend_in(s));
+
+Finder get _spinner => find.byType(CircularProgressIndicator);
+Pinput _pin(WidgetTester t) => t.widget<Pinput>(find.byType(Pinput));
+bool _enabled<T extends ButtonStyleButton>(WidgetTester t, String text) =>
+    t.widget<T>(find.widgetWithText(T, text)).onPressed != null;
+
+Future<(int, Object)?> Function(RequestOptions) _on(
+        String path, Future<(int, Object)?> Function(RequestOptions o) f) =>
+    (o) async => o.path == path ? f(o) : null;
+
+/// Warning screen → «Kodu göndər».
+Future<void> _openCode(WidgetTester tester, AccountApi api) async {
+  await pumpAccount(tester, api, home: const DeleteAccountScreen());
+  await tapText(tester, 'Kodu göndər');
+}
+
+Future<void> _wait(WidgetTester tester, int seconds) async {
+  await tester.pump(Duration(seconds: seconds));
+  await settle(tester, 2);
+}
+
+/// Two taps before the next frame.
+Future<void> _doubleTap(WidgetTester tester) async {
+  await tester.tap(find.text(_resendBtn));
+  await tester.tap(find.text(_resendBtn));
+  await settle(tester);
+}
+
+Future<List<String>> _logged(Future<void> Function() act) async {
+  final logs = <String>[];
+  final old = debugPrint;
+  debugPrint = (m, {wrapWidth}) => logs.add(m ?? '');
+  try {
+    await act();
+  } finally {
+    debugPrint = old;
+  }
+  return logs;
+}
+
+void resendTests() {
+  group('delete account', () {
+    testWidgets('AC1: hint and a 60 s countdown, then the button; one request',
+        (tester) async {
+      final api = AccountApi();
+      await _openCode(tester, api);
+      expect(find.text(_l.code_check_spam), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^(60|59) san sonra')), findsOneWidget);
+      expect(find.text(_resendBtn), findsNothing);
+      await _wait(tester, 60);
+      expect(_countdown(), findsNothing);
+      expect(find.text(_resendBtn), findsOneWidget);
+      await _wait(tester, 600);
+      expect(api.fake.count(_codePath), 1);
+      await drain(tester);
+    });
+
+    testWidgets('AC2: resend → empty focused field, new countdown, new id '
+        'deletes', (tester) async {
+      var n = 0;
+      final api = AccountApi();
+      api.answer =
+          _on(_codePath, (_) async => (202, _challenge('d${++n}')));
+      await _openCode(tester, api);
+      await _wait(tester, 61);
+      await enterCode(tester, '1234');
+      _pin(tester).focusNode!.unfocus();
+      await tapText(tester, _resendBtn);
+      expect(_pin(tester).controller!.text, isEmpty);
+      expect(_pin(tester).focusNode!.hasFocus, isTrue);
+      expect(_countdown(), findsOneWidget);
+      expect(find.text(_resendBtn), findsNothing);
+      await enterCode(tester, '123456');
+      await tapText(tester, _deleteBtn);
+      expect(api.last('DELETE', '/v1/me').data,
+          {'challengeId': 'd2', 'code': '123456'});
+      await drain(tester);
+    });
+
+    testWidgets('AC3: while the resend is in flight', (tester) async {
+      final hold = Completer<void>();
+      var n = 0;
+      final api = AccountApi();
+      api.answer = _on(_codePath, (_) async {
+        if (++n == 1) return null;
+        await hold.future;
+        return (503, err('EMAIL_SEND_FAILED'));
+      });
+      await _openCode(tester, api);
+      await enterCode(tester, '123456');
+      await _wait(tester, 61);
+      await tapText(tester, _resendBtn);
+      expect(_spinner, findsOneWidget);
+      expect(find.text(_resendBtn), findsNothing);
+      expect(_enabled<FilledButton>(tester, _deleteBtn), isFalse);
+      expect(_pin(tester).focusNode!.hasFocus, isTrue);
+      tester.testTextInput.enterText('999999');
+      await settle(tester, 2);
+      expect(_pin(tester).controller!.text, '123456');
+      hold.complete();
+      await settle(tester);
+      expect(_spinner, findsNothing);
+      expect(_enabled<FilledButton>(tester, _deleteBtn), isTrue);
+      await drain(tester);
+    });
+
+    testWidgets('AC4: two taps in one frame → one request', (tester) async {
+      final api = AccountApi();
+      await _openCode(tester, api);
+      await _wait(tester, 61);
+      await _doubleTap(tester);
+      expect(api.fake.count(_codePath), 2);
+      await drain(tester);
+    });
+
+    testWidgets('AC4: resend and delete in one frame → only the resend',
+        (tester) async {
+      final api = AccountApi();
+      await _openCode(tester, api);
+      await enterCode(tester, '123456');
+      await _wait(tester, 61);
+      await tester.tap(find.text(_resendBtn));
+      await tester.tap(find.text(_deleteBtn));
+      await settle(tester);
+      expect(api.fake.count(_codePath), 2);
+      expect(api.called('DELETE', '/v1/me'), isFalse);
+      await drain(tester);
+    });
+
+    testWidgets('AC4: the resend is inactive while deleting', (tester) async {
+      final api = AccountApi()..hold = Completer<void>();
+      await _openCode(tester, api);
+      await enterCode(tester, '111111');
+      await _wait(tester, 61);
+      await tapText(tester, _deleteBtn);
+      expect(_enabled<TextButton>(tester, _resendBtn), isFalse);
+      api.hold!.complete();
+      await settle(tester);
+      expect(_enabled<TextButton>(tester, _resendBtn), isTrue);
+      await drain(tester);
+    });
+
+    testWidgets('AC5: offline → digits and id stay; online → a new code',
+        (tester) async {
+      var offline = false;
+      var n = 0;
+      final api = AccountApi();
+      api.answer = _on(_codePath, (o) async {
+        if (offline) {
+          throw DioException.connectionError(
+              requestOptions: o, reason: 'offline');
+        }
+        return (202, _challenge('d${++n}'));
+      });
+      await _openCode(tester, api);
+      await enterCode(tester, '123456');
+      await _wait(tester, 61);
+      offline = true;
+      await tapText(tester, _resendBtn);
+      expect(find.text(_l.err_network), findsOneWidget);
+      expect(_pin(tester).controller!.text, '123456');
+      expect(_enabled<TextButton>(tester, _resendBtn), isTrue);
+      await tapText(tester, _deleteBtn);
+      expect((api.last('DELETE', '/v1/me').data as Map)['challengeId'], 'd1');
+      await drain(tester);
+    });
+
+    testWidgets('AC5: after the network is back the resend works',
+        (tester) async {
+      var offline = false;
+      final api = AccountApi();
+      api.answer = _on(_codePath, (o) async => offline
+          ? throw DioException.connectionError(
+              requestOptions: o, reason: 'offline')
+          : null);
+      await _openCode(tester, api);
+      await enterCode(tester, '123456');
+      await _wait(tester, 61);
+      offline = true;
+      await tapText(tester, _resendBtn);
+      offline = false;
+      await tapText(tester, _resendBtn);
+      expect(find.text(_l.err_network), findsNothing);
+      expect(_pin(tester).controller!.text, isEmpty);
+      expect(_countdown(), findsOneWidget);
+      await drain(tester);
+    });
+
+    for (final (header, seconds) in [('42', 42), (null, 60)]) {
+      testWidgets('AC6: 429 OTP_RESEND_TOO_EARLY, Retry-After $header → only '
+          'a countdown', (tester) async {
+        var n = 0;
+        final api = AccountApi();
+        api.answer = _on(_codePath, (_) async {
+          if (++n == 1) return null;
+          if (header != null) api.fake.headers['retry-after'] = header;
+          return (429, err('OTP_RESEND_TOO_EARLY'));
+        });
+        await _openCode(tester, api);
+        await _wait(tester, 61);
+        await tester.tap(find.text(_resendBtn));
+        await settle(tester, 3);
+        expect(_countdown(seconds), findsOneWidget);
+        expect(find.byIcon(LucideIcons.circleAlert), findsNothing);
+        await drain(tester);
+      });
+    }
+
+    for (final (name, status, body, text) in <(String, int, Object, String)>[
+      ('OTP_SEND_LIMIT', 429, err('OTP_SEND_LIMIT'), _l.err_otp_send_limit),
+      ('RATE_LIMITED', 429, err('RATE_LIMITED'), _l.err_rate_limited),
+      ('503', 503, err('EMAIL_SEND_FAILED'), _l.err_email_send_failed),
+      (
+        '409 with date',
+        409,
+        {
+          ...err('DELETE_LOCKED_RECENT_EMAIL_CHANGE'),
+          'details': {'lockedUntil': '2026-12-29T22:00:00Z'}
+        },
+        _l.err_delete_locked_email_until('30 dekabr, 02:00')
+      ),
+      (
+        '409 no date',
+        409,
+        err('DELETE_LOCKED_RECENT_EMAIL_CHANGE'),
+        _l.err_delete_locked_email
+      ),
+      ('500', 500, <String, Object>{}, _l.error_generic),
+      ('202 off contract', 202, <String, Object>{}, _l.error_generic),
+    ]) {
+      testWidgets('AC7: resend answers $name → its text, digits stay',
+          (tester) async {
+        var n = 0;
+        final api = AccountApi();
+        api.answer =
+            _on(_codePath, (_) async => ++n == 1 ? null : (status, body));
+        await _openCode(tester, api);
+        await enterCode(tester, '123456');
+        await _wait(tester, 61);
+        await tapText(tester, _resendBtn);
+        expect(find.text(text), findsOneWidget);
+        expect(_pin(tester).controller!.text, '123456');
+        expect(_spinner, findsNothing);
+        expect(_enabled<TextButton>(tester, _resendBtn), isTrue);
+        expect(_enabled<FilledButton>(tester, _deleteBtn), isTrue);
+        await drain(tester);
+      });
+    }
+
+    testWidgets('AC8: OTP_EXPIRED → empty cells, message, resend at once',
+        (tester) async {
+      final api = AccountApi();
+      api.answer = (o) async =>
+          o.method == 'DELETE' ? (400, err('OTP_EXPIRED')) : null;
+      await _openCode(tester, api);
+      await enterCode(tester, '123456');
+      await tapText(tester, _deleteBtn);
+      expect(_pin(tester).controller!.text, isEmpty);
+      expect(_pin(tester).enabled, isTrue);
+      expect(_pin(tester).focusNode!.hasFocus, isFalse);
+      expect(find.text(_l.err_otp_expired), findsOneWidget);
+      expect(_enabled<TextButton>(tester, _resendBtn), isTrue);
+      expect(_countdown(), findsNothing);
+      await drain(tester);
+    });
+
+    for (final onResend in [false, true]) {
+      testWidgets('AC9: attempts exceeded on ${onResend ? 'resend' : 'delete'} '
+          '→ locked for 10:00, then expired', (tester) async {
+        var n = 0;
+        final api = AccountApi();
+        api.answer = (o) async {
+          final exceeded = onResend
+              ? o.path == _codePath && ++n == 2
+              : o.method == 'DELETE';
+          if (!exceeded) return null;
+          api.fake.headers['retry-after'] = '600';
+          return (429, err('OTP_ATTEMPTS_EXCEEDED'));
+        };
+        await _openCode(tester, api);
+        await enterCode(tester, '123456');
+        await _wait(tester, 61);
+        await tester.tap(find.text(onResend ? _resendBtn : _deleteBtn));
+        await settle(tester, 3);
+        api.fake.headers.clear();
+        expect(find.text('10:00'), findsOneWidget);
+        expect(find.text(_l.err_otp_attempts), findsOneWidget);
+        expect(_pin(tester).controller!.text, isEmpty);
+        expect(_pin(tester).enabled, isFalse);
+        expect(_pin(tester).focusNode!.hasFocus, isFalse);
+        expect(_enabled<FilledButton>(tester, _deleteBtn), isFalse);
+        expect(find.text(_resendBtn), findsNothing);
+        expect(find.text(_l.code_check_spam), findsNothing);
+        expect(_spinner, findsNothing);
+        await _wait(tester, 600);
+        expect(find.text(_l.err_otp_expired), findsOneWidget);
+        expect(_pin(tester).enabled, isTrue);
+        final sent = api.fake.count(_codePath);
+        await tapText(tester, _resendBtn);
+        expect(api.fake.count(_codePath), sent + 1);
+        expect(find.text(_l.err_otp_expired), findsNothing);
+        await drain(tester);
+      });
+    }
+
+    testWidgets('AC9: no Retry-After → 10:00', (tester) async {
+      final api = AccountApi();
+      api.answer = (o) async =>
+          o.method == 'DELETE' ? (429, err('OTP_ATTEMPTS_EXCEEDED')) : null;
+      await _openCode(tester, api);
+      await enterCode(tester, '123456');
+      await tester.tap(find.text(_deleteBtn));
+      await settle(tester, 3);
+      expect(find.text('10:00'), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('AC10: wrong code → attempts left, countdown goes on, nothing '
+        'wiped', (tester) async {
+      final api = AccountApi();
+      final cache = await pumpAccount(tester, api,
+          home: const DeleteAccountScreen());
+      await tapText(tester, 'Kodu göndər');
+      await _wait(tester, 30);
+      await enterCode(tester, '111111');
+      await tapText(tester, _deleteBtn);
+      expect(find.text(_l.err_otp_attempts_left(2)), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^(2\d) san sonra')), findsOneWidget);
+      expect(cache.wipes, 0);
+      expect(await _stored('sheasy_refresh_token'), 'ref-1');
+      await drain(tester);
+    });
+
+    testWidgets('AC11: leave and come back → first step, countdown instead of '
+        'an error', (tester) async {
+      var n = 0;
+      final api = AccountApi();
+      api.answer = _on(_codePath, (_) async {
+        if (++n == 1) return null;
+        api.fake.headers['retry-after'] = '50';
+        return (429, err('OTP_RESEND_TOO_EARLY'));
+      });
+      await pumpAccount(tester, api);
+      await tapText(tester, 'Hesabı sil');
+      await tapText(tester, 'Kodu göndər');
+      await _wait(tester, 10);
+      await tester.tap(find.byType(BackButton));
+      await settle(tester);
+      await tapText(tester, 'Hesabı sil');
+      expect(find.byType(Pinput), findsNothing);
+      expect(_countdown(), findsNothing);
+      await tester.tap(find.text('Kodu göndər'));
+      await settle(tester, 3);
+      expect(_countdown(50), findsOneWidget);
+      expect(find.text(_l.err_rate_limited), findsNothing);
+      expect(_enabled<FilledButton>(tester, 'Kodu göndər'), isFalse);
+      await _wait(tester, 50);
+      expect(_countdown(), findsNothing);
+      expect(_enabled<FilledButton>(tester, 'Kodu göndər'), isTrue);
+      await drain(tester);
+    });
+
+    testWidgets('AC12: closed during the resend → no errors', (tester) async {
+      final hold = Completer<void>();
+      var n = 0;
+      final api = AccountApi();
+      api.answer = _on(_codePath, (_) async {
+        if (++n == 1) return null;
+        await hold.future;
+        return (429, err('OTP_ATTEMPTS_EXCEEDED'));
+      });
+      await pumpAccount(tester, api);
+      await tapText(tester, 'Hesabı sil');
+      await tapText(tester, 'Kodu göndər');
+      await _wait(tester, 61);
+      await tapText(tester, _resendBtn);
+      await tester.tap(find.byType(BackButton));
+      await settle(tester);
+      hold.complete();
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.byType(SettingsScreen), findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(find.text(_l.err_otp_attempts), findsNothing);
+      await drain(tester);
+    });
+
+    testWidgets('AC13: the sixth digit sends nothing', (tester) async {
+      final api = AccountApi();
+      await _openCode(tester, api);
+      await enterCode(tester, '123456');
+      await _wait(tester, 61);
+      expect(api.called('DELETE', '/v1/me'), isFalse);
+      expect(api.fake.count(_codePath), 1);
+      await drain(tester);
+    });
+
+    testWidgets('AC20: no code, id, e-mail or token in the logs',
+        (tester) async {
+      var offline = false;
+      var n = 0;
+      final api = AccountApi();
+      api.answer = (o) async {
+        if (o.method == 'DELETE') return (429, err('OTP_ATTEMPTS_EXCEEDED'));
+        if (o.path != _codePath) return null;
+        if (offline) {
+          throw DioException.connectionError(
+              requestOptions: o, reason: 'offline');
+        }
+        return (202, _challenge('secret-id-${++n}'));
+      };
+      final logs = await _logged(() async {
+        await _openCode(tester, api);
+        await _wait(tester, 61);
+        await tapText(tester, _resendBtn); // AC2
+        await _wait(tester, 61);
+        await enterCode(tester, '123456');
+        offline = true;
+        await tapText(tester, _resendBtn); // AC5
+        await tapText(tester, _deleteBtn); // AC9
+      });
+      final all = logs.join('\n');
+      for (final secret in ['123456', 'secret-id', 'ali@', 'acc-1', 'ref-1']) {
+        expect(all.contains(secret), isFalse, reason: secret);
+      }
+      await drain(tester);
+    });
+
+    for (final locale in ['az', 'ru', 'en']) {
+      for (final dark in [false, true]) {
+        for (final state in ['AC1', 'AC8', 'AC9']) {
+          testWidgets('AC19: $state fits at 320, text ×2, $locale, dark: $dark',
+              (tester) async {
+            tester.platformDispatcher.textScaleFactorTestValue = 2;
+            addTearDown(
+                tester.platformDispatcher.clearTextScaleFactorTestValue);
+            final l = lookupAppLocalizations(Locale(locale));
+            final api = AccountApi();
+            api.answer = (o) async => o.method != 'DELETE'
+                ? null
+                : state == 'AC8'
+                    ? (400, err('OTP_EXPIRED'))
+                    : (429, err('OTP_ATTEMPTS_EXCEEDED'));
+            await pumpAccount(tester, api,
+                home: const DeleteAccountScreen(),
+                dark: dark,
+                locale: Locale(locale));
+            tester.view.physicalSize = const Size(320, 568);
+            await settle(tester);
+            await loadInter(tester);
+            await tapText(tester, l.delete_send_code);
+            if (state != 'AC1') {
+              await enterCode(tester, '123456');
+              await tapText(tester, l.delete_confirm_btn);
+            }
+            final last = switch (state) {
+              'AC9' => find.text(l.err_otp_attempts),
+              'AC8' => find.text(l.code_resend),
+              _ => find.byType(ResendCountdown),
+            };
+            await tester.scrollUntilVisible(last, 100,
+                scrollable: find
+                    .descendant(
+                        of: find.byType(ListView),
+                        matching: find.byType(Scrollable))
+                    .first);
+            // Not the whole list: the cursor of the shared code field is a
+            // text too, and it is taller than its cell at ×2.
+            for (final shown in [
+              find.text(l.delete_warning),
+              if (state == 'AC9')
+                find.ancestor(of: last, matching: find.byType(Row)).first
+              else
+                find.byType(ResendCode),
+              find.byType(FilledButton),
+            ]) {
+              expectNotCut(tester, shown);
+            }
+            if (state == 'AC8') {
+              expect(
+                  tester
+                      .getSize(find.widgetWithText(TextButton, l.code_resend))
+                      .height,
+                  greaterThanOrEqualTo(44));
+            }
+            expect(tester.takeException(), isNull);
+            await drain(tester);
+          });
+        }
+      }
+    }
+  });
+
+  group('email change', () {
+    Future<AccountApi> openStep(WidgetTester tester,
+        {bool second = false, AccountApi? api}) async {
+      final a = api ?? AccountApi();
+      await pumpAccount(tester, a, home: const EmailChangeScreen());
+      await tester.enterText(find.byType(TextField), 'yeni@salon.az');
+      await tester.pump();
+      await tapText(tester, 'Kodu göndər');
+      if (second) await enterCode(tester, '123456');
+      return a;
+    }
+
+    for (final second in [false, true]) {
+      final step = second ? 'new' : 'current';
+      final path = second ? '/v1/me/email/resend-new' : '/v1/me/email/change';
+
+      testWidgets('AC4: $step step, two taps in one frame → one request',
+          (tester) async {
+        final api = await openStep(tester, second: second);
+        await _wait(tester, 61);
+        final sent = api.fake.count(path);
+        await _doubleTap(tester);
+        expect(api.fake.count(path), sent + 1);
+        await drain(tester);
+      });
+
+      testWidgets('AC14: $step step, resend too early → only a countdown',
+          (tester) async {
+        final api = await openStep(tester, second: second);
+        await _wait(tester, 61);
+        api.answer = _on(path, (_) async {
+          api.fake.headers['retry-after'] = '42';
+          return (429, err('OTP_RESEND_TOO_EARLY'));
+        });
+        await enterCode(tester, '12');
+        await tester.tap(find.text(_resendBtn));
+        await settle(tester, 3);
+        expect(_countdown(42), findsOneWidget);
+        expect(find.text(_l.err_rate_limited), findsNothing);
+        expect(_pin(tester).controller!.text, '12');
+        await drain(tester);
+      });
+
+      testWidgets('AC17: $step step, the hint and a spinner while resending',
+          (tester) async {
+        final api = await openStep(tester, second: second);
+        expect(find.text(_l.code_check_spam), findsOneWidget);
+        await _wait(tester, 61);
+        final hold = api.holdCodes = Completer<void>();
+        await tapText(tester, _resendBtn);
+        expect(_spinner, findsOneWidget);
+        expect(find.text(_resendBtn), findsNothing);
+        hold.complete();
+        await settle(tester);
+        expect(_spinner, findsNothing);
+        await drain(tester);
+      });
+    }
+
+    testWidgets('AC14: too early on verify-current → err_rate_limited',
+        (tester) async {
+      final api = await openStep(tester);
+      api.answer = _on('/v1/me/email/verify-current',
+          (_) async => (429, err('OTP_RESEND_TOO_EARLY')));
+      await enterCode(tester, '123456');
+      expect(find.text(_l.err_rate_limited), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('AC15: verify-current expired → empty cells, resend at once',
+        (tester) async {
+      final api = await openStep(tester);
+      api.answer = _on('/v1/me/email/verify-current',
+          (_) async => (400, err('OTP_EXPIRED')));
+      await enterCode(tester, '123456');
+      expect(_pin(tester).controller!.text, isEmpty);
+      expect(_pin(tester).focusNode!.hasFocus, isFalse);
+      expect(find.text(_l.err_otp_expired), findsOneWidget);
+      expect(find.text(_resendBtn), findsOneWidget);
+      await drain(tester);
+    });
+
+    for (final path in ['/v1/me/email/confirm', '/v1/me/email/resend-new']) {
+      testWidgets('AC16: ${path.split('/').last} expired → address step, send '
+          'again', (tester) async {
+        final api = await openStep(tester, second: true);
+        api.answer = _on(path, (_) async => (400, err('OTP_EXPIRED')));
+        if (path.endsWith('confirm')) {
+          await enterCode(tester, '123456');
+        } else {
+          await _wait(tester, 61);
+          await tapText(tester, _resendBtn);
+        }
+        expect(find.byType(Pinput), findsNothing);
+        expect(
+            tester.widget<TextField>(find.byType(TextField)).controller!.text,
+            'yeni@salon.az');
+        expect(find.text(_l.err_otp_expired), findsOneWidget);
+        expect(find.byType(EmailMaybeChangedHint), findsNothing);
+        await tapText(tester, 'Kodu göndər');
+        expect((api.last('POST', '/v1/me/email/change').data as Map)['newEmail'],
+            'yeni@salon.az');
+        expect(api.fake.count('/v1/me/email/change'), 2);
+        expect(find.byType(Pinput), findsOneWidget);
+        await drain(tester);
+      });
+    }
   });
 }

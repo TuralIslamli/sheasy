@@ -523,6 +523,43 @@ void main() {
       await drain(tester);
     });
 
+    testWidgets('TECH-101 AC4: two taps on resend in one frame → one request',
+        (tester) async {
+      final fake = await toCode(tester, verify: (_) async => (200, session()));
+      await tester.pump(const Duration(seconds: 61));
+      await settle(tester, 2);
+      await tester.tap(find.text('Kodu yenidən göndər'));
+      await tester.tap(find.text('Kodu yenidən göndər'));
+      await settle(tester);
+      expect(fake.count('/v1/auth/email/start'), 2);
+      await drain(tester);
+    });
+
+    testWidgets('TECH-101 AC18: resend gets a body off contract → '
+        'error_generic, no spinner', (tester) async {
+      var starts = 0;
+      final fake = await toCode(tester,
+          verify: (_) async => (200, session()),
+          start: (_) async =>
+              ++starts == 1 ? (202, challenge) : (202, <String, Object>{}));
+      await tester.pump(const Duration(seconds: 61));
+      await settle(tester, 2);
+      await tester.tap(find.text('Kodu yenidən göndər'));
+      await settle(tester);
+      expect(fake.count('/v1/auth/email/start'), 2);
+      expect(
+          find.text(lookupAppLocalizations(const Locale('az')).error_generic),
+          findsOneWidget);
+      expect(find.byType(CircularProgressIndicator), findsNothing);
+      expect(
+          tester
+              .widget<TextButton>(find.widgetWithText(
+                  TextButton, 'Kodu yenidən göndər'))
+              .onPressed,
+          isNotNull);
+      await drain(tester);
+    });
+
     testWidgets('OTP_EXPIRED → err_otp_expired, resend available at once',
         (tester) async {
       await toCode(tester, verify: (_) async => (400, err('OTP_EXPIRED')));
