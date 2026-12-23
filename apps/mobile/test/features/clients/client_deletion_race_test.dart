@@ -77,7 +77,7 @@ void main() {
     final ids = [for (final x in c.read(clientsListProvider).requireValue.items) x.id];
     expect(ids, isNot(contains('c5')));
     expect(ids.toSet().length, ids.length, reason: 'no row twice');
-  }, skip: 'CLIENT-02 QA defect 1: remove the skip with the fix');
+  }, skip: 'TECH-89: loadMore is fixed there; remove the skip with the fix');
 
   test('a late reload of the appointments does not bring the name back', () async {
     final repo = _Appointments();
@@ -96,5 +96,5 @@ void main() {
     repo.late.complete();
     await reload;
     expect(c.read(p).requireValue.single.clientName, isNull);
-  }, skip: 'CLIENT-02 QA defect 2: remove the skip with the fix');
+  });
 }

@@ -94,6 +94,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   Widget build(BuildContext context) {
     final now = toBaku(widget.clock ?? DateTime.now());
     final async = ref.watch(appointmentsProvider(_range));
+    ref.listen(appointmentsTickProvider, (_, __) =>
+        ref.read(appointmentsProvider(_range).notifier).refreshQuietly());
     onBackOnline(ref, () {
       final p = appointmentsProvider(_range);
       if (ref.read(p).hasError) ref.invalidate(p);
@@ -276,6 +278,7 @@ class _Loaded extends StatelessWidget {
         else
           for (final a in pending) ...[
             AppointmentCard(
+              key: ValueKey(a.id), // a new one above does not move the focus
               appointment: a,
               onTap: () => showAppointmentDetail(
                 context,

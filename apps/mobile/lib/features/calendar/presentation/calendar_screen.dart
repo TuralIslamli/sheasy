@@ -162,6 +162,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
     // UI-31 rule 7: days off cached for the session; a failed load just
     // shows no markers.
     final daysOff = ref.watch(daysOffProvider).valueOrNull ?? const <DayOff>[];
+    ref.listen(appointmentsTickProvider, (_, __) =>
+        ref.read(appointmentsProvider(_range).notifier).refreshQuietly());
     onBackOnline(ref, () {
       final p = appointmentsProvider(_range);
       if (ref.read(p).hasError) ref.invalidate(p);
@@ -312,7 +314,12 @@ class _CalendarBody extends StatelessWidget {
             CalendarEmptyState(showHint: filter == CalendarFilter.all)
           else
             for (final a in dayAppointments) ...[
-              AppointmentCard(appointment: a, onTap: () => onOpen(a)),
+              AppointmentCard(
+                // A new one above does not move the screen reader's focus.
+                key: ValueKey(a.id),
+                appointment: a,
+                onTap: () => onOpen(a),
+              ),
               if (a != dayAppointments.last) const SizedBox(height: 12),
             ],
         ],
