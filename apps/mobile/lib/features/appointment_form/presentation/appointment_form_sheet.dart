@@ -168,15 +168,19 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
     if (_fieldErrors.containsKey(field)) _fieldErrors = {..._fieldErrors}..remove(field);
   }
 
-  void _pickService(Service s) => setState(() {
-        _custom = false;
-        _serviceId = s.id;
-        _clearField('serviceId');
-        _clearField('serviceName');
-        // Prefill from the service; both stay editable (UI-26 AC3).
-        _duration = s.durationMinutes;
-        _price.text = moneyToInput(s.priceAmount);
-      });
+  void _pickService(Service s) {
+    // The typed-name field goes away: its focus must not jump to the price.
+    if (_custom) FocusManager.instance.primaryFocus?.unfocus();
+    setState(() {
+      _custom = false;
+      _serviceId = s.id;
+      _clearField('serviceId');
+      _clearField('serviceName');
+      // Prefill from the service; both stay editable (UI-26 AC3).
+      _duration = s.durationMinutes;
+      _price.text = moneyToInput(s.priceAmount);
+    });
+  }
 
   Map<String, Object?> _clientBody(ClientChoice choice) => switch (choice) {
         ExistingClient(:final client) => {'clientId': client.id},

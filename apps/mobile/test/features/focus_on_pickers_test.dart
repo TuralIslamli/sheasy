@@ -79,6 +79,33 @@ void main() {
     await drain(t);
   });
 
+  // The search field goes away with the choice, and Flutter gives its focus
+  // back to the field focused before it.
+  for (final row in ['Leyla Məmmədova', '+ new']) {
+    testWidgets('B-4: a client chosen from the search ($row), the price focused before',
+        (t) async {
+      await form.pumpForm(t, form.api());
+      await focus(t, find.byType(TextField).at(1));
+      await focus(t, find.byType(TextField).first);
+      await t.enterText(find.byType(TextField).first, 'Ley');
+      await settle(t, 6);
+      await form.tap(t, row == '+ new' ? find.textContaining('«Ley»') : find.text(row));
+      expectNoKeyboard(t);
+      await drain(t);
+    });
+  }
+
+  testWidgets('B-4: a service chosen instead of a typed one, the price focused before',
+      (t) async {
+    await form.pumpForm(t, form.api());
+    await form.tap(t, find.text('+ Başqa xidmət'));
+    await focus(t, find.byType(TextField).at(2));
+    await focus(t, find.byType(TextField).at(1));
+    await form.tap(t, find.text('Manikür'));
+    expectNoKeyboard(t);
+    await drain(t);
+  });
+
   testWidgets('B-3: day off sheet, a date tap', (t) async {
     await pumpSchedule(t, ScheduleApi());
     await t.ensureVisible(find.text('İstirahət günü əlavə et'));

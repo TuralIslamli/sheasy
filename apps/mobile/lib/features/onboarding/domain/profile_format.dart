@@ -39,17 +39,23 @@ class AzPhoneInputFormatter extends TextInputFormatter {
   @override
   TextEditingValue formatEditUpdate(
       TextEditingValue oldValue, TextEditingValue newValue) {
-    final digits = phoneDigits(newValue.text);
+    final nonDigit = RegExp(r'\D');
+    final raw = newValue.text.replaceAll(nonDigit, '');
+    // D-218: a 10th digit is refused, not traded for another one. Only a full
+    // number may be longer, by its «994» or «0».
+    if (raw.length > 9 && !RegExp(r'^(994|0|9940)\d{9}$').hasMatch(raw)) {
+      return oldValue;
+    }
+    final digits = phoneDigits(raw);
     final text = formatPhoneDigits(digits);
     final end = newValue.selection.end;
     var offset = text.length;
     if (end >= 0) {
-      final nonDigit = RegExp(r'\D');
       final before =
           newValue.text.substring(0, end).replaceAll(nonDigit, '').length;
-      // A pasted «994» or «0» prefix is dropped in front of the cursor.
-      final dropped = newValue.text.replaceAll(nonDigit, '').indexOf(digits);
-      final kept = (before - dropped).clamp(0, digits.length);
+      // The dropped prefix stood in front of the cursor.
+      final kept =
+          (before - (raw.length - digits.length)).clamp(0, digits.length);
       offset = formatPhoneDigits(digits.substring(0, kept)).length;
     }
     return TextEditingValue(
