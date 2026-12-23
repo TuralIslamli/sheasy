@@ -27,7 +27,7 @@ class AppointmentRepository {
     private static final String SELECT = "SELECT a.id, a.client_id, c.name AS client_name, c.phone_number AS client_phone, "
             + "a.service_id, a.service_name, a.duration_minutes, a.price_amount, a.starts_at, a.ends_at, a.status, a.source, "
             + "a.booked_name, a.notes, a.created_at, a.updated_at FROM appointments a "
-            + "JOIN clients c ON c.id = a.client_id AND c.business_id = a.business_id ";
+            + "LEFT JOIN clients c ON c.id = a.client_id AND c.business_id = a.business_id ";
 
     private static final RowMapper<AppointmentView> VIEW = (rs, row) -> new AppointmentView(rs.getObject("id", UUID.class),
             rs.getObject("client_id", UUID.class), rs.getString("client_name"), rs.getString("client_phone"),
@@ -81,7 +81,7 @@ class AppointmentRepository {
         jdbc.query(connection -> {
             PreparedStatement statement = connection.prepareStatement("SELECT a.id, a.client_id, c.name, c.phone_number, "
                     + "a.service_name, a.source, a.starts_at, a.ends_at FROM appointments a "
-                    + "JOIN clients c ON c.id = a.client_id AND c.business_id = a.business_id "
+                    + "LEFT JOIN clients c ON c.id = a.client_id AND c.business_id = a.business_id "
                     + "WHERE a.business_id = ? AND a.status = 'scheduled' AND a.starts_at >= ? AND a.starts_at < ? "
                     + "ORDER BY a.starts_at, a.id");
             statement.setObject(1, businessId);

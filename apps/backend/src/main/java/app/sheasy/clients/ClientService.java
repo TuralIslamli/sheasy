@@ -1,24 +1,36 @@
 package app.sheasy.clients;
 
+import app.sheasy.appointments.AppointmentService;
+import app.sheasy.common.crypto.PiiHasher;
 import app.sheasy.common.error.ApiException;
 import app.sheasy.common.error.ErrorCode;
+import app.sheasy.event.DomainEventPublisher;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Read and edit clients of one business (CLIENT-01). Another business's client is {@code 404 NOT_FOUND} (rule 9). */
+/** Read, edit and delete clients of one business (CLIENT-01). Another business's client is {@code 404 NOT_FOUND} (rule 9). */
 @Service
 public class ClientService {
 
     private final ClientRepository repository;
+    private final AppointmentService appointments;
+    private final PiiHasher hasher;
+    private final DomainEventPublisher events;
     private final Clock clock;
 
-    ClientService(ClientRepository repository, Clock clock) {
+    ClientService(ClientRepository repository, AppointmentService appointments, PiiHasher hasher, DomainEventPublisher events,
+                  Clock clock) {
         this.repository = repository;
+        this.appointments = appointments;
+        this.hasher = hasher;
+        this.events = events;
         this.clock = clock;
     }
 
@@ -50,6 +62,25 @@ public class ClientService {
                     Map.of("clientId", other.toString()));
         }
         return get(businessId, clientId);
+    }
+
+    /**
+     * CLIENT-02 rule 10: all or nothing, after the per-business lock that every appointment write takes, so no appointment
+     * gets this client in between.
+     *
+     * @throws ApiException {@code 404 NOT_FOUND}, {@code 409 CLIENT_HAS_APPOINTMENTS}
+     */
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void delete(UUID businessId, UUID actorUserId, UUID clientId) {
+        appointments.lockBusiness(businessId);
+        repository.lock(businessId, clientId);
+        Instant now = clock.instant();
+        ClientView client = repository.find(businessId, clientId, now).orElseThrow(ClientService::notFound);
+        if (client.nextAppointmentAt() != null) {
+            throw new ApiException(HttpStatus.CONFLICT, ErrorCode.CLIENT_HAS_APPOINTMENTS, "The client has a future appointment");
+        }
+        repository.delete(businessId, clientId, hasher.hash(client.phoneNumber()), now);
+        events.publish(businessId, actorUserId, "client.deleted", clientId, Map.of());
     }
 
     /** @throws ApiException {@code 404 NOT_FOUND} */
