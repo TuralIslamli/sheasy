@@ -2,9 +2,9 @@
 
 Статус: принято PO 23.12.2026 (D-212); работа разбита на FB-13a (цена при завершении, сделана, в сборке приёмки) и FB-13b (блок по варианту A «Список», выбран Tural 23.12.2026, D-227; разрабатывается) · Автор: Sergei · 22.12.2026, FB-13b обновлена 23.12.2026
 Источник: замечание Tural №6/№7 на приёмке 22.12 («деньги в балансе только после Tamamlandı»); аудит Idrak 22.12 №2, №4, №5, №9; решения Tural 22.12 19:32: блок прошедших незакрытых записей на Главной с закрытием одним нажатием; цену можно поправить при «Tamamlandı»; цену завершённой записи можно менять, отмена окончательна.
-Исполнители (предложение): backend — **готово в PR #200** (ветка `fix/AUD-02-backend`, Rufat) · mobile **Ivan** · дизайн **Aleksandra**: вариант A «Список» (прототип `docs/design/prototypes/aud-22-12/unclosed.html`, экраны `a_*`, ветка `design/AUD-07-variants`, `20a288f`); лист цены — один вариант · QA **Idrak**.
-Сложность: backend **готово**, mobile **M**.
-OpenAPI: контракт цены описан в PR #200 (`ChangeStatusRequest.priceAmount`, описания `PATCH /v1/appointments/{appointmentId}` и `POST …/status`); эта ветка эти строки не меняет. Ниже — тот же контракт словами.
+Исполнители (предложение): backend — **готово в PR #200** (ветка `fix/AUD-02-backend`, Rufat); для FB-13b одна доработка, правило 7 раздела Backend (Rufat) · mobile **Ivan** · дизайн **Aleksandra**: вариант A «Список» (прототип `docs/design/prototypes/aud-22-12/unclosed.html`, экраны `a_*`, ветка `design/AUD-07-variants`, `20a288f`); лист цены — один вариант · QA **Idrak**.
+Сложность: backend **готово** и **S** (правило 7 раздела Backend), mobile **M**.
+OpenAPI: контракт цены описан в PR #200 (`ChangeStatusRequest.priceAmount`, описания `PATCH /v1/appointments/{appointmentId}` и `POST …/status`); FB-13b меняет одно: `priceAmount` принимается и со `status: scheduled` (правило 7 раздела Backend). Ниже — тот же контракт словами.
 
 ### Решение PO (D-212, 23.12.2026)
 
@@ -79,7 +79,7 @@ OpenAPI: контракт цены описан в PR #200 (`ChangeStatusRequest
 **A. Закрыть одним нажатием (Главная):**
 1. Главная загружает `GET /v1/appointments?from={today−30}&to={today}&status=scheduled` и оставляет записи с `endsAt ≤ now`.
 2. Блок «Bağlanmamış qeydlər · 2»: строки «Aysel Hüseynova / Manikür · 20 ₼ / Dünən, 18:00» с кнопкой «Tamamlandı» и меню «⋯».
-3. Тап «Tamamlandı» → `POST /v1/appointments/{id}/status {"status":"completed","priceAmount":"20.00"}` → `200` → строка уходит, сообщение «Aysel Hüseynova · Tamamlandı · +20 ₼» с «Geri al» (5 с). «Geri al» → `POST …/status {"status":"scheduled"}` → строка возвращается.
+3. Тап «Tamamlandı» → `POST /v1/appointments/{id}/status {"status":"completed","priceAmount":"20.00"}` → `200` → строка уходит, сообщение «Aysel Hüseynova · Tamamlandı · +20 ₼» с «Geri al» (5 с). «Geri al» → `POST …/status {"status":"scheduled","priceAmount":"20.00"}` (цена до закрытия) → строка возвращается.
 4. Если запись была сегодняшней — «Məbləğ» растёт на 20 ₼ сразу после `200`.
 
 **B. Цена при завершении (карточка записи или «⋯ → Qiyməti dəyiş və tamamla»):**
@@ -91,14 +91,15 @@ OpenAPI: контракт цены описан в PR #200 (`ChangeStatusRequest
 
 ### Business Rules
 
-**Backend (как сделано в PR #200)**
+**Backend (правила 1–6 сделаны в PR #200; правило 7 — доработка для FB-13b)**
 
 1. `ChangeStatusRequest` получает необязательное поле `priceAmount` (`Money`: строка `^\d{1,5}(\.\d{1,2})?$`, 0.00–10000.00).
-2. `priceAmount` с `status` ≠ `completed` → `400 VALIDATION_ERROR {field: priceAmount, code: format}`, ничего не меняется. Проверка идёт до проверки перехода: `{"status":"cancelled","priceAmount":"10.00"}` всегда `400`.
+2. `priceAmount` со `status` `cancelled` или `no_show` → `400 VALIDATION_ERROR {field: priceAmount, code: format}`, ничего не меняется. Проверка идёт до проверки перехода: `{"status":"cancelled","priceAmount":"10.00"}` всегда `400`. До FB-13b так же отвечал и `scheduled`; теперь с ним цена принимается (правило 7).
 3. Неверная сумма: не по шаблону → `{field: priceAmount, code: pattern}`; больше 10000 → `{field: priceAmount, code: max}`.
 4. Переход в `completed` (из `scheduled`, только если `startsAt ≤ now`, или из `no_show`) с `priceAmount`: статус и цена меняются в одной транзакции; пишется одно событие `appointment.status_changed` (как сейчас, без суммы). Недопустимый переход → `409 INVALID_STATUS_TRANSITION`, цена не меняется.
 5. Запись уже `completed` + `{"status":"completed","priceAmount":"30.00"}` → `200`, меняется только цена (`updatedAt`), события нет. Без `priceAmount` — `200` без изменений.
 6. `PATCH /v1/appointments/{id}` для `completed`: тело только с `priceAmount` (`allowOverlap` игнорируется) → `200`, меняется только цена, события нет. Любое другое поле в теле → `409 APPOINTMENT_NOT_EDITABLE`. `no_show` и `cancelled` → `409 APPOINTMENT_NOT_EDITABLE` (как сейчас). `scheduled` — как сейчас.
+7. **FB-13b, «Geri al» (решение PO 23.12.2026; в PR #200 этого нет).** `{"status":"scheduled","priceAmount":"20.00"}`: переход в `scheduled` (из `completed` или `no_show`) и цена меняются в одной транзакции, событие одно, как в правиле 4. Так «Geri al» возвращает и цену, которая была до закрытия. Запись уже `scheduled` → `200`, меняется только цена, события нет (как в правиле 5). Запись `cancelled` → `409 INVALID_STATUS_TRANSITION`, цена не меняется. Ошибки суммы — как в правиле 3.
 7. Отмена окончательна: из `cancelled` любой переход → `409 INVALID_STATUS_TRANSITION`.
 8. `totalSpentAmount` клиента (сумма `completed`) пересчитывается сам (вычисляемое поле).
 
@@ -128,7 +129,7 @@ OpenAPI: контракт цены описан в PR #200 (`ChangeStatusRequest
     - «Gəlmədi» — «{имя} · Gəlmədi».
     Блок не принимает нажатия, пока строки сдвигаются: быстрое второе нажатие не должно закрыть следующую запись.
     Последняя запись закрыта → блок исчезает, сообщение то же, с «Geri al».
-20. **«Geri al»** отправляет `{"status":"scheduled"}`, один запрос. После `200` строка возвращается на своё место по времени. Цена остаётся той, что была записана при завершении. Действует, пока сообщение видно, на любом экране. Новое закрытие заменяет сообщение: отменить можно только последнее, остальные — в карточке записи. Отказ → сообщение с текстом ошибки, запись остаётся закрытой.
+20. **«Geri al»** возвращает запись такой, какой она была до закрытия: и статус, и цену (решение PO 23.12.2026). Запрос один: после завершения — `{"status":"scheduled","priceAmount":"<цена до закрытия>"}`, то есть цена, показанная в строке перед нажатием; после «Gəlmədi» — `{"status":"scheduled"}`, при таком закрытии цена не менялась. После `200` строка возвращается на своё место по времени с прежней ценой. Действует, пока сообщение видно, на любом экране. Новое закрытие заменяет сообщение: отменить можно только последнее, остальные — в карточке записи. Отказ → сообщение с текстом ошибки, запись остаётся закрытой.
 26. **Меню «⋯»** — лист: заголовок «{имя} · {услуга}», под ним «{дата, время} · {цена}», действия по порядку:
     - «Qiyməti dəyiş və tamamla» → лист цены (Flow B); после `200` — сообщение с суммой с кнопки листа;
     - «Gəlmədi» → `{"status":"no_show"}`, без вопроса;
@@ -176,7 +177,7 @@ OpenAPI: контракт цены описан в PR #200 (`ChangeStatusRequest
 | На втором телефоне запись отменена | `409 INVALID_STATUS_TRANSITION` → строка уходит, `err_appt_status_changed` |
 | Цену изменили на втором телефоне, здесь показана старая | Записывается показанная (правило 17) |
 | «Geri al» после ухода с Главной или с экрана «Hamısı» | Работает, пока сообщение видно; запись вернулась в блок |
-| «Geri al» после «Qiyməti dəyiş və tamamla» с 25 ₼ вместо 20 ₼ | Статус прежний, цена остаётся 25 ₼ — она видна в строке |
+| «Geri al» после «Qiyməti dəyiş və tamamla» с 25 ₼ вместо 20 ₼ | Один запрос `{"status":"scheduled","priceAmount":"20.00"}`: статус прежний, в строке снова 20 ₼ |
 | «Geri al», а запись уже отменена на втором телефоне | `409` → `err_appt_status_changed`, данные перечитаны |
 | Выход из аккаунта, пока видно «Geri al» | Сообщение убрано, запрос не уходит |
 | Клиент удалён (CLIENT-02) | В строке и в сообщении «Silinmiş müştəri»; все действия работают |
@@ -193,20 +194,22 @@ OpenAPI: контракт цены описан в PR #200 (`ChangeStatusRequest
 1. `specs/screens/M1-home-r1.md` п. 2 и `specs/tasks/R1/UI-25-mobile-calendar-home-integration.md` (Home «sum of non-cancelled», rule 2, AC) противоречат решению: исправить на «только completed».
 2. Решено (D-145): «закрыть одним нажатием» = отметить одну **запись** «Tamamlandı» одним нажатием; кнопок «закрыть все» и «скрыть блок» нет; глубина 30 дней; видно 3 строки и «Hamısı (n)». В базовом виде PR #201 — 7 дней и без «Hamısı»; выравнивается в FB-13b.
 3. Закрыто (Tural, D-227): вид блока — вариант A «Список».
-4. **Прототип A и прежний текст правил расходились.** Взято (⚠️ п. «а»–«г» — допущения, подтверждает PO):
+4. **Прототип A и прежний текст правил расходились.** Взято (п. «а»–«г» подтверждены PO 23.12.2026):
    - из прототипа: заголовок «· {n}», подзаголовок про «Tamamlandı», запятая между датой и временем, имя клиента в сообщении, «Geri al» после «Gəlmədi», ошибка внутри строки, «Qeydi aç» вместо «Aç»;
    - из решений: ссылка «Hamısı ({n})» (D-145), в прототипе «Hamısını göstər · 5»; лист цены уже сделан по D-213, вид из прототипа не применяется;
    - имена не обрезаются многоточием, в прототипе обрезаются (общее правило приложения);
-   - ⚠️ а) место: над «Bu gün», как на картинке, которую выбрал Tural; сейчас в сборке блок под «Bu gün»;
-   - ⚠️ б) «Hamısı» — экран, в прототипе лист: сообщение с «Geri al» рисуется под листом и было бы не видно;
-   - ⚠️ в) строка ждёт ответа с индикатором, а не исчезает сразу: в прототипе ошибка показана в строке, значит, строка должна быть на месте;
-   - ⚠️ г) сообщения «Bütün qeydlər bağlandı» нет: оно заняло бы место «Geri al» у последней записи.
-5. **Пауза после закрытия.** Сейчас блок не принимает нажатия ещё 500 мс после ответа, это таймер. TECH-114 просит защиту «по состоянию, без таймеров, где возможно». Здесь таймер защищает не от повторной отправки, а от сдвига строк под пальцем. ⚠️ Assumption: пауза 500 мс остаётся как исключение из TECH-114.
+   - а) место: над «Bu gün», как на картинке, которую выбрал Tural; сейчас в сборке блок под «Bu gün»;
+   - б) «Hamısı» — экран, в прототипе лист: сообщение с «Geri al» рисуется под листом и было бы не видно;
+   - в) строка ждёт ответа с индикатором, а не исчезает сразу: в прототипе ошибка показана в строке, значит, строка должна быть на месте;
+   - г) сообщения «Bütün qeydlər bağlandı» нет: оно заняло бы место «Geri al» у последней записи.
+5. **Пауза после закрытия.** Сейчас блок не принимает нажатия ещё 500 мс после ответа, это таймер. TECH-114 просит защиту «по состоянию, без таймеров, где возможно». Здесь таймер защищает не от повторной отправки, а от сдвига строк под пальцем. Решено PO 23.12.2026: пауза 500 мс остаётся как исключение из TECH-114.
+6. **«Geri al» и цена.** В первом варианте правил «Geri al» возвращал только статус, а цена оставалась новой. Решено PO 23.12.2026: «Geri al» возвращает и цену. Для этого сервер принимает `priceAmount` вместе со `scheduled` (правило 7 раздела Backend), запрос остаётся один.
 
 ### ✅ Acceptance Criteria
 
 **Validation**
 - [ ] When `POST /v1/appointments/{id}/status {"status":"cancelled","priceAmount":"10.00"}`, then `400 VALIDATION_ERROR {field: priceAmount, code: format}` and the appointment is unchanged.
+- [ ] (FB-13b) When the same request has `"status":"no_show"`, then the same `400`. When a `completed` appointment with `priceAmount` `25.00` gets `{"status":"scheduled","priceAmount":"20.00"}`, then `200`, the status is `scheduled`, `priceAmount` is `20.00` and there is one `appointment.status_changed` event. When the appointment is `cancelled`, then `409 INVALID_STATUS_TRANSITION` and the price is unchanged.
 - [ ] When `priceAmount` is `"1.234"` → `{field: priceAmount, code: pattern}`; `"10000.01"` → `{code: max}`; `25` (number) → `400 VALIDATION_ERROR {field: priceAmount}`.
 
 **Core Logic**
@@ -228,6 +231,7 @@ OpenAPI: контракт цены описан в PR #200 (`ChangeStatusRequest
 
 **API Contract**
 - [ ] `ChangeStatusRequest` has optional `priceAmount` (`Money`); responses are the full `Appointment` (PR #200).
+- [ ] (FB-13b) The description of `ChangeStatusRequest.priceAmount` in `specs/api.openapi.yaml` and in the code says the same: accepted with `completed` (the price actually paid) and with `scheduled` (the price that undo restores); `OpenApiContractTest` is green.
 
 **Mobile**
 - [ ] Given today: completed 20 ₼, scheduled 30 ₼, no_show 15 ₼, cancelled 50 ₼, then «Məbləğ» = «20 ₼» and «Qeydlər» = 3.
@@ -258,7 +262,7 @@ OpenAPI: контракт цены описан в PR #200 (`ChangeStatusRequest
 - [ ] B11 (авто) — When «⋯» → «Ləğv et», Then сначала вопрос; после согласия `{"status":"cancelled"}`, строка ушла, «Geri al» нет. When «⋯» → «Qeydi aç» или тап по строке, Then открыта карточка этой записи, в том числе с датой 30 дней назад.
 
 «Geri al»
-- [ ] B12 (авто) — When нажата «Geri al», Then один запрос `{"status":"scheduled"}`, строка на прежнем месте, «Məbləğ» прежний.
+- [ ] B12 (авто) — Given закрыто кнопкой «Tamamlandı» при цене 20 ₼, When нажата «Geri al», Then один запрос `{"status":"scheduled","priceAmount":"20.00"}`, строка на прежнем месте, «Məbləğ» прежний. Given закрыто через «Qiyməti dəyiş və tamamla» с 25 ₼ при цене 20 ₼, Then тот же запрос с `"20.00"`, в строке снова «20 ₼». Given закрыто через «Gəlmədi», Then один запрос `{"status":"scheduled"}`.
 - [ ] B13 (авто) — Given закрыто на экране «Hamısı» или на Главной, When мастер ушёл с экрана и нажал «Geri al», Then B12, исключений нет.
 - [ ] B14 (авто) — When на «Geri al» пришёл `409` или нет сети, Then `err_appt_status_changed` / `err_network`, записи перечитаны.
 
@@ -284,7 +288,7 @@ OpenAPI: контракт цены описан в PR #200 (`ChangeStatusRequest
 
 ### FB-13b: хватает ли API
 
-**Хватает. Новый параметр сервера не нужен** (проверено по `specs/api.openapi.yaml` и коду сервера, запросы не выполнялись).
+**Параметров хватает. Нужна одна доработка сервера: `priceAmount` вместе со `scheduled` для «Geri al» (правило 7 раздела Backend).** Остальное проверено по `specs/api.openapi.yaml` и коду сервера, запросы не выполнялись.
 
 | Нужно | Есть |
 |---|---|
@@ -306,7 +310,7 @@ OpenAPI: контракт цены описан в PR #200 (`ChangeStatusRequest
 | `lib/features/calendar/data/appointments_repository.dart` | параметр `status`; ответ с фильтром **не пишется** в кэш дней (B20) |
 | `lib/features/calendar/domain/appointments_providers.dart` | источник незакрытых; входит в `invalidateAppointmentData` |
 | `lib/features/calendar/presentation/widgets/price_sheet.dart`, `appointment_detail_sheet.dart` | открываются из блока; оба читают запись из диапазона дат, поэтому день записи сначала загружается, как в «Tarixçə» клиента |
-| `lib/core/api/mock/mock_adapter.dart` | фильтр `status` в подмене сервера: сейчас она его не понимает |
+| `lib/core/api/mock/mock_adapter.dart` | фильтр `status` в подмене сервера: сейчас она его не понимает; `priceAmount` вместе со `scheduled` (правило 20) |
 | `lib/l10n/intl_{az,ru,en}.arb` | ключи FB-13b |
 | `test/features/home/` | B1–B20 |
 
