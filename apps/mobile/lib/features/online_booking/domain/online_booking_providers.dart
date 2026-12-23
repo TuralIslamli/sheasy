@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/api/api_models.dart';
@@ -56,22 +57,19 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
   final void Function() onSettingsSaved;
 
   /// Raw Dio client needed to call GET /v1/me (reuses [apiClientProvider]).
-  final dynamic _dio;
+  final Dio _dio;
 
   Future<void> _load() async {
     state = state.copyWith(isLoading: true, clearError: true);
     try {
-      final r = await _dio.get<Map<String, dynamic>>('/v1/me');
+      final me = await apiCall(() async {
+        final r = await _dio.get<Map<String, dynamic>>('/v1/me');
+        return MeResponse.fromJson(r.data!);
+      });
       if (!mounted) return; // invalidated meanwhile (e.g. a new sign-in)
-      state = state.copyWith(
-          isLoading: false,
-          me: MeResponse.fromJson(r.data as Map<String, dynamic>));
+      state = state.copyWith(isLoading: false, me: me);
     } on ApiError catch (e) {
       if (mounted) state = state.copyWith(isLoading: false, errorCode: e.code);
-    } catch (_) {
-      if (mounted) {
-        state = state.copyWith(isLoading: false, errorCode: ApiError.network);
-      }
     }
   }
 

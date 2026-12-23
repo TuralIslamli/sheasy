@@ -8,8 +8,6 @@ import 'package:sheasy/features/schedule/presentation/schedule_screen.dart';
 import 'package:sheasy/features/schedule/presentation/days_off_text.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
-import 'package:sheasy/features/schedule/data/days_off_repository.dart';
-import 'package:sheasy/features/schedule/domain/days_off_models.dart';
 import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
 import 'package:sheasy/features/schedule/presentation/days_off_section.dart';
 
@@ -18,20 +16,6 @@ import '../../core/widgets/visual_check.dart';
 import '../auth/auth_harness.dart';
 import 'schedule_harness.dart';
 
-/// M-19: every write fails with something that is not an `ApiError`.
-class _BrokenRepo extends DaysOffRepository {
-  _BrokenRepo(super.dio);
-  @override
-  Future<DayOff> create(DateTime start, DateTime end, String? label) async =>
-      throw const FormatException('unexpected body');
-  @override
-  Future<DayOff> update(String id, Map<String, Object?> changes) async =>
-      throw const FormatException('unexpected body');
-  @override
-  Future<void> delete(String id) async =>
-      throw const FormatException('unexpected body');
-}
-
 Future<void> openAdd(WidgetTester tester) async {
   await tester.ensureVisible(find.text('İstirahət günü əlavə et'));
   await tapText(tester, 'İstirahət günü əlavə et');
@@ -39,14 +23,16 @@ Future<void> openAdd(WidgetTester tester) async {
 
 void main() {
   for (final action in ['create', 'edit', 'delete']) {
-    testWidgets('M-19: $action throws not an ApiError → error_generic, not locked',
+    testWidgets('M-19: $action, an unreadable answer → error_generic, not locked, '
+        'the list is read again',
         (tester) async {
-      await pumpSchedule(
-          tester, ScheduleApi(daysOff: [dayOff('d2', '2026-12-31', '2026-12-31')]),
-          overrides: [
-            daysOffRepositoryProvider
-                .overrideWith((ref) => _BrokenRepo(ref.watch(apiClientProvider))),
-          ]);
+      const page = (200, RawBody('<html></html>', 'text/html'));
+      final api = ScheduleApi(daysOff: [dayOff('d2', '2026-12-31', '2026-12-31')])
+        ..postError = page
+        ..patchError = page
+        ..deleteError = page;
+      await pumpSchedule(tester, api);
+      final reads = api.requests('GET', '/v1/me/days-off').length;
       action == 'create' ? await openAdd(tester) : await tapText(tester, '31 dekabr');
       if (action == 'delete') {
         await tapText(tester, 'Sil');
@@ -69,6 +55,8 @@ void main() {
       expect(find.byType(CircularProgressIndicator), findsNothing);
       expect(saveEnabled(tester), isTrue);
       expect(tester.widget<TextField>(find.byType(TextField)).readOnly, isFalse);
+      // It may have been done (TECH-116 rule 9).
+      expect(api.requests('GET', '/v1/me/days-off').length, reads + 1);
       // The sheet can be closed again.
       await tester.tap(find.byTooltip('Bağla').last);
       await settle(tester, 6);
@@ -260,6 +248,8 @@ void main() {
 
       expect(find.text('Bu tarixlər artıq istirahət günlərinə daxildir'), findsOneWidget);
       expect(find.text('Məzuniyyət'), findsOneWidget); // the typed label
+      // A clear refusal: nothing to read again.
+      expect(api.requests('GET', '/v1/me/days-off').length, 1);
       expect(find.text('20 dekabr'), findsOneWidget); // the picked date
       expect(saveEnabled(tester), isTrue);
       await drain(tester);

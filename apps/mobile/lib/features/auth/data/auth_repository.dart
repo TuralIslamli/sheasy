@@ -9,13 +9,13 @@ class AuthRepository {
 
   final Dio _dio;
 
-  Future<LegalVersions> legalVersions() => _call(() async {
+  Future<LegalVersions> legalVersions() => apiCall(() async {
         final r = await _dio.get<Map<String, dynamic>>('/v1/public/legal');
         return LegalVersions.fromJson(r.data!);
       });
 
   Future<OtpChallengeResponse> startEmail(String email, String locale) =>
-      _call(() async {
+      apiCall(() async {
         final r = await _dio.post<Map<String, dynamic>>('/v1/auth/email/start',
             data: {'email': email, 'locale': locale});
         return OtpChallengeResponse.fromJson(r.data!);
@@ -26,7 +26,7 @@ class AuthRepository {
     required String code,
     required String locale,
   }) =>
-      _call(() async {
+      apiCall(() async {
         final r =
             await _dio.post<Map<String, dynamic>>('/v1/auth/email/verify', data: {
           'challengeId': challengeId,
@@ -38,12 +38,4 @@ class AuthRepository {
         });
         return AuthSessionResponse.fromJson(r.data!);
       });
-
-  Future<T> _call<T>(Future<T> Function() f) async {
-    try {
-      return await f();
-    } on DioException catch (e) {
-      throw ApiError.from(e);
-    }
-  }
 }

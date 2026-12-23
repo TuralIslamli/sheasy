@@ -47,7 +47,7 @@ class AppointmentsRepository {
 
   /// Appointments whose local date is in `[from, to]` (inclusive), sorted by
   /// `startsAt` asc. `from`/`to` are local (Asia/Baku) calendar days.
-  Future<List<Appointment>> list(DateTime from, DateTime to) => _call(() async {
+  Future<List<Appointment>> list(DateTime from, DateTime to) => apiCall(() async {
         final run = _cacheRun;
         final number = ++_lists;
         final r = await _dio.get<Map<String, dynamic>>(
@@ -71,7 +71,7 @@ class AppointmentsRepository {
         return list;
       });
 
-  Future<Appointment> get(String id) => _call(() async {
+  Future<Appointment> get(String id) => apiCall(() async {
         final r = await _dio.get<Map<String, dynamic>>('/v1/appointments/$id');
         return Appointment.fromApi(api.Appointment.fromJson(r.data!));
       });
@@ -79,7 +79,7 @@ class AppointmentsRepository {
   /// [priceAmount]: the final price, only with `completed` (FB-13a).
   Future<Appointment> changeStatus(String id, AppointmentStatus status,
           {String? priceAmount}) =>
-      _call(() async {
+      apiCall(() async {
         final r = await _dio.post<Map<String, dynamic>>(
           '/v1/appointments/$id/status',
           data: {
@@ -92,7 +92,7 @@ class AppointmentsRepository {
       });
 
   /// `POST /v1/appointments` (UI-26 rule 1).
-  Future<Appointment> create(Map<String, Object?> body) => _call(() async {
+  Future<Appointment> create(Map<String, Object?> body) => apiCall(() async {
         final r = await _dio.post<Map<String, dynamic>>('/v1/appointments', data: body);
         _cacheRun++;
         return Appointment.fromApi(api.Appointment.fromJson(r.data!));
@@ -100,7 +100,7 @@ class AppointmentsRepository {
 
   /// `PATCH /v1/appointments/{id}`: changed fields only (UI-26 rule 3).
   Future<Appointment> update(String id, Map<String, Object?> body) =>
-      _call(() async {
+      apiCall(() async {
         final r = await _dio.patch<Map<String, dynamic>>('/v1/appointments/$id',
             data: body);
         _cacheRun++;
@@ -108,7 +108,7 @@ class AppointmentsRepository {
       });
 
   /// `GET /v1/clients?query=` for the client picker (1–60 chars).
-  Future<List<api.ClientRef>> searchClients(String query) => _call(() async {
+  Future<List<api.ClientRef>> searchClients(String query) => apiCall(() async {
         final r = await _dio.get<Map<String, dynamic>>('/v1/clients',
             queryParameters: {'query': query});
         return [
@@ -185,14 +185,6 @@ class AppointmentsRepository {
       ]);
     } catch (_) {
       // Caching is best-effort; a failure must not break a successful load.
-    }
-  }
-
-  Future<T> _call<T>(Future<T> Function() f) async {
-    try {
-      return await f();
-    } on DioException catch (e) {
-      throw ApiError.from(e);
     }
   }
 }

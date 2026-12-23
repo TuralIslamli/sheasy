@@ -167,7 +167,7 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
       if (!mounted || _handleGone(error)) return;
       // It may be saved with an unreadable answer: show it, so that the
       // master does not add the same day again.
-      if (e is! ApiError) ref.invalidate(daysOffProvider);
+      if (error.isUnreadable) ref.invalidate(daysOffProvider);
       setState(() {
         _busy = false;
         _failure = error;
@@ -191,7 +191,9 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
           await repo.delete(widget.existing!.id);
         } catch (e) {
           // M-19: an unreadable answer may mean it is deleted.
-          if (e is! ApiError && mounted) ref.invalidate(daysOffProvider);
+          if (e is ApiError && e.isUnreadable && mounted) {
+            ref.invalidate(daysOffProvider);
+          }
           rethrow;
         }
       },
