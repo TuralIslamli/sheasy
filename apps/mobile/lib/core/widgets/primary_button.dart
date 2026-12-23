@@ -1,20 +1,38 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 
-/// Primary 56 pt button; busy keeps the colour and is not tappable.
+/// Primary 56 pt button; busy keeps the colour and is not tappable. A tap on
+/// the disabled one calls [onBlocked]: it leads to what is missing (TECH-107).
 class PrimaryButton extends StatelessWidget {
   const PrimaryButton(
-      {super.key, required this.label, required this.busy, required this.onPressed});
+      {super.key,
+      required this.label,
+      required this.busy,
+      required this.onPressed,
+      this.onBlocked,
+      this.blockedReason});
 
   final String label;
   final bool busy;
   final VoidCallback? onPressed;
+  final VoidCallback? onBlocked;
+
+  /// Read to a screen reader with the disabled button.
+  final String? blockedReason;
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    return SizedBox(
+    final onBlocked = this.onBlocked;
+    final blocked = busy || onPressed != null || onBlocked == null
+        ? null
+        : () {
+            HapticFeedback.selectionClick();
+            onBlocked();
+          };
+    final button = SizedBox(
       width: double.infinity,
       child: FilledButton(
         style: FilledButton.styleFrom(
@@ -37,5 +55,28 @@ class PrimaryButton extends StatelessWidget {
                 style: AppTextStyles.buttonTitle()),
       ),
     );
+    // A disabled button gets no taps: catch them here to say why.
+    return MergeSemantics(
+      child: Semantics(
+        hint: blocked == null ? null : blockedReason,
+        onTap: blocked,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTap: blocked,
+          child: button,
+        ),
+      ),
+    );
   }
+}
+
+/// Moves the cursor to [focus] and scrolls its whole [field] into view, with
+/// the line under it.
+void goToField(FocusNode focus, GlobalKey field) {
+  focus.requestFocus();
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    final context = field.currentContext;
+    if (context != null) Scrollable.ensureVisible(context);
+  });
 }

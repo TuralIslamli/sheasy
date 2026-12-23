@@ -74,12 +74,14 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
   /// «Send» or a tap on the disabled button with a bad address (FB-14 rule 4).
   void _showReason() {
     _focus.requestFocus();
-    HapticFeedback.selectionClick();
     setState(() => _touched = true);
   }
 
   void _onSubmitted(String _) {
-    if (!_valid) return _showReason();
+    if (!_valid) {
+      HapticFeedback.selectionClick();
+      return _showReason();
+    }
     setState(() => _touched = true);
     if (_canSend) _send();
   }
@@ -285,22 +287,12 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
             Padding(
               padding: const EdgeInsets.fromLTRB(
                   AppSpace.screenX, AppSpace.s4, AppSpace.screenX, AppSpace.s4),
-              // A disabled button gets no taps: catch them here to say why.
-              child: MergeSemantics(
-                child: Semantics(
-                  hint: _valid ? null : hint,
-                  onTap: _valid ? null : _showReason,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    excludeFromSemantics: true,
-                    onTap: _valid ? null : _showReason,
-                    child: PrimaryButton(
-                      label: l.email_send_code,
-                      busy: _sending,
-                      onPressed: _canSend ? _send : null,
-                    ),
-                  ),
-                ),
+              child: PrimaryButton(
+                label: l.email_send_code,
+                busy: _sending,
+                onPressed: _canSend ? _send : null,
+                onBlocked: _valid ? null : _showReason,
+                blockedReason: hint,
               ),
             ),
           ],
