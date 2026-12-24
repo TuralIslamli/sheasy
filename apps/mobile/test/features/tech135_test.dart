@@ -954,6 +954,27 @@ void main() {
       await t.pump();
       expect(ctrl(t).text, 'guunel');
       expect(ctrl(t).selection, const TextSelection.collapsed(offset: 2));
+
+      await type(t, 'gunel');
+      await t.showKeyboard(find.byType(TextField));
+      t.testTextInput.updateEditingValue(const TextEditingValue(
+          text: 'gщunel', selection: TextSelection.collapsed(offset: 2)));
+      await t.pump();
+      expect(ctrl(t).text, 'gshchunel');
+      expect(ctrl(t).selection, const TextSelection.collapsed(offset: 5));
+      await drain(t);
+    });
+
+    testWidgets('11.7 the length is that of the replaced text', (t) async {
+      await open(t);
+      await type(t, 'щ' * 8); // 32 characters: the field does not cut
+      expect(ctrl(t).text, 'shch' * 8);
+      expect(find.text(_az.slug_invalid), findsOneWidget);
+      expect(t.widget<FilledButton>(find.widgetWithText(FilledButton, 'Saxla')).onPressed,
+          isNull);
+      expect(checks, 0);
+      await type(t, 'щ' * 7); // 28
+      expect(checks, 1);
       await drain(t);
     });
 
