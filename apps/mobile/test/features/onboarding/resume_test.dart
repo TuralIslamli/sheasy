@@ -261,6 +261,7 @@ void main() {
         ..getGate = Completer();
       final before = s.gets;
       await t.tap(find.text('Yenidən cəhd et'));
+      await t.tap(find.text('Yenidən cəhd et')); // a double tap: one request
       await t.pump();
       expect(find.byType(CircularProgressIndicator), findsOneWidget);
       s.getGate!.complete();
@@ -330,9 +331,32 @@ void main() {
     await _start(t, s);
     await _toHours(t);
     s.getGate!.complete();
+    for (var i = 0; i < 50 && find.byType(WelcomeScreen).evaluate().isEmpty; i++) {
+      await t.pump(const Duration(milliseconds: 10));
+    }
+    expect(find.byType(WelcomeScreen), findsOneWidget);
+    // The step does not go blank under the welcome that slides in.
+    expect(find.byType(HoursStep), findsOneWidget);
     await settle(t, 8);
     expect(find.byType(WelcomeScreen), findsOneWidget);
     expect(s.sent('PUT', _hoursPath), isEmpty);
+    await drain(t);
+  });
+
+  testWidgets('1.7: «Keç» and the different week together open one Welcome',
+      (t) async {
+    final s = Server()
+      ..week = _week(other: {6: whDay(6, end: '15:00')})
+      ..getGate = Completer();
+    await _start(t, s);
+    await _toHours(t);
+    await t.tap(find.text('Keç').hitTestable());
+    await t.pump(const Duration(milliseconds: 50));
+    s.getGate!.complete();
+    for (var i = 0; i < 30; i++) {
+      await t.pump(const Duration(milliseconds: 10));
+      expect(find.byType(WelcomeScreen, skipOffstage: false), findsOneWidget);
+    }
     await drain(t);
   });
 

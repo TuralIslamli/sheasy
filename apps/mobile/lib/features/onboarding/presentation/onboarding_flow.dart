@@ -105,7 +105,7 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
                   _skipHours ? _welcome() : _go(2);
                 },
               ),
-              if (_skipHours)
+              if (_skipHours && _step != 2)
                 const SizedBox()
               else
                 HoursStep(
