@@ -82,9 +82,9 @@ The "common break" is **not stored** anywhere. It is derived from the week every
 
 **Both**
 
-15. **One request.** Each «Saxla» / «Fasiləni sil» sends exactly one `PUT /v1/me/working-hours` with all 7 days in the existing format (UI-24 rule 1). Non-working days are sent as `{isWorking:false, start:null, end:null, breaks:[]}` as today.
+15. **One request.** Each «Saxla» / «Fasiləni sil» sends exactly one `PUT /v1/me/working-hours` with all 7 days in the existing format (UI-24 rule 1). The change is applied to the freshest week the app has: a read on its way is waited for; if it fails, the last known week is used (TECH-133, 24.12.2026). Non-working days are sent as `{isWorking:false, start:null, end:null, breaks:[]}` as today.
 16. **After success.** Update `workingHoursProvider` with the new week, close the sheet, toast `saved`, then the conflicts check (UI-24 rule 7, D-49). Existing appointments are never changed (D-43).
-17. **Errors.** Any failure (`err_network`, `400 WORKING_HOURS_INVALID`, `5xx`) → the sheet stays open with its values, `error_generic` under the content (as `DayEditorSheet` today), the week in `workingHoursProvider` is unchanged, «Saxla» is enabled again. `400 WORKING_HOURS_INVALID` should never happen because of rules 6–8 and 13; if it does, it is a bug, not a user path.
+17. **Errors** (corrected 24.12.2026, TECH-133; read in the code of `42ab8b2`). Any failure (no connection, `400 WORKING_HOURS_INVALID`, `5xx`) → the sheet stays open with its values, the error is shown under the content, «Saxla» is enabled again. «Saxla» in the common break sheet always shows `error_generic`; the day sheet shows its own text for no connection and for a server code. The app does not put the failed change into its week, but reads the week again at once with `GET /v1/me/working-hours`: the server may have saved it and only the answer was lost. The read succeeded → the rows show what the server holds; it failed → the last known week stays with the notice `home_data_stale` and `retry` above it. The values in the open sheet do not change if the master has edited them. `400 WORKING_HOURS_INVALID` should never happen because of rules 6–8 and 13; if it does, it is a bug, not a user path.
 18. **Double tap.** While the request runs, «Saxla» shows a spinner and ignores taps (existing `SheetFooter` `busy`).
 19. **Free / Pro.** Same for everyone (D-45). No paywall.
 20. **Mocks.** With `USE_MOCKS=true` everything works on `mockWeekState()` (Mon–Sat 10:00–19:00, break 13:00–14:00 → row shows «13:00 – 14:00 · 6 gün»).
@@ -149,6 +149,7 @@ Format Given / When / Then. Week fixture `W`: Mon–Sat 10:00–19:00 without br
 - [ ] AC-E2 Given the server returns `400 WORKING_HOURS_INVALID`, When saving from either sheet, Then the same as AC-E1.
 - [ ] AC-E3 Given a slow request, When «Saxla» is tapped twice, Then exactly one `PUT` is sent.
 - [ ] AC-E4 Given the copy save fails (network), Then neither the edited day nor the target days change in the list.
+- [ ] AC-E5 Given the server saved the week but the answer was lost, When the week is read again, Then the rows show the saved week, and a later save of another day keeps it in its `PUT` (TECH-133; tests «A1c…» and «a lost answer, then another save…» in `test/features/schedule/week_reload_test.dart`).
 
 **API contract / other**
 - [ ] AC-A1 Every `PUT` body has exactly 7 items, weekday 1–7, in the UI-24 rule 1 format; `OpenApiContractTest` unaffected (no schema change).
@@ -182,8 +183,8 @@ Reused: `wh_start`, `wh_end`, `err_hours_order`, `save`, `saved`, `error_generic
 ### Implementation notes (non-binding)
 
 - `working_hours_models.dart`: pure functions `WorkBreak? commonBreak(WeekState)`, `Set<int> daysWith(WeekState, WorkBreak)`, `WeekState applyCommonBreak(WeekState, {WorkBreak? old, required WorkBreak next, required Set<int> days})`, `WeekState removeBreak(WeekState, WorkBreak, Set<int> days)`, `Set<int> notFitting(WeekState, …)`, `WeekState copyDay(WeekState, int from, Set<int> to)`. `WorkBreak` needs `==`/`hashCode`.
-- `CommonBreakSheet`: reuse `TimeWheelPicker`, `SheetGrabBar`, `SheetHeader`, `SheetFooter` from `sheet_helpers.dart`; chips like `WorkHoursPicker` day chips.
-- Save path: `WorkingHoursNotifier.save(week)` + the same toast and `checkScheduleConflicts` as `_WeekCard._openEditor` (extract that tail into one helper used by both).
+- `CommonBreakSheet`: reuse `TimeWheelPicker`, `SheetHeader`, `SheetFooter` from `sheet_helpers.dart` (no grab bar and no drag to close, D-156); chips like `WorkHoursPicker` day chips.
+- Save path: `WorkingHoursNotifier.change(edit)` (TECH-133; before: `save(week)`) + the same toast and `checkScheduleConflicts` as `_WeekCard._openEditor` (extract that tail into one helper used by both).
 
 ### Tests
 
@@ -194,7 +195,7 @@ Unit (`apps/mobile/test/features/schedule/working_hours_models_test.dart`, new):
 - `copyDay`: hours + breaks replaced, day off becomes working (AC-C13…C15).
 
 Widget (`schedule_screen_test.dart`, `day_editor_sheet` tests via `schedule_harness.dart`):
-- Row texts (AC-C3, C10, V9); sheet defaults (AC-C1, C5); `PUT` body (AC-C2, C7, C13, A1); no request when unchanged (AC-C11); errors (AC-E1…E4); double tap (AC-E3); unsaved confirm (AC-C17).
+- Row texts (AC-C3, C10, V9); sheet defaults (AC-C1, C5); `PUT` body (AC-C2, C7, C13, A1); no request when unchanged (AC-C11); errors (AC-E1…E5); double tap (AC-E3); unsaved confirm (AC-C17).
 
 Golden (light + dark): «Ümumi fasilə» row (set / not set / disabled); `CommonBreakSheet` default and with a not-fit error.
 
