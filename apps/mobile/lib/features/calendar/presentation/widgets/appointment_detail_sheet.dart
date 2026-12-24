@@ -121,6 +121,9 @@ class _AppointmentDetailSheetState extends ConsumerState<AppointmentDetailSheet>
   /// under it.
   String? _error;
 
+  /// The scrolling part goes on below its edge.
+  bool _below = false;
+
   Appointment? _current(List<Appointment>? list) {
     if (list == null) return widget.appointment;
     for (final a in list) {
@@ -228,7 +231,7 @@ class _AppointmentDetailSheetState extends ConsumerState<AppointmentDetailSheet>
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
         // Outside the scroll view: a drag here closes the card at any length.
         Container(
@@ -243,7 +246,9 @@ class _AppointmentDetailSheetState extends ConsumerState<AppointmentDetailSheet>
         _Head(appointment: a),
         const SizedBox(height: 12),
         Flexible(
-        child: _EdgeFades(child: SingleChildScrollView(
+        child: _EdgeFades(
+          onBelow: (below) => setState(() => _below = below),
+          child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -321,6 +326,17 @@ class _AppointmentDetailSheetState extends ConsumerState<AppointmentDetailSheet>
         ),
         // Outside the scroll view: visible at any scroll position.
         if (_error != null) FieldError(_error!),
+        // The bottom margin. The chevron is for the eye only: the fade alone
+        // does not show when it falls on a gap between rows.
+        SizedBox(
+          height: AppSpace.s5,
+          child: _below
+              ? IgnorePointer(
+                  child: Icon(LucideIcons.chevronDown,
+                      size: AppSize.iconMd, color: context.textSecondary),
+                )
+              : null,
+        ),
         ]),
       ),
     );
@@ -330,7 +346,10 @@ class _AppointmentDetailSheetState extends ConsumerState<AppointmentDetailSheet>
 /// Fades [child] out at an edge beyond which it scrolls on (TECH-134).
 class _EdgeFades extends StatefulWidget {
   final Widget child;
-  const _EdgeFades({required this.child});
+
+  /// There is more below, or not any more.
+  final ValueChanged<bool> onBelow;
+  const _EdgeFades({required this.child, required this.onBelow});
 
   @override
   State<_EdgeFades> createState() => _EdgeFadesState();
@@ -343,6 +362,7 @@ class _EdgeFadesState extends State<_EdgeFades> {
   bool _update(ScrollMetrics m) {
     // Less than a pixel is rounding, not content.
     final above = m.extentBefore >= 1, below = m.extentAfter >= 1;
+    if (below != _below) widget.onBelow(below);
     if (above != _above || below != _below) {
       setState(() {
         _above = above;

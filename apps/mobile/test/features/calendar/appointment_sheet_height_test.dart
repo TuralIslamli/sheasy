@@ -5,9 +5,12 @@ import 'dart:math';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/time/baku_time.dart';
+import 'package:sheasy/features/appointment_form/presentation/client_picker.dart'
+    show FieldError;
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/price_sheet.dart';
@@ -31,6 +34,7 @@ final _scroll =
     find.descendant(of: _card, matching: find.byType(SingleChildScrollView));
 final _fadeTop = find.byKey(const ValueKey('fade_top'));
 final _fadeBottom = find.byKey(const ValueKey('fade_bottom'));
+final _chevron = find.byIcon(LucideIcons.chevronDown);
 
 /// What stays free above a tall sheet.
 double _gap(double top) => max(56, top + 44);
@@ -272,6 +276,82 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text('Tamamlandı'), findsOneWidget);
       _expectFades(top: false, bottom: true);
+    });
+  });
+
+  group('TECH-134 П5 chevron', () {
+    // The heights of the scrolling part are the ones before the chevron.
+    for (final (size, top, bottom, scale, dark, height) in [
+      (const Size(393, 852), 59.0, 34.0, 1.0, false, 603.0),
+      (const Size(320, 568), 20.0, 0.0, 2.0, false, 323.0),
+      (const Size(320, 568), 20.0, 0.0, 1.0, true, 392.0),
+    ]) {
+      testWidgets(
+          '${size.width.round()}, ×$scale, dark: $dark: in the field under the '
+          'scroll until its end; the heights stay', (t) async {
+        await _open(t,
+            size: size, top: top, scale: scale, notes: _noteOf(500), dark: dark);
+        void expectHeights() {
+          expect(t.getRect(find.byType(BottomSheet)).top, _gap(top));
+          expect(t.getRect(_scroll).bottom, size.height - bottom - 20);
+          expect(t.getSize(_scroll).height, height);
+        }
+
+        expectHeights();
+        expect(
+            t.getRect(_chevron),
+            Rect.fromLTWH(size.width / 2 - 10, size.height - bottom - 20, 20, 20));
+        final tokens = dark ? AppTokens.dark : AppTokens.light;
+        expect(t.widget<Icon>(_chevron).color, tokens.textSecondary);
+
+        await _scrollTo(t, (p) => p.maxScrollExtent / 2);
+        expect(_chevron, findsOneWidget);
+        await _scrollTo(t, (p) => p.maxScrollExtent);
+        expect(_chevron, findsNothing);
+        expectHeights();
+        await _scrollTo(t, (_) => 0);
+        expect(_chevron, findsOneWidget);
+      });
+    }
+
+    testWidgets('everything fits: no chevron', (t) async {
+      await _open(t, size: const Size(393, 852), top: 59, notes: 'Badam');
+      expect(_chevron, findsNothing);
+    });
+
+    testWidgets('takes no taps and is not read aloud', (t) async {
+      final semantics = t.ensureSemantics();
+      final api = await _open(t,
+          size: const Size(320, 568), top: 20, notes: _noteOf(500));
+      expect(_chevron, findsOneWidget);
+      expect(_chevron.hitTestable(), findsNothing);
+      final before = api.fake.requests.length;
+      await t.tapAt(t.getCenter(_chevron));
+      await t.pumpAndSettle();
+      expect(_card, findsOneWidget);
+      expect(api.fake.requests, hasLength(before));
+      expect(t.widget<Icon>(_chevron).semanticLabel, isNull);
+      expect(
+          find.semantics.byPredicate((n) =>
+              n.label.contains(String.fromCharCode(LucideIcons.chevronDown.codePoint))),
+          findsNothing);
+      semantics.dispose();
+    });
+
+    testWidgets('an error is above it', (t) async {
+      final api = await _open(t,
+          size: const Size(320, 568), top: 20, scale: 2, notes: _noteOf(500));
+      final noShow = find.text('Gəlmədi');
+      await t.ensureVisible(noShow);
+      await t.pumpAndSettle();
+      api.writeOffline = true;
+      await t.tap(noShow);
+      await t.pumpAndSettle();
+      await _scrollTo(t, (_) => 0);
+      final error = t.getRect(find.byType(FieldError));
+      expect(error.top, t.getRect(_scroll).bottom);
+      expect(t.getRect(_chevron), Rect.fromLTWH(150, error.bottom, 20, 20));
+      expect(error.bottom, 568 - 20);
     });
   });
 
