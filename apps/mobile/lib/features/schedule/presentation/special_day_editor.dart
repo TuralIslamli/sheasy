@@ -82,7 +82,14 @@ Future<bool> showSpecialDayEditor(
       if (!toUsual) {
         await (day.isWorking ? repo.putSpecialDay(date, day) : repo.closeDay(date));
       } else {
-        await (dayOff != null ? repo.delete(dayOff.id) : repo.deleteSpecialDay(date));
+        try {
+          await (dayOff != null
+              ? repo.delete(dayOff.id)
+              : repo.deleteSpecialDay(date));
+        } on ApiError catch (e) {
+          // No exception on the server: the date already has the usual hours.
+          if (!e.isNotFound) rethrow;
+        }
       }
       after = (
         toast: !toUsual && day.isWorking ? l.special_saved : l.saved,

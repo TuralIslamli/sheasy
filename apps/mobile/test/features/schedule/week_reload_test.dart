@@ -442,4 +442,36 @@ void main() {
       await drain(t);
     });
   }
+
+  for (final closed in [false, true]) {
+    testWidgets('a date without special hours gets what the other phone gave '
+        'its weekday, closed: $closed: saved', (t) async {
+      final api = ScheduleApi()..weekDays = weekW();
+      await pumpAuth(t, api.fake,
+          size: const Size(390, 1600),
+          overrides: [
+            bakuTodayProvider.overrideWithValue(testToday),
+            secureCacheProvider.overrideWithValue(NoCache()),
+          ],
+          home: Scaffold(body: CalendarScreen(clock: testToday)));
+      await tapText(t, 'Ayı göstər');
+      await t.tap(find
+          .byWidgetPredicate((w) => w is DayCell && w.dayNumber == 24)
+          .hitTestable()
+          .first);
+      await settle(t);
+      api.weekDays = weekW(override: {
+        4: closed ? whDay(4, on: false) : whDay(4, end: '17:00'),
+      });
+      await tapText(t, 'Dəyiş');
+      final lists = api.requests('GET', '/v1/me/special-days').length;
+      closed ? await toggleWorking(t) : await moveHour(t, 'Bitmə', -2);
+      await tapText(t, 'Saxla');
+      expect(find.text('Yadda saxlanıldı'), findsOneWidget);
+      expect(find.byType(DayEditorSheet), findsNothing);
+      expect(api.requests('GET', '/v1/me/special-days'), hasLength(lists + 1));
+      expect(api.rangedConflictChecks, hasLength(1));
+      await drain(t);
+    });
+  }
 }

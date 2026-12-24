@@ -271,6 +271,17 @@ void main() {
   });
 
   group('«Saxla» (rule 26)', () {
+    testWidgets('nothing changed → off, no request, no message', (t) async {
+      final api = ScheduleApi();
+      await openDate(t, api, thursday);
+      expect(saveEnabled(t), isFalse);
+      await tapText(t, 'Saxla');
+      expect(api.writes, isEmpty);
+      expect(_sheet, findsOneWidget);
+      expect(find.byType(SnackBar), findsNothing);
+      await drain(t);
+    });
+
     testWidgets('changed and changed back → off again, ✕ does not ask', (t) async {
       await openDate(t, ScheduleApi(), thursday);
       await toggleWorking(t);
@@ -557,11 +568,36 @@ void main() {
       });
     }
 
-    testWidgets('404 on the DELETE of «Saxla» → error_generic, closed, lists again', (t) async {
-      final api = ScheduleApi(specialDays: [specialDay('2026-12-27')])
-        ..specialError = (404, err('NOT_FOUND'));
-      await openDate(t, api, sunday);
-      await toggleWorking(t);
+    for (final single in [false, true]) {
+      testWidgets('back to the usual hours by «Saxla», already gone on the '
+          'other phone → saved, day off: $single', (t) async {
+        final api = ScheduleApi(
+            specialDays: [if (!single) specialDay('2026-12-27')],
+            daysOff: [if (single) dayOff('d1', '2026-12-24', '2026-12-24')])
+          ..deleteError = (404, err('NOT_FOUND'));
+        await openDate(t, api, single ? thursday : sunday);
+        api.specialDays.clear();
+        api.daysOff.clear();
+        await toggleWorking(t);
+        await _save(t);
+        expect(api.writes, [
+          single
+              ? 'DELETE /v1/me/days-off/d1'
+              : 'DELETE /v1/me/special-days/2026-12-27'
+        ]);
+        expect(find.text('Yadda saxlanıldı'), findsOneWidget);
+        expect(_sheet, findsNothing);
+        expect(api.requests('GET', '/v1/me/special-days'), hasLength(2));
+        expect(api.rangedConflictChecks, hasLength(single ? 0 : 1));
+        await drain(t);
+      });
+    }
+
+    testWidgets('404 on the PUT of «Saxla» → error_generic, closed, lists again',
+        (t) async {
+      final api = ScheduleApi()..specialError = (404, err('NOT_FOUND'));
+      await openDate(t, api, thursday);
+      await moveHour(t, 'Bitmə', -2);
       await _save(t);
       expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsOneWidget);
       expect(_sheet, findsNothing);
