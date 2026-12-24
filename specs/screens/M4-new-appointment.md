@@ -3,7 +3,7 @@
 Status: draft for approval (Nigar) · Author: Aleksandra, Sergei · 29.11.2026, date sheet and overlap dialog 23.12.2026 (TECH-77), service and client blocks 23.12.2026 (D-218), phone rule and deleted client 23.12.2026 (D-220) · Tasks: UI-26, CLIENT-02, TECH-56, TECH-75, TECH-77, TECH-89, AUD-08 · Decisions: D-30, D-43, D-175, D-189, D-197, D-208, D-218, D-219, D-220
 **Source: prototype `docs/design/prototypes/mobile-r1/index.html?screen=form`,** except these parts, where this file wins: the client and service blocks (D-218; Aleksandra's document and renders are in the shared project folder, `/mnt/project-files/design/batch8/`), the date sheet and the overlap dialog (D-208). Not in Figma. UI-26 mentions `prototypes/appointment-form/`; it lives in `mobile-r1/`.
 
-Full-height sheet over the Calendar: title «Yeni qeyd» / «Qeydi redaktə et», close ✕, footer «Saxla». Free and Pro are the same (D-45). Builds without AUD-08, TECH-75 and TECH-89 still show the older look; the tasks say which rule comes with which.
+Bottom sheet over the Calendar: title «Yeni qeyd» / «Qeydi redaktə et», close ✕, footer «Saxla». It is as high as its content; the highest is screen height − max(56, top inset of the screen + 44), that is 64 free above at an inset of 20 and 103 at 59 (TECH-134; read in the code of `42ab8b2`). The rest scrolls between the title and the footer, also with the keyboard. No grab bar, no drag to close; ✕, the scrim above the sheet and Back ask `unsaved_confirm` when there are changes. Free and Pro are the same (D-45). Builds without AUD-08, TECH-75 and TECH-89 still show the older look; the tasks say which rule comes with which.
 
 Fields, top → bottom:
 1. **Müştəri** — section «Client block».
