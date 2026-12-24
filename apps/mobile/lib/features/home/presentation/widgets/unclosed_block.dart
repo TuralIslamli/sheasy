@@ -6,6 +6,7 @@ import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/core/widgets/confirm_dialog.dart';
 import 'package:sheasy/core/widgets/one_tap.dart';
+import 'package:sheasy/core/widgets/sheet_constraints.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
@@ -194,6 +195,7 @@ class _UnclosedRow extends ConsumerWidget {
       barrierLabel: AppLocalizations.of(context).close,
       isScrollControlled: true,
       useSafeArea: true,
+      constraints: sheetConstraints(context),
       backgroundColor: context.tokens.bgSurface,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),

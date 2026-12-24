@@ -64,7 +64,7 @@ describe('confirmation address (FB-11)', () => {
     ['conf_short', SHORT],
     ['conf_long', LONG],
   ])('%s: own card before the phone', (_state, address) => {
-    renderWithIntl(<Confirmation data={booking(address)} />);
+    renderWithIntl(<Confirmation clientPhone="+994559998877" data={booking(address)} />);
     expectAddress(address);
     const label = screen.getByText('Ünvan');
     const after = (a: Element, b: Element) =>
@@ -76,7 +76,7 @@ describe('confirmation address (FB-11)', () => {
   it.each([['null', null], ['a missing field', undefined]])(
     'conf_none: %s leaves no card and no gap',
     (_l, address) => {
-      renderWithIntl(<Confirmation data={booking(address)} />);
+      renderWithIntl(<Confirmation clientPhone="+994559998877" data={booking(address)} />);
       expect(screen.queryByText('Ünvan')).not.toBeInTheDocument();
       expect(screen.queryByRole('link', { name: 'Xəritədə aç' })).not.toBeInTheDocument();
       expect(document.querySelector('dl')?.nextElementSibling).toHaveTextContent(

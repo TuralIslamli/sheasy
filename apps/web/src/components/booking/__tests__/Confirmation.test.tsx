@@ -9,6 +9,7 @@ it('wraps a 60-character name and service without spaces', () => {
   const serviceName = 'B'.repeat(60);
   renderWithIntl(
     <Confirmation
+      clientPhone="+994559998877"
       data={{
         bookingId: 'b1',
         status: 'confirmed',
@@ -32,6 +33,7 @@ it('wraps a 60-character name and service without spaces', () => {
 it('shows the master phone in groups, the call link keeps the plain number (TECH-69)', () => {
   renderWithIntl(
     <Confirmation
+      clientPhone="+994559998877"
       data={{
         bookingId: 'b1',
         status: 'confirmed',
@@ -53,4 +55,27 @@ it('shows the master phone in groups, the call link keeps the plain number (TECH
     'href',
     'tel:+994501234567',
   );
+});
+
+it('shows the number the client typed, as it was sent (TECH-136)', () => {
+  renderWithIntl(
+    <Confirmation
+      clientPhone="+994559998877"
+      data={{
+        bookingId: 'b1',
+        status: 'confirmed',
+        master: { displayName: 'Aynur', phoneNumber: '+994501234567' },
+        serviceName: 'Manikür',
+        durationMinutes: 45,
+        priceAmount: '30.00',
+        currency: 'AZN',
+        startsAt: '2026-12-01T08:00:00Z',
+        endsAt: '2026-12-01T08:45:00Z',
+        localDate: '2026-12-01',
+        localTime: '12:00',
+        clientName: 'Leyla',
+      }}
+    />,
+  );
+  expect(screen.getByText('Nömrəniz').nextSibling).toHaveTextContent('+994 55 999-88-77');
 });

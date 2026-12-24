@@ -6,7 +6,7 @@ import { AlertTriangle, Check, WifiOff } from 'lucide-react';
 import type { PublicService, PublicSlot } from '@/lib/types';
 import type { Locale } from '@/i18n/config';
 import { formatDuration, formatLongDate, formatMoney } from '@/lib/format';
-import { maskNational, normalizeNationalDigits } from '@/lib/phone';
+import { completeNational, editNational, maskNational } from '@/lib/phone';
 import {
   validateBookingForm,
   isBookingFormValid,
@@ -103,6 +103,14 @@ export function BookingForm({
     (showErrors || blurred.phone ? errors.phone : undefined) ?? serverErr.phone;
   const ctaDisabled =
     submitting || !formValid || blocked || !!serverErr.name || !!serverErr.phone;
+
+  const showPhone = (input: HTMLInputElement, digits: string, caret: number) => {
+    // Written here, so React finds the value in place and keeps the cursor.
+    input.value = maskNational(digits);
+    input.setSelectionRange(caret, caret);
+    setNational(digits);
+    setServerErr((s) => ({ ...s, phone: undefined }));
+  };
 
   const handleSubmit = () => {
     setTouched(true);
@@ -218,9 +226,30 @@ export function BookingForm({
               disabled={submitting}
               required
               aria-required="true"
+              onPaste={(e) => {
+                // A complete number replaces the old one, wherever the cursor is.
+                const pasted = completeNational(e.clipboardData.getData('text'));
+                if (!pasted) return;
+                e.preventDefault();
+                showPhone(e.currentTarget, pasted, maskNational(pasted).length);
+              }}
               onChange={(e) => {
-                setNational(normalizeNationalDigits(e.target.value));
-                setServerErr((s) => ({ ...s, phone: undefined }));
+                const input = e.target;
+                // A keyboard's clipboard or autofill chip inserts without a paste event.
+                const inserted = completeNational((e.nativeEvent as InputEvent).data ?? '');
+                if (inserted) {
+                  showPhone(input, inserted, maskNational(inserted).length);
+                  return;
+                }
+                const edit = editNational(
+                  national,
+                  input.value,
+                  input.selectionStart ?? input.value.length,
+                  (e.nativeEvent as InputEvent).inputType === 'deleteContentForward',
+                );
+                showPhone(input, edit.digits, edit.caret);
+                // A pasted number that does not fit must not vanish silently.
+                if (edit.refused) setBlurred((b) => ({ ...b, phone: true }));
               }}
               onBlur={() => setBlurred((b) => ({ ...b, phone: true }))}
               aria-label={t('form.phone')}
@@ -290,6 +319,8 @@ export function BookingForm({
             {t('form.consent')}{' '}
             <a
               href={`/${locale}/legal/privacy`}
+              target="_blank"
+              rel="noopener noreferrer"
               className="text-accent underline underline-offset-2"
               onClick={(e) => e.stopPropagation()}
             >

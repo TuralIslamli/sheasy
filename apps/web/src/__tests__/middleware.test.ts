@@ -30,3 +30,19 @@ it.each([
 ])('%s passes the page language to next-intl: %s (404 title, TECH-62)', (path, locale) => {
   expect(run(path).headers.get('x-middleware-request-x-next-intl-locale')).toBe(locale);
 });
+
+describe('a link with capital letters (TECH-136)', () => {
+  it.each([
+    ['/Aysel', '/ru/aysel'],
+    ['/az/Aysel?step=2', '/az/aysel?step=2'],
+    ['/AZ/AYSEL', '/az/aysel'],
+  ])('%s → %s in one redirect', (path, target) => {
+    const res = run(path);
+    expect(res.status).toBe(307);
+    expect(res.headers.get('location')).toBe(`https://sheasy.az${target}`);
+  });
+
+  it('leaves percent-encoded paths alone', () => {
+    expect(run('/az/%C6%8Fli').headers.get('location')).toBeNull();
+  });
+});
