@@ -747,9 +747,8 @@ void main() {
       final s = UnclosedServer(many(3))..write = Write.offline;
       await _open(t, s);
       await _tap(t, _close('m0'));
-      s
-        ..write = Write.ok
-        ..hold = Completer<void>();
+      // The other request fails too: nothing reads the list after it.
+      s.hold = Completer<void>();
       await _tap(t, _close('m1'));
       s.items.first['status'] = 'completed';
       await resume(t);
