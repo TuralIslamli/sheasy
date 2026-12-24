@@ -27,14 +27,14 @@ Happy path: service 1 + day 0–1 + time 1 + «Davam et» 1 + name + phone + con
 - Back from step 3 returns to step 2 with the service, day and highlighted time kept; Back from step 2 returns to step 1.
 - The back arrow in the header, «Dəyiş» on the service chip (step 2) and «Dəyiş» on the summary card (step 3) all do the same as browser Back.
 - The shown step is capped by what is selected: `?step=3` without a service and a time shows step 2 or step 1. Such a stale `?step=` is replaced (not pushed) on the next move, so Back never lands on a step that cannot be shown.
-- After `SLOT_UNAVAILABLE` on submit the page goes back to step 2 (history Back), clears the taken time and reloads the slots.
+- After `SLOT_UNAVAILABLE` on submit the page goes back to step 2 (history Back), clears only the taken time, keeps the chosen day and reloads the slots (TECH-136).
 
 ### Language switch keeps progress (TECH-39, D-177)
 
-- AZ / RU / EN in the header switches the language on any step and keeps the client where they were: same step, same service, same day and highlighted time, and on step 3 the typed name, phone and consent.
-- How: the switch keeps the query string (`/az/<slug>?step=2` → `/ru/<slug>?step=2`) and replaces the current history entry. The selection (service id, slot `startsAt` + `localTime`, date) is kept in `sessionStorage` under `sheasy:booking:<slug>` and restored before paint after the page remounts in the new language. A reload of the same tab restores it too.
+- AZ / RU / EN in the header switches the language on any step, except while the form is being sent: then the three buttons are disabled (opacity 50 %), so the answer is not lost (TECH-136). The switch keeps the client where they were: same step, same service, same day and highlighted time, and on step 3 the typed name, phone and consent.
+- How: the switch keeps the query string (`/az/<slug>?step=2` → `/ru/<slug>?step=2`) and replaces the current history entry. The selection (service id, slot `startsAt` + `localTime` and its date, the chosen day `day`) is kept in `sessionStorage` under `sheasy:booking:<slug>` and restored before paint after the page remounts in the new language. A reload of the same tab restores it too.
 - Personal data (D-177, D-118): name, phone and consent are kept **only in the page memory** (a map per master slug, `drafts` in `BookingFlow.tsx`), never in `sessionStorage`, `localStorage`, a cookie or the URL. They survive browser Back / Forward between steps and a language switch, because neither reloads the document (checked in Chromium, TECH-64 W-4). After a reload of the tab and after a successful booking (`201`) the form is empty. The honeypot `website` and the captcha token are not kept.
-- A stored time on a date before today (Baku) is ignored. A stored time that is not in the loaded free times of its day (passed or taken) is dropped once the day loads; the service is kept and «Davam et» stays disabled until a new time is picked. A stored service that the master has removed is ignored (step 1). The entry is removed after a successful booking. If `sessionStorage` is unavailable (some private modes) the page works as before, only without keeping the selection across a language switch.
+- The stored day and the date of the stored time are accepted only when each is a real date from today to today + 30 days (Asia/Baku). Any other value is dropped as if it had not been saved: no day → the first day with free time, no date of the time → no time; the service is kept. The stored time is also dropped when `startsAt` or `localTime` is not a string. Damaged day with a valid stored time → the day of that time (TECH-136). A stored time that is not in the loaded free times of its day (passed or taken) is dropped once the day loads; the service is kept and «Davam et» stays disabled until a new time is picked. A stored service that the master has removed is ignored (step 1). The entry is removed after a successful booking. If `sessionStorage` is unavailable (some private modes) the page works as before, only without keeping the selection across a language switch.
 - History: each entry keeps the language it was shown in. Back after a switch shows the previous step in the language that step was last seen in. Accepted for release 1 (D-172): after a language switch and a refusal («time taken», «service unavailable») the first browser Back shows the same step in the previous language; «Back» and «Dəyiş» always in the chosen language — after release 1.
 
 ## Layout
@@ -48,12 +48,12 @@ Frame 390 × 844, mobile-first; desktop: same column, max width 480, centred. Li
 - **Step 2 «Vaxt seçin»**:
   - Selected service as a flat chip (`surfaceRaised`): name, «duration · price», «Dəyiş».
   - Title row: «Vaxt seçin» + month range of the 30-day horizon («dekabr – yanvar 2027»); pill «Bakı vaxtı ilə» when the device time zone is not Asia/Baku. Narrow screens (D-182): the title never wraps; the pill and the month range never wrap inside; when they do not fit next to the title, they move to the line under it. No horizontal scroll at 320 px. 8 px under the title row, also when the pill and the range moved to the second line (D-191, TECH-69 W-3).
-  - **Day ribbon**: 31 tiles (today + 30 days), each 60 × 76, horizontal scroll with snap. Tile: «Bu gün» / «Sabah» / short weekday, day number, green dot when the day has free time. A day without free time (day off, full, break — no reason shown, D-43) is dashed, `text.tertiary`, label «Bağlı», disabled. Selected day = `accent.fill`. Default selection: the restored day (TECH-39) or else the first day with free time. Slots load in 7-day windows; tapping a day outside the loaded range loads its window.
+  - **Day ribbon**: 31 tiles (today + 30 days), each 60 × 76, horizontal scroll with snap. Tile: «Bu gün» / «Sabah» / short weekday, day number, green dot when the day has free time. A day without free time (day off, full, break — no reason shown, D-43) is dashed, `text.tertiary`, label «Bağlı», disabled. Selected day = `accent.fill`. Default selection: the day the client chose or else the first day with free time. The chosen day survives «time taken», a language switch and Back from the form; the ribbon is scrolled so that it is visible; choosing a service on step 1 resets it (TECH-136). Slots load in 7-day windows: the first at once, the next ones as the ribbon scrolls, three tiles ahead, so a closed day looks closed before a tap; tapping a day outside the loaded range loads its window. On the selected tile «Bağlı» has the colour of the tile text (`text.onAccent` on `accent.fill`), contrast ≥ 4.5:1 in both themes.
   - Day title «22 dekabr, çərşənbə axşamı».
   - **Times grouped** Səhər (before 12:00) / Gündüz (12:00–16:59) / Axşam (17:00 and later), Baku time. Each group: icon + name + «n vaxt», then one horizontal row of chips with snap and an edge fade. Chip 48 high, min 84 wide. Empty groups are hidden. Selected time = `accent.fill` + halo ring.
   - **Sticky action bar** above the browser chrome: summary «27 dekabr, bazar · 11:00» + price, then the 56 px button «Davam et». Without a selected time the button is disabled and the hint «Yuxarıdan uyğun vaxtı seçin» is shown under it.
-- **Step 3 «Məlumatlarınız»**: summary chip (`surfaceRaised`): «service · price», «date · time · duration», «Dəyiş» → step 2. Fields «Adınız» (`autocomplete=name`) and «Telefon nömrəsi» with fixed «+994» prefix, mask `XX XXX-XX-XX`, `inputmode=tel`. Consent checkbox (not pre-ticked, D-48) with inline link «Məxfilik siyasəti». Turnstile 300 × 65 only when `captchaRequired=true`. Honeypot `website` off-screen. Sticky action bar: summary «date · time» + price, 56 px button «Qeydiyyatı təsdiqlə»; while the form is not valid the button is disabled and the hint under it names the first missing thing in field order (D-176, see «CTA hint»).
-- **Confirmation**: success circle 72 (`status.successSubtle` / `status.success`, D-26), «Qeydiyyatınız təsdiqləndi», «Sizi gözləyirik, {name}!». Details card: Usta, Xidmət, Tarix, Vaxt, Qiymət. Card «Ünvan», if the master has an address (see «Master address»). Card «Ustanın nömrəsi»: the label on its own line, under it the phone + «Zəng et» (`tel:` link styled as a button) + hint `call_to_change`. A phone `+994` + 9 digits is shown as in the app, `+994 XX XXX-XX-XX` (`+994501234567` → «+994 50 123-45-67»); a phone of another form is shown as received; the `tel:` link keeps the compact number, `+` and digits only (`tel:+994501234567`) (D-191, TECH-69 W-2). Narrow screens (D-182, same rule as the title row of step 2): the phone and the button label never wrap; the button moves under the phone only when they do not fit side by side, and stays inside the 16 px card padding. With the grouped phone this happens up to 320 px in EN, 350 px in AZ and 375 px in RU; accepted from screenshots (D-191). No cancel or reschedule control (D-44).
+- **Step 3 «Məlumatlarınız»**: summary chip (`surfaceRaised`): «service · price», «date · time · duration», «Dəyiş» → step 2. Fields «Adınız» (`autocomplete=name`) and «Telefon nömrəsi» with fixed «+994» prefix, mask `XX XXX-XX-XX`, `inputmode=tel`; editing — see «Phone field». Consent checkbox (not pre-ticked, D-48) with inline link «Məxfilik siyasəti», which opens in a new tab (`target="_blank" rel="noopener noreferrer"`), so the filled form stays (TECH-136). Turnstile 300 × 65 only when `captchaRequired=true`. Honeypot `website` off-screen. Sticky action bar: summary «date · time» + price, 56 px button «Qeydiyyatı təsdiqlə»; while the form is not valid the button is disabled and the hint under it names the first missing thing in field order (D-176, see «CTA hint»).
+- **Confirmation**: success circle 72 (`status.successSubtle` / `status.success`, D-26), «Qeydiyyatınız təsdiqləndi», «Sizi gözləyirik, {name}!». Details card: Usta, Xidmət, Tarix, Vaxt, Qiymət, «Nömrəniz» — the client's own number as it was sent to the master, `+994 XX XXX-XX-XX`, on one line, so a mistake is visible (TECH-136). It is taken from the sent request and kept only in the page memory (D-118). Card «Ünvan», if the master has an address (see «Master address»). Card «Ustanın nömrəsi»: the label on its own line, under it the phone + «Zəng et» (`tel:` link styled as a button) + hint `call_to_change`. A phone `+994` + 9 digits is shown as in the app, `+994 XX XXX-XX-XX` (`+994501234567` → «+994 50 123-45-67»); a phone of another form is shown as received; the `tel:` link keeps the compact number, `+` and digits only (`tel:+994501234567`) (D-191, TECH-69 W-2). Narrow screens (D-182, same rule as the title row of step 2): the phone and the button label never wrap; the button moves under the phone only when they do not fit side by side, and stays inside the 16 px card padding. With the grouped phone this happens up to 320 px in EN, 350 px in AZ and 375 px in RU; accepted from screenshots (D-191). No cancel or reschedule control (D-44).
 - **Footer** (step 1 and confirmation): «Online qeyd: Sheasy» + «Məxfilik siyasəti» (44 high).
 - **Pressed state**: everything tappable scales to .97 with a raised background; the CTA uses `accent.fillPressed`.
 
@@ -71,18 +71,19 @@ Frame 390 × 844, mobile-first; desktop: same column, max width 480, centred. Li
 | slots loading | Skeleton: three groups of 4 chips |
 | time | Step 2, first day with free time selected, «Davam et» disabled + hint |
 | time selected | Chip highlighted, summary in the action bar, «Davam et» enabled |
-| day empty | Card `no_slots_day` under the ribbon |
+| day empty | Card `no_slots_day` under the ribbon and the button `next_free_day` (44 high): the free day with the smallest distance in days from this one, before or after it, from today to today + 30 days; on a tie the later day. The button appears only when every day that could be nearer is loaded (the missing ones are loaded by the page). No other free day → no button; once all 30 days are loaded this is «horizon empty». A tap selects that day, scrolls the ribbon to it and moves the focus to its tile |
+| next week not loaded | Same as «slots error»; the days and times already loaded stay |
 | horizon empty | No ribbon; card `no_slots_horizon` + «Başqa xidmət seçin» (→ step 1); no reason |
 | slots error | Banner `error_generic` + «Yenidən cəhd et». No new slot request until the client taps it; one tap = one request (also when the first week is empty and the next week fails, W-8) |
 | unavailable on slots | `404 MASTER_NOT_FOUND` or `409 BOOKING_UNAVAILABLE` from `GET …/slots`: the day ribbon and times are hidden, only the banner `errors.unavailable` stays, no retry; «Davam et» disabled without a hint; no new slot requests (W-8) |
 | tz | Pill `baku_time` |
-| slot taken | Toast `slot_taken` (top, 5 s), back to step 2, times reloaded, no time selected |
+| slot taken | Toast `slot_taken` (top, 5 s), back to step 2, the same day selected, times reloaded, no time selected; if the day has no free time left — «day empty» |
 | form invalid | CTA «Qeydiyyatı təsdiqlə» disabled + hint until the name (trimmed, 2–60 Unicode code points, any visible characters), the phone and the consent are valid. An inline error appears when the client leaves a field (or after a tap on the CTA): `err_name_required` (empty name), `err_name`, `err_phone`, `err_consent`; field and checkbox border `status.error`. Details: «Form validation and server errors (step 3)» |
 | field error (server) | `400 VALIDATION_ERROR` naming `clientName` / `clientPhone`, or `400 PHONE_NOT_ALLOWED`: error under that field, values kept, CTA disabled until the field is edited |
 | check fields | `400 VALIDATION_ERROR` naming no form field: banner `errors.check_fields`, values kept |
 | unavailable on submit | `409 BOOKING_UNAVAILABLE` or `404 MASTER_NOT_FOUND` on submit: banner `errors.unavailable`, CTA disabled, no retry |
 | rejected | `422 BOOKING_REJECTED` on submit: banner `errors.rejected` (D-176), no retry button, CTA disabled, values kept; the reason is never named. Back to step 2 and forward again, or a reload, clears the banner |
-| submitting | CTA spinner, inputs disabled |
+| submitting | CTA spinner, inputs and the language switch disabled |
 | captcha / captcha failed | Turnstile; banner `captcha_failed`, form values kept |
 | limit | Banner `limit_generic` (one text for every limit, D-48) |
 | network | Banner `error_generic`, CTA label «Yenidən cəhd et» (same Idempotency-Key) |
@@ -118,6 +119,18 @@ Source: prototype `docs/design/prototypes/booking-page-fb08/index.html?screen=ad
 | Confirmation: 200 characters, 390 / 360 px | `conf_long` / `conf_360` |
 
 With 200 characters at 360 px the address takes 6 lines; the first service cards are still on the first screen (844 px high).
+
+## Link with capital letters (TECH-136)
+
+A path with capital letters is brought to lower case by one `307`, together with the language prefix: `/Aysel` → `/<locale>/aysel`, `/az/Aysel?step=2` → `/az/aysel?step=2`, `/AZ/AYSEL` → `/az/aysel`. The query string is kept, the address bar shows the lower-case form. A path with `%` is left as it is.
+
+## Phone field (step 3, TECH-136)
+
+1. The cursor stays at the place of the edit: after Backspace or Delete the next digit goes where the removed one was. The same as in the app (`AzPhoneInputFormatter`).
+2. A full number (9 digits) takes no more digits. Exception, page only: a digit typed at the end of a number that starts with `994` goes on, because the client may be typing the country code.
+3. A country code (`+994`, `994`, `00994`, `+994 (0)`) or a leading `0` is dropped when there are more than 9 digits. Nine digits that start with `99` are a real number.
+4. **Paste of a complete number** — exactly 9 national digits, the first one not 0, after spaces, dashes, brackets, dots, invisible direction marks (iOS adds them) and the prefix of rule 3 are removed — replaces the whole content of the field, wherever the cursor is; the cursor goes to the end. The same when the number arrives in one piece without a paste event (clipboard suggestion of the keyboard, autofill).
+5. Paste of anything else that does not fit leaves the field unchanged; if the number in the field is not valid, `err_phone` is shown.
 
 ## Form validation and server errors (step 3)
 
@@ -182,9 +195,9 @@ All texts of the page. `sector` names: the same as in the app (`specs/screens/M1
 | `steps.continue` | Davam et | Продолжить | Continue |
 | `steps.hint_pick_time` | Yuxarıdan uyğun vaxtı seçin | Выберите подходящее время выше | Pick a suitable time above |
 | `time.today_short` | Bu gün | Сегодня | Today |
-| `time.no_slots_day` | Bu gün üçün boş vaxt yoxdur | На этот день свободного времени нет | No free time on this day |
+| `time.no_slots_day` | Bu tarix üçün boş vaxt yoxdur | На эту дату свободного времени нет | No free time on this date |
 | `time.no_slots_horizon` | Yaxın 30 gündə boş vaxt yoxdur | В ближайшие 30 дней свободного времени нет | No free time in the next 30 days |
-| `time.next_free_day` | Növbəti boş gün: {date} | Ближайший свободный день: {date} | Next free day: {date} |
+| `time.next_free_day` | Ən yaxın boş gün: {date} | Ближайший свободный день: {date} | Nearest free day: {date} |
 | `time.choose_other_service` | Başqa xidmət seçin | Выберите другую услугу | Choose another service |
 | `time.slot_taken` | Bu vaxt artıq tutulub. Başqa vaxt seçin | Это время уже занято. Выберите другое | This time is already taken. Choose another |
 | `time.tomorrow` | Sabah | Завтра | Tomorrow |
@@ -208,7 +221,7 @@ All texts of the page. `sector` names: the same as in the app (`specs/screens/M1
 | `form.hint_consent` | Razılığı qeyd edin | Отметьте согласие | Tick the consent |
 | `form.err_name_required` (FB-15) | Adınızı yazın | Введите имя | Enter your name |
 | `form.err_name_format` (FB-15) | Adda link, @ işarəsi və ya telefon nömrəsi olmamalıdır | В имени не должно быть ссылки, знака @ или номера телефона | The name can't contain a link, @ or a phone number |
-| `errors.limit_generic` | Qeyd limiti keçilib. Əlavə qeyd üçün ustaya özünüz bildiyiniz yolla yazın | Превышен лимит записей. Для новой записи свяжитесь с мастером привычным способом | Booking limit reached. To book more, contact the master the way you usually do |
+| `errors.limit_generic` | İndi online yazılmaq alınmadı. Ustaya özünüz bildiyiniz yolla yazın | Сейчас записаться онлайн не получилось. Свяжитесь с мастером привычным способом | Online booking didn't work this time. Contact the master the way you usually do |
 | `errors.maybe_booked` | Bu vaxt artıq tutulub. Ola bilsin, qeydiniz artıq alınıb — dəqiqləşdirmək üçün ustaya özünüz bildiyiniz yolla yazın | Это время уже занято. Возможно, ваша запись уже прошла — чтобы уточнить, свяжитесь с мастером привычным способом | This time is already taken. Your booking may have gone through — to check, contact the master the way you usually do |
 | `errors.captcha_failed` | Yoxlama alınmadı. Yenidən cəhd edin | Проверка не пройдена. Попробуйте снова | Verification failed. Try again |
 | `errors.error_generic` | Xəta baş verdi. Yenidən cəhd edin | Произошла ошибка. Попробуйте снова | Something went wrong. Try again |
@@ -223,6 +236,7 @@ All texts of the page. `sector` names: the same as in the app (`specs/screens/M1
 | `confirmation.conf_date` | Tarix | Дата | Date |
 | `confirmation.conf_time` | Vaxt | Время | Time |
 | `confirmation.conf_price` | Qiymət | Цена | Price |
+| `confirmation.conf_phone` (TECH-136) | Nömrəniz | Ваш номер | Your number |
 | `confirmation.master_phone` | Ustanın nömrəsi | Номер мастера | Master's number |
 | `confirmation.call` | Zəng et | Позвонить | Call |
 | `confirmation.call_to_change` | Ləğv etmək və ya vaxtı dəyişmək üçün ustaya zəng edin | Чтобы отменить или перенести, позвоните мастеру | To cancel or reschedule, call the master |
@@ -236,7 +250,7 @@ If this table and `apps/web/messages/{az,ru,en}.json` differ for an implemented 
 ## Accessibility
 
 - Touch targets ≥ 44 × 44 (language buttons, back arrow, «Xəritədə aç», «Dəyiş», day tiles 60 × 76, time chips 48 high, CTA 56). Text contrast WCAG AA in both themes.
-- Day ribbon and each time group are `listbox` / `option` with `aria-selected`; disabled days carry «…, Bu gün üçün boş vaxt yoxdur» in the label. The progress bar is decorative; «Addım n / 3» carries the text.
+- Day ribbon and each time group are `listbox` / `option` with `aria-selected`; disabled days carry «…, Bu tarix üçün boş vaxt yoxdur» in the label. The progress bar is decorative; «Addım n / 3» carries the text.
 - Errors and hints are announced via `aria-live`.
 - Known gap: focus is not moved to the step title after a step change yet.
 - Lighthouse targets (mobile): Performance ≥ 90, Accessibility ≥ 95, SEO ≥ 95.

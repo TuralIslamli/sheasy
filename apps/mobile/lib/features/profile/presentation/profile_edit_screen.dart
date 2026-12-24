@@ -71,21 +71,40 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     _addressFocus.addListener(() {
       if (!_addressFocus.hasFocus) setState(() => _addressLeft = true);
     });
-    _fill(ref.read(currentMeProvider)?.profile);
-    ref.listenManual(currentMeProvider, (_, next) {
-      if (!_filled) setState(() => _fill(next?.profile));
+    final me = ref.read(currentMeProvider);
+    _fill(me?.profile);
+    ref.listenManual(currentMeProvider, (was, next) {
+      if (!_filled || !_dirty && !_saving && next?.profile != was?.profile) {
+        setState(() => _fill(next?.profile));
+      }
     });
+    // The profile may have changed on another phone, and the sectors are saved
+    // whole (TECH-133).
+    if (me != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) ref.invalidate(meProvider);
+      });
+    }
   }
 
   void _fill(MasterProfile? profile) {
-    if (profile == null || _filled) return;
+    if (profile == null) return;
+    final first = !_filled;
     _filled = true;
-    _name.text = profile.displayName ?? '';
+    // Setting the same text would move the cursor.
+    void put(TextEditingController field, String text) {
+      if (field.text != text) field.text = text;
+    }
+
+    put(_name, profile.displayName ?? '');
     _initialSectors = {...profile.sectors};
-    _sectors.addAll(_initialSectors);
+    _sectors
+      ..clear()
+      ..addAll(_initialSectors);
     // Strip the fixed +994 so the editable field holds the 9 national digits.
-    _phone.fill(phoneDigits(profile.contactPhone ?? ''));
-    _address.text = profile.address ?? '';
+    final digits = phoneDigits(profile.contactPhone ?? '');
+    if (first || digits != _digits) _phone.fill(digits);
+    put(_address, profile.address ?? '');
     _initialAddress = _addressText;
     _lastLength = _initialAddress.runes.length;
     _serverPublic = profile.addressVisibility == 'public';
@@ -93,7 +112,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     _public = _initialPublic;
     _initialName = _nameText;
     _phone.saved = _digits;
-    if (widget.focusPhone) {
+    if (first && widget.focusPhone) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _phone.focus.requestFocus();
       });
@@ -128,6 +147,13 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
   bool get _sectorsChanged => !(_sectors.length == _initialSectors.length &&
       _sectors.containsAll(_initialSectors));
 
+  bool get _dirty =>
+      _nameChanged ||
+      _phoneChanged ||
+      _addressChanged ||
+      _publicChanged ||
+      _sectorsChanged;
+
   void _showReason() {
     setState(() {
       _nameTouched = true;
@@ -160,11 +186,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     // over a stored `public` does too, unless the switch was turned on.
     final sendVisibility = _publicChanged ||
         (addressChanged && (_addressText.isEmpty || _public != _serverPublic));
-    if (!nameChanged &&
-        !phoneChanged &&
-        !sectorsChanged &&
-        !addressChanged &&
-        !_publicChanged) {
+    if (!_dirty) {
       Navigator.of(context).pop();
       return;
     }
@@ -251,12 +273,7 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
         (_nameTouched && !_nameOk ? l.err_name_invalid : null);
 
     return PopScope(
-      canPop: !(_saving ||
-          _nameChanged ||
-          _phoneChanged ||
-          _addressChanged ||
-          _publicChanged ||
-          _sectorsChanged),
+      canPop: !(_saving || _dirty),
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop || _saving) return;
         if (await confirmUnsaved(context) && context.mounted) Navigator.of(context).pop();

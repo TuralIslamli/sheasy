@@ -12,6 +12,7 @@ import 'package:sheasy/core/widgets/confirm_dialog.dart';
 import 'package:sheasy/core/widgets/fade_swap.dart';
 import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/core/widgets/one_tap.dart';
+import 'package:sheasy/core/widgets/sheet_constraints.dart';
 import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
 import 'package:sheasy/features/appointment_form/presentation/client_picker.dart'
     show FieldError;
@@ -39,6 +40,8 @@ Future<void> showAppointmentDetail(
     context: context,
     barrierLabel: AppLocalizations.of(context).close,
     isScrollControlled: true,
+    useSafeArea: true,
+    constraints: sheetConstraints(context),
     backgroundColor: context.surface,
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
@@ -228,26 +231,25 @@ class _AppointmentDetailSheetState extends ConsumerState<AppointmentDetailSheet>
       child: Padding(
         padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
+        // Outside the scroll view: a drag here closes the card at any length.
+        Container(
+          width: 36,
+          height: 4,
+          decoration: BoxDecoration(
+            color: context.buttonBorder,
+            borderRadius: BorderRadius.circular(2),
+          ),
+        ),
+        const SizedBox(height: 16),
+        _Head(appointment: a),
+        const SizedBox(height: 12),
         Flexible(
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Center(
-                child: Container(
-                  width: 36,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: context.buttonBorder,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              _Head(appointment: a),
               if (a.clientPhone != null && a.clientPhone!.isNotEmpty) ...[
-                const SizedBox(height: 12),
                 ContactActions(
                   appointment: a,
                   layout: ContactActionsLayout.row,
@@ -257,8 +259,8 @@ class _AppointmentDetailSheetState extends ConsumerState<AppointmentDetailSheet>
                     }
                   },
                 ),
+                const SizedBox(height: 12),
               ],
-              const SizedBox(height: 12),
               _Pills(visual: visual, isOnline: a.isOnline),
               if (a.bookedName != null && a.bookedName!.isNotEmpty) ...[
                 const SizedBox(height: 8),

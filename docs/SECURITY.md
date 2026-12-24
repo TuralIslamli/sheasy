@@ -62,7 +62,7 @@ Source: `docs/security/R1-spec-review.md`. Recommended by Leyla; adoption into s
 - Email provider: SPF, DKIM, DMARC; no click/open tracking on auth emails; DPA; sending domain registered with Apple's private relay.
 
 ### Public booking
-- Limits L1–L6 as in `specs/release-1.md` §6.13, with L5 = 20 per master per 24 h and L7 = 3 successful bookings per (IP, master) per 24 h.
+- Limits L1–L7 as in `specs/release-1.md` §6.13. Defaults (TECH-137): L4 = 30 booking attempts per IP per hour and 100 per 24 h, all masters, failed attempts included; an attempt refused by the hourly limit does not spend the daily one; L5 = 20 successful bookings per master per 24 h; L7 = 8 successful bookings per (IP, master) per 24 h. L1–L5 and L7 are configuration (`BOOKING_*`, `docs/ops/runbook.md`): a value that is not an integer ≥ 1, or L7 not lower than L5, fails startup naming the variable, never its value. L7 = 10 and L4 = 60 / 300 are allowed only while `BOOKING_CAPTCHA_ENABLED=true`; when the captcha is switched off, they must be set back to the defaults (a manual step, see the runbook).
 - Public `429 BOOKING_LIMIT_REACHED` has no `details` and one generic text; the limit type goes only to logs and metrics. Public errors never reveal another person's bookings or presence in a master's book.
 - Cloudflare Turnstile is implemented in R1 behind `BOOKING_CAPTCHA_ENABLED` (default `false`).
 - Client IP is derived from a per-environment `TRUSTED_PROXY_HOPS`; a test on each environment proves a spoofed `X-Forwarded-For` does not change the detected IP.

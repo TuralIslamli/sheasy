@@ -18,6 +18,7 @@ import {
   addDays,
   daysBetween,
   deviceNotInBaku,
+  HORIZON_DAYS,
   partOfDay,
   PARTS_OF_DAY,
   todayInBaku,
@@ -25,7 +26,6 @@ import {
 import { ActionBar, ctaClass } from './ActionBar';
 import { Banner } from './BookingForm';
 
-const HORIZON_DAYS = 30;
 const WINDOW = 7;
 
 interface Props {
@@ -36,6 +36,9 @@ interface Props {
   /** Currently highlighted slot (FB-08: a tap highlights, «Davam et» advances). */
   selectedSlot: PublicSlot | null;
   selectedSlotDate: string | null;
+  /** The day the client picked; null = the first day with free time. */
+  day: string | null;
+  onSelectDay: (date: string) => void;
   /** Called when the selected slot is not in the loaded list for its day. */
   onSlotGone: () => void;
   /** Called when the API no longer knows the service. Must be stable (reload dependency). */
@@ -52,6 +55,8 @@ export function TimeStep({
   onChangeService,
   selectedSlot,
   selectedSlotDate,
+  day,
+  onSelectDay,
   onSlotGone,
   onServiceGone,
   onSelectSlot,
@@ -67,8 +72,9 @@ export function TimeStep({
 
   // Map of date → slots; undefined = not yet loaded.
   const [slotsByDate, setSlotsByDate] = useState<Record<string, PublicSlot[]>>({});
-  const [loadedThrough, setLoadedThrough] = useState<string | null>(null);
-  const [selectedDate, setSelectedDate] = useState<string | null>(null);
+  // How many tiles of the ribbon the client has scrolled to.
+  const [seenDays, setSeenDays] = useState(0);
+  const ribbon = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<'generic' | 'unavailable' | null>(null);
   const loadingRef = useRef(false);
@@ -99,12 +105,12 @@ export function TimeStep({
         const res = await fetchSlots(slug, service.id, from, cappedTo);
         setSlotsByDate((prev) => {
           const next = { ...prev };
+          for (let d = from; d <= cappedTo; d = addDays(d, 1)) next[d] = [];
           for (const day of res.days as PublicSlotsDay[]) {
             next[day.date] = day.slots;
           }
           return next;
         });
-        setLoadedThrough(cappedTo);
       } catch (err) {
         const code = err instanceof ApiError ? err.code : undefined;
         if (code === 'SERVICE_NOT_FOUND') {
@@ -125,42 +131,55 @@ export function TimeStep({
   // Initial / service-change / refresh load.
   useEffect(() => {
     setSlotsByDate({});
-    setLoadedThrough(null);
-    setSelectedDate(null);
     void loadWindow(today);
   }, [loadWindow, today, refreshToken]);
 
-  // Once a window is loaded, auto-select the first date that has slots.
+  const freeDates = allDates.filter((d) => slotsByDate[d]?.length);
+  const unloaded = allDates.filter((d) => slotsByDate[d] === undefined);
+  const selectedDate = day ?? freeDates[0] ?? null;
+  const daySlots = selectedDate ? slotsByDate[selectedDate] : undefined;
+
+  // Where to go from a day without free time: the nearest free day, the later
+  // one on a tie. A day on the way that is not loaded yet is loaded first, so
+  // the day offered is really the nearest.
+  const base = selectedDate ?? today;
+  const nearest = allDates
+    .filter((d) => d !== selectedDate && slotsByDate[d]?.length !== 0)
+    .sort(
+      (a, b) =>
+        Math.abs(daysBetween(base, a)) - Math.abs(daysBetween(base, b)) ||
+        daysBetween(a, b),
+    )[0];
+  const freeDay = slotsByDate[nearest] && nearest;
+  let missing = freeDay ? undefined : nearest;
+  if (missing && missing < base) {
+    // Going back: the week that ends with it.
+    missing = addDays(missing, 1 - WINDOW);
+    if (missing < today) missing = today;
+  }
+
+  // One window at a time: the selected day, then the way to a free day, then
+  // the days the client scrolled to.
+  const toLoad =
+    selectedDate && !daySlots
+      ? selectedDate
+      : ((daySlots?.length ? undefined : missing) ??
+        unloaded.find((d) => d < addDays(today, seenDays)));
   useEffect(() => {
-    if (selectedDate) {
-      // A restored slot date (TECH-39) may lie outside the first window.
-      if (slotsByDate[selectedDate] === undefined && !loading && !error) {
-        void loadWindow(selectedDate);
-      }
-      return;
+    if (toLoad && !loading && !error) void loadWindow(toLoad);
+  }, [toLoad, loading, error, loadWindow]);
+
+  // Keep the selected day in view (Back from the form, a language switch).
+  useEffect(() => {
+    const row = ribbon.current;
+    const tile = row?.querySelector('[aria-selected="true"]');
+    if (!row || !tile) return;
+    const r = row.getBoundingClientRect();
+    const b = tile.getBoundingClientRect();
+    if (b.left < r.left || b.right > r.right) {
+      row.scrollLeft += b.left - r.left - (r.width - b.width) / 2;
     }
-    if (selectedSlotDate) {
-      setSelectedDate(selectedSlotDate);
-      return;
-    }
-    const firstWithSlots = allDates.find(
-      (d) => (slotsByDate[d]?.length ?? 0) > 0,
-    );
-    if (firstWithSlots) {
-      setSelectedDate(firstWithSlots);
-      return;
-    }
-    // No slots yet in the loaded range: load the next window if any remain.
-    if (
-      !loading &&
-      !error &&
-      loadedThrough &&
-      daysBetween(loadedThrough, horizonEnd) > 0 &&
-      !loadingRef.current
-    ) {
-      void loadWindow(addDays(loadedThrough, 1));
-    }
-  }, [slotsByDate, allDates, selectedDate, selectedSlotDate, loadedThrough, horizonEnd, loadWindow, loading, error]);
+  }, [selectedDate]);
 
   // A restored slot (TECH-39) may have passed or been taken: drop it once its
   // day is loaded, so «Davam et» is not active for a slot that is gone.
@@ -171,20 +190,17 @@ export function TimeStep({
     }
   }, [selectedSlot, selectedSlotDate, slotsByDate, onSlotGone]);
 
-  const horizonLoaded = loadedThrough === horizonEnd;
-  const anySlots = allDates.some((d) => (slotsByDate[d]?.length ?? 0) > 0);
-  const emptyHorizon = horizonLoaded && !anySlots && !loading;
+  const emptyHorizon = !unloaded.length && !freeDates.length;
 
   // When a date is tapped: ensure its window is loaded.
   const selectDate = (date: string) => {
-    setSelectedDate(date);
+    onSelectDay(date);
     if (slotsByDate[date] === undefined && !loadingRef.current) {
       void loadWindow(date);
     }
   };
 
   const canContinue = !!selectedSlot && error !== 'unavailable';
-  const daySlots = selectedDate ? slotsByDate[selectedDate] : undefined;
 
   return (
     <div>
@@ -249,8 +265,15 @@ export function TimeStep({
       {!emptyHorizon && error !== 'unavailable' && (
         <>
           <div
+            ref={ribbon}
             role="listbox"
             aria-label={t('steps.choose_time')}
+            onScroll={({ currentTarget: r }) => {
+              // Three tiles ahead, so a day looks closed before it is reached.
+              const seen =
+                Math.ceil(((r.scrollLeft + r.clientWidth) / r.scrollWidth) * allDates.length) + 3;
+              setSeenDays((n) => Math.max(n, seen));
+            }}
             className="-mx-5 flex snap-x gap-2 overflow-x-auto scroll-px-5 px-5 pb-2 pt-1 [scrollbar-width:none]"
           >
             {allDates.map((date, i) => {
@@ -288,7 +311,7 @@ export function TimeStep({
                     {dayOfMonth(date)}
                   </span>
                   {disabled ? (
-                    <span className="text-[11px] text-secondary">
+                    <span className={`text-[11px] ${selected ? '' : 'text-secondary'}`}>
                       {t('time.closed')}
                     </span>
                   ) : (
@@ -315,11 +338,19 @@ export function TimeStep({
           )}
 
           <SlotGroups
-            loading={loading && daySlots === undefined}
+            loading={!daySlots && !error}
             slots={daySlots}
-            selectedDate={selectedDate}
             selectedSlot={selectedSlot}
             onPick={(slot) => selectedDate && onSelectSlot(slot, selectedDate)}
+            freeDay={freeDay && formatLongDate(freeDay, locale)}
+            onFreeDay={() => {
+              if (!freeDay) return;
+              onSelectDay(freeDay);
+              // The button goes away: keep the keyboard focus on the new day.
+              (ribbon.current?.children[allDates.indexOf(freeDay)] as HTMLElement).focus({
+                preventScroll: true,
+              });
+            }}
           />
         </>
       )}
@@ -369,15 +400,18 @@ const GROUP_ICON = { morning: Sun, afternoon: Sun, evening: Moon } as const;
 function SlotGroups({
   loading,
   slots,
-  selectedDate,
   selectedSlot,
   onPick,
+  freeDay,
+  onFreeDay,
 }: {
   loading: boolean;
   slots: PublicSlot[] | undefined;
-  selectedDate: string | null;
   selectedSlot: PublicSlot | null;
   onPick: (slot: PublicSlot) => void;
+  /** The day to offer when this one has no free time, as shown. */
+  freeDay: string | undefined;
+  onFreeDay: () => void;
 }) {
   const t = useTranslations('time');
 
@@ -401,12 +435,24 @@ function SlotGroups({
     );
   }
 
-  if (!selectedDate) return null;
+  if (!slots) return null;
 
-  if (!slots || slots.length === 0) {
+  if (slots.length === 0) {
     return (
       <div className="mt-3 rounded-lg border border-border-default bg-surface p-5 text-center shadow-card">
-        <div className="text-base font-semibold">{t('no_slots_day')}</div>
+        <div className="text-balance text-base font-semibold">{t('no_slots_day')}</div>
+        {freeDay && (
+          <button
+            type="button"
+            onClick={onFreeDay}
+            className="press mt-3 inline-block min-h-touch rounded-md bg-surface-raised px-3 py-2.5 text-center text-sm font-semibold"
+          >
+            {t.rich('next_free_day', {
+              date: freeDay,
+              day: (chunks) => <span className="block">{chunks}</span>,
+            })}
+          </button>
+        )}
       </div>
     );
   }

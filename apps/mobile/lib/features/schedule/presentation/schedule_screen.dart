@@ -25,29 +25,66 @@ import 'package:sheasy/l10n/app_localizations.dart';
 /// Settings → «İş qrafiki» (UI-24, variant B, D-50).
 /// Conflicts banner, «Həftəlik iş saatları» and «Xüsusi günlər»
 /// (UI-31, FB-10).
-class ScheduleScreen extends ConsumerWidget {
+class ScheduleScreen extends ConsumerStatefulWidget {
   const ScheduleScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ScheduleScreen> createState() => _ScheduleScreenState();
+}
+
+/// Loads again what failed and is not loading already: the Calendar tab shares
+/// [daysOffProvider].
+void _reloadFailed(WidgetRef ref) {
+  for (final p in <ProviderBase<AsyncValue<Object?>>>[
+    workingHoursProvider,
+    daysOffProvider,
+    specialDaysProvider,
+    scheduleConflictsProvider,
+  ]) {
+    if (!ref.exists(p)) continue;
+    final v = ref.read(p);
+    if (v.hasError && !v.isLoading) ref.invalidate(p);
+  }
+}
+
+/// The hours are saved whole and may have changed on another phone: every
+/// opening and every return to the app reads the week again (TECH-133).
+class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
+    with WidgetsBindingObserver {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    // Not loaded yet: the first build does it.
+    if (ref.exists(workingHoursProvider)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _readAgain());
+    }
+  }
+
+  void _readAgain() {
+    if (mounted && !ref.read(workingHoursProvider).isLoading) {
+      ref.invalidate(workingHoursProvider);
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _readAgain();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final t = context.tokens;
     final async = ref.watch(workingHoursProvider);
-    onBackOnline(ref, () {
-      // Failed and not already loading: the Calendar tab shares [daysOffProvider].
-      bool failed(ProviderBase<AsyncValue<Object?>> p) {
-        if (!ref.exists(p)) return false;
-        final v = ref.read(p);
-        return v.hasError && !v.isLoading;
-      }
-
-      if (failed(workingHoursProvider)) ref.invalidate(workingHoursProvider);
-      if (failed(daysOffProvider)) ref.invalidate(daysOffProvider);
-      if (failed(specialDaysProvider)) ref.invalidate(specialDaysProvider);
-      if (failed(scheduleConflictsProvider)) {
-        ref.invalidate(scheduleConflictsProvider);
-      }
-    });
+    final week = watchKnownWeek(ref);
+    onBackOnline(ref, () => _reloadFailed(ref));
 
     return Scaffold(
       backgroundColor: t.bgScreen,
@@ -56,20 +93,21 @@ class ScheduleScreen extends ConsumerWidget {
           children: [
             _AppBar(title: l.schedule_title, t: t),
             Expanded(
-              child: async.when(
-                // A retry shows loading, not the error with its button.
-                skipLoadingOnRefresh: !async.hasError,
-                loading: () => _LoadingSkeleton(t: t, l: l),
-                error: (e, _) => _ErrorView(
-                  message: e is ApiError
-                      ? apiErrorText(l, e.messageKey)
-                      : l.error_generic,
-                  t: t,
-                  l: l,
-                  onRetry: () => ref.invalidate(workingHoursProvider),
-                ),
-                data: (week) => _WeekView(week: week, t: t, l: l),
-              ),
+              child: week != null
+                  ? _WeekView(week: week, t: t, l: l)
+                  : switch (async) {
+                      // A retry shows loading, not the error with its button.
+                      AsyncError(isLoading: false, error: final e) =>
+                        _ErrorView(
+                          message: e is ApiError
+                              ? apiErrorText(l, e.messageKey)
+                              : l.error_generic,
+                          t: t,
+                          l: l,
+                          onRetry: () => ref.invalidate(workingHoursProvider),
+                        ),
+                      _ => _LoadingSkeleton(t: t, l: l),
+                    },
             ),
           ],
         ),
@@ -122,6 +160,7 @@ class _WeekView extends ConsumerWidget {
     // Hidden while first loading; a failed check says so (TECH-89 rule 15).
     final check = ref.watch(scheduleConflictsProvider);
     final conflicts = check.valueOrNull;
+    final hours = ref.watch(workingHoursProvider);
     return RowReveal(
       child: SingleChildScrollView(
       padding: const EdgeInsets.fromLTRB(
@@ -129,7 +168,13 @@ class _WeekView extends ConsumerWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (check.hasError) ...[
+          if (hours.hasError) ...[
+            StaleNotice(
+                onRetry: hours.isLoading ? null : () => _reloadFailed(ref)),
+            const SizedBox(height: AppSpace.s5),
+          ],
+          // One notice at a time; its retry repeats the check too.
+          if (check.hasError && !hours.hasError) ...[
             StaleNotice(
               text: l.conflicts_check_failed,
               onRetry: check.isLoading
@@ -204,18 +249,23 @@ class _WeekCard extends ConsumerWidget {
 
   Future<void> _openEditor(
       BuildContext context, WidgetRef ref, int dayIndex) async {
-    final currentWeek = ref.read(workingHoursProvider).valueOrNull ?? week;
     final list = RowReveal.of(context);
     final scrolls = list.scrolls;
 
     final saved = await showDayEditorSheet(
       context,
       weekdayIndex: dayIndex,
-      initial: currentWeek[dayIndex],
+      initial: (ref) => (watchKnownWeek(ref) ?? week)[dayIndex],
       onSave: (updated, copyTo) {
-        final newWeek = [...currentWeek]..[dayIndex] = updated;
-        return _saveWeek(
-            context, ref, copyDay(newWeek, dayIndex, copyTo));
+        final shown =
+            (ref.read(workingHoursProvider.notifier).known ?? week)[dayIndex];
+        return _saveWeek(context, ref, (week) {
+          final next =
+              copyDay([...week]..[dayIndex] = updated, dayIndex, copyTo);
+          // Not edited: a fresher day is not put back.
+          if (sameDay(updated, shown)) next[dayIndex] = week[dayIndex];
+          return next;
+        });
       },
     );
     if (saved == null || !context.mounted) return;
@@ -226,9 +276,9 @@ class _WeekCard extends ConsumerWidget {
 
 /// One `PUT` with all 7 days, then the toast. Throws on failure (the sheet
 /// shows `error_generic`).
-Future<void> _saveWeek(
-    BuildContext context, WidgetRef ref, WeekState week) async {
-  await ref.read(workingHoursProvider.notifier).save(week);
+Future<void> _saveWeek(BuildContext context, WidgetRef ref,
+    WeekState Function(WeekState) edit) async {
+  await ref.read(workingHoursProvider.notifier).change(edit);
   if (context.mounted) {
     reloadReadiness(ref);
     showMessage(
@@ -313,13 +363,12 @@ class _CommonBreakRow extends ConsumerWidget {
   }
 
   Future<void> _open(BuildContext context, WidgetRef ref) async {
-    final current = ref.read(workingHoursProvider).valueOrNull ?? week;
     final list = RowReveal.of(context);
     final scrolls = list.scrolls;
     final saved = await showCommonBreakSheet(
       context,
-      week: current,
-      onSave: (w) => _saveWeek(context, ref, w),
+      week: (ref) => watchKnownWeek(ref) ?? week,
+      onSave: (edit) => _saveWeek(context, ref, edit),
     );
     if (saved != true || !context.mounted) return;
     unawaited(list.reveal(() => context, since: scrolls));

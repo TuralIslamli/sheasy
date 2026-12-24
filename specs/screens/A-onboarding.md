@@ -14,7 +14,7 @@ Behaviour and API: `specs/tasks/R1/UI-22-mobile-onboarding-name-hours.md`, `spec
 ```
 
 - Every step has «Keç» (skip). Skip saves nothing for that step and goes to the next step.
-- If the app is killed before Welcome, the next start opens Sector (`onboardingCompletedAt == null`); steps are not pre-filled from earlier saves except the name / phone already stored in the profile.
+- If the app is killed before Welcome, the next start opens Sector (`onboardingCompletedAt == null`); every step starts from what the server already holds (corrected 23.12.2026, TECH-138): saved sectors are selected, the name / phone are filled in, the saved working days, hours and common break are shown. Nothing saved yet → the defaults of the step. Hours that cannot be loaded → an error with «Yenidən cəhd et» in place of the picker, never the defaults (§5.6). A saved week that this step cannot show (hours or breaks differ between working days, or a day has more than one break) → the Hours step is left out: Name → Welcome (PO decision, 23.12.2026).
 - The email and code screens are not part of the progress: the progress is the same 3 steps for every sign-in method (D-91). This replaces the «5 dots for email / 3 dots for Google and Apple» of UI-22 (Sergei to update the task).
 
 ## 2. Shell (shared by Sector, Name, Hours)
@@ -145,7 +145,7 @@ Reduced motion = `MediaQuery.disableAnimationsOf(context)` (iOS «Reduce Motion�
 
 | State | Preview | Counter | Chips | Primary | «Keç» | Prototype `state=` |
 |---|---|---|---|---|---|---|
-| Nothing selected (default; also after the app was killed — no pre-fill, §1) | placeholder `onb_preview_empty` | «Çoxlu seçim» | all not selected | disabled, «Ən azı birini seçin» | enabled | `empty` |
+| Nothing selected (default; nothing saved yet — saved sectors are selected, §1) | placeholder `onb_preview_empty` | «Çoxlu seçim» | all not selected | disabled, «Ən azı birini seçin» | enabled | `empty` |
 | 2 selected (e.g. Manikür, Kirpik) | 2 tags in fixed order | «2 seçilib» | 2 selected | enabled, «Davam et · 2 seçilib» | enabled | `some` |
 | 5 selected incl. «Digər» | 5 tags, wrap to 2–3 rows; card grows | «5 seçilib» | 5 selected | «Davam et · 5 seçilib» | enabled | `many` |
 | 13 selected (all) | 13 tags (card grows, content scrolls) | «13 seçilib» | all selected | «Davam et · 13 seçilib» | enabled | — |
@@ -173,7 +173,7 @@ No network / 5xx uses the existing `showRetrySnack`: text `err_network` «İnter
 1. **Name** — label `onb_name_label` (`labelSm`, upper-case, `text.secondary`), input 56, placeholder `onb_name_placeholder`, help `onb_name_hint`. Keyboard text, capitalisation `words`, `autofillHints: [AutofillHints.name]`, `textInputAction: next`. Local rule: 2–60 characters, letters / space / `-'.` (UI-22). The field **may come pre-filled** (name from the sign-in provider — implemented in the social sign-in PR after AUTH-02, D-89 / D-91); in that case the value is shown and nothing is sent until «Davam et».
 2. **Contact phone** — label `onb_phone_label`, input 56 with a **fixed prefix** `+994` (`text.primary`, separated by a 1 pt `border.strong` divider; not editable, not deletable), the editable part has mask `XX XXX-XX-XX` (e.g. `50 123-45-67`), placeholder `50 123-45-67` in `text.secondary`; help `onb_phone_hint`. Keyboard `TextInputType.phone` (digits only accepted), `autofillHints: [AutofillHints.telephoneNumberNational]`, `textInputAction: done`. Paste: strip everything except digits; a leading `994` or `0` is removed; more than 9 digits → keep the first 9. Any operator / city code is accepted (landlines allowed, release-1 §6.1 rule 2); not verified (D-56).
 
-**Buttons:** «Davam et» → `PATCH /v1/me/profile {displayName, contactPhone}` with only the non-empty fields (`contactPhone` = `+994` + 9 digits) → Hours. «Keç» → Hours, nothing sent.
+**Buttons:** «Davam et» → `PATCH /v1/me/profile {displayName, contactPhone}` with the non-empty fields (`contactPhone` = `+994` + 9 digits) and, for a field that held a saved value and was cleared, an empty string, which removes the value (corrected 23.12.2026, TECH-138) → Hours. «Keç» → Hours, nothing sent.
 «Davam et» is enabled when at least one field is filled and every filled field passes its local rule. Both empty → disabled («Keç» is the way).
 **A tap on the disabled «Davam et»** (TECH-107) sends nothing: the cursor goes to the first field in the way, the field is scrolled into view and the reason is shown. Both empty → the name field with `onb_name_or_phone` instead of the help (`labelSm`, `text.secondary`, no icon, no red) until a character is typed in either field.
 **One line under the phone field** (TECH-107), the first that fits: error → unfinished number after blur or a tap on the button: `err_phone_incomplete` → digits start with 994: `phone_starts_994_hint` → unfinished number: `phone_format_hint` (`labelSm`, `text.secondary`, no icon) → `onb_phone_hint`. When «+994» and the widest full number do not fit in one line, «+994» stands on its own line above the field.
@@ -204,7 +204,7 @@ The break block uses the parts of «Ümumi fasilə» in «İş qrafiki» (`specs
 
 1. Bar + progress (step 3, Back → Name) — §2.
 2. Title `onb_hours_title`, subtitle `onb_hours_hint` — §2.
-3. **«İş günləri»** `onb_days_label` (`labelSm`, upper-case, `text.secondary`), `space.2`: 7 day chips 44 × 44 «Be Ça Çə Ca Cü Şə Ba» (each tap selects or deselects the day), spread over the width, `radius.full`; selected = `accent.fill` + `text.onAccent`, not selected = `bg.surface` + 1 pt `border.strong`. Default Be–Şə. If the row is narrower than 7 × 44 = 308 pt (320 pt screens), the chips wrap to a second line, gap 6; they never shrink below 44.
+3. **«İş günləri»** `onb_days_label` (`labelSm`, upper-case, `text.secondary`), `space.2`: 7 day chips 44 × 44 «Be Ça Çə Ca Cü Şə Ba» (each tap selects or deselects the day), spread over the width, `radius.full`; selected = `accent.fill` + `text.onAccent`, not selected = `bg.surface` + 1 pt `border.strong`. Default Be–Şə. If the row is narrower than 7 × 44 = 308 pt (320 pt screens), the chips wrap to a second line, gap 6; they never shrink below 44. The defaults of items 3–5 apply only when no hours are saved (§1).
 4. `space.5` (20): **«Saatlar»** `onb_hours_label`, `space.2`: two select fields «Başlama» / «Bitmə» (`onb_hours_start` / `onb_hours_end`), min height 56, flex 1, dash between; caption + value `titleSm`. Default 10:00 – 19:00. Tap → time wheel (15-minute step, 00–23 h) under the pair; the active field has `border.focus`.
 5. `space.5`: **«Ümumi fasilə» card** — §5.2.
 6. `space.5`: info banner `onb_hours_later` (`status.infoSubtle`, info icon, `bodySm`).
@@ -253,7 +253,10 @@ Server `400 WORKING_HOURS_INVALID` with `reason` `break_outside_hours` / `break_
 
 | State | What changes | `state=` |
 |---|---|---|
-| Default (Be–Şə, 10:00–19:00, break on 13:00–14:00) | «Saxla» enabled | `default` |
+| Default: no hours saved yet (Be–Şə, 10:00–19:00, break on 13:00–14:00) | «Saxla» enabled | `default` |
+| Hours saved earlier (§1, TECH-138) | the saved days, hours and break; no break saved → the switch is off; «Saxla» enabled | — |
+| Saved hours loading (TECH-138) | a spinner (`a11y_loading`) in place of days, hours and break; «Saxla» disabled, «Keç» works | — |
+| Saved hours not loaded (TECH-138) | `StateMessage` with `err_network` or the API error text and «Yenidən cəhd et» in the same place; «Saxla» disabled, «Keç» works | — |
 | Break off | card is one row; «Saxla» enabled | `break_off` |
 | Break wheel open | wheel in the card, «Başlama» focused, screen scrolled | `break_picker` |
 | Break outside the hours (14:00–20:00 and 13:00–14:00) | `err_break_outside`; «Saxla» disabled | `break_outside` |
@@ -299,7 +302,7 @@ All keys of these screens (new ones marked):
 | `a11y_step` (new) | Addım {n} / {total} | Шаг {n} из {total} | Step {n} of {total} |
 | `onb_sector_title` (new; replaces `reg_title_step4`) | İxtisasınız nədir? | Ваша специализация? | Your specialization? |
 | `onb_sector_hint` (**value changed** 18.12.2026, FB-03) | Lazım olan qədər sahə seçin. Müştərilər bunu səhifənizdə görəcək | Выберите сколько нужно. Клиенты увидят это на вашей странице | Pick as many as you need. Clients will see this on your page |
-| `onb_preview_url` (new, FB-03) | sheasy.az/sizin-adiniz | sheasy.az/ваше-имя | sheasy.az/your-name |
+| `onb_preview_url` (new, FB-03) | sheasy.az/sizin-adiniz | sheasy.az/vashe-imya | sheasy.az/your-name |
 | `onb_preview_title` (new, FB-03) | Sizin səhifəniz | Ваша страница | Your page |
 | `onb_preview_empty` (new, FB-03) | İxtisas seçin — burada görünəcək | Выберите специализацию — она появится здесь | Pick a specialization — it will show here |
 | `a11y_preview` (new, FB-03) | Online qeyd səhifənizin önbaxışı | Предпросмотр вашей страницы онлайн-записи | Preview of your booking page |

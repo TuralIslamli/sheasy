@@ -29,7 +29,7 @@ import {
 } from './BookingForm';
 import { Confirmation } from './Confirmation';
 import { UnavailablePage } from './UnavailablePage';
-import { todayInBaku } from './dates';
+import { isBookableDate } from './dates';
 
 // useLayoutEffect warns during SSR in React 18; it only matters in the browser.
 const useClientLayoutEffect =
@@ -67,6 +67,8 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
   const [service, setService] = useState<PublicService | null>(null);
   const [slot, setSlot] = useState<PublicSlot | null>(null);
   const [slotDate, setSlotDate] = useState<string | null>(null);
+  // The day the client picked; outlives the time when that is taken (TECH-136).
+  const [day, setDay] = useState<string | null>(null);
 
   // TECH-39: a language switch changes the [locale] segment, which remounts
   // this component. The selection (no PII) is kept in sessionStorage per slug
@@ -116,10 +118,16 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
       const s = master.services.find((x) => x.id === saved?.serviceId);
       if (s) {
         setService(s);
-        if (saved.slot?.startsAt && saved.slotDate >= todayInBaku()) {
+        const slotOk =
+          typeof saved.slot?.startsAt === 'string' &&
+          typeof saved.slot.localTime === 'string' &&
+          isBookableDate(saved.slotDate);
+        if (slotOk) {
           setSlot(saved.slot);
           setSlotDate(saved.slotDate);
         }
+        if (isBookableDate(saved.day)) setDay(saved.day);
+        else if (slotOk) setDay(saved.slotDate);
       }
     } catch {
       // storage unavailable or corrupt: start from step 1
@@ -142,12 +150,12 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
     try {
       sessionStorage.setItem(
         storageKey,
-        JSON.stringify({ serviceId: service?.id, slot, slotDate }),
+        JSON.stringify({ serviceId: service?.id, slot, slotDate, day }),
       );
     } catch {
       // private mode / quota: progress is just not kept across a language switch
     }
-  }, [restored, storageKey, service, slot, slotDate]);
+  }, [restored, storageKey, service, slot, slotDate, day]);
 
   const [submitting, setSubmitting] = useState(false);
   const [banner, setBanner] = useState<SubmitBanner>(null);
@@ -157,7 +165,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
   const [serverFieldErrors, setServerFieldErrors] =
     useState<ServerFieldErrors>({});
   const [confirmation, setConfirmation] =
-    useState<PublicBookingConfirmation | null>(null);
+    useState<{ data: PublicBookingConfirmation; clientPhone: string } | null>(null);
 
   // Services shown on step 1; reloaded after SERVICE_NOT_FOUND.
   const [current, setCurrent] = useState(master);
@@ -230,6 +238,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
     setService(s);
     setSlot(null);
     setSlotDate(null);
+    setDay(null);
     goTo(2);
   };
 
@@ -241,6 +250,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
   const handleSelectSlot = (s: PublicSlot, date: string) => {
     setSlot(s);
     setSlotDate(date);
+    setDay(date);
   };
 
   const handleSlotGone = useCallback(() => {
@@ -259,6 +269,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
       setService(null);
       setSlot(null);
       setSlotDate(null);
+      setDay(null);
       setCurrent(withoutGone);
       // If the reload fails, the old list without this service stays.
       fetchMaster(master.slug).then(
@@ -281,6 +292,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
     if (!slot) return;
     setBanner(null);
     setSlotTakenToast(false);
+    setDay(slotDate); // another day may have been looked at since
     // TECH-45: the same slot again after «maybe booked» is still the same
     // attempt: keep the key (a replay can return the booking) and the flag.
     if (!(unansweredAttempt.current && attemptFor.current === `${service?.id}|${slot.startsAt}`)) {
@@ -336,7 +348,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
         },
         idempotencyKey.current,
       );
-      setConfirmation(data);
+      setConfirmation({ data, clientPhone: phone });
       drafts.delete(master.slug);
       // New top-level screen; a fresh key for any future attempt.
       idempotencyKey.current = null;
@@ -458,7 +470,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
   if (confirmation) {
     return (
       <main className="mx-auto max-w-[480px] px-5 pb-10 pt-8">
-        <Confirmation data={confirmation} />
+        <Confirmation {...confirmation} />
         <Footer />
       </main>
     );
@@ -488,7 +500,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
             >
               {t('common.wordmark')}
             </span>
-            <LocaleSwitch />
+            <LocaleSwitch disabled={submitting} />
           </div>
           <div className="mt-3 flex items-center gap-4">
             <span className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-accent-subtle text-[22px] font-semibold text-accent">
@@ -531,7 +543,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
                 {t('steps.counter', { step })}
               </span>
             </span>
-            <LocaleSwitch />
+            <LocaleSwitch disabled={submitting} />
           </div>
           <Progress step={step} className="px-2" />
         </header>
@@ -559,6 +571,8 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
           onChangeService={handleChangeService}
           selectedSlot={slot}
           selectedSlotDate={slotDate}
+          day={day}
+          onSelectDay={setDay}
           onSelectSlot={handleSelectSlot}
           onSlotGone={handleSlotGone}
           onServiceGone={handleServiceGone}

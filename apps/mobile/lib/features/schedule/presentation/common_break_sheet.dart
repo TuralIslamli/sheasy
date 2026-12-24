@@ -1,10 +1,12 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:sheasy/core/api/api_error.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/delete_dialog.dart';
+import 'package:sheasy/core/widgets/sheet_constraints.dart';
 import 'package:sheasy/core/widgets/unsaved_dialog.dart';
 import 'package:sheasy/features/schedule/domain/working_hours_models.dart';
 import 'package:sheasy/features/schedule/presentation/day_editor_sheet.dart';
@@ -12,31 +14,36 @@ import 'package:sheasy/features/schedule/presentation/sheet_helpers.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 /// FB-04: sets, changes or removes one break on several working days at once.
-/// [onSave] gets the new week and saves it (one `PUT`); returns true when a
-/// request was sent and succeeded, null/false when dismissed or unchanged.
+/// [onSave] gets the change to make in the freshest week (one `PUT`); returns
+/// true when a request was sent and succeeded, null/false when dismissed or
+/// unchanged. The open sheet follows [week] until the master edits.
 Future<bool?> showCommonBreakSheet(
   BuildContext context, {
-  required WeekState week,
-  required Future<void> Function(WeekState) onSave,
+  required WeekState Function(WidgetRef) week,
+  required Future<void> Function(WeekState Function(WeekState)) onSave,
 }) =>
     showModalBottomSheet<bool>(
       context: context,
       barrierLabel: AppLocalizations.of(context).close,
       isScrollControlled: true,
       useSafeArea: true,
+      constraints: sheetConstraints(context),
       backgroundColor: context.tokens.bgSurface,
       // A drag closes a sheet past PopScope; ✕, the barrier and Back ask first.
       enableDrag: false,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (_) => CommonBreakSheet(week: week, onSave: onSave),
+      builder: (_) => Consumer(
+        builder: (_, ref, __) =>
+            CommonBreakSheet(week: week(ref), onSave: onSave),
+      ),
     );
 
 class CommonBreakSheet extends StatefulWidget {
   const CommonBreakSheet({super.key, required this.week, required this.onSave});
 
   final WeekState week;
-  final Future<void> Function(WeekState) onSave;
+  final Future<void> Function(WeekState Function(WeekState)) onSave;
 
   @override
   State<CommonBreakSheet> createState() => _CommonBreakSheetState();
@@ -47,16 +54,14 @@ class _CommonBreakSheetState extends State<CommonBreakSheet> {
   static final _defaultBreak = WorkBreak(
       start: TimeOfDayMinutes(780), end: TimeOfDayMinutes(840));
 
-  late final WorkBreak? _old = commonBreak(widget.week);
-  late TimeOfDayMinutes _start = (_old ?? _defaultBreak).start;
-  late TimeOfDayMinutes _end = (_old ?? _defaultBreak).end;
-  late final Set<int> _days = _old != null
-      ? daysWith(widget.week, _old)
-      : {for (var i = 0; i < 7; i++) if (widget.week[i].isWorking) i};
+  WorkBreak? _old;
+  late TimeOfDayMinutes _start;
+  late TimeOfDayMinutes _end;
+  late Set<int> _days;
   /// What the sheet opened with (D-156).
-  late final int _openedStart;
-  late final int _openedEnd;
-  late final Set<int> _openedDays;
+  late int _openedStart;
+  late int _openedEnd;
+  late Set<int> _openedDays;
   TimePickerField? _open;
   bool _busy = false;
   String? _serverError;
@@ -64,6 +69,31 @@ class _CommonBreakSheetState extends State<CommonBreakSheet> {
   @override
   void initState() {
     super.initState();
+    _fill();
+  }
+
+  /// Read again while the sheet is open: shown unless the master is editing.
+  @override
+  void didUpdateWidget(CommonBreakSheet old) {
+    super.didUpdateWidget(old);
+    if (sameWeek(old.week, widget.week) ||
+        _busy ||
+        _dirty ||
+        ModalRoute.isCurrentOf(context) == false) {
+      return;
+    }
+    _fill();
+    _open = null; // the wheel shows the old time
+  }
+
+  void _fill() {
+    final week = widget.week;
+    final old = _old = commonBreak(week);
+    _start = (old ?? _defaultBreak).start;
+    _end = (old ?? _defaultBreak).end;
+    _days = old != null
+        ? daysWith(week, old)
+        : {for (var i = 0; i < 7; i++) if (week[i].isWorking) i};
     _openedStart = _start.value;
     _openedEnd = _end.value;
     _openedDays = {..._days};
@@ -84,10 +114,10 @@ class _CommonBreakSheetState extends State<CommonBreakSheet> {
 
   bool get _valid => _orderOk && _days.isNotEmpty && _bad.isEmpty;
 
-  Future<void> _submit(WeekState next) async {
+  Future<void> _submit(WeekState Function(WeekState) change) async {
     if (_busy) return;
     // Rule 10: nothing changed -> no request, no toast.
-    if (sameWeek(next, widget.week)) {
+    if (sameWeek(change(widget.week), widget.week)) {
       Navigator.of(context).pop(false);
       return;
     }
@@ -97,7 +127,7 @@ class _CommonBreakSheetState extends State<CommonBreakSheet> {
       _serverError = null;
     });
     try {
-      await widget.onSave(next);
+      await widget.onSave(change);
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
       if (!mounted) return;
@@ -113,7 +143,8 @@ class _CommonBreakSheetState extends State<CommonBreakSheet> {
 
   void _save() {
     if (!_valid) return;
-    _submit(applyCommonBreak(widget.week, old: _old, next: _next, days: _days));
+    final old = _old, next = _next, days = {..._days};
+    _submit((week) => applyCommonBreak(week, old: old, next: next, days: days));
   }
 
   /// TECH-103: asks first; the request runs from the dialog.
@@ -135,7 +166,7 @@ class _CommonBreakSheetState extends State<CommonBreakSheet> {
       body: l.wh_common_break_remove_body('${old.start.toHHmm()} – ${old.end.toHHmm()}',
           [for (final i in from) short[i]].join(', ')),
       confirm: l.delete,
-      delete: () => widget.onSave(removeBreak(widget.week, old, _days)),
+      delete: () => widget.onSave((week) => removeBreak(week, old, _days)),
     );
     if (done && mounted) Navigator.of(context).pop(true);
   }

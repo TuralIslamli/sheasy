@@ -7,6 +7,7 @@ import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
+import 'package:sheasy/core/widgets/sheet_constraints.dart';
 import 'package:sheasy/core/widgets/unsaved_dialog.dart';
 import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
 import 'package:sheasy/features/online_booking/domain/slug_input.dart';
@@ -20,6 +21,8 @@ Future<bool> showSlugEditSheet(
     context: context,
     barrierLabel: AppLocalizations.of(context).close,
     isScrollControlled: true,
+    useSafeArea: true,
+    constraints: sheetConstraints(context),
     backgroundColor: Colors.transparent,
     // A drag closes a sheet past PopScope; ✕, the barrier and Back ask first.
     enableDrag: false,
