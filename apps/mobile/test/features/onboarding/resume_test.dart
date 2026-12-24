@@ -16,6 +16,7 @@ import 'package:sheasy/features/onboarding/presentation/name_step.dart';
 import 'package:sheasy/features/onboarding/presentation/onboarding_flow.dart';
 import 'package:sheasy/features/onboarding/presentation/sector_step.dart';
 import 'package:sheasy/features/onboarding/presentation/welcome_screen.dart';
+import 'package:sheasy/features/schedule/domain/working_hours_providers.dart';
 
 import '../../core/api/fake_backend.dart';
 import '../../test_me.dart';
@@ -72,7 +73,12 @@ class Server {
           {'days': week ?? [for (var d = 1; d <= 7; d++) whDay(d, on: false)]}
         );
       case 'PUT $_hoursPath':
-        week = ((o.data as Map)['days'] as List).cast<Object>();
+        final days = ((o.data as Map)['days'] as List).cast<Map>();
+        week = [
+          for (var d = 1; d <= 7; d++)
+            days.where((x) => x['weekday'] == d).firstOrNull ??
+                whDay(d, on: false)
+        ];
         return (200, o.data as Object);
     }
     return (404, err('NOT_FOUND'));
@@ -387,6 +393,21 @@ void main() {
     await _tap(t, 'Keç');
     expect(_picker(t).weekdays, {1, 2, 3, 4, 5});
     expect(s.gets, 1);
+    await drain(t);
+  });
+
+  testWidgets('TECH-133: the week the app already holds follows «Saxla»',
+      (t) async {
+    final s = Server()..week = _week();
+    await _start(t, s);
+    final box = ProviderScope.containerOf(t.element(find.byType(OnboardingFlow)));
+    // «Təqvim» has read it before the onboarding opened (TECH-60).
+    box.listen(workingHoursProvider, (_, __) {});
+    await _toHours(t);
+    expect(box.read(workingHoursProvider).requireValue[5].isWorking, isTrue);
+    await _tap(t, 'Şə');
+    await _tap(t, 'Saxla');
+    expect(box.read(workingHoursProvider).requireValue[5].isWorking, isFalse);
     await drain(t);
   });
 
