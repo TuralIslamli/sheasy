@@ -321,6 +321,40 @@ void main() {
     });
   }
 
+  testWidgets('TECH-134: service at 320 × 568, text ×2: a finger scrolls to '
+      '«Sil», «Geri» and «Sil» of the question work', (t) async {
+    final api = ServicesApi([svc('a', 'Manikür', 45, '30.00')]);
+    useTextScale(t, 2);
+    await pumpServices(t, api);
+    await loadInter(t);
+    t.view
+      ..physicalSize = const Size(320, 568)
+      ..padding = const FakeViewPadding(top: 20)
+      ..viewPadding = const FakeViewPadding(top: 20);
+    await settle(t, 2);
+    await tapText(t, 'Manikür');
+    for (final answer in ['Geri', 'Sil']) {
+      final delete = find.text('Sil').hitTestable();
+      await t.dragUntilVisible(
+          delete,
+          find.descendant(
+              of: find.byType(BottomSheet),
+              matching: find.byType(SingleChildScrollView)),
+          const Offset(0, -80));
+      await settle(t, 3);
+      await t.tap(delete);
+      await settle(t, 6);
+      expect(_in(answer).hitTestable(), findsOneWidget);
+      await t.tap(_in(answer));
+      await settle(t, 6);
+      expect(t.takeException(), isNull);
+      expect(api.fake.requests.where((r) => r.method == 'DELETE'),
+          hasLength(answer == 'Sil' ? 1 : 0));
+    }
+    expect(find.byType(BottomSheet), findsNothing);
+    await drain(t);
+  });
+
   for (final lang in ['az', 'ru', 'en']) {
     testWidgets('the service question at 320, text ×2, $lang: whole, no break '
         'inside a word', (tester) async {
