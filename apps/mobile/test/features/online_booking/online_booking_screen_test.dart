@@ -177,7 +177,8 @@ void main() {
       await tester.tap(find.byKey(const Key('slug_edit_btn')));
       await tester.pump(const Duration(milliseconds: 300));
 
-      // Wait for debounce + availability check
+      // The current link is not checked (TECH-135 item 11): type another one.
+      await tester.enterText(find.byType(TextField), 'yeni-link');
       await tester.pump(const Duration(milliseconds: 600));
 
       expect(find.text('Bu link artıq tutulub'), findsOneWidget);
@@ -199,6 +200,7 @@ void main() {
 
       await tester.tap(find.byKey(const Key('slug_edit_btn')));
       await tester.pump(const Duration(milliseconds: 300));
+      await tester.enterText(find.byType(TextField), 'yeni-link');
       await tester.pump(const Duration(milliseconds: 600));
 
       final saveButton = tester.widget<FilledButton>(

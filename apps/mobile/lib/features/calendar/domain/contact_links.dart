@@ -26,6 +26,13 @@ abstract final class ReminderText {
 
   static bool looksLikeContact(String name) => _contact.hasMatch(name);
 
+  static String greeting(String locale, String clientName) {
+    final l = lookupAppLocalizations(Locale(locale));
+    return looksLikeContact(clientName)
+        ? l.wa_greeting_no_name
+        : l.wa_greeting(clientName);
+  }
+
   static String build({
     required String locale,
     required String clientName,
@@ -37,9 +44,7 @@ abstract final class ReminderText {
     final baku = toBaku(startsAt);
     final date = DateFormat('d MMMM, EEEE', locale).format(baku);
     final time = formatBakuTime(startsAt);
-    final greeting = looksLikeContact(clientName)
-        ? l.wa_greeting_no_name
-        : l.wa_greeting(clientName);
+    final greeting = ReminderText.greeting(locale, clientName);
     return masterName == null || masterName.isEmpty
         ? l.wa_reminder_no_name(greeting, date, time, serviceName)
         : l.wa_reminder(greeting, date, time, serviceName, masterName);

@@ -20,7 +20,11 @@ class ShareBookingBanner extends StatelessWidget {
     required this.onLater,
     this.onShare,
     this.ready = true,
+    this.blocked = false,
   });
+
+  /// Booking is on but clients cannot book (TECH-135 item 5).
+  final bool blocked;
 
   @override
   Widget build(BuildContext context) {
@@ -42,7 +46,11 @@ class ShareBookingBanner extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  ready ? l10n.home_share_title : l10n.ob_readiness_title,
+                  blocked
+                      ? l10n.home_blocked_title
+                      : ready
+                          ? l10n.home_share_title
+                          : l10n.ob_readiness_title,
                   style: AppTextStyles.cardLabel()
                       .copyWith(color: t.textPrimary),
                 ),
@@ -51,7 +59,7 @@ class ShareBookingBanner extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            l10n.home_share_body,
+            blocked ? l10n.home_blocked_body : l10n.home_share_body,
             style: AppTextStyles.bodySm().copyWith(color: t.textPrimary),
           ),
           const SizedBox(height: 12),
@@ -70,7 +78,11 @@ class ShareBookingBanner extends StatelessWidget {
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Text(
-                    ready ? l10n.home_share_cta : l10n.home_activate_cta,
+                    blocked
+                        ? l10n.home_blocked_cta
+                        : ready
+                            ? l10n.home_share_cta
+                            : l10n.home_activate_cta,
                     style: AppTextStyles.buttonLabel()
                         .copyWith(color: AppColors.white),
                   ),

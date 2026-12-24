@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:sheasy/core/api/api_error.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
@@ -128,11 +129,14 @@ class _CommonBreakSheetState extends State<CommonBreakSheet> {
     try {
       await widget.onSave(change);
       if (mounted) Navigator.of(context).pop(true);
-    } catch (_) {
+    } catch (e) {
       if (!mounted) return;
+      final l = AppLocalizations.of(context);
       setState(() {
         _busy = false;
-        _serverError = AppLocalizations.of(context).error_generic;
+        _serverError = e is ApiError && e.isOffline
+            ? l.err_network
+            : l.error_generic;
       });
     }
   }

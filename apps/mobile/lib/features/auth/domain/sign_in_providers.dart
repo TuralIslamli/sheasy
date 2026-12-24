@@ -124,6 +124,7 @@ final completeSignInProvider = Provider((ref) =>
         ..invalidate(meProvider)
         ..invalidate(appointmentsProvider)
         ..invalidate(calendarFocusDayProvider)
+        ..invalidate(calendarFilterProvider)
         ..invalidate(clientsListProvider)
         ..invalidate(clientsQueryProvider)
         ..invalidate(profileNotifierProvider)

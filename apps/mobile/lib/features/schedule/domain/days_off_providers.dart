@@ -9,7 +9,9 @@ final daysOffRepositoryProvider = Provider<DaysOffRepository>(
     (ref) => DaysOffRepository(ref.watch(apiClientProvider)));
 
 /// Today in Asia/Baku; tests override it with a fixed date.
-final bakuTodayProvider = Provider<DateTime>((ref) => bakuDateNow());
+/// autoDispose: a screen opened again gets the current date (TECH-135 item 8).
+final bakuTodayProvider =
+    Provider.autoDispose<DateTime>((ref) => bakuDateNow());
 
 /// Current and future days off, sorted by start (server order). The Calendar
 /// marks them (UI-31 rule 7, D-98); every write invalidates it. autoDispose:

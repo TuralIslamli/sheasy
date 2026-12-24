@@ -34,6 +34,8 @@ class _DaysOffSectionState extends ConsumerState<DaysOffSection> {
 
   Future<void> _edit([DayOff? d]) async {
     final scrolls = RowReveal.of(context).scrolls;
+    // Past midnight on an open screen: the editor starts from the new date.
+    ref.invalidate(bakuTodayProvider);
     final saved = await showDayOffEditorSheet(context, existing: d);
     if (!mounted) return;
     if (saved != null) unawaited(_reveal(saved.start, scrolls));

@@ -258,15 +258,8 @@ class _Body extends ConsumerWidget {
   }
 
   void _shareLink(BuildContext context, String url, AppLocalizations l10n) {
-    // spec business-rule 1: share text in the UI locale.
-    final locale = Localizations.localeOf(context).languageCode;
-    final text = switch (locale) {
-      'ru' => 'Запишитесь ко мне онлайн: $url',
-      'en' => 'Book with me online: $url',
-      _ => 'Mənə online yazılın: $url',
-    };
     // Opens the native share sheet with the localized text + publicUrl.
-    Share.share(text);
+    Share.share(l10n.ob_share_text(url));
   }
 
   Future<void> _navigateToProfileEdit(BuildContext context, WidgetRef ref,
@@ -537,7 +530,9 @@ class _ErrorState extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              l10n.cal_error_title,
+              errorCode == ApiError.network
+                  ? l10n.err_network
+                  : l10n.cal_error_title,
               style: AppTextStyles.titleSm().copyWith(color: t.textPrimary),
             ),
             const SizedBox(height: 8),

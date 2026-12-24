@@ -50,7 +50,7 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
 
   Future<void> _loadHours() async {
     try {
-      // Not [workingHoursProvider]: it would keep this week for the session.
+      // Not [workingHoursProvider]: only this step needs the week, once.
       final week = await ref.read(workingHoursRepositoryProvider).get();
       if (!mounted) return;
       setState(() {

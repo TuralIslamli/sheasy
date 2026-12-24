@@ -427,13 +427,7 @@ class _Body extends ConsumerWidget {
                       borderRadius: BorderRadius.circular(AppRadius.lg),
                       border: Border.all(color: t.borderDefault),
                     ),
-                    child: Column(children: [
-                      for (var i = 0; i < items.length; i++)
-                        _HistoryRow(
-                            appointment: items[i],
-                            clientId: c.id,
-                            last: i == items.length - 1),
-                    ]),
+                    child: _HistoryList(items: items, clientId: c.id),
                   ),
                 ]),
         ),
@@ -453,42 +447,91 @@ class _Body extends ConsumerWidget {
   }
 }
 
-class _HistoryRow extends ConsumerWidget {
-  const _HistoryRow(
-      {required this.appointment, required this.clientId, required this.last});
+/// The visits. While one loads or its card is open, taps on all rows do
+/// nothing (TECH-135 item 2).
+class _HistoryList extends ConsumerStatefulWidget {
+  const _HistoryList({required this.items, required this.clientId});
 
-  final Appointment appointment;
+  final List<Appointment> items;
   final String clientId;
-  final bool last;
+
+  @override
+  ConsumerState<_HistoryList> createState() => _HistoryListState();
+}
+
+class _HistoryListState extends ConsumerState<_HistoryList> {
+  bool _locked = false;
+
+  /// The visit whose day is loading: its row shows the indicator.
+  String? _loading;
 
   /// UI-27 rule 3. The detail sheet reads its appointment from a calendar
   /// range provider, so the appointment's own day is loaded first.
-  Future<void> _open(BuildContext context, WidgetRef ref) async {
+  Future<void> _open(Appointment a) async {
+    if (_locked) return;
     final l = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
-    final a = appointment;
+    final clientId = widget.clientId;
     final range = DateRange(a.day, a.day);
+    setState(() {
+      _locked = true;
+      _loading = a.id;
+    });
     // The range is autoDispose: hold it from the load until the sheet closes
-    // (unmounting this row closes the hold too).
+    // (unmounting this list closes the hold too).
     final hold = ref.listenManual(appointmentsProvider(range), (_, __) {});
     try {
       await ref.read(appointmentsProvider(range).future);
     } catch (e) {
+      if (!mounted) return;
       hold.close();
+      setState(() {
+        _locked = false;
+        _loading = null;
+      });
       showMessage(messenger,
           e is ApiError ? apiErrorText(l, e.messageKey) : l.error_generic);
       return;
     }
-    if (!context.mounted) return;
-    await showAppointmentDetail(context, appointment: a, range: range);
+    if (!mounted) return;
+    setState(() => _loading = null);
+    // Not over another window, and not after this screen was left.
+    if (ModalRoute.isCurrentOf(context) != false) {
+      await showAppointmentDetail(context, appointment: a, range: range);
+      if (!mounted) return;
+      // A status change there moves the visits and total spent.
+      ref.invalidate(clientHistoryProvider(clientId));
+      ref.invalidate(clientProvider(clientId));
+    }
     hold.close();
-    // A status change there moves the visits and total spent.
-    ref.invalidate(clientHistoryProvider(clientId));
-    ref.invalidate(clientProvider(clientId));
+    _locked = false;
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) => Column(children: [
+        for (var i = 0; i < widget.items.length; i++)
+          _HistoryRow(
+              appointment: widget.items[i],
+              loading: _loading == widget.items[i].id,
+              onOpen: () => _open(widget.items[i]),
+              last: i == widget.items.length - 1),
+      ]);
+}
+
+class _HistoryRow extends StatelessWidget {
+  const _HistoryRow(
+      {required this.appointment,
+      required this.loading,
+      required this.onOpen,
+      required this.last});
+
+  final Appointment appointment;
+  final bool loading;
+  final VoidCallback onOpen;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final t = context.tokens;
     final a = appointment;
@@ -499,10 +542,10 @@ class _HistoryRow extends ConsumerWidget {
     return Semantics(
       button: true,
       excludeSemantics: true,
-      label: '$when, $what, ${visual.label}',
-      onTap: () => _open(context, ref),
+      label: '$when, $what, ${loading ? l.a11y_loading : visual.label}',
+      onTap: onOpen,
       child: InkWell(
-        onTap: () => _open(context, ref),
+        onTap: onOpen,
         child: Container(
           constraints: const BoxConstraints(minHeight: 56),
           padding: const EdgeInsets.symmetric(
@@ -520,15 +563,28 @@ class _HistoryRow extends ConsumerWidget {
               ]),
             ),
             const SizedBox(width: AppSpace.s3),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpace.s2, vertical: 2),
-              decoration: BoxDecoration(
-                color: visual.bg,
-                borderRadius: BorderRadius.circular(999),
+            // The pill keeps its place, so the row does not change size.
+            Stack(alignment: Alignment.centerRight, children: [
+              Visibility.maintain(
+                visible: !loading,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpace.s2, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: visual.bg,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(visual.label,
+                      style: AppTextStyles.pillBadge()
+                          .copyWith(color: visual.color)),
+                ),
               ),
-              child: Text(visual.label,
-                  style: AppTextStyles.pillBadge().copyWith(color: visual.color)),
-            ),
+              if (loading)
+                SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2, semanticsLabel: l.a11y_loading)),
+            ]),
           ]),
         ),
       ),

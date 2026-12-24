@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/features/schedule/data/working_hours_repository.dart';
 import 'package:sheasy/features/schedule/domain/working_hours_models.dart';
@@ -38,9 +39,13 @@ class WorkingHoursNotifier extends AsyncNotifier<WeekState> {
   /// The API takes the whole week: [edit] changes only its part of the freshest
   /// one, so hours saved elsewhere stay (TECH-133).
   Future<void> change(WeekState Function(WeekState) edit) async {
+    final store = ref.read(sessionStoreProvider);
+    final session = store.session;
     try {
       await future; // a read on its way brings a fresher week
     } catch (_) {} // the last known week
+    // The edit belongs to the session it was made in.
+    if (store.session != session) throw const ApiError(ApiError.unknown);
     final week = edit(known!);
     if (!_useMocks) {
       try {

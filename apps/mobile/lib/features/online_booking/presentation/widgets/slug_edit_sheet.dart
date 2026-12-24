@@ -10,6 +10,7 @@ import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/core/widgets/sheet_constraints.dart';
 import 'package:sheasy/core/widgets/unsaved_dialog.dart';
 import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
+import 'package:sheasy/features/online_booking/domain/slug_input.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 /// Bottom sheet for editing the master's public slug.
@@ -46,11 +47,13 @@ class _SlugEditSheetState extends ConsumerState<_SlugEditSheet> {
   void initState() {
     super.initState();
     _ctrl = TextEditingController(text: widget.currentSlug);
-    // Trigger an initial check for the current slug value.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      ref.read(slugAvailabilityProvider.notifier).onValueChanged(widget.currentSlug);
-    });
   }
+
+  /// The current link is not checked: empty resets the state and any pending
+  /// check (TECH-135 item 11).
+  void _check(String value) => ref
+      .read(slugAvailabilityProvider.notifier)
+      .onValueChanged(value == widget.currentSlug ? '' : value);
 
   @override
   void dispose() {
@@ -69,7 +72,7 @@ class _SlugEditSheetState extends ConsumerState<_SlugEditSheet> {
       // Only a failed check: `idle` with an error.
       final s = ref.read(slugAvailabilityProvider);
       if (s.status == SlugCheckStatus.idle && s.saveError != null) {
-        notifier.onValueChanged(_ctrl.text);
+        _check(_ctrl.text);
       }
     });
 
@@ -133,22 +136,14 @@ class _SlugEditSheetState extends ConsumerState<_SlugEditSheet> {
                   LabeledTextField(
                     controller: _ctrl,
                     label: 'sheasy.az/',
-                    hint: 'your-slug',
+                    hint: l10n.ob_slug_hint,
+                    inputFormatters: const [SlugInputFormatter()],
                     // At the limit the status line below says the same in red.
                     help: slugState.status == SlugCheckStatus.limitReached
                         ? null
                         : l10n.err_slug_limit,
                     onChanged: (v) {
-                      // spec rule 2: lowercase, strip disallowed chars
-                      final clean = v.toLowerCase().replaceAll(
-                          RegExp(r'[^a-z0-9\-]'), '');
-                      if (clean != v) {
-                        _ctrl
-                          ..text = clean
-                          ..selection = TextSelection.collapsed(
-                              offset: clean.length);
-                      }
-                      notifier.onValueChanged(clean);
+                      _check(v);
                       setState(() {}); // `canPop` follows the text
                     },
                     readOnly: slugState.saving,

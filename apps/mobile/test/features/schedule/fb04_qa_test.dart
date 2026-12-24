@@ -116,7 +116,9 @@ void main() {
     api.putGate!.completeError(DioException.connectionError(
         requestOptions: RequestOptions(path: _put), reason: 'offline'));
     await settle(tester);
-    expect(find.text(_err), findsOneWidget);
+    // TECH-135 item 12: no network names itself.
+    expect(find.text('İnternet bağlantısı yoxdur'), findsOneWidget);
+    expect(find.text(_err), findsNothing);
     expect(find.text('Cü'), findsOneWidget); // sheet still open
     expect(find.text('13:00'), findsOneWidget); // values kept
     expect(saveEnabled(tester), isTrue);

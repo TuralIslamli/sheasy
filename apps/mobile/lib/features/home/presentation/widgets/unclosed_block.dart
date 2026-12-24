@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -218,12 +219,13 @@ class _UnclosedRow extends ConsumerWidget {
       case _More.open:
         await _open(context);
       case _More.cancel:
+        final past = !a.endsAt.isAfter(clock.now());
         final confirmed = await showDialog<bool>(
           context: context,
           barrierLabel: AppLocalizations.of(context).close,
           builder: (_) => ConfirmDialog(
             title: l.appt_cancel_confirm,
-            body: l.appt_cancel_body,
+            body: past ? l.appt_cancel_body_past : l.appt_cancel_body,
             confirm: l.appt_cancel,
           ),
         );
@@ -286,7 +288,9 @@ class _UnclosedRow extends ConsumerWidget {
     final button = OneTap(
       onTap: () => guard(() => failure == null
           ? _close(ref, AppointmentStatus.completed, price: a.priceAmount)
-          : _close(ref, failure.request.status, price: failure.request.price)),
+          : _close(ref, failure.request.status,
+              // The price the row shows now, not the first attempt's (D-230).
+              price: failure.request.price == null ? null : a.priceAmount)),
       builder: (onTap) => _CloseButton(
         label: label,
         semanticsLabel: '$label: $name, ${a.serviceName}',
