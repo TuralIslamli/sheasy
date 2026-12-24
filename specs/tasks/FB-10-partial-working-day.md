@@ -23,7 +23,7 @@ OpenAPI 0.9.0: `GET /v1/me/special-days`, `PUT` и `DELETE /v1/me/special-days/{
 2. **Правки вида, обязательные до приёмки:** строка часов в Календаре при ширине 320 и тексте ×2 не рвёт текст по буквам — при крупном тексте `special_change` уходит под текст, к левому краю текстовой колонки, отступ `AppSpace.s2`, нажимается по-прежнему вся строка; интервал времени не рвётся посередине («13:00 –» / «14:00») — неразрывные пробелы вокруг тире, перенос допустим только у « · » и перед словом «fasilə».
 3. **Правки вида в этой же ветке:** в легенде месяца вторая отметка — точка 5 pt `statusWarning` и текст `special_legend`, отметки переносятся при крупном тексте; зачёркнутый прежний перерыв стоит у того перерыва, который его заменил (сначала сопоставляются перерывы, пересекающиеся по времени, остальные по порядку); дата не рвётся между числом и месяцем («28» / «dekabr») — неразрывный пробел.
 4. **Лист конфликтов, одна запись.** Текст `conflicts_body` получает форму единственного числа: для одной даты одна запись — частый случай, а текст говорил «Onlar» и «müştərilərlə».
-5. **Отступления Ivan от прототипа приняты** (Aleksandra согласна): диапазон в одном месяце «1 – 5 yanvar» во всех местах; зачёркнутое сравнивается с недельным графиком; «Adi qrafikə qaytar» видна только при исключении; часы и перерыв в первой строке Календаря; точка с белым кольцом на выбранном дне; «Davam edir» переносится под даты; шкала дня расширяется за 08–20; у листа нет полоски-ручки; `AppRadius.sm` = 8. `404` на `DELETE` после «Saxla» закрывает лист с тостом (для «Adi qrafikə qaytar» — правило 28); ошибка `WORKING_HOURS_INVALID` в режиме даты показана у поля или перерыва.
+5. **Отступления Ivan от прототипа приняты** (Aleksandra согласна): диапазон в одном месяце «1 – 5 yanvar» во всех местах; зачёркнутое сравнивается с недельным графиком; «Adi qrafikə qaytar» видна только при исключении; часы и перерыв в первой строке Календаря; точка с белым кольцом на выбранном дне; «Davam edir» переносится под даты; шкала дня расширяется за 08–20; у листа нет полоски-ручки; `AppRadius.sm` = 8. `404` на `DELETE` после «Saxla» закрывает лист с тостом (с 24.12.2026 это тост `saved`, правило 30; для «Adi qrafikə qaytar» — правило 28); ошибка `WORKING_HOURS_INVALID` в режиме даты показана у поля или перерыва.
 6. **Не в эту задачу:** крупный текст при ширине 320 вне новых экранов (TECH-81, TECH-78); «Dəyiş» на дате внутри отпуска мог бы сразу открывать лист этого отпуска — идея, в бэклог.
 
 | Ключ | Есть сейчас | AZ | RU | EN |
@@ -147,7 +147,7 @@ OpenAPI 0.9.0: `GET /v1/me/special-days`, `PUT` и `DELETE /v1/me/special-days/{
 
     | Желаемое | Условие | Запрос |
     |---|---|---|
-    | закрыто | T — нерабочий день | `DELETE /v1/me/special-days/{date}` (дата возвращается к шаблону; бывает, только если был особый день) |
+    | закрыто | T — нерабочий день | `DELETE /v1/me/special-days/{date}` (дата возвращается к шаблону; бывает, если был особый день или этот день недели только что сделали нерабочим на другом телефоне — тогда ответ `404`, правило 30) |
     | закрыто | T — рабочий день | `POST /v1/me/days-off` с `{"startDate": date, "endDate": date, "label": null}` (особый день сервер удалит сам) |
     | открыто, часы H | H совпадает с T (часы и все перерывы) | удалить исключение: `DELETE /v1/me/special-days/{date}` или `DELETE /v1/me/days-off/{id}` однодневного выходного |
     | открыто, часы H | H отличается от T или T нерабочий | `PUT /v1/me/special-days/{date}` с H (однодневный выходной сервер удалит сам) |
@@ -165,7 +165,9 @@ OpenAPI 0.9.0: `GET /v1/me/special-days`, `PUT` и `DELETE /v1/me/special-days/{
     - `409 DAY_OFF_OVERLAP` на `POST` выходного → обновить списки, `err_day_off_overlap`;
     - `422 DAY_OFF_LIMIT` → `err_day_off_limit`, лист остаётся открытым;
     - `400 VALIDATION_ERROR {field: date, code: min}` (пока лист был открыт, по Баку наступил следующий день) → тост `err_day_off_past`, лист закрывается, списки обновляются;
-    - `404 NOT_FOUND` на `DELETE` после «Saxla» → лист закрывается, списки обновляются, тост `error_generic`; ошибки «Adi qrafikə qaytar» — в её диалоге (правило 28);
+    - `404 NOT_FOUND` на `DELETE` после «Saxla» → это успех: исключения у даты уже нет, она идёт по недельному шаблону. Лист закрывается, списки обновляются, дальше правило 29: проверка конфликтов после особого дня, тост `saved`; после однодневного выходного проверки нет, только тост `saved` (исправлено 24.12.2026, TECH-133; прочитано в коде и тестах `49ad69e`; раньше был `error_generic`). Известно и принято PO: сервер отвечает `404` и тогда, когда дата уже прошла или особый день на другом телефоне заменили выходным; мастер видит `saved`, а обновлённые списки показывают, что есть на самом деле;
+    - `404 NOT_FOUND` на `PUT` или `POST` после «Saxla» → лист закрывается, списки обновляются, тост `error_generic`;
+    - ошибки «Adi qrafikə qaytar» — в её диалоге (правило 28);
     - нет сети → `err_network`, лист остаётся открытым с введёнными значениями.
 
 **Список «Xüsusi günlər»** — секция выходных в «İş qrafiki» получает заголовок `special_days_title` и показывает оба вида исключений
@@ -272,6 +274,7 @@ OpenAPI 0.9.0: `GET /v1/me/special-days`, `PUT` и `DELETE /v1/me/special-days/{
 - [ ] Given the master sets 10:00–17:00 and a break 13:00–15:00, then the old values are shown struck through, and on «Saxla» exactly one request `PUT /v1/me/special-days/2026-12-24` is sent with these values.
 - [ ] Given a working weekday without exceptions, when «İş günü» is switched off and «Saxla» tapped, then exactly one request `POST /v1/me/days-off` with `{"startDate":"2026-12-24","endDate":"2026-12-24","label":null}` is sent.
 - [ ] Given a special day, when the master edits the hours back to the weekly template and taps «Saxla», then `DELETE /v1/me/special-days/{date}` is sent instead of `PUT`.
+- [ ] Given that `DELETE` answers `404 NOT_FOUND` (the exception is already gone, or the date never had one and the weekday was changed on another phone), then the toast is `saved`, the sheet closes and the lists are read again; given `404` on the `PUT` of «Saxla», then the toast is `error_generic`, the sheet closes and the lists are read again.
 - [ ] Given a single-date day off, when «Adi qrafikə qaytar» is tapped, then the dialog `days_off_delete_confirm` with `days_off_delete_body` («24 dekabr») opens and no request is sent; when the red «Sil» is tapped, then exactly one `DELETE /v1/me/days-off/{id}` is sent, no conflicts request follows and the toast `saved` is shown.
 - [ ] Given a special day on 2026-12-24, when «Adi qrafikə qaytar» is tapped, then the dialog `special_back_confirm` with `special_back_body` («24 dekabr») opens and no request is sent; when the red «Qaytar» is tapped, then exactly one `DELETE /v1/me/special-days/2026-12-24` is sent and the conflicts of that date are requested (rule 29).
 - [ ] Given either dialog, when «Geri» is tapped, then nothing is sent and the editor keeps the entered values; when the red button is tapped twice in one frame, then one `DELETE` is sent; when the request fails, then the error is shown inside the dialog and the red button tries again.
