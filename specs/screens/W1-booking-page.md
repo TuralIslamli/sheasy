@@ -197,7 +197,7 @@ All texts of the page. `sector` names: the same as in the app (`specs/screens/M1
 | `time.today_short` | Bu gün | Сегодня | Today |
 | `time.no_slots_day` | Bu tarix üçün boş vaxt yoxdur | На эту дату свободного времени нет | No free time on this date |
 | `time.no_slots_horizon` | Yaxın 30 gündə boş vaxt yoxdur | В ближайшие 30 дней свободного времени нет | No free time in the next 30 days |
-| `time.next_free_day` | Ən yaxın boş gün: {date} | Ближайший свободный день: {date} | Nearest free day: {date} |
+| `time.next_free_day` (`<day>` = the date on its own line) | Ən yaxın boş gün: <day>{date}</day> | Ближайший свободный день: <day>{date}</day> | Nearest free day: <day>{date}</day> |
 | `time.choose_other_service` | Başqa xidmət seçin | Выберите другую услугу | Choose another service |
 | `time.slot_taken` | Bu vaxt artıq tutulub. Başqa vaxt seçin | Это время уже занято. Выберите другое | This time is already taken. Choose another |
 | `time.tomorrow` | Sabah | Завтра | Tomorrow |
