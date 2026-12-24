@@ -8,6 +8,7 @@ import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.da
 import 'package:sheasy/features/schedule/domain/days_off_models.dart';
 import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
 import 'package:sheasy/features/schedule/domain/working_hours_models.dart';
+import 'package:sheasy/features/schedule/domain/working_hours_providers.dart';
 import 'package:sheasy/features/schedule/presentation/day_editor_sheet.dart';
 import 'package:sheasy/features/schedule/presentation/days_off_text.dart';
 import 'package:sheasy/features/schedule/presentation/schedule_conflicts_sheet.dart';
@@ -56,6 +57,11 @@ Future<bool> showSpecialDayEditor(
     BuildContext context, WidgetRef ref, DateTime date) async {
   final schedule = ref.read(dateScheduleProvider(date));
   if (schedule == null) return false;
+  // [save] compares with the usual hours: they may have changed on another
+  // phone (TECH-133).
+  if (!ref.read(workingHoursProvider).isLoading) {
+    ref.invalidate(workingHoursProvider);
+  }
   final l = AppLocalizations.of(context);
   final repo = ref.read(daysOffRepositoryProvider);
   final dayOff = schedule.dayOff;
@@ -65,7 +71,13 @@ Future<bool> showSpecialDayEditor(
   var saved = false;
 
   Future<void> save(DayState day) async {
-    final toUsual = sameDay(day, schedule.usual);
+    try {
+      await ref.read(workingHoursProvider.future);
+    } catch (_) {} // the last known week
+    if (!context.mounted) return;
+    final week = ref.read(workingHoursProvider.notifier).known;
+    final toUsual =
+        sameDay(day, week == null ? schedule.usual : week[date.weekday - 1]);
     try {
       if (!toUsual) {
         await (day.isWorking ? repo.putSpecialDay(date, day) : repo.closeDay(date));
