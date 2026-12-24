@@ -17,7 +17,10 @@ import '../auth/auth_harness.dart';
 
 /// A master right after sign-up: no name, no phone, onboarding not done.
 final blankMe = testMe.copyWith(
-    profile: testMe.profile.copyWith(displayName: null, contactPhone: null));
+    profile: testMe.profile
+        .copyWith(displayName: null, contactPhone: null, sectors: const []),
+    bookingReadiness: const BookingReadiness(
+        ready: false, missing: ['working_hours']));
 
 FakeBackend api() => FakeBackend((o) async => switch ('${o.method} ${o.path}') {
       'PATCH /v1/me/profile' => (200, blankMe.toJson()),

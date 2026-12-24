@@ -599,6 +599,26 @@ void main() {
       });
     }
 
+    for (final status in ['completed', 'no_show']) {
+      _test('TECH-138: saved, the answer lost, after $status: no error',
+          (t) async {
+        final s = UnclosedServer(many(2));
+        await _open(t, s);
+        if (status == 'completed') {
+          await _tap(t, _close('m0'));
+        } else {
+          await _tap(t, _in('m0', find.byIcon(LucideIcons.ellipsisVertical)));
+          await _tap(t, find.text('Gəlmədi'));
+        }
+        s.write = Write.lost;
+        await _tap(t, find.text('Geri al'));
+        expect(s.items.first['status'], 'scheduled');
+        expect(_rows(t), ['m0', 'm1']);
+        expect(_said('İnternet bağlantısı yoxdur'), findsNothing);
+        expect(_sum(t), '0\u00a0₼');
+      });
+    }
+
     for (final answered in [true, false]) {
       _test('signed out: no message, no request, answered before: $answered',
           (t) async {

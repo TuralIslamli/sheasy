@@ -121,6 +121,9 @@ class _AppointmentDetailSheetState extends ConsumerState<AppointmentDetailSheet>
   /// under it.
   String? _error;
 
+  /// The scrolling part goes on below its edge.
+  bool _below = false;
+
   Appointment? _current(List<Appointment>? list) {
     if (list == null) return widget.appointment;
     for (final a in list) {
@@ -229,7 +232,7 @@ class _AppointmentDetailSheetState extends ConsumerState<AppointmentDetailSheet>
     return SafeArea(
       top: false,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 0),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
         // Outside the scroll view: a drag here closes the card at any length.
         Container(
@@ -244,7 +247,9 @@ class _AppointmentDetailSheetState extends ConsumerState<AppointmentDetailSheet>
         _Head(appointment: a),
         const SizedBox(height: 12),
         Flexible(
-        child: SingleChildScrollView(
+        child: _EdgeFades(
+          onBelow: (below) => setState(() => _below = below),
+          child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -291,7 +296,7 @@ class _AppointmentDetailSheetState extends ConsumerState<AppointmentDetailSheet>
                     label: l10n.appt_row_price,
                     value: formatMoney(a.priceAmount)),
               if (a.notes != null && a.notes!.isNotEmpty)
-                _Row(label: l10n.appt_row_note, value: a.notes!),
+                _NoteRow(label: l10n.appt_row_note, text: a.notes!),
               // Without a client there is nobody to tell.
               if (_showCancelHint && a.isOnline && a.clientName != null) ...[
                 const SizedBox(height: 16),
@@ -318,10 +323,90 @@ class _AppointmentDetailSheetState extends ConsumerState<AppointmentDetailSheet>
               ),
             ],
           ),
-        ),
+        )),
         ),
         // Outside the scroll view: visible at any scroll position.
         if (_error != null) FieldError(_error!),
+        // The bottom margin. The chevron is for the eye only: the fade alone
+        // does not show when it falls on a gap between rows.
+        SizedBox(
+          height: AppSpace.s5,
+          child: _below
+              ? IgnorePointer(
+                  child: Icon(LucideIcons.chevronDown,
+                      size: AppSize.iconMd, color: context.textSecondary),
+                )
+              : null,
+        ),
+        ]),
+      ),
+    );
+  }
+}
+
+/// Fades [child] out at an edge beyond which it scrolls on (TECH-134).
+class _EdgeFades extends StatefulWidget {
+  final Widget child;
+
+  /// There is more below, or not any more.
+  final ValueChanged<bool> onBelow;
+  const _EdgeFades({required this.child, required this.onBelow});
+
+  @override
+  State<_EdgeFades> createState() => _EdgeFadesState();
+}
+
+class _EdgeFadesState extends State<_EdgeFades> {
+  bool _above = false;
+  bool _below = false;
+
+  bool _update(ScrollMetrics m) {
+    // Less than a pixel is rounding, not content.
+    final above = m.extentBefore >= 1, below = m.extentAfter >= 1;
+    if (below != _below) widget.onBelow(below);
+    if (above != _above || below != _below) {
+      setState(() {
+        _above = above;
+        _below = below;
+      });
+    }
+    return false;
+  }
+
+  Widget _fade({required bool top}) {
+    final color = context.tokens.bgSurface;
+    return Positioned(
+      key: ValueKey(top ? 'fade_top' : 'fade_bottom'),
+      left: 0,
+      right: 0,
+      top: top ? 0 : null,
+      bottom: top ? null : 0,
+      height: AppSpace.s6,
+      child: IgnorePointer(
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: top ? Alignment.bottomCenter : Alignment.topCenter,
+              end: top ? Alignment.topCenter : Alignment.bottomCenter,
+              colors: [color.withAlpha(0), color],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // The first one comes with the first layout and when the content changes.
+    return NotificationListener<ScrollMetricsNotification>(
+      onNotification: (n) => _update(n.metrics),
+      child: NotificationListener<ScrollUpdateNotification>(
+        onNotification: (n) => _update(n.metrics),
+        child: Stack(children: [
+          widget.child,
+          if (_above) _fade(top: true),
+          if (_below) _fade(top: false),
         ]),
       ),
     );
@@ -448,6 +533,38 @@ class _Row extends StatelessWidget {
             const SizedBox(width: AppSpace.s2),
             trailing!,
           ],
+        ],
+      ),
+    );
+  }
+}
+
+/// «Şərh»: a note may be long, so the text is under the label.
+class _NoteRow extends StatelessWidget {
+  final String label;
+  final String text;
+  const _NoteRow({required this.label, required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: AppSpace.s3),
+      decoration: BoxDecoration(
+        border: Border(bottom: BorderSide(color: context.surfaceBorder)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: AppTextStyles.bodyMd().copyWith(color: context.textSecondary),
+          ),
+          const SizedBox(height: AppSpace.s1),
+          Text(
+            text,
+            style: AppTextStyles.bodyMd().copyWith(color: context.textPrimary),
+          ),
         ],
       ),
     );

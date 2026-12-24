@@ -1,11 +1,16 @@
+import 'dart:math';
+
 import 'package:flutter/material.dart';
+import 'package:sheasy/core/theme/tokens.dart';
 
-/// The part of the screen that stays visible above every bottom sheet
-/// (`M-appointment-detail.md`): a tap there closes it.
-const sheetTopGap = 56.0;
-
-/// Size limit of every sheet with `isScrollControlled`. Goes with
-/// `useSafeArea`: a notch may be higher than the gap (TECH-134).
-BoxConstraints sheetConstraints(BuildContext context) => BoxConstraints(
-    maxWidth: 640, // the Material default, which `constraints` replaces
-    maxHeight: MediaQuery.sizeOf(context).height - sheetTopGap);
+/// Size limit of every sheet with `isScrollControlled`; goes with
+/// `useSafeArea`. The scrim left above it can always be tapped to close it: 56,
+/// or a touch target (44) under the status bar (TECH-134).
+BoxConstraints sheetConstraints(BuildContext context) {
+  // Of the screen itself: a SafeArea or a sheet around [context] zeroes it.
+  final screen = MediaQueryData.fromView(View.of(context));
+  return BoxConstraints(
+      maxWidth: 640, // the Material default, which `constraints` replaces
+      maxHeight: screen.size.height -
+          max(56, screen.viewPadding.top + AppSize.touchTargetMin));
+}

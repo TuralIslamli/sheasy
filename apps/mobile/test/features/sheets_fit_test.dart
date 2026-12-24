@@ -1,5 +1,5 @@
-// TECH-134 rule 3: every bottom sheet stays under the status bar, 56 from the
-// top, and nothing in it overflows, also with the keyboard.
+// TECH-134 rule 3: every bottom sheet stays 56 from the top and 44 under
+// the status bar, and nothing in it overflows, also with the keyboard.
 import 'dart:io';
 import 'dart:math';
 
@@ -9,6 +9,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_models.dart' as api;
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/time/baku_time.dart';
+import 'package:sheasy/core/widgets/sheet_constraints.dart';
 import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
@@ -119,6 +120,35 @@ void main() {
     }
   });
 
+  testWidgets('rule 2: a tall sheet opened inside a SafeArea, and one opened '
+      'over a sheet, leave 103 with the inset 59', (t) async {
+    t.view
+      ..physicalSize = const Size(393, 852)
+      ..devicePixelRatio = 1
+      ..padding = const FakeViewPadding(top: 59)
+      ..viewPadding = const FakeViewPadding(top: 59);
+    addTearDown(t.view.reset);
+    Widget opener(String text) => Builder(
+        builder: (c) => TextButton(
+            onPressed: () => showModalBottomSheet<void>(
+                context: c,
+                isScrollControlled: true,
+                useSafeArea: true,
+                constraints: sheetConstraints(c),
+                builder: (_) => ListView(children: [opener('second')])),
+            child: Text(text)));
+    await t.pumpWidget(MaterialApp(
+        home: Scaffold(body: SafeArea(child: opener('first')))));
+    for (final text in ['first', 'second']) {
+      await t.tap(find.text(text));
+      await t.pumpAndSettle();
+      expect(t.getRect(find.byType(BottomSheet).last).top, 103, reason: text);
+    }
+    await t.tapAt(const Offset(200, 80));
+    await t.pumpAndSettle();
+    expect(find.byType(BottomSheet), findsOneWidget);
+  });
+
   for (final MapEntry(key: name, value: (screen, taps)) in _sheets.entries) {
     for (final (size, top) in [
       (const Size(320, 568), 20.0),
@@ -167,7 +197,7 @@ void main() {
             }
             expect(t.takeException(), isNull);
             final sheet = t.getRect(find.byType(BottomSheet).last);
-            expect(sheet.top, greaterThanOrEqualTo(max(56, top)));
+            expect(sheet.top, greaterThanOrEqualTo(max(56, top + 44)));
             expect(sheet.bottom, size.height);
             await drain(t);
           });

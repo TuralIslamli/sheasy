@@ -129,6 +129,8 @@ Future<void> _homeMore(WidgetTester t) async {
 }
 
 Future<void> _tapText(WidgetTester t, String text) async {
+  await t.ensureVisible(find.text(text).last); // a tall sheet scrolls inside
+  await settle(t, 2);
   await t.tap(find.text(text).last);
   await settle(t, 6);
 }

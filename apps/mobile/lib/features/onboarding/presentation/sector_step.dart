@@ -34,16 +34,19 @@ String sectorLabel(AppLocalizations l, String code) => switch (code) {
 
 /// A-onboarding §3, step 1/3.
 class SectorStep extends ConsumerStatefulWidget {
-  const SectorStep({super.key, required this.onDone});
+  const SectorStep({super.key, required this.onDone, this.saved = const []});
 
   final VoidCallback onDone;
+
+  /// Codes the profile already has.
+  final List<String> saved;
 
   @override
   ConsumerState<SectorStep> createState() => _SectorStepState();
 }
 
 class _SectorStepState extends ConsumerState<SectorStep> {
-  final _selected = <String>{};
+  late final _selected = <String>{...sectorCodes.where(widget.saved.contains)};
   bool _saving = false;
 
   /// Codes in the fixed display order (not tap order).
