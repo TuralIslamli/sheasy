@@ -67,7 +67,7 @@ Not drawn. Source of visual truth: HTML prototype by Aleksandra in `docs/design/
 | `conf_phone` | Nömrəniz | Ваш номер | Your number |
 | `call_to_change` | Ləğv etmək və ya vaxtı dəyişmək üçün ustaya zəng edin | Чтобы отменить или перенести, позвоните мастеру | To cancel or reschedule, call the master |
 | `no_slots_day` | Bu tarix üçün boş vaxt yoxdur | На эту дату свободного времени нет | No free time on this date |
-| `next_free_day` | Ən yaxın boş gün: {date} | Ближайший свободный день: {date} | Nearest free day: {date} |
+| `next_free_day` (`<day>` = the date on its own line) | Ən yaxın boş gün: <day>{date}</day> | Ближайший свободный день: <day>{date}</day> | Nearest free day: <day>{date}</day> |
 | `no_slots_horizon` | Yaxın 30 gündə boş vaxt yoxdur | В ближайшие 30 дней свободного времени нет | No free time in the next 30 days |
 | `slot_taken` | Bu vaxt artıq tutulub. Başqa vaxt seçin | Это время уже занято. Выберите другое | This time is already taken. Choose another |
 | `unavailable` | Usta hazırda online qeyd qəbul etmir | Мастер сейчас не принимает онлайн-записи | The master is not accepting online bookings right now |
