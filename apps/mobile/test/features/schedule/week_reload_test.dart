@@ -6,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/core/widgets/state_message.dart';
+import 'package:sheasy/features/calendar/presentation/calendar_screen.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/day_cell.dart';
 import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
 import 'package:sheasy/features/schedule/presentation/common_break_sheet.dart';
 import 'package:sheasy/features/schedule/presentation/day_editor_sheet.dart';
@@ -13,9 +15,11 @@ import 'package:sheasy/features/schedule/presentation/schedule_screen.dart';
 
 import '../auth/auth_harness.dart';
 import 'schedule_harness.dart';
+import 'special_day_harness.dart';
 
 const _hours = '/v1/me/working-hours';
 const _stale = 'Məlumatlar köhnə ola bilər';
+const _retry = 'Yenidən cəhd et';
 
 /// The other phone moved Tuesday to 12:00–16:00.
 List<Object> _tuesday() =>
@@ -309,6 +313,132 @@ void main() {
         ]);
         expect(_sent(api, 2), '09:00-19:00');
       }
+      await drain(t);
+    });
+  }
+
+  testWidgets('rule 3: the retry of the notice is off while it runs',
+      (t) async {
+    final api = ScheduleApi()..weekDays = weekW();
+    await _pump(t, api);
+    await tapText(t, 'open');
+    api.weekStatus = 500;
+    await _resume(t);
+    api
+      ..weekStatus = 200
+      ..weekGate = Completer();
+    final before = api.requests('GET', _hours).length;
+    bool enabled() =>
+        t.widget<TextButton>(find.widgetWithText(TextButton, _retry)).onPressed !=
+        null;
+    expect(enabled(), isTrue);
+    await tapText(t, _retry);
+    expect(enabled(), isFalse);
+    await tapText(t, _retry);
+    expect(api.requests('GET', _hours), hasLength(before + 1));
+    api.weekGate!.complete();
+    await settle(t);
+    expect(find.byType(StaleNotice), findsNothing);
+    await drain(t);
+  });
+
+  testWidgets('rule 4: the week and the check failed: one notice, its retry '
+      'repeats both', (t) async {
+    final api = ScheduleApi()
+      ..weekDays = weekW()
+      ..conflictsStatus = 500;
+    await _pump(t, api);
+    await tapText(t, 'open');
+    expect(find.byType(StaleNotice), findsOneWidget);
+    expect(find.text(_stale), findsNothing); // the notice of the check
+    api.weekStatus = 500;
+    await _resume(t);
+    expect(find.byType(StaleNotice), findsOneWidget);
+    expect(find.text(_stale), findsOneWidget);
+    api
+      ..weekStatus = 200
+      ..conflictsStatus = 200;
+    await tapText(t, _retry);
+    expect(find.byType(StaleNotice), findsNothing);
+    await drain(t);
+  });
+
+  testWidgets('rule 8: the read failed: a save changes the last known week',
+      (t) async {
+    final api = ScheduleApi()..weekDays = _tuesday();
+    await _pump(t, api);
+    await tapText(t, 'open');
+    api.weekStatus = 500;
+    await _resume(t);
+    await tapText(t, 'Bazar ertəsi');
+    await t.tap(find.byType(Switch));
+    await settle(t, 3);
+    await tapText(t, 'Saxla');
+    expect(api.requests('PUT', _hours), hasLength(1));
+    expect([_sent(api, 1), _sent(api, 2)], ['off', '12:00-16:00']);
+    await drain(t);
+  });
+
+  testWidgets('rule 13: a sheet under another window does not change',
+      (t) async {
+    final api = ScheduleApi()
+      ..weekDays = weekW(override: {
+        for (var wd = 1; wd <= 6; wd++) wd: whDay(wd, breaks: [('13:00', '14:00')]),
+      });
+    await _pump(t, api);
+    await tapText(t, 'open');
+    await tapText(t, 'Ümumi fasilə');
+    await tapText(t, 'Fasiləni sil');
+    expect(find.text('Geri'), findsOneWidget);
+    api.weekDays = weekW(override: {
+      for (var wd = 1; wd <= 6; wd++) wd: whDay(wd, breaks: [('15:00', '15:30')]),
+    });
+    await _resume(t);
+    await tapText(t, 'Geri');
+    expect(_inSheet(CommonBreakSheet, '13:00'), findsWidgets);
+    expect(_inSheet(CommonBreakSheet, '15:30'), findsNothing);
+    await drain(t);
+  });
+
+  for (final (name, writes) in [
+    ('changed on the other phone', 'PUT'),
+    // 10:00–19:00 are the usual hours as far as this phone knows.
+    ('the week cannot be read', 'DELETE'),
+  ]) {
+    testWidgets('hours of a date from «Təqvim», $name: $writes', (t) async {
+      final api =
+          ScheduleApi(specialDays: [specialDay('2026-12-24', breaks: [])])
+            ..weekDays = weekW();
+      await pumpAuth(t, api.fake,
+          size: const Size(390, 1600),
+          overrides: [
+            bakuTodayProvider.overrideWithValue(testToday),
+            secureCacheProvider.overrideWithValue(NoCache()),
+          ],
+          home: Scaffold(body: CalendarScreen(clock: testToday)));
+      await tapText(t, 'Ayı göstər');
+      await t.tap(find
+          .byWidgetPredicate((w) => w is DayCell && w.dayNumber == 24)
+          .hitTestable()
+          .first);
+      await settle(t);
+      if (writes == 'PUT') {
+        api
+          ..weekDays =
+              weekW(override: {4: whDay(4, start: '12:00', end: '16:00')})
+          ..weekGate = Completer();
+      } else {
+        api.weekStatus = 500;
+      }
+      await tapText(t, 'Dəyiş');
+      await moveHour(t, 'Bitmə', 2);
+      await tapText(t, 'Saxla');
+      if (writes == 'PUT') {
+        expect(api.writes, isEmpty); // waits for the week
+        api.weekGate!.complete();
+        await settle(t);
+      }
+      expect(api.writes, ['$writes /v1/me/special-days/2026-12-24']);
       await drain(t);
     });
   }

@@ -10,6 +10,7 @@ import 'package:sheasy/features/onboarding/domain/onboarding_providers.dart';
 import 'package:sheasy/features/onboarding/presentation/widgets/onboarding_shell.dart';
 import 'package:sheasy/features/onboarding/presentation/widgets/retry_snack.dart';
 import 'package:sheasy/features/schedule/domain/working_hours_models.dart';
+import 'package:sheasy/features/schedule/domain/working_hours_providers.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 /// The saved [week] as the one pair of the step: the defaults when no day works,
@@ -77,6 +78,7 @@ class _HoursStepState extends ConsumerState<HoursStep> {
           .read(onboardingRepositoryProvider)
           .replaceWorkingHours(hours.toWorkingDays());
       if (!mounted) return;
+      ref.invalidate(workingHoursProvider); // «Təqvim» may hold the old week
       setState(() => _saving = false);
       widget.onDone();
     } on ApiError catch (e) {
