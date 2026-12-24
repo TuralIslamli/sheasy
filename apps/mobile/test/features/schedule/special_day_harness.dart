@@ -2,6 +2,7 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
 import 'package:sheasy/features/schedule/presentation/special_day_editor.dart';
@@ -24,6 +25,8 @@ Future<void> openDate(
   Size size = const Size(390, 1200),
   double textScale = 1,
   Locale locale = const Locale('az'),
+  MeResponse? me,
+  List<Override> overrides = const [],
 }) async {
   await pumpAuth(
     tester,
@@ -31,6 +34,7 @@ Future<void> openDate(
     dark: dark,
     size: size,
     locale: locale,
+    me: me,
     home: Builder(
       builder: (context) => MediaQuery(
         data: MediaQuery.of(context)
@@ -54,6 +58,7 @@ Future<void> openDate(
     overrides: [
       bakuTodayProvider.overrideWithValue(testToday),
       secureCacheProvider.overrideWithValue(NoCache()),
+      ...overrides,
     ],
   );
   await tapText(tester, 'open');

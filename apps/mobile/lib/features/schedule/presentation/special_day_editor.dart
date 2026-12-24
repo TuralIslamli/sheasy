@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sheasy/core/api/api_error.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/widgets/delete_dialog.dart';
 import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.dart';
@@ -33,8 +34,10 @@ Future<bool> deleteDateException(
             ? repo.deleteSpecialDay(date)
             : repo.delete(dayOff.id));
       } catch (e) {
-        // M-19: an unreadable answer may mean it is deleted.
-        if (e is ApiError && e.isUnreadable && context.mounted) {
+        // M-19: an unreadable or lost answer may mean it is deleted.
+        if (e is ApiError &&
+            (e.isUnreadable || e.isOffline) &&
+            context.mounted) {
           reloadDateExceptions(ref);
         }
         rethrow;
@@ -85,8 +88,10 @@ Future<bool> showSpecialDayEditor(
         after = (toast: past ? l.err_day_off_past : l.error_generic, check: false);
       } else {
         final overlap = error.code == 'DAY_OFF_OVERLAP';
-        // It may be saved with an unreadable answer.
-        if (error.isUnreadable || overlap) reloadDateExceptions(ref);
+        // It may be saved with an unreadable or lost answer.
+        if (error.isUnreadable || error.isOffline || overlap) {
+          reloadDateExceptions(ref);
+        }
         if (overlap && day.isWorking) {
           final daysOff = await ref
               .read(daysOffProvider.future)
@@ -121,6 +126,9 @@ Future<bool> showSpecialDayEditor(
     return saved;
   }
   if (!context.mounted) return false;
-  showMessage(ScaffoldMessenger.of(context), done.toast);
+  // One date does not open a closed booking page (TECH-138).
+  final closed = done.toast == l.special_saved &&
+      ref.read(currentMeProvider)?.bookingReadiness.ready != true;
+  showMessage(ScaffoldMessenger.of(context), closed ? l.saved : done.toast);
   return saved;
 }
