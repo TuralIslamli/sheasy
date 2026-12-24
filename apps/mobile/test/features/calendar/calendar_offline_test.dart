@@ -51,7 +51,7 @@ void main() {
   // Thursday 23 Apr 2026, 13:00 Baku.
   final clock = DateTime.utc(2026, 4, 23, 9);
   const stale = 'Məlumatlar köhnə ola bilər';
-  const failed = 'Yüklənmədi';
+  const failed = 'İnternet bağlantısı yoxdur';
   const retry = 'Yenidən cəhd et';
 
   Map<String, Object?> aysel() => appt(

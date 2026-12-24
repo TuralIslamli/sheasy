@@ -199,8 +199,10 @@ void main() {
 
     for (final locale in AppLocalizations.supportedLocales) {
       for (final width in [320.0, 393.0]) {
-        for (final ready in [true, false]) {
-          testWidgets('TECH-77 item 11: banner buttons, $locale, $width, ready: $ready',
+        // The last one is TECH-135 5.7: booking is on, clients cannot book.
+        for (final (ready, blocked) in [(true, false), (false, false), (false, true)]) {
+          testWidgets(
+              'TECH-77 item 11: banner buttons, $locale, $width, ready: $ready, blocked: $blocked',
               (tester) async {
             await pumpScreen(tester,
                 api: AppointmentsApi([]),
@@ -211,14 +213,19 @@ void main() {
                   padding: const EdgeInsets.symmetric(horizontal: 20),
                   child: Align(
                     alignment: Alignment.topLeft,
-                    child: ShareBookingBanner(ready: ready, onLater: () {}, onShare: () {}),
+                    child: ShareBookingBanner(
+                        ready: ready, blocked: blocked, onLater: () {}, onShare: () {}),
                   ),
                 ));
             await loadInter(tester);
             final l = lookupAppLocalizations(locale);
             Finder button(String text) =>
                 find.ancestor(of: find.text(text), matching: find.byType(GestureDetector)).first;
-            final cta = button(ready ? l.home_share_cta : l.home_activate_cta);
+            final cta = button(blocked
+                ? l.home_blocked_cta
+                : ready
+                    ? l.home_share_cta
+                    : l.home_activate_cta);
             final later = button(l.later);
             expect(tester.getSize(cta).height, 44);
             expect(tester.getSize(later).height, 44);
@@ -329,7 +336,8 @@ void main() {
       expect(find.byType(ShareBookingBanner), findsNothing);
     });
 
-    testWidgets('share banner stays when /v1/me fails (offline)',
+    // TECH-135 item 4: without the profile nobody is asked to share a link.
+    testWidgets('no share banner when /v1/me fails (offline)',
         (tester) async {
       await pumpScreen(
         tester,
@@ -339,7 +347,7 @@ void main() {
           meProvider.overrideWith((ref) async => throw Exception('offline')),
         ],
       );
-      expect(find.byType(ShareBookingBanner), findsOneWidget);
+      expect(find.byType(ShareBookingBanner), findsNothing);
     });
   });
 

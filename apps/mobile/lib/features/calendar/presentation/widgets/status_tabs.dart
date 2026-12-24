@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
+import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
-enum CalendarFilter { all, completed, scheduled }
+export 'package:sheasy/features/calendar/domain/appointments_providers.dart'
+    show CalendarFilter;
 
 /// Segmented status filter: Hamısı | Tamamlandı | Gözlənilir.
 class StatusTabs extends StatelessWidget {

@@ -18,6 +18,12 @@ final appointmentsRepositoryProvider = Provider<AppointmentsRepository>(
 /// Set from elsewhere to show that day after a save (UI-26 rule 5).
 final calendarFocusDayProvider = StateProvider<DateTime?>((ref) => null);
 
+/// «Təqvim» status filter; a saved form puts it back to [all] (TECH-135).
+enum CalendarFilter { all, completed, scheduled }
+
+final calendarFilterProvider =
+    StateProvider<CalendarFilter>((ref) => CalendarFilter.all);
+
 /// Bumped once a minute by `MainShell`; Home and the Calendar then reload what
 /// they show with [AppointmentsNotifier.refreshQuietly] (TECH-88).
 final appointmentsTickProvider = StateProvider<int>((ref) => 0);

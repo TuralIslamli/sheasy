@@ -186,12 +186,13 @@ class _AppointmentDetailSheetState extends ConsumerState<AppointmentDetailSheet>
   Future<void> _confirmCancel(Appointment a) async {
     if (_busy) return; // another action tapped in the same frame
     final l10n = AppLocalizations.of(context);
+    final past = !a.endsAt.isAfter(widget.clock ?? clock.now());
     final confirmed = await showDialog<bool>(
       context: context,
       barrierLabel: AppLocalizations.of(context).close,
       builder: (_) => ConfirmDialog(
         title: l10n.appt_cancel_confirm,
-        body: l10n.appt_cancel_body,
+        body: past ? l10n.appt_cancel_body_past : l10n.appt_cancel_body,
         confirm: l10n.appt_cancel,
       ),
     );

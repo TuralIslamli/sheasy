@@ -309,7 +309,8 @@ void main() {
     nothingOfA(); // B's first frame
     await settle(tester, 6);
     nothingOfA(); // B's load failed
-    expect(find.byType(ShareBookingBanner), findsOneWidget); // not A's count
+    // No profile of B yet: no card at all (TECH-135 item 4).
+    expect(find.byType(ShareBookingBanner), findsNothing);
 
     offline = false;
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);

@@ -189,6 +189,8 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
   }
 
   void _pickService(Service s) {
+    // Already chosen: the typed price and duration stay (TECH-135 item 7).
+    if (!_custom && _serviceId == s.id) return;
     // The typed-name field goes away: its focus must not jump to the price.
     if (_custom) FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
@@ -370,6 +372,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
       // FB-05: the server saves a custom service to the services list.
       if (a == null && _custom) ref.invalidate(servicesProvider);
       ref.read(calendarFocusDayProvider.notifier).state = saved.day;
+      ref.read(calendarFilterProvider.notifier).state = CalendarFilter.all;
       ref.read(mainTabIndexProvider.notifier).state = 1;
       if (!mounted) return;
       // The number was somebody else's after all: the server kept that client.

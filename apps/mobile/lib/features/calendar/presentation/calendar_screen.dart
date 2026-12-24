@@ -61,7 +61,6 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
   /// The day below the grid is always in the month on screen (D-207).
   DateTime get _visibleMonth => DateTime(_selectedDay.year, _selectedDay.month);
   bool _isMonthView = false;
-  CalendarFilter _filter = CalendarFilter.all;
 
   /// Ranges whose «retry» is running.
   final _retrying = <DateRange>{};
@@ -139,7 +138,7 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
       _isMonthView ? monthRange(_visibleMonth) : weekRange(_selectedDay);
 
   bool _matchesFilter(Appointment a) {
-    switch (_filter) {
+    switch (ref.read(calendarFilterProvider)) {
       case CalendarFilter.all:
         return true;
       case CalendarFilter.completed:
@@ -233,13 +232,14 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
           today: _today,
           visibleMonth: _visibleMonth,
           isMonthView: _isMonthView,
-          filter: _filter,
+          filter: ref.watch(calendarFilterProvider),
           matchesFilter: _matchesFilter,
           onSelectDay: _selectDay,
           onToggleView: _toggleView,
           onPrevMonth: () => _shiftMonth(-1),
           onNextMonth: () => _shiftMonth(1),
-          onFilterChanged: (f) => setState(() => _filter = f),
+          onFilterChanged: (f) =>
+              ref.read(calendarFilterProvider.notifier).state = f,
           isDayOff: isDayOff,
           isSpecial: special.contains,
           // FB-10 rule 35: the API does not tell past special days.
@@ -437,9 +437,11 @@ class _CalendarError extends StatelessWidget {
         Icon(LucideIcons.cloudOff, size: 40, color: context.textSecondary),
         const SizedBox(height: 16),
         Text(
-          e is ApiError && _tooLarge(e)
-              ? apiErrorText(l10n, e.messageKey)
-              : l10n.cal_error_title,
+          e is ApiError && e.isOffline
+              ? l10n.err_network
+              : e is ApiError && _tooLarge(e)
+                  ? apiErrorText(l10n, e.messageKey)
+                  : l10n.cal_error_title,
           textAlign: TextAlign.center,
           style: AppTextStyles.emptyTitle().copyWith(color: context.textPrimary),
         ),

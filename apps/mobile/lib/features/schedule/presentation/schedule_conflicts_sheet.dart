@@ -72,6 +72,13 @@ class _ScheduleConflictsSheetState
   /// the sheet.
   String? _openError;
 
+  /// While a row loads or its card is open, taps on all rows do nothing
+  /// (TECH-135 item 2).
+  bool _opening = false;
+
+  /// The appointment whose day is loading: its row shows the indicator.
+  String? _openingId;
+
   /// The tapped appointment is not there any more.
   bool _missing = false;
 
@@ -111,10 +118,13 @@ class _ScheduleConflictsSheetState
   /// The detail sheet reads its appointment from a calendar range provider,
   /// so the appointment's own day is loaded first (same as UI-27 history).
   Future<void> _open(ScheduleConflict c) async {
+    if (_opening || _loading) return;
+    _opening = true;
     final l = AppLocalizations.of(context);
     setState(() {
       _openError = null;
       _missing = false;
+      _openingId = c.appointmentId;
     });
     final range = DateRange(c.localDate, c.localDate);
     // The range is autoDispose: hold it from the load until the sheet closes.
@@ -124,12 +134,17 @@ class _ScheduleConflictsSheetState
       final a = day.where((x) => x.id == c.appointmentId).firstOrNull;
       if (a == null) {
         if (!mounted) return;
-        setState(() => _openError = l.error_generic);
+        setState(() {
+          _openError = l.error_generic;
+          _openingId = null;
+        });
         _missing = true;
         await _reload();
         return;
       }
-      if (!mounted) return;
+      // Not over another window, and not after this sheet was closed.
+      if (!mounted || ModalRoute.isCurrentOf(context) == false) return;
+      setState(() => _openingId = null);
       await showAppointmentDetail(context, appointment: a, range: range);
     } catch (e) {
       if (mounted) {
@@ -139,7 +154,10 @@ class _ScheduleConflictsSheetState
       return;
     } finally {
       hold.close();
+      _opening = false;
+      if (mounted) setState(() => _openingId = null);
     }
+    // `_loading` of the reload locks the rows from here on.
     if (mounted) await _reload();
   }
 
@@ -189,6 +207,7 @@ class _ScheduleConflictsSheetState
                 ConflictListItem(
                   conflict: _data.items[i],
                   last: i == _data.items.length - 1 && _data.hidden == 0,
+                  loading: _openingId == _data.items[i].appointmentId,
                   onOpen: () => _open(_data.items[i]),
                   onCall: _data.items[i].clientPhone == null
                       ? null

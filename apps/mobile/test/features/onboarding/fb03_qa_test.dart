@@ -198,7 +198,7 @@ void main() {
 
   for (final (locale, none, multi, cta, count, empty, url) in [
     ('ru', 'Выберите хотя бы одну', 'Можно несколько', 'Продолжить · выбрано 1',
-        'Выбрано: 1', 'Выберите специализацию — она появится здесь', 'sheasy.az/ваше-имя'),
+        'Выбрано: 1', 'Выберите специализацию — она появится здесь', 'sheasy.az/vashe-imya'),
     ('en', 'Pick at least one', 'Multiple choice', 'Continue · 1 selected', '1 selected',
         'Pick a specialization — it will show here', 'sheasy.az/your-name'),
   ]) {

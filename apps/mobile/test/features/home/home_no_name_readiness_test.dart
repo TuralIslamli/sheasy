@@ -70,11 +70,12 @@ void main() {
   }
 
   for (final (lang, title, cta) in [
-    ('az', 'Online qeydi aktivləşdirin', 'Aktiv et'),
-    ('ru', 'Активируйте онлайн-запись', 'Включить'),
-    ('en', 'Activate online booking', 'Turn on'),
+    ('az', 'Müştərilər online yazıla bilmir', 'Səbəbinə bax'),
+    ('ru', 'Клиенты не могут записаться онлайн', 'Узнать причину'),
+    ('en', "Clients can't book online", 'See why'),
   ]) {
-    testWidgets('page not ready ($lang): the card asks to activate', (t) async {
+    // TECH-135 item 5: booking is on, so there is nothing to «activate».
+    testWidgets('page not ready ($lang): the card says why', (t) async {
       await _home(t, () => _notReady, lang: lang);
       final card = find.byType(ShareBookingBanner);
       expect(find.descendant(of: card, matching: find.text(title)),
@@ -144,7 +145,7 @@ void main() {
   testWidgets('back from «Online qeyd», the card re-reads /v1/me', (t) async {
     var me = _notReady;
     await _home(t, () => me);
-    await t.tap(find.text('Aktiv et'));
+    await t.tap(find.text('Səbəbinə bax'));
     await settle(t, 8);
     me = onboardedMe;
     Navigator.of(t.element(find.byType(OnlineBookingScreen))).pop();
