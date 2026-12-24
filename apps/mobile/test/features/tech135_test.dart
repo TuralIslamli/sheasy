@@ -894,6 +894,10 @@ void main() {
       }
     });
 
+    test('a long paste is cut before the replacement', () {
+      expect(foldSlugInput('-' * 40000), '-' * 200);
+    });
+
     late int checks;
     late Completer<void>? gate;
 

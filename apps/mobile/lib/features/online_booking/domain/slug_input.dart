@@ -1,3 +1,5 @@
+import 'dart:math';
+
 import 'package:flutter/services.dart';
 
 /// The letters of the server (`TextFold`): Azerbaijani, then Russian.
@@ -11,7 +13,9 @@ const _letters = {
 };
 
 /// Typed or pasted text → what the link field shows (TECH-135 item 11).
+/// Only the start of a long paste: a link has 30 characters at most.
 String foldSlugInput(String text) => text
+    .substring(0, min(text.length, 200))
     .replaceAll('İ', 'i') // lower-casing İ adds a combining dot
     .toLowerCase()
     .split('')
