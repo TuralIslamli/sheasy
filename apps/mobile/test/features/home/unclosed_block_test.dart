@@ -680,6 +680,159 @@ void main() {
     });
   });
 
+  group('TECH-138 rule 5: the error and «Təkrar» stay', () {
+    final l = lookupAppLocalizations(const Locale('az'));
+    const noShow = {'status': 'no_show'};
+
+    Future<void> resume(WidgetTester t) async {
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        t.binding.handleAppLifecycleStateChanged(state);
+      }
+      await _settle(t, 25);
+    }
+
+    void expectError(String id, [String? text]) {
+      expect(_in(id, find.text(text ?? l.err_network)), findsOneWidget);
+      expect(_in(id, find.text(l.home_unclosed_retry)), findsOneWidget);
+    }
+
+    void expectPlain(String id) {
+      expect(_in(id, find.text(l.home_unclosed_retry)), findsNothing);
+      expect(_in(id, find.text(l.appt_complete)), findsOneWidget);
+    }
+
+    _test('5.1 a return to the app keeps it; «Təkrar» closes the row',
+        (t) async {
+      final s = UnclosedServer(many(2))..write = Write.offline;
+      await _open(t, s);
+      await _tap(t, _close('m0'));
+      await resume(t);
+      expectError('m0');
+      s.write = Write.ok;
+      await _tap(t, _close('m0'));
+      expect(_rows(t), ['m1']);
+    });
+
+    _test('5.2 «Gəlmədi»: «Təkrar» after a return is still «Gəlmədi»',
+        (t) async {
+      final s = UnclosedServer(many(2))..write = Write.offline;
+      await _open(t, s);
+      await _more(t, 'm0', l.appt_no_show);
+      await resume(t);
+      s.write = Write.ok;
+      await _tap(t, _close('m0'));
+      expect(s.writes, [noShow, noShow]);
+    });
+
+    _test('5.3 closed on another phone: the row and its error leave', (t) async {
+      final s = UnclosedServer([past('t', 22, 9), past('y', 21, 18)])
+        ..write = Write.offline;
+      await _open(t, s);
+      await _tap(t, _close('t'));
+      s.items.first['status'] = 'completed';
+      await resume(t);
+      expect(_rows(t), ['y']);
+      expect(_toast, findsNothing);
+      expect(_sum(t), '20\u00a0₼');
+      s.items.first['status'] = 'scheduled';
+      await resume(t);
+      expectPlain('t');
+    });
+
+    _test('5.3 the row leaves while another request runs: its error stays gone',
+        (t) async {
+      final s = UnclosedServer(many(3))..write = Write.offline;
+      await _open(t, s);
+      await _tap(t, _close('m0'));
+      s
+        ..write = Write.ok
+        ..hold = Completer<void>();
+      await _tap(t, _close('m1'));
+      s.items.first['status'] = 'completed';
+      await resume(t);
+      s.hold!.complete();
+      await _settle(t, 25);
+      s.items.first['status'] = 'scheduled';
+      await resume(t);
+      expectPlain('m0');
+    });
+
+    _test('5.4 looking is not an action', (t) async {
+      final s = UnclosedServer(many(2))..write = Write.offline;
+      await _open(t, s);
+      await _tap(t, _close('m0'));
+
+      await _tap(t, _in('m0', find.byIcon(LucideIcons.ellipsisVertical)));
+      await _tap(t, find.byTooltip(l.close));
+      expectError('m0');
+
+      await _more(t, 'm0', l.home_unclosed_open);
+      await t.binding.handlePopRoute();
+      await _settle(t, 25);
+      expectError('m0');
+
+      await _more(t, 'm0', l.appt_complete_with_price);
+      expect(find.byType(PriceSheet), findsOneWidget);
+      await t.binding.handlePopRoute();
+      await _settle(t, 25);
+      expectError('m0');
+
+      await _more(t, 'm0', l.appt_cancel);
+      await _tap(t, find.text(l.appt_cancel_back));
+      expectError('m0');
+    });
+
+    _test('5.5 the price sheet sent and failed: the row is plain', (t) async {
+      final s = UnclosedServer(many(2))..write = Write.offline;
+      await _open(t, s);
+      await _more(t, 'm0', l.appt_no_show);
+      await _more(t, 'm0', l.appt_complete_with_price);
+      await _tap(t,
+          find.descendant(of: find.byType(PriceSheet), matching: find.byType(FilledButton)));
+      await t.binding.handlePopRoute();
+      await _settle(t, 25);
+      expect(find.byType(PriceSheet), findsNothing);
+      expectPlain('m0');
+      expect(_in('m0', find.text('Dünən, 18:00')), findsOneWidget);
+    });
+
+    _test('5.6 «Təkrar» sends the price the row shows', (t) async {
+      final s = UnclosedServer(many(2))..write = Write.offline;
+      await _open(t, s);
+      await _tap(t, _close('m0'));
+      s.items.first['priceAmount'] = '35.00';
+      await resume(t);
+      s.write = Write.ok;
+      await _tap(t, _close('m0'));
+      expect(s.writes.last, {'status': 'completed', 'priceAmount': '35.00'});
+    });
+
+    _test('5.7 «Hamısı» shows it too, and it is there after coming back',
+        (t) async {
+      final s = UnclosedServer(many(4))..write = Write.offline;
+      await _open(t, s);
+      await _tap(t, _close('m0'));
+      await _tap(t, find.text('Hamısı (4)'));
+      expectError('m0');
+      await t.binding.handlePopRoute();
+      await _settle(t, 25);
+      expect(find.byType(UnclosedScreen), findsNothing);
+      expectError('m0');
+    });
+
+    _test('5.8 the block cannot be read again: the error stays', (t) async {
+      final s = UnclosedServer(many(2))..write = Write.offline;
+      await _open(t, s);
+      await _tap(t, _close('m0'));
+      s.failAll = true;
+      await resume(t);
+      expectError('m0');
+    });
+  });
+
   group('errors', () {
     for (final (write, text) in [
       (Write.offline, 'İnternet bağlantısı yoxdur'),

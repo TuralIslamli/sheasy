@@ -288,7 +288,9 @@ class _UnclosedRow extends ConsumerWidget {
     final button = OneTap(
       onTap: () => guard(() => failure == null
           ? _close(ref, AppointmentStatus.completed, price: a.priceAmount)
-          : _close(ref, failure.request.status, price: failure.request.price)),
+          : _close(ref, failure.request.status,
+              // The price the row shows now, not the first attempt's (D-230).
+              price: failure.request.price == null ? null : a.priceAmount)),
       builder: (onTap) => _CloseButton(
         label: label,
         semanticsLabel: '$label: $name, ${a.serviceName}',
