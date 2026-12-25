@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Sheasy API
-  version: 0.9.2
+  version: 0.9.3
   description: |
     Source-of-truth API contract for Sheasy. Version 0.9.x = Release 1 (R1) scope, see `specs/release-1.md`.
 
@@ -52,6 +52,12 @@ info:
     - `MeResponse`: `phoneNumber` removed; `email`, `emailIsPrivateRelay`, `signInMethods` added. `MasterProfile.contactPhone` (not verified) and
       `UpdateProfileRequest.contactPhone`; readiness item `contact_phone` (D-56, D-44).
     - `PHONE_NOT_ALLOWED` now applies only to the client phone of an online booking.
+
+    Changes vs 0.9.2 (2026-12-25, AN-01, D-246; additive, no new error codes; not implemented yet, tasks AN-02 and AN-03):
+    - New `POST /v1/me/analytics-events` (`204`): the app reports a tap on «copy» / «share» of the booking link and the onboarding answer
+      «where did you hear about Sheasy». New schema `AnalyticsEventRequest`.
+    - New `POST /v1/public/masters/{slug}/page-events` (`204`): daily counter of openings of the booking page. New schema `PageEventRequest`.
+    - `DELETE /v1/me`: description only; a de-identified counter stays after the deletion.
 
     Changes vs 0.9.1 (2026-12-23, CLIENT-02):
     - New `DELETE /v1/clients/{clientId}` (`204`, `404 NOT_FOUND`, `409 CLIENT_HAS_APPOINTMENTS`). New error code `CLIENT_HAS_APPOINTMENTS`.
@@ -479,6 +485,7 @@ paths:
         `authorizationCode` is exchanged and the resulting Apple token is revoked at once (falls back to the stored token if the exchange fails).
         Revokes linked Apple tokens (best effort), then deletes the user's business (services, working days and breaks, days off, clients, appointments,
         online booking metadata, entitlements, events), memberships, identities, devices and the user; slugs stay reserved; all sessions revoked.
+        With AN-02 a counter without any id or contact stays: week of registration, week of deletion and five yes/no steps (release-1 §6.19).
       requestBody:
         required: true
         content:
@@ -756,6 +763,37 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+  /v1/me/analytics-events:
+    post:
+      tags: [Profile]
+      summary: Report a product analytics event from the app
+      operationId: createAnalyticsEvent
+      description: |
+        Not implemented yet (AN-03). Stored as a `domain_events` row of the caller's business. The app does not wait for the answer and ignores errors.
+        `link.shared` requires `method` and has no `source`; `referral.answered` requires `source` and has no `method`; the latest
+        `referral.answered` is the answer. No other event type is accepted.
+        Rate limit 30 requests per user per 60 min.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AnalyticsEventRequest"
+      responses:
+        "204":
+          description: Stored
+        "400":
+          description: |
+            VALIDATION_ERROR, `details.fields[]`: `{type | method | source, required}` when missing; `{type | method | source, enum}` for an
+            unknown value; `{method | source, format}` for a field that does not belong to this `type`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /v1/me/profile:
     patch:
       tags: [Profile]
@@ -1642,6 +1680,41 @@ paths:
                 $ref: "#/components/schemas/PublicMaster"
         "404":
           description: MASTER_NOT_FOUND
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+  /v1/public/masters/{slug}/page-events:
+    parameters:
+      - $ref: "#/components/parameters/Slug"
+    post:
+      tags: [PublicBooking]
+      summary: Count an opening of the booking page or a selected service
+      operationId: createPageEvent
+      security: []
+      description: |
+        Not implemented yet (AN-03). Adds 1 to the counter of this master for the current date in Baku. Sent by the browser, at most once per tab for
+        each `type`; never sent by the web server, so link previews are not counted. IP, cookies, device id and user agent are not stored.
+        Rate limit 60 requests per IP per minute, separate from the limit of the other public `GET` endpoints.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PageEventRequest"
+      responses:
+        "204":
+          description: Counted
+        "400":
+          description: "VALIDATION_ERROR: `{field: type, code: required}` or `{field: type, code: enum}`"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "404":
+          description: MASTER_NOT_FOUND (unknown slug, deleted account or blocked page — one identical response)
           content:
             application/json:
               schema:
@@ -2937,6 +3010,33 @@ components:
         lastSeenAt:
           type: string
           format: date-time
+
+    # ── analytics (AN-01, not implemented yet) ──
+    AnalyticsEventRequest:
+      type: object
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [link.shared, referral.answered]
+        method:
+          type: string
+          enum: [copy, share]
+          description: Required for `link.shared`, not allowed for `referral.answered`.
+        source:
+          type: string
+          enum: [master, client, instagram, tiktok, search, other]
+          description: Required for `referral.answered`, not allowed for `link.shared`.
+      example:
+        type: link.shared
+        method: copy
+    PageEventRequest:
+      type: object
+      required: [type]
+      properties:
+        type:
+          type: string
+          enum: [opened, service_selected]
 
     # ── public booking ──
     PublicService:

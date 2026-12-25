@@ -1,6 +1,6 @@
 # Release 1 — task breakdown
 
-Source spec: `specs/release-1.md` · API: `specs/api.openapi.yaml` 0.9.2 · Data: `specs/data-models.md` · Push: `specs/push-matrix.md` · Security: `docs/SECURITY.md`
+Source spec: `specs/release-1.md` · API: `specs/api.openapi.yaml` 0.9.3 · Data: `specs/data-models.md` · Push: `specs/push-matrix.md` · Security: `docs/SECURITY.md`
 Author: Sergei · Created 2026-11-28 · Updated 2026-11-29 (D-43…D-48, D-56…D-60; security review F-01…F-14; Tural Q-64/65/66) · **32 tasks** (+ FB-02, 18.12.2026) (18 backend, 1 web, 13 mobile)
 
 Complexity: **S** ≤ 1 day · **M** 2–3 days · **L** 4–6 days (agent-days, estimate; midpoints S = 1, M = 2.5, L = 5 used for the path below). Every junior task is reviewed by the senior of the same direction. Tasks marked with Leyla need security review before merge.
@@ -128,6 +128,7 @@ Not counted in the 32 tasks above and not on the critical path.
 | [FB-16](../../screens/C-bottom-bar-fab.md) | The «+» button of the bottom bar: «Linza», without a rim in the dark theme (D-229) | Ivan (checked by Idrak and Aleksandra) | S–M | — | — |
 | [FB-10](../FB-10-partial-working-day.md), mobile | Custom hours for one date, opened from the Calendar (D-227). Code ready, branch `feat/FB-10-special-days-mobile` | Ivan | M | FB-10 backend | — |
 | [FB-13b](../FB-13-unclosed-appointments-and-completed-price.md) | Home block «Bağlanmamış qeydlər», variant A «List» (D-227, D-230) | Ivan | M | FB-13a, TECH-114 | — |
+| [AN-01](AN-01-product-analytics.md) | Internal product analytics: ten metrics with control data, four signals, report views, tasks AN-02…AN-07 (D-245…D-248). Spec only, starts after the acceptance | Rufat, Ilgar, Yuri, Fidan, Qabil (see §8) | M | acceptance of the current build | yes |
 
 Batch 8 order (D-220, D-222): AUD-08 → TECH-75 and TECH-88 in parallel → TECH-89 and TECH-96 in parallel.
 

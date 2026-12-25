@@ -2,7 +2,7 @@
 
 Status: R1 (Release 1), draft for review · Updated 2026-12-22 by Sergei (FB-10 special hours on a date: §6.4 `special_days`, §6.5 `special_day_breaks` (D-152); FB-11 `businesses.address` / `address_visibility`; earlier the same day SUP-DOC: §11b `support_actions`; DOC-02: composite FKs `appointments → clients / services` and `UNIQUE (business_id, id)` as built in APPT-01); earlier 2026-11-29 (security review F-01…F-14: Redis keys §14, Apple token format §2; D-56 email / Google / Apple sign-in, D-59 business workspace, entitlements, events; earlier: D-43 schedule, D-45 no limits, D-46 deletion, D-48 security)
 Database: PostgreSQL 16 (ADR-0002), migrations with Flyway. Ephemeral state: Redis (ADR-0004).
-Scope: `specs/release-1.md` and the acceptance follow-ups `specs/tasks/FB-10…FB-15`. API contract: `specs/api.openapi.yaml` 0.9.2.
+Scope: `specs/release-1.md` and the acceptance follow-ups `specs/tasks/FB-10…FB-15`. API contract: `specs/api.openapi.yaml` 0.9.3.
 Migration: `apps/backend/src/main/resources/db/migration/V1__baseline.sql` is merged but has not been applied to any shared database; it is rewritten to this document by task PROFILE-06 (§14 lists every change). Since FB-05 (2026-12-18) `V1` is applied on the stakeholder's test machine, so every later schema change is a new migration: `V2__services_public_visible.sql` (§7).
 
 ## Conventions
@@ -400,7 +400,7 @@ Append-only business events for future analytics (D-59). Minimal, **no PII**.
 | `occurred_at` | timestamptz | no | `now()` | |
 
 Indexes: `(business_id, occurred_at)`; `(event_type, occurred_at)`.
-Written by `DomainEventPublisher.publish(...)` **in the same transaction** as the change (if the change rolls back, so does the event). No consumer, no API and no retention job in R1; rows live until account deletion.
+Written by `DomainEventPublisher.publish(...)` **in the same transaction** as the change (if the change rolls back, so does the event). No retention job; rows live until account deletion. The internal reports read them through views (§13a, planned).
 
 Catalog R1 (`schema_version = 1`):
 
@@ -418,6 +418,58 @@ Catalog R1 (`schema_version = 1`):
 | `appointment.created` | manual appointment created | appointment id | `{source: manual, durationMinutes: int}` | APPT-01 |
 | `appointment.status_changed` | status change | appointment id | `{from: status, to: status, source: manual\|online}` | APPT-01 |
 | `booking.created` | online booking created | appointment id | `{source: online, durationMinutes: int, leadTimeMinutes: int}` | BOOKING-02 |
+
+## 13a. Analytics package (planned, AN-02 and AN-03; D-246)
+
+**Not in the database yet.** New migration(s), numbers assigned at merge. Rules: `specs/tasks/R1/AN-01-product-analytics.md`. The two event types stand here and not in the catalog of §13, because a test compares that catalog with the code; AN-03 moves them there together with the code.
+
+New columns:
+
+| Table | Column | Type | Null | Default | Notes |
+|---|---|---|---|---|---|
+| `appointments` | `self_booking` | boolean | no | `false` | `true` when at creation the client's phone equals `businesses.contact_phone` (the master tests the page). Never changed later, never returned by the API. Needed because `client_id` becomes `NULL` when the client is deleted. Existing rows are filled once by the migration |
+| `businesses` | `analytics_excluded` | boolean | no | `false` | team and store-review accounts; set only by an engineer via SQL, like `blocked_at`; no API reads or returns it |
+
+New event types (`schema_version = 1`, sent by the app through `POST /v1/me/analytics-events`):
+
+| `event_type` | When | `entity_id` | `properties` | Emitted by task |
+|---|---|---|---|---|
+| `link.shared` | tap on «Kopyala» or «Paylaş» | — | `{method: copy\|share}` | AN-03 |
+| `referral.answered` | answer to «where did you hear about us»; the latest event is the answer | — | `{source: master\|client\|instagram\|tiktok\|search\|other}` | AN-03 |
+
+### `booking_page_daily`
+
+Openings of the public booking page per master and day.
+
+| Column | Type | Null | Default | Notes |
+|---|---|---|---|---|
+| `business_id` | uuid | no | | FK → `businesses.id` ON DELETE CASCADE |
+| `day` | date | no | | Baku date by the server clock |
+| `opened` | integer | no | `0` | `CHECK (opened >= 0)` |
+| `service_selected` | integer | no | `0` | `CHECK (service_selected >= 0)` |
+
+PK: `(business_id, day)`. Written by one atomic upsert (+1). Never stores IP, its hash, cookie, visitor or device id, user agent, referrer, service or time of day. Retention: until account deletion. No `created_at` (`day` is enough).
+
+### `deleted_account_stats`
+
+De-identified counters of deleted accounts. No FK and no key to any other table.
+
+| Column | Type | Null | Default | Notes |
+|---|---|---|---|---|
+| `registered_week` | date | no | | Monday (Baku), `CHECK` |
+| `deleted_week` | date | no | | Monday (Baku), `CHECK`; `CHECK (deleted_week >= registered_week)` |
+| `was_ready` | boolean | no | | ready to accept bookings at deletion |
+| `link_shared` | boolean | no | | |
+| `page_opened` | boolean | no | | |
+| `first_online_14d` | boolean | no | | an online booking in the first 14 days |
+| `retained_w4` | boolean | no | | ≥ 3 appointments on days 22–28 |
+| `accounts` | integer | no | `1` | accounts with exactly this combination, `CHECK (accounts >= 1)` |
+
+PK: all columns except `accounts`. Written in the transaction of the account deletion, which also sets `business_slugs.created_at` of the business to `1970-01-01T00:00:00Z`. **No `created_at`, on purpose**: an exact time would help to recognise the account. Retention job (daily, 04:00 Asia/Baku): `DELETE FROM deleted_account_stats WHERE deleted_week < (today in Baku) - 730`.
+
+### Schema `analytics`
+
+Views `weekly`, `cohorts`, `deletions`, `referral`, `help_list` for the login `sheasy_analytics_ro` (`SELECT` on these views only, no table), and internal views `account_steps`, `all_accounts` without grants. Redis key of the public counter: `rl:public:page:{ipHash}` (60 s); of the app events: `rl:events:{userId}` (3600 s, 30 requests).
 
 ## 14. Redis keys (ephemeral)
 
@@ -495,3 +547,4 @@ Code already in `main` that depends on the old schema (AUTH-00) and must follow 
 | 2026-12-22 | New `support_actions` (§11b, migration V7, PR #177): audit of support commands, no FK on `user_id`, no PII, kept 730 days | SUP-T9, `specs/support-tools.md` §5; SUP-DOC |
 | 2026-12-22 | New `special_days` (§6.4) and `special_day_breaks` (§6.5); event `special_day.saved`; `businesses.address` / `address_visibility`. New migrations, numbers assigned at merge | Tural at the R1 acceptance 22.12.2026: FB-10 (D-136, D-152), FB-11 (D-137, D-138) |
 | 2026-12-23 | Client deletion: `appointments.client_id` nullable, FK `appointments_client_fk` CASCADE → SET NULL (`client_id`); `online_bookings.client_phone_hash` nullable; event `client.deleted`. New migration, number assigned at merge | CLIENT-02 (D-209, Q-87) |
+| 2026-12-25 | §13a: planned tables `booking_page_daily`, `deleted_account_stats`, columns `appointments.self_booking`, `businesses.analytics_excluded`, events `link.shared`, `referral.answered`, schema `analytics` | AN-01 (D-245, D-246) |
