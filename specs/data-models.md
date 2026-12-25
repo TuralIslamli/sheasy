@@ -275,6 +275,7 @@ Derived (computed by query, not stored): `visits_count`, `last_visit_at`, `next_
 | `notes` | varchar(500) | yes | | never logged, never in push |
 | `status_changed_at` | timestamptz | yes | | |
 | `cancelled_at` | timestamptz | yes | | set when status → cancelled |
+| `seen_at` | timestamptz | yes | | BOOK-04, not in the database yet. Server time when the master first saw the online booking (card opened, or «Zəng et» / «Mesaj» tapped); set once, never cleared; does not touch `updated_at`. `CHECK (seen_at IS NULL OR source = 'online')`. The migration sets it for the online bookings that already exist. API: `Appointment.unseen` = `source = 'online' AND seen_at IS NULL`. Rules and the metric «seen within an hour»: `specs/tasks/BOOK-04-new-online-bookings.md` |
 | `created_at`, `updated_at` | timestamptz | no | `now()` | |
 
 Indexes:
@@ -323,7 +324,7 @@ FCM registrations for push (D-32). Devices belong to the **user** (a person's ph
 | `created_at` | timestamptz | no | `now()` | |
 
 Indexes: `UNIQUE (md5(fcm_token))` (D-51; tokens up to 4096 chars exceed the btree row limit); `(user_id, last_seen_at)`.
-Max 10 per user (the least recently seen is deleted on the 11th). All rows of the user are deleted by «log out on all devices»; all rows except the caller's `deviceId` are deleted on a change of email (release-1 §6.4 rule 8, §6.20). Push language is taken from `users.locale`. Push about a business event (`booking.created`) goes to the devices of every member of the business with role `owner` (R1: one user).
+Max 10 per user (the least recently seen is deleted on the 11th). Rows with `last_seen_at` older than 35 days get no push and are deleted once a day (planned, TECH-148). All rows of the user are deleted by «log out on all devices»; all rows except the caller's `deviceId` are deleted on a change of email (release-1 §6.4 rule 8, §6.20). Push language is taken from `users.locale`. Push about a business event (`booking.created`) goes to the devices of every member of the business with role `owner` (R1: one user).
 
 ## 11a. `email_change_log`
 

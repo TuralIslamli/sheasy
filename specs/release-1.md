@@ -185,6 +185,7 @@ As a new master, I want a short optional setup, so that the app and my booking p
 - [ ] Given notifications are allowed, when a client books online, then within 60 s (p95) every logged-in device of the master shows a push «Yeni online qeyd» with service, date, time, and client name.
 - [ ] On an Android phone with a secure lock screen, the locked screen does not show the client name or service; they are visible after unlock (D-48).
 - [ ] Tapping the push opens the appointment detail.
+- [ ] Until I open a new online booking, it is in the block «Yeni online qeydlər» on Home (any date) and marked in the Calendar: a number on the day, «Yeni» on the card. Opening it on one phone clears the mark on all my phones. Ships together with push (BOOK-04, D-289, D-291, D-292; `specs/tasks/BOOK-04-new-online-bookings.md`).
 - [ ] Given notifications are denied, then «Online qeyd» screen shows «Bildirişlər söndürülüb — yeni qeydləri qaçıra bilərsiniz» with a button to system settings; bookings still appear in the calendar.
 
 ### US-M-10 Delete my account (D-46)
@@ -502,6 +503,7 @@ A special day is always a working day: its own working period and 0–3 breaks, 
 10. `source`: `manual` (created in app) or `online` (created by public booking); immutable.
 11. List range: `from`/`to` local dates (`YYYY-MM-DD`), `to − from ≤ 62 days`; default sort `startsAt` asc. At most 5000 appointments per response (all statuses, after the `status` filter; TECH-44, Leyla F-1): more in the range → `400 VALIDATION_ERROR` with `{field: to, code: range_too_large}`, the client narrows the range or the filter.
 12. Appointments are never hard-deleted in R1 (except with account deletion). There is no client-side cancel (D-44).
+12a. «Seen by the master» (BOOK-04, D-288, D-292): a mark on an online booking, one per account, set when its detail is opened or «Zəng et» / «Mesaj» is tapped. It is not a status and not a confirmation: the booking is confirmed at once (D-31). Rules: `specs/tasks/BOOK-04-new-online-bookings.md`.
 13. Technical cap against abuse (TECH-44, Leyla PROFILE-05 F-1; technical, not a tariff limit, D-45): at most **2000** `scheduled` appointments with `startsAt > now` per master. Checked after the per-business lock. Manual create with a future `startsAt`, or an edit that moves a past appointment into the future, when the master already has 2000 → `422 APPOINTMENT_LIMIT` without `details`; past appointments and edits of future ones are not limited. An online booking at the cap → `429 BOOKING_LIMIT_REACHED` (§6.13, limit type `future`, only logged).
 
 ### 6.11 Clients
@@ -608,7 +610,7 @@ Request fields: `serviceId`, `startsAt`, `clientName`, `clientPhone`, `consentAc
 
 1. Only event in R1: `booking.created` (online booking created) → all registered devices of the master. No push for actions made by the master, no push about schedule conflicts.
 2. Text in master `locale`; client name (≤ 30 chars) and service name only; no phone, no notes, no price in payload.
-3. Android: `android.notification.visibility = PRIVATE`, channel `bookings` with lock-screen visibility private — on a secure lock screen the content is hidden until unlock. iOS: no change (system "Show Previews: When Unlocked" by default).
+3. Android: `android.notification.visibility = PRIVATE`, channel `bookings` with lock-screen visibility private — on a secure lock screen the content is hidden until unlock. iOS: the system setting "Show Previews" decides; on an iPhone with Touch ID the text may be visible by default (`push-matrix.md`, «Lock screen»).
 4. Delivery asynchronous after DB commit; FCM `ttl` 24 h, priority high; 3 retries with backoff 2 s / 10 s / 60 s on 5xx/timeouts; token removed on `UNREGISTERED` / `INVALID_ARGUMENT`. Booking success does not depend on push.
 5. Full matrix: `specs/push-matrix.md`.
 
@@ -711,7 +713,7 @@ sequenceDiagram
 | E13 | Online client phone already in master's book with another name | Client name kept; appointment `bookedName` = entered name; app shows «Online adı: …» in detail. |
 | E14 | Client books with the master's contact phone (testing) | Allowed; counts in limits. |
 | E15 | Manual appointment crossing midnight | Allowed; shown on the start date only in calendar. Online slots never cross midnight (periods end ≤ 23:45). |
-| E16 | No push permission / no devices / FCM down | Booking succeeds; master sees it in the calendar on next refresh (pull-to-refresh and on app resume). |
+| E16 | No push permission / no devices / FCM down | Booking succeeds; master sees it in the calendar on next refresh (pull-to-refresh, on app resume, once a minute while the app is open — TECH-88), and with BOOK-04 also in the block «Yeni online qeydlər» on Home. |
 | E17 | Master logged in on 2 devices | Both receive push; logout on one removes only its device token. |
 | E18 | Refresh token expired (30 days idle) | `401 INVALID_REFRESH_TOKEN` → mobile clears tokens and encrypted caches and opens the sign-in screen; «E-poçt ilə davam et» has the last email pre-filled. |
 | E19 | Sign-in interrupted after the code was sent | Challenge expires after 10 min; the master requests a new code (after the 60 s cooldown). |
