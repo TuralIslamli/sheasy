@@ -29,10 +29,6 @@ Finder _label(String label) => find.descendant(
 Finder _segment(String label) => find.ancestor(
     of: _label(label), matching: find.byType(AnimatedContainer));
 
-/// Painted size of the label relative to its layout size.
-double _shrink(WidgetTester t, String label) =>
-    t.getRect(_label(label)).width / t.getSize(_label(label)).width;
-
 /// AC9: only [selected] is marked, all three are buttons.
 void _expectSelected(WidgetTester t, List<String> labels, String selected) {
   for (final label in labels) {
@@ -49,7 +45,7 @@ void main() {
   for (final lang in ['az', 'ru', 'en']) {
     for (final width in [320.0, 375.0, 393.0, 430.0]) {
       for (final scale in [1.0, 1.5, 2.0]) {
-        testWidgets('AC1 AC2 AC4 AC5: $lang, $width, ${scale}x', (t) async {
+        testWidgets('AC1–AC5: $lang, $width, ${scale}x', (t) async {
           final labels = await _open(t, lang, width, scale);
           final heights = <double>{};
 
@@ -60,14 +56,15 @@ void main() {
             final text = t.getRect(_label(label));
             expect(text.left - segment.left, greaterThanOrEqualTo(3.99));
             expect(segment.right - text.right, greaterThanOrEqualTo(3.99));
-            final k = _shrink(t, label);
-            expect(12 * scale * k, greaterThanOrEqualTo(12), reason: label);
-            if (scale == 1) expect(k, closeTo(1, 0.0001), reason: label);
             heights.add(segment.height);
           }
           expectNotCut(t, find.byType(StatusTabs));
           expect(heights, hasLength(1));
-          expect(heights.single, greaterThanOrEqualTo(16 + 16 * scale - 0.01));
+          expect(heights.single, closeTo(16 + 16 * scale, 0.01));
+          final k = expectOneLabelSize(t, [for (final l in labels) _label(l)],
+              (l) => find.ancestor(of: l, matching: find.byType(AnimatedContainer)));
+          expect(12 * scale * k, greaterThanOrEqualTo(12));
+          if (scale == 1) expect(k, 1);
           expect(t.takeException(), isNull);
 
           // A tap at the edge of a segment, outside its label.
@@ -82,11 +79,13 @@ void main() {
     }
   }
 
-  testWidgets('AC3: az, 393, 2x shrinks only what does not fit', (t) async {
-    await _open(t, 'az', 393, 2);
-    expectOneLine(t, _label('Tamamlandı'), 'Tamamlandı');
-    expect(_shrink(t, 'Tamamlandı'), lessThan(1));
-    expect(_shrink(t, 'Hamısı'), closeTo(1, 0.0001));
+  testWidgets('D-302: bold text of the system is one size too', (t) async {
+    t.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(boldText: true);
+    addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final labels = await _open(t, 'az', 320, 2);
+    expectOneLabelSize(t, [for (final l in labels) _label(l)],
+        (l) => find.ancestor(of: l, matching: find.byType(AnimatedContainer)));
   });
 
   for (final lang in ['az', 'ru', 'en']) {
@@ -94,6 +93,13 @@ void main() {
       final handle = t.ensureSemantics();
       final labels = await _open(t, lang, 320, 2);
       _expectSelected(t, labels, labels[0]);
+      // Each label is read once.
+      final read = [
+        for (final n in t.semantics.simulatedAccessibilityTraversal()) n.label
+      ];
+      for (final label in labels) {
+        expect(read.where((s) => s.contains(label)), [label]);
+      }
       await t.tap(_label(labels[1]));
       await t.pumpAndSettle();
       _expectSelected(t, labels, labels[1]);

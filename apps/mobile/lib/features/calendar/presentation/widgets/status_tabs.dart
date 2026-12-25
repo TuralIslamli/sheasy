@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/segment_label.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
@@ -41,6 +42,7 @@ class StatusTabs extends StatelessWidget {
             Expanded(
               child: _Segment(
                 label: label,
+                labels: [for (final (_, label) in items) label],
                 selected: filter == current,
                 onTap: () => onChanged(filter),
               ),
@@ -53,23 +55,19 @@ class StatusTabs extends StatelessWidget {
 
 class _Segment extends StatelessWidget {
   final String label;
+  final List<String> labels;
   final bool selected;
   final VoidCallback onTap;
 
   const _Segment({
     required this.label,
+    required this.labels,
     required this.selected,
     required this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final style = AppTextStyles.tabLabel();
-    // The segment keeps one line of the current text scale, also when the
-    // label is shrunk (TECH-149).
-    final lineHeight =
-        MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
-
     return Semantics(
       button: true,
       selected: selected,
@@ -88,16 +86,11 @@ class _Segment extends StatelessWidget {
             borderRadius: BorderRadius.circular(8),
           ),
           alignment: Alignment.center,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(minHeight: lineHeight),
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              child: Text(
-                label,
-                style: style.copyWith(
-                  color: selected ? AppColors.white : context.textSecondary,
-                ),
-              ),
+          child: SegmentLabel(
+            label,
+            labels: labels,
+            style: AppTextStyles.tabLabel().copyWith(
+              color: selected ? AppColors.white : context.textSecondary,
             ),
           ),
         ),

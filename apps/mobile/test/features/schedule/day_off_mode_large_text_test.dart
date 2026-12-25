@@ -1,4 +1,6 @@
 // TECH-149: «Gün / Tarix aralığı» labels stay on one line with large text.
+import 'dart:math';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sheasy/core/time/baku_time.dart';
@@ -60,16 +62,22 @@ void main() {
             final text = t.getRect(_label(label));
             expect(text.left - segment.left, greaterThanOrEqualTo(3.99));
             expect(segment.right - text.right, greaterThanOrEqualTo(3.99));
-            final k = text.width / t.getSize(_label(label)).width;
-            expect(14 * scale * k, greaterThanOrEqualTo(14), reason: label);
-            if (scale == 1) expect(k, closeTo(1, 0.0001), reason: label);
-            expect(segment.height, 36);
+            // One line of 20, 2 above and below, the border.
+            expect(segment.height, closeTo(max(36, 20 * scale + 6), 0.01));
           }
+          final k = expectOneLabelSize(
+              t,
+              [for (final l in labels) _label(l)],
+              (l) => find.ancestor(of: l, matching: find.byType(Container)).first,
+              border: 1);
+          expect(14 * scale * k, greaterThanOrEqualTo(14));
+          if (scale == 1) expect(k, 1);
           final control = find
               .ancestor(
                   of: _label(labels[0]), matching: find.byType(Container))
               .at(1);
-          expect(t.getSize(control).height, 44);
+          expect(t.getSize(control).height,
+              closeTo(max(44, 20 * scale + 14), 0.01));
           expect(t.takeException(), isNull);
 
           for (final label in [labels[1], labels[0]]) {
@@ -86,6 +94,13 @@ void main() {
       final handle = t.ensureSemantics();
       final labels = await _open(t, lang, 320, 2);
       _expectSelected(t, labels, labels[0]);
+      // Each label is read once.
+      final read = [
+        for (final n in t.semantics.simulatedAccessibilityTraversal()) n.label
+      ];
+      for (final label in labels) {
+        expect(read.where((s) => s.contains(label)), [label]);
+      }
       await t.tap(_label(labels[1]));
       await t.pumpAndSettle();
       _expectSelected(t, labels, labels[1]);

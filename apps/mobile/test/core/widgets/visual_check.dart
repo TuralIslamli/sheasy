@@ -83,6 +83,32 @@ void expectOneLineInside(WidgetTester t, Finder text, Finder within) {
       reason: '$what $r is outside $box');
 }
 
+/// D-302: the labels of one switch are painted at one size — the largest, up to
+/// the text scale, at which all fit [segment] 4 from its sides — on one line of
+/// letters. [border] is the segment's own. Returns the part of the text scale.
+double expectOneLabelSize(WidgetTester t, List<Finder> labels,
+    Finder Function(Finder label) segment,
+    {double border = 0}) {
+  final painted = <double>[], widths = <double>[], baselines = <double>[];
+  for (final label in labels) {
+    final p = t.renderObject<RenderParagraph>(
+        find.descendant(of: label, matching: find.byType(RichText)));
+    painted.add(t.getRect(label).height / p.size.height);
+    widths.add(p.getMaxIntrinsicWidth(double.infinity));
+    baselines.add(p
+        .localToGlobal(Offset(
+            0, p.getDryBaseline(p.constraints, TextBaseline.alphabetic)!))
+        .dy);
+  }
+  final inner = t.getSize(segment(labels.first)).width - 2 * (4 + border);
+  final k = min(1.0, inner / widths.reduce(max));
+  for (var i = 0; i < labels.length; i++) {
+    expect(painted[i], closeTo(k, 0.001), reason: '${labels[i]}');
+    expect(baselines[i], closeTo(baselines.first, 0.01), reason: '${labels[i]}');
+  }
+  return k;
+}
+
 void useTextScale(WidgetTester t, double scale) {
   t.platformDispatcher.textScaleFactorTestValue = scale;
   addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
