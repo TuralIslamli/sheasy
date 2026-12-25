@@ -28,6 +28,7 @@ import 'package:sheasy/features/profile/presentation/profile_edit_screen.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/storage/session_store.dart';
 import 'package:sheasy/core/time/baku_time.dart';
+import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/calendar_screen.dart';
@@ -40,6 +41,7 @@ import 'package:sheasy/features/online_booking/presentation/widgets/buffer_picke
 import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
 import 'package:sheasy/features/schedule/presentation/schedule_screen.dart';
 import 'package:sheasy/features/services/presentation/service_edit_sheet.dart';
+import 'package:sheasy/features/settings/presentation/session_exit.dart';
 import 'package:sheasy/features/settings/presentation/account_email_screen.dart';
 import 'package:sheasy/features/splash/splash_screen.dart';
 
@@ -85,6 +87,7 @@ class _Server {
         return (200, me.toJson());
       case 'PATCH /v1/me/profile':
         await patch?.future;
+        if (bad['PATCH $path'] case final reply?) return reply;
         final on = (o.data as Map)['bookingEnabled'] as bool?;
         if (on != null) me = _booking(on);
         if (offlineAfterPatch) offline = true;
@@ -155,10 +158,8 @@ MeResponse _booking(bool on) => onboardedMe.copyWith(
         ? const BookingReadiness(ready: true, missing: [])
         : const BookingReadiness(ready: false, missing: ['booking_disabled']));
 
-void _test(String name, Future<void> Function(WidgetTester t) body,
-        {bool skip = false}) =>
-    testWidgets(name, (t) => withClock(Clock.fixed(_now), () => body(t)),
-        skip: skip);
+void _test(String name, Future<void> Function(WidgetTester t) body) =>
+    testWidgets(name, (t) => withClock(Clock.fixed(_now), () => body(t)));
 
 /// One screen with the offline flag of the app.
 Future<ProviderContainer> _screen(WidgetTester t, _Server s, Widget screen,
@@ -397,11 +398,40 @@ void main() {
         expect(s.me.profile.bookingEnabled, isFalse);
         expect(_on(t), isFalse);
         await drain(t);
-      },
-          // TECH-130, defect D-1 of batch 9 QA: opened again, it shows the old position
-          // and does not ask the server. Remove with the fix.
-          skip: leave);
+      });
     }
+
+    _test('TECH-130: opened again without a network, then with it; after a good '
+        'load it is opened without a request', (t) async {
+      final s = _Server();
+      final c = await _screen(t, s, start());
+      Future<void> reopen() async {
+        await t.tap(find.byType(BackButton));
+        await settle(t);
+        await _tap(t, 'open');
+      }
+
+      await _tap(t, 'open');
+      s
+        ..lost = true
+        ..offlineAfterPatch = true;
+      await t.tap(find.byType(Switch));
+      await settle(t);
+      await reopen();
+      expect(_on(t), isTrue);
+      s
+        ..lost = false
+        ..offlineAfterPatch = false
+        ..offline = false;
+      c.read(apiClientProvider).get<Object>('/v1/services').ignore();
+      await settle(t, 110);
+      expect(_on(t), isFalse);
+      s.fake.requests.clear();
+      await reopen();
+      expect(_on(t), isFalse);
+      expect(s.fake.requests, isEmpty);
+      await drain(t);
+    });
   });
 
   group('the session ends in the middle of an action', () {
@@ -439,6 +469,55 @@ void main() {
       await settle(t, 15);
       await gone(t);
     });
+
+    for (final (name, tap) in [
+      ('switch', () => find.byType(Switch)),
+      ('break', () => find.text('10 dəq')),
+    ]) {
+      for (final lost in [true, false]) {
+        for (final next in [false, true]) {
+          _test('TECH-130: signed out before the booking $name fails (no answer: '
+              '$lost), the next account is in: $next: no message, no request',
+              (t) async {
+            final s = _Server()
+              ..me = _booking(true)
+              ..patch = Completer()
+              ..lost = lost;
+            await _app(t, s);
+            final context = t.element(find.byType(MainShell));
+            final c = ProviderScope.containerOf(context);
+            await push(t, const OnlineBookingScreen());
+            await t.tap(tap());
+            await settle(t, 2);
+            if (!lost) s.bad['PATCH /v1/me/profile'] = (500, err('INTERNAL'));
+            await c.read(sessionProvider.notifier).signOutLocally();
+            openSignIn(t.element(find.byType(OnlineBookingScreen)));
+            if (next) {
+              await settle(t);
+              unawaited(c.read(completeSignInProvider)(
+                  'b@sheasy.az',
+                  const AuthSessionResponse(
+                      accessToken: 'b',
+                      refreshToken: 'b',
+                      tokenType: 'Bearer',
+                      expiresInSeconds: 900,
+                      refreshExpiresInSeconds: 9000,
+                      isNewUser: false)));
+              await settle(t);
+            }
+            await t.pump();
+            s.fake.requests.clear();
+            s.patch!.complete();
+            await settle(t, 15);
+            expect(t.takeException(), isNull);
+            expect(find.byType(SnackBar), findsNothing);
+            expect(find.byType(SignInScreen), findsOneWidget);
+            expect(s.asked('/v1/me'), isEmpty);
+            await drain(t);
+          });
+        }
+      }
+    }
 
     _test('a special day is saved', (t) async {
       final s = _Server();

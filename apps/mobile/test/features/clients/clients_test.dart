@@ -22,7 +22,9 @@ import 'package:sheasy/features/clients/domain/clients_providers.dart';
 import 'package:sheasy/features/clients/presentation/client_detail_screen.dart';
 import 'package:sheasy/features/clients/presentation/client_edit_sheet.dart';
 import 'package:sheasy/features/home/presentation/home_screen.dart';
-import 'package:sheasy/core/api/api_models.dart' show Client;
+import 'package:sheasy/core/api/api_models.dart' show AuthTokensResponse, Client;
+import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
+import 'package:sheasy/features/settings/presentation/session_exit.dart';
 import 'package:sheasy/features/clients/presentation/clients_screen.dart';
 
 import '../../core/api/fake_backend.dart';
@@ -1396,6 +1398,37 @@ void main() {
         expectGone(cache);
         await drain(tester);
       });
+
+      for (final next in [false, true]) {
+        testWidgets('TECH-130: signed out before the check says «gone», the next '
+            'account is in: $next: no message', (tester) async {
+          final api = two();
+          await openFromList(tester, api);
+          final gate = api.cardGate = Completer();
+          api.clients.removeAt(0);
+          await failDelete(tester, api, null);
+          await settle(tester, 6);
+          final store = ProviderScope.containerOf(tester.element(card))
+              .read(sessionStoreProvider);
+          await store.clearSession();
+          openSignIn(tester.element(card));
+          await settle(tester, 6);
+          if (next) {
+            await store.startSession(const AuthTokensResponse(
+                accessToken: 'b',
+                refreshToken: 'b',
+                tokenType: 'Bearer',
+                expiresInSeconds: 900,
+                refreshExpiresInSeconds: 9000));
+          }
+          gate.complete();
+          await settle(tester, 6);
+          expect(find.byType(SignInScreen), findsOneWidget);
+          expect(find.byType(SnackBar), findsNothing);
+          expect(tester.takeException(), isNull);
+          await drain(tester);
+        });
+      }
 
       for (final lang in ['az', 'ru', 'en']) {
         testWidgets('AC8, rule 8: 320×568, text ×2, $lang', (tester) async {

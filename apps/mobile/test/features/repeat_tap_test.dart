@@ -505,12 +505,7 @@ void main() {
         expect(find.text('away').hitTestable(), findsOneWidget);
         expect(find.byType(SnackBar), findsNothing);
         await drain(t);
-      },
-          // TECH-130, defect D-2 of batch 9 QA: the error of the settings of «Online
-          // qeyd» shows after a sign-out too. Remove with the fix.
-          skip: what != 'saved' &&
-              name.startsWith('online booking: ') &&
-              name != 'online booking: link');
+      });
     }
 
     // Log out: whatever the answer is; language: kept on the phone (rule 1).
