@@ -85,15 +85,15 @@ class SettingsScreen extends ConsumerWidget {
       } on ApiError catch (_) {}
     }
     await session.signOutLocally();
-    if (context.mounted) openSignIn(context, ref);
+    if (context.mounted) openSignIn(context);
   }
 
-  Future<void> _logoutAll(BuildContext context, WidgetRef ref) async {
+  Future<void> _logoutAll(BuildContext context) async {
     final done = await showDialog<bool>(
         context: context, builder: (_) => const _LogoutAllDialog());
     // The dialog has already wiped the session.
     if (done == true && context.mounted) {
-      openSignIn(context, ref,
+      openSignIn(context,
           message: AppLocalizations.of(context).logout_all_done);
     }
   }
@@ -107,7 +107,7 @@ class SettingsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final t = context.tokens;
-    final me = ref.watch(meProvider).valueOrNull;
+    final me = ref.watch(currentMeProvider);
     final locale = ref.watch(localeProvider).languageCode;
     final dark = ref.watch(isDarkModeProvider);
     final profile = me?.profile;
@@ -179,7 +179,7 @@ class SettingsScreen extends ConsumerWidget {
         _Row(
             icon: LucideIcons.phone,
             label: l.logout_all,
-            onTap: () => _logoutAll(context, ref)),
+            onTap: () => _logoutAll(context)),
         _Row(
             icon: LucideIcons.trash2,
             label: l.delete_account,
@@ -200,7 +200,7 @@ class _Group extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(
             AppSpace.s1, AppSpace.s5, AppSpace.s1, AppSpace.s2),
-        child: Text(text.toUpperCase(),
+        child: Text(upperFor(context, text),
             style: AppTextStyles.labelSm()
                 .copyWith(color: context.tokens.textSecondary)),
       );

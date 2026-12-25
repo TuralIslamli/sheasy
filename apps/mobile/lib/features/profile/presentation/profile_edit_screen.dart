@@ -2,10 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
+import 'package:sheasy/core/api/api_models.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
+import 'package:sheasy/core/widgets/state_message.dart';
 import 'package:sheasy/core/widgets/text_context_menu.dart';
+import 'package:sheasy/core/widgets/unsaved_dialog.dart';
 import 'package:sheasy/features/onboarding/domain/profile_format.dart';
 import 'package:sheasy/features/onboarding/presentation/sector_step.dart';
 import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
@@ -26,13 +30,17 @@ class ProfileEditScreen extends ConsumerStatefulWidget {
 }
 
 class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
-  late final TextEditingController _name;
-  late final TextEditingController _phone;
+  final _name = TextEditingController();
+  final _phone = TextEditingController();
   final _phoneFocus = FocusNode();
-  late final Set<String> _sectors;
-  late final Set<String> _initialSectors;
-  late final String _initialName;
-  late final String _initialDigits;
+  final _sectors = <String>{};
+  Set<String> _initialSectors = const {};
+  String _initialName = '';
+  String _initialDigits = '';
+
+  /// The form starts from the saved profile: saving from an empty one would
+  /// replace the sectors with only the new choice (audit: «Bərbər» lost).
+  bool _filled = false;
 
   bool _saving = false;
   bool _nameTouched = false;
@@ -43,14 +51,20 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
   @override
   void initState() {
     super.initState();
-    final profile = ref.read(profileNotifierProvider).me?.profile;
-    _name = TextEditingController(text: profile?.displayName ?? '');
-    _initialSectors = {...?profile?.sectors};
-    _sectors = {..._initialSectors};
-    final phone = profile?.contactPhone ?? '';
+    _fill(ref.read(currentMeProvider)?.profile);
+    ref.listenManual(currentMeProvider, (_, next) {
+      if (!_filled) setState(() => _fill(next?.profile));
+    });
+  }
+
+  void _fill(MasterProfile? profile) {
+    if (profile == null || _filled) return;
+    _filled = true;
+    _name.text = profile.displayName ?? '';
+    _initialSectors = {...profile.sectors};
+    _sectors.addAll(_initialSectors);
     // Strip the fixed +994 so the editable field holds the 9 national digits.
-    _phone = TextEditingController(
-        text: formatPhoneDigits(phoneDigits(phone)));
+    _phone.text = formatPhoneDigits(phoneDigits(profile.contactPhone ?? ''));
     _initialName = _nameText;
     _initialDigits = _digits;
     if (widget.focusPhone) {
@@ -72,7 +86,11 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
   String get _digits => phoneDigits(_phone.text);
   bool get _nameOk => _nameText.isEmpty || isNameValid(_nameText);
   bool get _phoneOk => _digits.isEmpty || _digits.length == 9;
-  bool get _canSave => _nameOk && _phoneOk && !_saving;
+  bool get _canSave => _filled && _nameOk && _phoneOk && !_saving;
+  bool get _nameChanged => _nameText != _initialName;
+  bool get _phoneChanged => _digits != _initialDigits;
+  bool get _sectorsChanged => !(_sectors.length == _initialSectors.length &&
+      _sectors.containsAll(_initialSectors));
 
   Future<void> _save() async {
     setState(() {
@@ -85,10 +103,9 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
 
     // Only changed fields (D-100 p.3): an unchanged `displayName` would still
     // regenerate a not-yet-customized slug, i.e. the public link.
-    final nameChanged = _nameText != _initialName;
-    final phoneChanged = _digits != _initialDigits;
-    final sectorsChanged = !(_sectors.length == _initialSectors.length &&
-        _sectors.containsAll(_initialSectors));
+    final nameChanged = _nameChanged;
+    final phoneChanged = _phoneChanged;
+    final sectorsChanged = _sectorsChanged;
     if (!nameChanged && !phoneChanged && !sectorsChanged) {
       Navigator.of(context).pop();
       return;
@@ -106,13 +123,11 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
                 ? [for (final c in sectorCodes) if (_sectors.contains(c)) c]
                 : null,
           );
+      ref.invalidate(meProvider); // the Settings card and the Home header
       if (mounted) Navigator.of(context).pop();
     } on ApiError catch (e) {
       if (!mounted) return;
-      final fields = {
-        for (final f in (e.details?['fields'] as List?) ?? const [])
-          if (f is Map) f['field']: f['code']
-      };
+      final fields = e.fieldErrors;
       setState(() {
         _saving = false;
         if (e.code == 'VALIDATION_ERROR' && fields.isNotEmpty) {
@@ -145,7 +160,13 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
         (_phoneTouched && !_phoneOk ? l.err_phone_incomplete : null);
     final phoneComplete = _digits.length == 9 && phoneError == null;
 
-    return Scaffold(
+    return PopScope(
+      canPop: !(_nameChanged || _phoneChanged || _sectorsChanged),
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (await confirmUnsaved(context) && context.mounted) Navigator.of(context).pop();
+      },
+      child: Scaffold(
       backgroundColor: t.bgScreen,
       appBar: AppBar(
         backgroundColor: t.bgScreen,
@@ -155,7 +176,9 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
             style: AppTextStyles.titleSm().copyWith(color: t.textPrimary)),
       ),
       body: SafeArea(
-        child: Column(children: [
+        child: !_filled
+            ? _NotLoaded(me: ref.watch(meProvider))
+            : Column(children: [
           Expanded(
             child: ListView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
@@ -265,6 +288,31 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
           ),
         ]),
       ),
+    ));
+  }
+}
+
+/// `/v1/me` is loading or failed: no form, so an empty one is never saved.
+class _NotLoaded extends ConsumerWidget {
+  const _NotLoaded({required this.me});
+  final AsyncValue<MeResponse> me;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l = AppLocalizations.of(context);
+    final e = me.error;
+    if (e == null) return const Center(child: CircularProgressIndicator());
+    return Padding(
+      padding: const EdgeInsets.all(AppSpace.screenX),
+      child: StateMessage(
+        icon: LucideIcons.wifiOff,
+        error: true,
+        title: e is ApiError ? apiErrorText(l, e.messageKey) : l.error_generic,
+        action: SecondaryButton(
+            label: l.retry,
+            icon: LucideIcons.refreshCw,
+            onPressed: () => ref.invalidate(meProvider)),
+      ),
     );
   }
 }
@@ -275,7 +323,7 @@ class _FieldLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
-    return Text(text.toUpperCase(),
+    return Text(upperFor(context, text),
         style: AppTextStyles.labelSm().copyWith(color: t.textSecondary));
   }
 }

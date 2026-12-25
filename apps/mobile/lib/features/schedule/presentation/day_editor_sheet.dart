@@ -3,6 +3,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/unsaved_dialog.dart';
 import 'package:sheasy/features/schedule/domain/working_hours_models.dart';
 import 'package:sheasy/features/schedule/presentation/break_editor_sheet.dart';
 import 'package:sheasy/features/schedule/presentation/sheet_helpers.dart';
@@ -21,6 +22,8 @@ Future<DayState?> showDayEditorSheet(
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: context.tokens.bgSurface,
+      // A drag closes a sheet past PopScope; ✕, the barrier and Back ask first.
+      enableDrag: false,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (_) => DayEditorSheet(
@@ -60,36 +63,21 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
 
   bool get _valid => _day.valid;
 
-  Future<bool> _confirmDiscard() async {
-    final l = AppLocalizations.of(context);
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(l.unsaved_confirm,
-            style: AppTextStyles.titleSm()
-                .copyWith(color: ctx.tokens.textPrimary)),
-        backgroundColor: ctx.tokens.bgSurface,
-        shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(AppRadius.lg + 4)),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            style: TextButton.styleFrom(
-                foregroundColor: ctx.tokens.statusError),
-            child: Text(l.discard,
-                style: AppTextStyles.labelLg()
-                    .copyWith(color: ctx.tokens.statusError)),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: Text(l.back,
-                style: AppTextStyles.labelLg()
-                    .copyWith(color: ctx.tokens.textAccent)),
-          ),
-        ],
-      ),
-    );
-    return result ?? false;
+  bool get _dirty {
+    final a = _day, b = widget.initial;
+    if (a.isWorking != b.isWorking ||
+        a.start != b.start ||
+        a.end != b.end ||
+        a.breaks.length != b.breaks.length) {
+      return true;
+    }
+    for (var i = 0; i < a.breaks.length; i++) {
+      if (a.breaks[i].start != b.breaks[i].start ||
+          a.breaks[i].end != b.breaks[i].end) {
+        return true;
+      }
+    }
+    return false;
   }
 
   Future<void> _save() async {
@@ -151,11 +139,12 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
     final fullNames = l.weekday_full_names.split(',');
     final title = fullNames[widget.weekdayIndex];
 
+    final dirty = _dirty;
     return PopScope(
-      canPop: false,
+      canPop: !dirty,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
-        final discard = await _confirmDiscard();
+        final discard = await confirmUnsaved(context);
         if (discard && context.mounted) Navigator.of(context).pop();
       },
       child: Padding(
@@ -164,7 +153,6 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            SheetGrabBar(t: t),
             SheetHeader(title: title, t: t),
             Flexible(
               child: SingleChildScrollView(
@@ -358,7 +346,7 @@ class _TimePairSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label.toUpperCase(),
+        Text(upperFor(context, label),
             style: AppTextStyles.labelSm()
                 .copyWith(color: t.textSecondary, letterSpacing: 0.6)),
         const SizedBox(height: AppSpace.s2),
@@ -491,7 +479,7 @@ class _BreaksSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(l.wh_breaks_count(day.breaks.length).toUpperCase(),
+        Text(upperFor(context, l.wh_breaks_count(day.breaks.length)),
             style: AppTextStyles.labelSm()
                 .copyWith(color: t.textSecondary, letterSpacing: 0.6)),
         const SizedBox(height: AppSpace.s2),
