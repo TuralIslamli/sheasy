@@ -127,7 +127,7 @@ A path with capital letters is brought to lower case by one `307`, together with
 ## Phone field (step 3, TECH-136)
 
 1. The cursor stays at the place of the edit: after Backspace or Delete the next digit goes where the removed one was. The same as in the app (`AzPhoneInputFormatter`).
-2. A full number (9 digits) takes no more digits. Exception, page only: a digit typed at the end of a number that starts with `994` goes on, because the client may be typing the country code.
+2. A full number (9 digits) takes no more digits. Exception: a digit typed at the end of a number that starts with `994` goes on, because the client may be typing the country code. The page takes it for any such number, the app only for one typed digit by digit (TECH-75 rules 36–37).
 3. A country code (`+994`, `994`, `00994`, `+994 (0)`) or a leading `0` is dropped when there are more than 9 digits. Nine digits that start with `99` are a real number.
 4. **Paste of a complete number** — exactly 9 national digits, the first one not 0, after spaces, dashes, brackets, dots, invisible direction marks (iOS adds them) and the prefix of rule 3 are removed — replaces the whole content of the field, wherever the cursor is; the cursor goes to the end. The same when the number arrives in one piece without a paste event (clipboard suggestion of the keyboard, autofill).
 5. Paste of anything else that does not fit leaves the field unchanged; if the number in the field is not valid, `err_phone` is shown.

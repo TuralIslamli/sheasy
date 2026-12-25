@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
+import 'package:sheasy/core/storage/session_store.dart';
 import 'package:sheasy/features/online_booking/data/online_booking_repository.dart';
 
 /// Shared profile provider used by UI-22 (onboarding) and UI-28.
@@ -46,7 +47,8 @@ class ProfileState {
 }
 
 class ProfileNotifier extends StateNotifier<ProfileState> {
-  ProfileNotifier(this._repo, this._dio, {required this.onSettingsSaved})
+  ProfileNotifier(this._repo, this._dio, this._store,
+      {required this.onSettingsSaved})
       : super(const ProfileState()) {
     _load();
   }
@@ -58,6 +60,7 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
 
   /// Raw Dio client needed to call GET /v1/me (reuses [apiClientProvider]).
   final Dio _dio;
+  final SessionStore _store;
 
   Future<void> _load() async {
     state = state.copyWith(isLoading: true, clearError: true);
@@ -81,7 +84,8 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
   /// A change of the booking settings is not taken now.
   bool get busy => _savingSettings || state.isLoading;
 
-  /// Throws on any failure so that the screen can say it was not saved. One
+  /// Throws on any failure so that the screen can say it was not saved, but not
+  /// after a sign-out: that account is gone from the phone (TECH-130). One
   /// change at a time: the switch and the chips ignore taps meanwhile, and
   /// during a re-read, whose older answer would put them back.
   Future<void> updateBookingSettings({
@@ -90,6 +94,7 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
   }) async {
     if (busy) return;
     _savingSettings = true;
+    final session = _store.session;
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final me = await _repo.updateBookingSettings(
@@ -98,8 +103,13 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
       state = state.copyWith(isLoading: false, me: me);
       onSettingsSaved();
     } catch (_) {
+      if (!mounted) return; // another account has signed in
+      if (session != _store.session) {
+        state = state.copyWith(isLoading: false);
+        return;
+      }
       // The answer may be lost after the save: ask what the server holds.
-      if (mounted) unawaited(_reloadAfterFailure());
+      unawaited(_reloadAfterFailure());
       rethrow;
     } finally {
       _savingSettings = false;
@@ -141,6 +151,7 @@ final profileNotifierProvider =
   return ProfileNotifier(
     ref.watch(onlineBookingRepositoryProvider),
     ref.watch(apiClientProvider),
+    ref.watch(sessionStoreProvider),
     onSettingsSaved: () => ref.invalidate(meProvider),
   );
 });

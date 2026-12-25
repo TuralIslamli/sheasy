@@ -374,6 +374,8 @@
   "appt_notes": "Şərh",
   "appt_save_anyway": "Yenə də saxla",
   "appt_client_search": "Ad və ya nömrə yazın",
+  "appt_client_more_hint": "İlk {count} müştəri göstərilir. Adı və ya nömrəni dəqiqləşdirin",
+  "@appt_client_more_hint": {"placeholders": {"count": {"type": "int"}}},
   "appt_new_client_q": "Yeni müştəri: «{query}»",
   "@appt_new_client_q": {"placeholders": {"query": {"type": "String"}}},
   "appt_pick_existing": "Mövcuddan seç",

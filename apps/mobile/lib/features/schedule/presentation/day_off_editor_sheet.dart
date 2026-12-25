@@ -7,6 +7,7 @@ import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
 import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
+import 'package:sheasy/core/widgets/segment_label.dart';
 import 'package:sheasy/core/widgets/sheet_constraints.dart';
 import 'package:sheasy/core/widgets/unsaved_dialog.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.dart';
@@ -347,7 +348,7 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
   }
 }
 
-/// Two-segment control «Gün / Tarix aralığı» (44 pt).
+/// Two-segment control «Gün / Tarix aralığı» (at least 44 pt high).
 class _Segmented extends StatelessWidget {
   const _Segmented({required this.rangeMode, required this.onChanged});
 
@@ -374,14 +375,20 @@ class _Segmented extends StatelessWidget {
             behavior: HitTestBehavior.opaque,
             onTap: tap,
             child: Container(
-              height: AppSize.touchTargetMin - 8,
+              constraints:
+                  const BoxConstraints(minHeight: AppSize.touchTargetMin - 8),
               alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpace.s1, vertical: AppSpace.s1 / 2),
               decoration: BoxDecoration(
                 color: selected ? t.bgSurface : null,
                 borderRadius: BorderRadius.circular(AppRadius.md - 2),
-                border: selected ? Border.all(color: t.borderDefault) : null,
+                // The unseen border keeps both segments the same size.
+                border: Border.all(
+                    color: selected ? t.borderDefault : Colors.transparent),
               ),
-              child: Text(label,
+              child: SegmentLabel(label,
+                  labels: [l.days_off_mode_day, l.days_off_mode_range],
                   style: AppTextStyles.labelLg().copyWith(
                       color: selected ? t.textPrimary : t.textSecondary)),
             ),
@@ -391,7 +398,6 @@ class _Segmented extends StatelessWidget {
     }
 
     return Container(
-      height: AppSize.touchTargetMin,
       padding: const EdgeInsets.all(4),
       decoration: BoxDecoration(
         color: t.bgSurfaceRaised,

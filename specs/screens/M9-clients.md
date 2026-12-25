@@ -1,13 +1,15 @@
 # M9 / M10 — Clients tab: list, search, client card
 
-Status: draft for approval (Nigar) · Author: Aleksandra · 29.11.2026, phone check, failed page and deletion 23.12.2026 (Sergei) · Tasks: UI-27, CLIENT-02, TECH-75, TECH-89 · Decisions: D-30, D-41, D-45, D-213, D-218, D-219, D-220
+Status: draft for approval (Nigar) · Author: Aleksandra · 29.11.2026, phone check, failed page and deletion 23.12.2026, phone input, list refresh and the message about a deleted client 25.12.2026 (Sergei) · Tasks: UI-27, CLIENT-02, TECH-75, TECH-89, TECH-96, TECH-130, TECH-140, TECH-143, TECH-150 · Decisions: D-30, D-41, D-45, D-213, D-218, D-219, D-220, D-297, D-300, D-301
 **Source: prototype `docs/design/prototypes/mobile-r1/index.html?screen=clients|client`.** Not in Figma. UI-27 mentions `prototypes/clients/`; it lives in `mobile-r1/`.
 
 ## List (4th bottom-nav tab «Müştərilər»)
 
 Title «Müştərilər» (`titleXl`), search field (search icon; with a query → clear ✕ 44). List card rows: initials avatar 48, name, phone (or «Nömrə yoxdur»), «{n} vizit · son: 26 noyabr» (or «Hələ vizit yoxdur»), chevron. Infinite scroll, 20 per page (skeleton row at the end while loading).
-States: list · search «ley» · no results («Heç nə tapılmadı») · empty (no search field, text `clients_empty`) · loading · error · next page failed: error line and `retry` at the end of the list, loaded clients stay (TECH-89).
+States: list · search «ley» · no results («Heç nə tapılmadı») · empty (no search field, text `clients_empty`) · loading · error (only when there is nothing to show: the first load or a new search failed) · **reload failed**: what is shown stays, one `StaleNotice` (`home_data_stale`, `cal_retry`) between the search field and the list; while the retry runs the notice stays and its button is inactive; if not all clients are loaded, the error line with `retry` also stands at the end of the list (TECH-143 rules 14–19) · next page failed: error line and `retry` at the end of the list, loaded clients stay (TECH-89).
+While a new search runs, what was shown before stays. «Empty» and the hidden search field belong only to the answer to an empty search, never to the text in the field ([TECH-150](../tasks/R1/TECH-150-clients-search-clear.md)).
 A deleted client leaves the list at once, before the reload answers; the search text stays.
+**Refresh** ([TECH-143](../tasks/R1/TECH-143-clients-refresh-search-hint.md)): pull down re-reads the first page as opening the tab does, also on a short or empty list, in a search and on the error state. On return to the app with this tab selected and only the first page loaded, that page is re-read once and silently: rows and scroll stay, a failure shows nothing. With the notice on the screen the return re-reads the first page too, and a failure keeps the notice.
 
 ## Client card
 
@@ -18,8 +20,9 @@ App bar: back + edit icon (44). Centre: avatar lg, name `titleXl`, phone, «Zən
 - Deleted (also when the client was already gone) → dialog and card close, the list is shown without the client.
 - Upcoming appointment → `err_client_has_appointments` in the dialog, the card and the history under it reload. No network, limit or other failure → its text in the dialog, «Sil» works again.
 - The client's appointments stay everywhere with `client_deleted` instead of the name.
+- The client turned out to be deleted elsewhere → the card closes with `client_already_deleted` (TECH-96). The message is shown only in the session the card was opened in: after a sign-out or a sign-in of another account there is none (TECH-96 rule 9).
 
-**Phone input.** The common phone rule of the app (TECH-75 rules 33–42): a refused paste or autofill leaves the number as it was and shows `err_phone_not_az` until the next edit; «Saxla» is not blocked by it. TECH-107: the field looks as in the onboarding («+994», divider, number; «+994» on its own line above when the number does not fit); one line under it: error → `err_phone_incomplete` after blur or a tap on the disabled «Saxla» → `phone_starts_994_hint` → `phone_format_hint` → `client_phone_help`. A tap on the disabled «Saxla» moves the cursor to the first field in the way and shows the reason.
+**Phone input.** The common phone rule of the app (TECH-75 rules 33–42): a full number that comes at once (paste, autofill) replaces the whole field and takes `err_phone_not_az` off; any other paste or autofill that does not fit leaves the number as it was and shows `err_phone_not_az` until the next edit; the country code typed again digit by digit (`994…`, `00994…`) is dropped when the number is whole, until then the number is unfinished; «Saxla» is not blocked by it. TECH-107: the field looks as in the onboarding («+994», divider, number; «+994» on its own line above when the number does not fit); one line under it: error → `err_phone_incomplete` after blur or a tap on the disabled «Saxla» → `phone_starts_994_hint` → `phone_format_hint` → `client_phone_help`. A tap on the disabled «Saxla» moves the cursor to the first field in the way and shows the reason.
 
 **Taken phone in the edit sheet (TECH-75, D-218).** 300 ms after the ninth digit of a changed number the app looks it up; only an exact match counts and the client being edited is left out.
 - Taken → field in the error state with `err_client_phone_exists_name`; «Saxla» is disabled. There is no «choose» button here: clients cannot be merged. The error disappears as soon as the number changes.
