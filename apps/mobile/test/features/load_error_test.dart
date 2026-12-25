@@ -831,8 +831,8 @@ void main() {
     });
 
     testWidgets(
-        'AC26: the reload after a deletion failed: the error screen, no '
-        'next page', (t) async {
+        'AC26: the reload after a deletion failed: the notice and the error at '
+        'the end (D-300), no next page', (t) async {
       final a = _Api();
       final c = await _failedPage(t, a);
       a
@@ -842,7 +842,9 @@ void main() {
       c.invalidate(clientsListProvider);
       await settle(t, 6);
       expect(find.text('Client 0'), findsNothing);
-      expect(_retryButton, findsOneWidget);
+      expect(find.text('Client 1'), findsOneWidget);
+      expect(find.byType(StaleNotice), findsOneWidget);
+      expect(find.text(_generic), findsOneWidget);
       final before = a.gets(_clients);
       await c.read(clientsListProvider.notifier).loadMore();
       await c.read(clientsListProvider.notifier).loadMore(retry: true);
