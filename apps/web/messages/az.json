@@ -11,8 +11,10 @@
     "choose_service": "Xidmət seçin",
     "choose_time": "Vaxt seçin",
     "step_details": "Məlumatlarınız",
-    "counter": "{step}/3",
-    "change": "Dəyiş"
+    "counter": "Addım {step} / 3",
+    "change": "Dəyiş",
+    "continue": "Davam et",
+    "hint_pick_time": "Yuxarıdan uyğun vaxtı seçin"
   },
   "time": {
     "today_short": "Bu gün",
@@ -20,7 +22,13 @@
     "no_slots_horizon": "Yaxın 30 gündə boş vaxt yoxdur",
     "next_free_day": "Növbəti boş gün: {date}",
     "choose_other_service": "Başqa xidmət seçin",
-    "slot_taken": "Bu vaxt artıq tutulub. Başqa vaxt seçin"
+    "slot_taken": "Bu vaxt artıq tutulub. Başqa vaxt seçin",
+    "tomorrow": "Sabah",
+    "closed": "Bağlı",
+    "morning": "Səhər",
+    "afternoon": "Gündüz",
+    "evening": "Axşam",
+    "slots_count": "{count} vaxt"
   },
   "form": {
     "name": "Adınız",
@@ -32,7 +40,10 @@
     "retry": "Yenidən cəhd et",
     "err_name": "Adınızı düzgün daxil edin",
     "err_phone": "Mobil nömrəni düzgün daxil edin",
-    "err_consent": "Davam etmək üçün razılığı təsdiqləyin"
+    "err_consent": "Davam etmək üçün razılığı təsdiqləyin",
+    "hint_phone_consent": "Telefon nömrəsini yazın və razılığı qeyd edin",
+    "hint_phone": "Telefon nömrəsini yazın",
+    "hint_consent": "Razılığı qeyd edin"
   },
   "errors": {
     "limit_generic": "Qeyd limiti keçilib. Əlavə qeyd üçün ustaya zəng edin",

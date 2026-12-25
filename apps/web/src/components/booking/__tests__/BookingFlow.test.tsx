@@ -1,15 +1,41 @@
 import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { renderWithIntl } from '@/test-utils/render';
-import { BookingFlow } from '../BookingFlow';
+import { BookingFlow, resolveStep } from '../BookingFlow';
 import { ApiError } from '@/lib/api-client';
 import type { PublicMaster } from '@/lib/types';
 
-jest.mock('next/navigation', () => ({
-  usePathname: () => '/az/aynur-nails',
-  useParams: () => ({ locale: 'az' }),
-  useRouter: () => ({ replace: jest.fn(), push: jest.fn() }),
-}));
+// Mirrors the App Router: useSearchParams follows pushState/replaceState and
+// back/forward (jsdom fires no event on push/replace, so we emit one).
+jest.mock('next/navigation', () => {
+  const { useSyncExternalStore } = require('react');
+  const subscribe = (cb: () => void) => {
+    window.addEventListener('popstate', cb);
+    window.addEventListener('test:urlchange', cb);
+    return () => {
+      window.removeEventListener('popstate', cb);
+      window.removeEventListener('test:urlchange', cb);
+    };
+  };
+  return {
+    usePathname: () => '/az/aynur-nails',
+    useParams: () => ({ locale: 'az' }),
+    useRouter: () => ({ replace: jest.fn(), push: jest.fn() }),
+    useSearchParams: () =>
+      new URLSearchParams(
+        useSyncExternalStore(subscribe, () => window.location.search),
+      ),
+  };
+});
+
+for (const m of ['pushState', 'replaceState'] as const) {
+  const orig = window.history[m].bind(window.history);
+  window.history[m] = (...args: Parameters<History['pushState']>) => {
+    orig(...args);
+    window.dispatchEvent(new Event('test:urlchange'));
+  };
+}
+
 
 const fetchSlots = jest.fn();
 const createBooking = jest.fn();
@@ -64,6 +90,17 @@ function slotsImpl(
   });
 }
 
+describe('resolveStep', () => {
+  it('caps the requested step by what is selected', () => {
+    expect(resolveStep(null, false, false)).toBe(1);
+    expect(resolveStep('3', false, false)).toBe(1);
+    expect(resolveStep('3', true, false)).toBe(2);
+    expect(resolveStep('3', true, true)).toBe(3);
+    expect(resolveStep('2', true, true)).toBe(2);
+    expect(resolveStep('abc', true, true)).toBe(1);
+  });
+});
+
 describe('BookingFlow', () => {
   beforeEach(() => {
     fetchSlots.mockReset();
@@ -84,17 +121,32 @@ describe('BookingFlow', () => {
     expect(fetchSlots).toHaveBeenCalled();
   });
 
-  it('advances to the form after picking a slot', async () => {
+  it('tapping a slot highlights it; «Davam et» advances to the form', async () => {
     fetchSlots.mockImplementation(slotsImpl);
     renderWithIntl(<BookingFlow master={master} />);
     await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
 
+    const cta = screen.getByRole('button', { name: 'Davam et' });
+    expect(cta).toBeDisabled();
+    expect(screen.getByText('Yuxarıdan uyğun vaxtı seçin')).toBeInTheDocument();
+
     const slot = await screen.findByRole('option', { name: '12:00' });
+    // Grouped by part of day; empty groups are hidden.
+    expect(screen.getByRole('listbox', { name: 'Gündüz' })).toBeInTheDocument();
+    expect(screen.queryByRole('listbox', { name: 'Səhər' })).not.toBeInTheDocument();
     await userEvent.click(slot);
 
+    // Still on step 2: slot highlighted, CTA enabled, hint gone.
+    expect(slot).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByText('Vaxt seçin')).toBeInTheDocument();
+    expect(screen.queryByText('Yuxarıdan uyğun vaxtı seçin')).not.toBeInTheDocument();
+    expect(cta).toBeEnabled();
+
+    await userEvent.click(cta);
     await waitFor(() =>
       expect(screen.getByText('Məlumatlarınız')).toBeInTheDocument(),
     );
+    expect(screen.getByText('Addım 3 / 3')).toBeInTheDocument();
   });
 
   it('on SLOT_UNAVAILABLE shows the toast and returns to the time step', async () => {
@@ -106,6 +158,7 @@ describe('BookingFlow', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
     await userEvent.click(await screen.findByRole('option', { name: '12:00' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Davam et' }));
     await screen.findByText('Məlumatlarınız');
 
     await userEvent.type(
@@ -123,6 +176,41 @@ describe('BookingFlow', () => {
       ).toBeInTheDocument(),
     );
     expect(screen.getByText('Vaxt seçin')).toBeInTheDocument();
+    // The taken slot is no longer selected.
+    expect(screen.getByRole('button', { name: 'Davam et' })).toBeDisabled();
+  });
+
+  it('browser Back from step 3 returns to step 2 with the service and slot kept', async () => {
+    fetchSlots.mockImplementation(slotsImpl);
+    renderWithIntl(<BookingFlow master={master} />);
+    await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
+    expect(window.location.search).toBe('?step=2');
+    await userEvent.click(await screen.findByRole('option', { name: '12:00' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Davam et' }));
+    await screen.findByText('Məlumatlarınız');
+    expect(window.location.search).toBe('?step=3');
+
+    window.history.back();
+    await screen.findByText('Vaxt seçin');
+    expect(window.location.search).toBe('?step=2');
+    expect(screen.getByRole('button', { name: 'Davam et' })).toBeEnabled();
+
+    window.history.back();
+    await screen.findByText('Xidmət seçin');
+  });
+
+  it('a direct ?step=3 without a selection shows step 1', async () => {
+    window.history.replaceState(null, '', '/az/aynur-nails?step=3');
+    fetchSlots.mockImplementation(slotsImpl);
+    renderWithIntl(<BookingFlow master={master} />);
+    expect(screen.getByText('Xidmət seçin')).toBeInTheDocument();
+
+    // The stale entry is replaced, not stacked on.
+    const len = window.history.length;
+    await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
+    await screen.findByText('Vaxt seçin');
+    expect(window.location.search).toBe('?step=2');
+    expect(window.history.length).toBe(len);
   });
 
   it('shows the confirmation on 201', async () => {
@@ -145,6 +233,7 @@ describe('BookingFlow', () => {
 
     await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
     await userEvent.click(await screen.findByRole('option', { name: '12:00' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Davam et' }));
     await screen.findByText('Məlumatlarınız');
     await userEvent.type(
       screen.getByLabelText('Telefon nömrəsi'),
