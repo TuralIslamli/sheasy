@@ -68,8 +68,8 @@ Lock screen (D-48): Android — `visibility = PRIVATE`; the exact rendering on a
 6. Logout (`POST /v1/auth/logout` with `deviceId`) and `DELETE /v1/devices/{id}` stop push to that device. Account deletion deletes all devices of the user (there is no password reset since D-56).
 7. No quiet hours in R1; the OS notification settings apply.
 8. Do not log FCM tokens, client names, or notification bodies. Log only `appointmentId`, device `id`, result code.
-9. Mobile on tap: opens appointment detail for `data.appointmentId` (after auth); if the appointment is not found (e.g. cancelled and the app is outdated) → opens Calendar on today.
-10. Mobile in foreground: shows an in-app banner with the same text and refreshes the calendar data.
+9. Mobile on tap: Calendar on the day of the appointment with its detail on top, for `data.appointmentId` (after auth). A cancelled or past appointment is found and opens too. `404` (another account signed in) → Calendar on today. No network or a server error → Home with the error message. Signed out → sign-in first, then the same. Opening the detail marks the booking as seen; showing the push does not. The payload needs no new fields. Full rules (36–40): `specs/tasks/BOOK-04-new-online-bookings.md`.
+10. Mobile in foreground: shows an in-app banner with the same text and refreshes the calendar data and the new online bookings on Home (BOOK-04).
 11. Latency targets (two metrics, both p95, measured on staging): **≤ 10 s from DB commit to FCM accept** (backend side: the FCM HTTP v1 call returned success; NOTIFY-02 rule 10) and **≤ 60 s from DB commit to the device** (end to end, includes FCM/APNs delivery which Sheasy does not control; push-matrix events table).
 
 ## Permission

@@ -21,8 +21,8 @@ Pre-prompt sheet not drawn → prototype by Aleksandra (part of `docs/design/pro
 1. Pre-prompt shown on first open of «Online qeyd» (UI-28); «Sonra» → ask again after 7 days at the same entry; system dialog only after «İcazə ver».
 2. After login/register and on every app start (if permission granted): get FCM token → `POST /v1/devices`; store returned `id` in secure storage `sheasy_device_id`; on `onTokenRefresh` → `POST` again.
 3. On logout: `POST /v1/auth/logout {refreshToken, deviceId}`; delete local FCM token.
-4. Tap (background/terminated/foreground) with `data.type = booking.created` → ensure session → open Calendar on the appointment date + detail sheet for `data.appointmentId`; `404` → Calendar today.
-5. Foreground: show banner and refresh calendar data.
+4. Tap (background/terminated/foreground) with `data.type = booking.created` → ensure session → open Calendar on the appointment date + detail sheet for `data.appointmentId`; `404` → Calendar today. No network, no session, another account, an open form, an invalid id: rules 36–40 of `specs/tasks/BOOK-04-new-online-bookings.md` (updated 2026-12-25). The detail sheet marks the booking as seen by itself (BOOK-04).
+5. Foreground: show banner and refresh calendar data and the list of new online bookings on Home (BOOK-04).
 6. Android channel `bookings`, importance high, `lockscreenVisibility = VISIBILITY_PRIVATE`; name AZ «Online qeydlər» · RU «Онлайн-записи» · EN «Online bookings».
 7. Foreground notifications shown through `flutter_local_notifications` use `visibility: NotificationVisibility.private` (D-48).
 8. iOS: no change (system preview setting applies).
@@ -42,7 +42,8 @@ Pre-prompt sheet not drawn → prototype by Aleksandra (part of `docs/design/pro
 - [ ] When permission is granted, then `POST /v1/devices` is sent with `platform` and token.
 - [ ] When FCM rotates the token, then `POST /v1/devices` is sent again.
 - [ ] When a push is tapped from terminated state, then the app opens the appointment detail.
-- [ ] When a push arrives in foreground, then a banner is shown and the calendar refreshes.
+- [ ] P-AC1…P-AC7 of `specs/tasks/BOOK-04-new-online-bookings.md` pass on an iPhone and an Android phone.
+- [ ] When a push arrives in foreground, then a banner is shown, the calendar and the new online bookings on Home refresh.
 - [ ] When the master logs out, then logout is called with `deviceId` and no further pushes arrive (manual check on device).
 - [ ] FCM token is never printed in logs (release build).
 - [ ] Android device with a PIN lock: on the locked screen the push does not show the client name or service; after unlock the full text is visible (manual check, result recorded by Idrak).

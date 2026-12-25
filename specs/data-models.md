@@ -275,6 +275,7 @@ Derived (computed by query, not stored): `visits_count`, `last_visit_at`, `next_
 | `notes` | varchar(500) | yes | | never logged, never in push |
 | `status_changed_at` | timestamptz | yes | | |
 | `cancelled_at` | timestamptz | yes | | set when status → cancelled |
+| `seen_at` | timestamptz | yes | | BOOK-04, not in the database yet. Server time when the master first saw the online booking (card opened, or «Zəng et» / «Mesaj» tapped); set once, never cleared; does not touch `updated_at`. `CHECK (seen_at IS NULL OR source = 'online')`. The migration sets it for the online bookings that already exist. API: `Appointment.unseen` = `source = 'online' AND seen_at IS NULL`. Rules and the metric «seen within an hour»: `specs/tasks/BOOK-04-new-online-bookings.md` |
 | `created_at`, `updated_at` | timestamptz | no | `now()` | |
 
 Indexes:

@@ -29,6 +29,8 @@ Status: draft for approval (Nigar) · Author: Aleksandra · 29.11.2026, quick ac
 
 6. Block «Bağlanmamış qeydlər» (FB-13b, D-144, D-145, D-227: variant A «List»): one card above «Bu gün», shown only when there are appointments that ended within the last 30 days and are still «Gözlənilir». Up to 3 rows (client; service · price; date, time) with «Tamamlandı» and «⋯»; more than three → «Hamısı ({n})» opens the full list. Rules 13–20 and 26–30, texts and states: `specs/tasks/FB-13-unclosed-appointments-and-completed-price.md`.
 
+7. Block «Yeni online qeydlər» (BOOK-04, D-291: variant B «one line»; ships with UI-29): first under the greeting, above the card of item 5 and the block of item 6. One new booking → tap opens its detail; two or more → the screen with all of them. No new ones → no block. While there is a new one, the `home_share_title` variant of item 5 is not shown. A new booking for today also has the pill «Yeni» instead of «Online» in «Gözləyən qeydlər». Behaviour, texts and states: `specs/tasks/BOOK-04-new-online-bookings.md`; the look: the prototype `docs/design/prototypes/book04-new-online-bookings/` until Aleksandra's screen specification.
+
 ## Quick actions on appointment cards (UI-32, D-60, D-102)
 
 Applies to every appointment card: Home «Gözləyən qeydlər» and the Calendar week / month day lists (same `AppointmentCard`). Prototype: `?screen=home&state=data` (3rd card «Aysel Hüseynova» has no phone) and the card list behind `?screen=appt`.
