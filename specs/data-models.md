@@ -448,7 +448,7 @@ Openings of the public booking page per master and day.
 | `opened` | integer | no | `0` | `CHECK (opened >= 0)` |
 | `service_selected` | integer | no | `0` | `CHECK (service_selected >= 0)` |
 
-PK: `(business_id, day)`. Written by one atomic upsert (+1). Never stores IP, its hash, cookie, visitor or device id, user agent, referrer, service or time of day. Retention: until account deletion. No `created_at` (`day` is enough).
+PK: `(business_id, day)`. Written by one atomic upsert (+1). Never stores IP, its hash, cookie, visitor or device id, user agent, referrer, service or time of day. Retention: until account deletion. No `created_at` (`day` is enough). An account deleted in parallel → `404 MASTER_NOT_FOUND`.
 
 ### `deleted_account_stats`
 
@@ -465,7 +465,7 @@ De-identified counters of deleted accounts. No FK and no key to any other table.
 | `retained_w4` | boolean | no | | ≥ 3 appointments on days 22–28 |
 | `accounts` | integer | no | `1` | accounts with exactly this combination, `CHECK (accounts >= 1)` |
 
-PK: all columns except `accounts`. Written in the transaction of the account deletion, which also sets `business_slugs.created_at` of the business to `1970-01-01T00:00:00Z`. **No `created_at`, on purpose**: an exact time would help to recognise the account. Retention job (daily, 04:00 Asia/Baku): `DELETE FROM deleted_account_stats WHERE deleted_week < (today in Baku) - 730`.
+PK: all columns except `accounts`. Written in the transaction of the account deletion inside a savepoint: a failure is logged and never stops the deletion. The deletion also sets `business_slugs.created_at` of the business to `1970-01-01T00:00:00Z`. **No `created_at`, on purpose.** Daily job, 04:00 Asia/Baku, two transactions: (1) delete rows with `deleted_week < (today in Baku) - 400` and write all other rows anew in column order; (2) set `created_at = 1970-01-01T00:00:00Z` for every `business_slugs` row without a business. SQL: AN-01 §9.
 
 ### Schema `analytics`
 

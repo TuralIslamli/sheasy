@@ -1,8 +1,8 @@
 ## 🎫 TASK: [AN-01] Internal product analytics: metric rules, four signals, reports
 
-Status: for approval (Nigar), then review by Leyla (§6) · Author: Sergei · 2026-12-25
+Status: PO answers (D-295) and Leyla's review of 2026-12-25 (D-296) included; repeat look by Leyla; T1 waits for Tural (Q-95) · Author: Sergei · 2026-12-25
 Base: `chore/acceptance-all-22-12`, commit `12ee7c2` (migrations V1–V10, OpenAPI 0.9.2). «Observed» below describes this code.
-Decisions: D-245 (goal), D-246 (four signals), D-247, D-248 (package), D-46 (account deletion), D-219 (client deletion), D-59 (events). Open: Q-91 (dashboard tool).
+Decisions: D-245 (goal), D-246 (four signals), D-247, D-248 (package), D-46 (account deletion), D-219 (client deletion), D-59 (events), D-295 and D-296 (PO answers, review). Open: Q-95 (cancelled bookings in the goal), Q-91 (dashboard tool).
 Plan: «Аналитика Sheasy: цели, метрики, дашборд», https://claude.ai/artifact/S3Umky73yFP3EMotgXBpKy
 Free and Pro: identical. Nothing here is gated or visible to masters, except the onboarding question (§4.4).
 
@@ -14,7 +14,7 @@ The team must see every week whether masters get bookings from clients through t
 
 - One calculation rule and one checked number per metric (§1–§3).
 - Four signals: trace of a deleted account, link shared, booking page opened, «where did you hear about us» (§4).
-- Report views and a read-only database login (§5), security section for Leyla (§6).
+- Report views and a read-only database login (§5), security requirements (§6).
 - Tasks AN-02…AN-07 with acceptance criteria (§8).
 
 How we know it works: AN-07 shows the ten metrics of §2, and Idrak's hand count of the control data (§3) gives the same numbers.
@@ -25,12 +25,12 @@ How we know it works: AN-07 shows the ten metrics of §2, and Idrak's hand count
 2. **Creation date.** «Booked in week W» uses `appointments.created_at`, «took place in week W» uses `appointments.starts_at`. Only no-shows use the second one.
 3. **Self-booking is not counted.** An appointment whose client phone equals the master's own contact phone is a test of the page. It is marked once, when the appointment is created (`appointments.self_booking`, §1.1), and excluded from every metric and step.
 4. **Team accounts are not counted.** `businesses.analytics_excluded = true` removes the account, its appointments and its page counters from every report; its deletion leaves no trace row. The flag is set by an engineer through SQL, like `blocked_at`; no API reads or returns it. Nigar keeps the list of team accounts, store-review accounts included. Reports are calculated live, so a flag set later also corrects the past. It must be set before such an account is deleted.
-5. **Any status counts** in «booked» metrics (`scheduled`, `completed`, `cancelled`, `no_show`). A client cannot cancel in Sheasy (D-44), so `cancelled` is always an action of the master and has its own metric. ⚠️ Assumption (needs confirmation, Tural, T1).
+5. **Any status counts** in «booked» metrics (`scheduled`, `completed`, `cancelled`, `no_show`). A client cannot cancel in Sheasy (D-44), so `cancelled` is always an action of the master and has its own metric. ⚠️ Waiting for Tural's answer, Q-95 (T1).
 6. **Deleted clients.** An appointment of a deleted client (`client_id IS NULL`) still counts: the booking happened. Rule 3 does not depend on the client row.
 7. **Percent** = 100 × numerator / denominator, one decimal, half up. Denominator 0 → no value (`NULL`, shown as «—»), never 0%.
 8. **Small numbers.** While fewer than 30 accounts are registered (deleted ones included, team accounts excluded), the dashboard shows «n of m» without percent.
 9. **History** is shown for 52 weeks.
-10. **What changes in the past.** Cohort metrics (3, 4, 5) stay correct after an account is deleted: the trace row takes its place. Weekly metrics (1, 2, 6, 7, 8, 9) are calculated from live accounts, so a past week gets smaller when an account is deleted. Accepted for release 1, see P3.
+10. **What changes in the past.** Cohort metrics (3, 4, 5) stay correct after an account is deleted: the trace row takes its place (except when the trace could not be written, §4.1 rule 1). Weekly metrics (1, 2, 6, 7, 8, 9) are calculated from live accounts, so a past week gets smaller when an account is deleted. Accepted (D-295); the PO writes the total of every finished week into `docs/product/status.md`.
 
 ### 1.1 Self-booking after the client is deleted
 
@@ -102,7 +102,7 @@ Expected full rows:
 - `cohorts`, week −8, the same before and after D is deleted: registered 4, ready 3, shared 3, opened 3, first online 1, retained 1. Without the trace row the deletion would turn 1 of 4 into 1 of 3.
 - `deleted_account_stats`: one row (week −8, week −1, ready, shared, opened = true; first online, retained = false; accounts 1). Nothing for T.
 
-Checked 2026-12-25 by the author: the reference SQL of §9 on PostgreSQL 16 with migrations V1–V10 gives these numbers. Not checked: real data (there is no production database) and Java code (not written).
+Checked 2026-12-25 by the author on PostgreSQL 16 with migrations V1–V10: the reference SQL of §9 gives these numbers; the daily job keeps the counters, also with parallel deletions; a broken trace table does not stop the deletion; the login reads only the five views. Not checked: real data (there is no production database) and Java code (not written).
 
 If T1 is answered «cancelled does not count», metric 1 for week −1 becomes **1** (A).
 
@@ -110,7 +110,7 @@ If T1 is answered «cancelled does not count», metric 1 for week −1 becomes *
 
 ### 4.1 Trace of a deleted account
 
-1. In the transaction of the account deletion (release-1 §6.15 rule 3), before the business is deleted, the server adds the account to `deleted_account_stats`. Both ways of deletion (in the app and by support) use `AccountDeletionService.delete`, so both leave it. If the deletion rolls back, so does the trace. If the trace cannot be written, nothing is deleted and the answer is `500 INTERNAL_ERROR`.
+1. In the transaction of the account deletion (release-1 §6.15 rule 3), before the business is deleted, the server adds the account to `deleted_account_stats`. Both ways of deletion (in the app and by support) use `AccountDeletionService.delete`, so both leave it. If the deletion rolls back, so does the trace. **The deletion always completes:** the trace is written inside a savepoint; any failure rolls back only the trace, the deletion goes on with the usual answer, and the server writes `ERROR deleted_account_trace_failed` with the class of the error and without ids, page address or other data of the account. A team account writes no row; that is not a failure.
 2. The table holds **counters**, not one row per person: five yes/no steps, two weeks and the number of accounts with exactly this combination. A second account with the same combination increases `accounts`.
 
    | Column | Content |
@@ -120,16 +120,16 @@ If T1 is answered «cancelled does not count», metric 1 for week −1 becomes *
    | `accounts` | number of accounts, ≥ 1 |
 
 3. **Not stored:** any id (user, business, row), name, email, phone, slug, address, sector, language, sign-in method, answer to §4.4, number of clients or appointments, amounts, exact dates or times, reason of deletion. The table has no `created_at` on purpose (exception to the convention).
-4. In the same transaction `business_slugs.created_at` of all slugs of this business is set to `1970-01-01T00:00:00Z` (reason: §6 threat 1).
-5. Retention: a daily job at 04:00 Asia/Baku deletes rows with `deleted_week` older than 730 days ⚠️ Assumption (P9). Reports show 52 weeks, so the job never changes a shown number.
-6. What changes in D-46: all data of the master is still deleted at once and cannot be restored; one count without a link to the account stays. The Privacy Policy must say it before release (§7.2).
+4. In the same transaction `business_slugs.created_at` of all slugs of this business is set to `1970-01-01T00:00:00Z`. This is part of the deletion itself and stands outside the savepoint.
+5. **Daily job, 04:00 Asia/Baku**, two separate transactions (SQL in §9). First: delete rows with `deleted_week` earlier than today − 400 days, then write all other rows anew in the order of their columns, so that neither the service marks of the database nor the order of rows repeat the order of deletions. Second: write `created_at = 1970-01-01T00:00:00Z` again to every slug without a business. The counters do not change. A deletion at the same moment is not lost. If the job fails, the next run catches up; `ERROR deleted_account_stats_job_failed`. Reports show 52 weeks, so the retention never changes a shown number.
+6. What changes in D-46: the master's data is still deleted at once and cannot be restored; de-identified statistics stay (§6 rule 1). The Privacy Policy must say it before release (§7.2).
 
 ### 4.2 The master shared the link
 
 1. Trigger: a tap on «Kopyala» (`method = copy`) or «Paylaş» (`method = share`) on «Online qeyd». The app first copies or opens the share sheet, then sends `POST /v1/me/analytics-events {"type":"link.shared","method":"copy"}` without waiting.
 2. The result of the share sheet is not read: a tap does not prove that the link was sent, step 4 shows that.
 3. Stored: one `domain_events` row `link.shared`, `properties = {method}`. **Not stored:** the link, the target app, the recipient.
-4. Offline, timeout or any error: the button works as before, the master sees nothing, the event is lost. No queue and no retry ⚠️ Assumption (P5).
+4. Offline, timeout or any error: the button works as before, the master sees nothing, the event is lost. No queue and no retry (D-295).
 5. Retention: until the account is deleted, like every event.
 
 ### 4.3 The booking page was opened
@@ -137,11 +137,11 @@ If T1 is answered «cancelled does not count», metric 1 for week −1 becomes *
 1. The browser sends `POST /v1/public/masters/{slug}/page-events` with `{"type":"opened"}` or `{"type":"service_selected"}`. The server adds 1 to the counter of this master for today (Baku date by the server clock).
 2. **`opened`**: once per master and browser tab, when the booking flow is shown and the tab is visible (a page loaded in the background sends it when it becomes visible). A reload, a language switch, «Back» and `?step=` do not count again. The mark is `sessionStorage` key `sheasy:counted:<slug>`; when storage is not available, a variable in memory.
 3. **`service_selected`**: once per master and tab, at the first tap on a service. A service restored after a reload is not a tap.
-4. Not counted: «Usta hazırda online qeyd qəbul etmir», the temporary-failure page, 404 (the client could not book) ⚠️ Assumption (P4).
+4. Not counted: «Usta hazırda online qeyd qəbul etmir», the temporary-failure page, 404 (the client could not book) (D-295).
 5. **Link previews are not openings.** The signal is sent by the script in the browser, never by the Next.js server and never by the backend on `GET /v1/public/masters/{slug}`. Assumption: WhatsApp, Telegram and Instagram previews read only the HTML. Search robots can run scripts, so the page sends nothing when `navigator.webdriver` is true or the user agent contains (ignoring case) `bot`, `crawl`, `spider`, `preview` or `facebookexternalhit`. The user agent is checked in the browser only.
 6. The request has no cookies (`credentials: 'omit'`), no `X-Device-Id` and no body field except `type`. It uses `keepalive`, does not wait and never changes the page. Offline or an error: the signal is lost, no retry.
 7. Stored: `booking_page_daily (business_id, day, opened, service_selected)`. **Not stored:** IP or its hash, cookie, visitor or device id, user agent, referrer, language, service id, time of day. Like every public endpoint, the request is rate limited by the IP hash in Redis (60 s, `rl:public:page:{ipHash}`); it is never joined with the counter. The access log writes `ipHash` and the path (with the slug) for every request (observed: `RequestLoggingFilter`); for this endpoint the line is written **without `ipHash`**.
-8. Limit: 60 requests / min per IP, a bucket separate from L6, so counting never takes away page or slot requests. Anyone can still inflate the counter by hand; it is used only in internal reports.
+8. Limit: 60 requests / min per IP (`RequestContext.limitIp`, IPv6 by /64), a bucket separate from L6, so counting never takes away page or slot requests. Every request is counted **before** the body and the slug are checked, whatever the answer is (`204`, `400`, `404`), as in `PublicGetLimit`. The number is indicative: when it jumps without a reason, metric 9 of that week is not used, and step 4 is never a reason for a decision about one master.
 9. Retention: until the account is deleted (cascade).
 
 ### 4.4 «Where did you hear about Sheasy?»
@@ -177,9 +177,9 @@ How we know it works: share of new accounts with an answer (`referral.answered`)
 | Method | Endpoint | Auth | Success | Errors |
 |---|---|---|---|---|
 | POST | `/v1/me/analytics-events` | Yes | `204` | `400 VALIDATION_ERROR`, `401 UNAUTHORIZED`, `429 RATE_LIMITED` (30 per user per 60 min, or the common 300 per min) |
-| POST | `/v1/public/masters/{slug}/page-events` | No | `204` | `400 VALIDATION_ERROR`, `404 MASTER_NOT_FOUND` (unknown, blocked or deleted, one answer), `429 RATE_LIMITED` |
+| POST | `/v1/public/masters/{slug}/page-events` | No | `204` | `400 VALIDATION_ERROR`, `404 MASTER_NOT_FOUND` (unknown, blocked, deleted, or deleted at this moment; one answer), `429 RATE_LIMITED` |
 
-Validation of `/v1/me/analytics-events` (`details.fields[] = {field, code}`): `type` missing → `{type, required}`; unknown → `{type, enum}`; `link.shared` without `method` → `{method, required}`; `referral.answered` without `source` → `{source, required}`; an unknown value → `enum`, the field of the other type → `format`, on that field. The page endpoint checks `type` the same way. The server accepts only these two types here: a master cannot write `booking.created` or any other event. Exact schemas: `specs/api.openapi.yaml` 0.9.3.
+Validation of `/v1/me/analytics-events` (`details.fields[] = {field, code}`): `type` missing → `{type, required}`; unknown → `{type, enum}`; `link.shared` without `method` → `{method, required}`; `referral.answered` without `source` → `{source, required}`; an unknown value → `enum`, the field of the other type → `format`, on that field. The page endpoint checks `type` the same way. The server accepts only these two types here: a master cannot write `booking.created` or any other event. `business_id` comes only from the token; `properties` are built from the checked values, never copied from the body; the body is not logged. Exact schemas: `specs/api.openapi.yaml` 0.9.3.
 
 ## 5. Report views and the read-only login
 
@@ -193,44 +193,48 @@ Validation of `/v1/me/analytics-events` (`details.fields[] = {field, code}`): `t
    | `analytics.referral` | one per answer | `source` (six codes or `not_answered`), `accounts` |
    | `analytics.help_list` | one per live master who needs help | `slug`, `reason`, `last_step`, `days_since_registration` |
 
-2. `help_list` (block 4 of the plan), live accounts, not blocked, not team. `silent`: ≥ 3 appointments created 7–14 days ago and none in the last 7 days. `stuck`: no online booking ever and registered from 3 to 28 days ago. Both true → `silent`. Rolling days, not calendar weeks. Here step 5 means any online booking and step 6 is not used. The time of entering a step is not stored, so «stuck for more than 3 days» of the plan is measured from registration.
+2. `help_list` (block 4 of the plan), live accounts, not blocked, not team. `silent`: ≥ 3 appointments created 7–14 days ago and none in the last 7 days. `stuck`: no online booking ever and registered from 3 to 28 days ago. Both true → `silent`. Rolling days, not calendar weeks. `last_step = 4` alone is not a reason to contact a master (§4.3 rule 8). Here step 5 means any online booking and step 6 is not used. The time of entering a step is not stored, so «stuck for more than 3 days» of the plan is measured from registration.
 3. The slug is the only column about one master; it is needed to find whom to help. No view has names, emails, phones, notes, amounts, client data or ids.
-4. The login `sheasy_analytics_ro` can only `SELECT` these five views: no table of schema `public`, no internal view, no membership in other roles (in particular not `pg_read_all_data`, which the backup user has). `CONNECTION LIMIT 5`, `statement_timeout 15s`, `default_transaction_read_only on`.
-5. The views run with the rights of their owner. A SQL function that reads tables runs with the rights of the caller, so formulas must be views, not functions as in the prototype (checked: the login gets `permission denied` through such a function).
-6. The role is created by Qabil from a script in the repository without the password; the password goes only to the secret store. Migrations never contain a role password.
+4. The login `sheasy_analytics_ro` can only `SELECT` these five views: no table of schema `public`, no internal view, no membership in other roles (in particular not `pg_read_all_data`), no `CREATEDB`, `CREATEROLE`, `BYPASSRLS`. The protection is these rights. `default_transaction_read_only on` and `statement_timeout 15s` only protect from accidents: the login can switch them off itself. `CONNECTION LIMIT 5`.
+5. The views run with the rights of their owner. A SQL function that reads tables runs with the rights of the caller, so formulas must be views, not functions as in the prototype (checked: the login gets `permission denied` through such a function). No `SECURITY DEFINER` functions and no `security_invoker` views.
+6. What goes where:
 
-## 6. For Leyla: can the trace point to a master?
+   | Migration (AN-02) | Role script in the repository, run by Qabil on the server |
+   |---|---|
+   | Schema, views, `week_of`; `REVOKE ALL ON SCHEMA analytics FROM PUBLIC`; no `GRANT` to a role that may not exist | The role without a password in the file; the password goes only to the secret store |
+   | | `GRANT USAGE` on the schema and `SELECT` on the five views by name; never `ON ALL TABLES`, no default privileges |
+   | | `REVOKE CONNECT, TEMPORARY ON DATABASE … FROM PUBLIC`, then `GRANT CONNECT` to the application, backup and dashboard logins (and `TEMPORARY` to the application if it needs it) |
 
-**By itself, no.** The row has two weeks, five yes/no values and a count. There is no id, name, contact, slug, sector or exact time, and no key that joins it to another table.
+7. The role script can be run again at any time. Rights are lost when a backup is restored (`--no-acl`) or a view is dropped and created again, so running the script is a step of the restore procedure in `docs/ops/runbook.md` (Qabil, AN-07) and of every release that recreates a view. The answer to a dashboard without access is this script, never wider rights.
 
-**Together with other knowledge, sometimes yes.** With about 100 masters most combinations will have `accounts = 1`. Whoever already knows in which week a person registered and left can find the row and learn the five steps, nothing else. So this is de-identified statistics, not strict anonymity, and the texts for masters must not promise more.
+## 6. Security requirements (review by Leyla, 2026-12-25)
 
-| # | What could join the row to a person | Observed / assumed | Answer in this spec |
-|---|---|---|---|
-| 1 | `business_slugs` keeps the slug of a deleted account forever, and the slug is often the name. Its `created_at` is the exact time of registration (first slug). One deleted account in a registration week → slug = trace row | Observed: V1 schema, `ON DELETE SET NULL`, the trigger allows a change of `created_at` | §4.1 rule 4: `created_at` of these rows is reset at deletion. Nothing reads it for a business that no longer exists (checked in the code) |
-| 2 | `support_actions` keeps `user_id`, the time and the ticket number of a deletion made by support, 730 days | Observed: data-models §11b | Accepted: engineers only, needed for audit. The ticket leads to the private journal |
-| 3 | Log line `user_deleted userId businessId` with the time | Observed: `AccountDeletionService`; retention up to 30 days by the Privacy Policy | Accepted: ids of rows that no longer exist |
-| 4 | Encrypted backups hold the whole account | Observed: ≤ 30 days (D-46) | Accepted, already in the policy |
-| 5 | `help_list` shows slugs of live masters. A slug that disappears in the week when `deletions` grows by one is probably that master | Follows from §5 | Accepted for the team; the reports are not exported or shared outside it |
-| 6 | Visitors, not masters: the access log line of a slot or booking request still has `ipHash` and the slug, ≤ 30 days | Observed: `RequestLoggingFilter`, existing behaviour | Not changed by this package; only the new page endpoint is logged without `ipHash` (§4.3 rule 7) |
-| 7 | Low-level row data of PostgreSQL (`xmin`, physical order) | Assumed | Only for the database owner; counters instead of rows hide part of it |
+Review result: the trace is accepted as specified (option A) with three conditions: the nightly rewrite (§4.1 rule 5), honest texts (§7.2), retention 400 days. Details of the review are kept outside the repository.
 
-Options for the trace: **A. as specified (recommended)**; B. month instead of week: groups are larger, but it contradicts D-246 and breaks the weekly cohorts; C. drop rows of cohorts smaller than 5: safest, but exactly the first masters are lost, which is why the trace exists.
-
-Also for review: the login of §5 (rules 3–6); the public counter endpoint (§4.3 rules 6–8); a mark in `sessionStorage` that never leaves the browser; the two client event types (§4.5); no new third party, SDK or library.
+1. **The trace is de-identified statistics, not anonymous data.** A row has no id, name, contact, address, sector or exact time. While there are few masters, one row can describe one person. No text for masters may say «anonymous» or «cannot be linked».
+2. The reserved page address keeps no exact time of registration (§4.1 rule 4), and the trace cannot be matched with other tables by the service marks of the database (§4.1 rule 5).
+3. **What else stays after a deletion** (accepted): the reserved page address; the support record of a deletion made by support (`support_actions`, 730 days, engineers only); server logs and encrypted backups, up to 30 days; the message with the deletion code at the email provider (its retention is checked when the provider is chosen).
+4. The page address of a live master is shown only in `help_list`, under the conditions of AN-07: not cached on disk, no subscriptions, exports, snapshots or public links, a personal login for every viewer.
+5. The promise about the page counter covers the counter only (§4.3 rule 7). Server and hosting logs of other requests exist and no text may deny it.
+6. No new third party, SDK or library.
 
 ## 7. Effects on other parts
 
-1. **Existing metrics base.** The package changes account deletion (§4.1), creation of appointments (`self_booking`), onboarding (§4.4) and the booking page (§4.3). A failed signal never changes any of them; a failed trace stops the deletion (§4.1 rule 1).
-2. **Privacy Policy** (Nigar with the lawyer, Q-56), before release. Today §9 says that on deletion everything is removed at once, §5 mentions events only. Drafts:
+1. **Existing metrics base.** The package changes account deletion (§4.1), creation of appointments (`self_booking`), onboarding (§4.4) and the booking page (§4.3). A failed signal never changes any of them; a failed trace does not stop the deletion (§4.1 rule 1).
+2. **Privacy Policy** before release (Q-56). ⚠️ **Drafts for the lawyer; Tural approves the final text with the lawyer.** Today §9 says that everything is removed at once, §5 mentions events «without personal data». The AZ drafts must be read by a native speaker.
 
-   | | AZ | RU | EN |
+   | Place | AZ | RU | EN |
    |---|---|---|---|
-   | §9, after the account line | Hesab silindikdən sonra yalnız ümumi statistika qalır: qeydiyyat və silinmə həftəsi və hansı addımların keçildiyi (məsələn, «link paylaşılıb»). Orada ad, əlaqə məlumatı, link və hesab nömrəsi olmur. 2 ildən sonra silinir. | После удаления аккаунта остаётся только общая статистика: неделя регистрации, неделя удаления и пройденные шаги (например, «ссылкой поделились»). В ней нет имени, контактов, ссылки и номера аккаунта. Она удаляется через 2 года. | After an account is deleted only general statistics stay: the week of registration, the week of deletion and the steps completed (for example, "link shared"). They contain no name, contacts, link or account number. They are deleted after 2 years. |
-   | §5, after the events line | Onlayn qeyd səhifəsinin gün ərzində neçə dəfə açıldığını sayırıq. Bu saya IP ünvanı, cookie və ziyarətçi identifikatoru yazılmır. | Мы считаем, сколько раз за день открыли страницу онлайн-записи. С этим числом не сохраняются IP-адрес, cookie и идентификатор посетителя. | We count how many times a day a booking page is opened. No IP address, cookie or visitor identifier is stored with this number. |
+   | §5, instead of the events line | Ustaların Sheasy-dən necə istifadə etdiyini sayırıq: linki paylaşıblarmı, qeyd səhifəsi neçə dəfə açılıb, bizim haqqımızda haradan eşidiblər. Hesab silinənədək bu məlumatlar hesabla bağlıdır. Onların əsasında kimə kömək lazım olduğunu görürük və ustaya yaza bilərik. | Мы считаем, как мастера пользуются Sheasy: поделились ли ссылкой, сколько раз открыли страницу записи, откуда узнали о нас. До удаления аккаунта эти данные связаны с ним. По ним мы видим, кому нужна помощь, и можем написать мастеру. | We count how masters use Sheasy: whether they shared their link, how many times the booking page was opened, where they heard about us. Until the account is deleted, this data is linked to it. It shows us who needs help, and we may write to the master. |
+   | §5, page counter | Qeyd səhifəsinin gün ərzində açılma sayı ilə birlikdə ziyarətçinin IP ünvanı, cookie və ya identifikatoru saxlanılmır. | Вместе с числом открытий страницы записи за день не сохраняются IP-адрес, cookie и идентификатор посетителя. | The daily number of page openings is stored without the visitor's IP address, cookie or identifier. |
+   | §9, statistics | Hesab silindikdən sonra identifikatorsuz statistika saxlayırıq: qeydiyyat həftəsi, silinmə həftəsi və keçilmiş addımlar (məsələn, «link paylaşılıb»). Orada ad, əlaqə məlumatı, link və hesab nömrəsi yoxdur. Ustalar az olduqda belə bir sətir bir nəfərə aid ola bilər. Onu ən geci 14 aydan sonra silirik. | После удаления аккаунта мы оставляем обезличенную статистику: неделю регистрации, неделю удаления и пройденные шаги (например, «ссылкой поделились»). В ней нет имени, контактов, ссылки и номера аккаунта. Пока мастеров немного, такая строка может относиться к одному человеку. Мы удаляем её не позднее чем через 14 месяцев. | After an account is deleted we keep de-identified statistics: the week of registration, the week of deletion and the steps completed (for example, "link shared"). They contain no name, contacts, link or account number. While there are few masters, such a row may describe one person. We delete it within 14 months. |
+   | §9, page address | Səhifənizin ünvanı (sheasy.az/<link>) məşğul qalır və başqasına verilmir. | Адрес вашей страницы (sheasy.az/<ссылка>) остаётся занятым и не передаётся другому человеку. | The address of your page (sheasy.az/<link>) stays reserved and is never given to another person. |
+   | §9, support | Hesabı dəstək xidməti silibsə, bu barədə xidməti qeyd (müraciətin nömrəsi, hesabın daxili nömrəsi və vaxt) 2 il saxlanılır. | Если аккаунт удаляла поддержка, служебная запись об этом (номер обращения, внутренний номер аккаунта и время) хранится 2 года. | If support deleted the account, a service record of it (request number, internal account number and time) is kept for 2 years. |
 
-   A changed text needs a new `PRIVACY_POLICY_VERSION` in the backend and in the texts of the app and the site. Lawyer: is the trace acceptable; is a state registration of the information system needed when clients exceed 1000 people (from the plan, not checked by me).
-3. **App Store / Google Play forms** (release-1 §8.2): declare product interaction data for analytics, linked to the user until the account is deleted, no tracking.
+   «14 months» covers 400 days counted from the week of deletion. A changed text needs a new `PRIVACY_POLICY_VERSION` in the backend and in the texts of the app and the site.
+
+   Questions for the lawyer: (1) is the trace allowed when a row describes one person, and what to call it; (2) both retention periods, and must the support record be named; (3) the basis for counting the actions of masters and for writing to them from the help list; (4) does a visitor have to agree to the counter and the mark in the browser; (5) new acceptance of the policy or a notice only, and the registration of the information system (Q-55); (6) how to declare the answer «where did you hear about us» in the store forms.
+3. **App Store / Google Play forms** (release-1 §8.2): declare product interaction data for analytics, linked to the user until the account is deleted, no tracking; the answer of §4.4: see the lawyer's question 6.
 4. **In-app deletion warning** (`delete_warning`) stays: it lists services, appointments and clients, and that is still true.
 5. **Contract tests.** `DomainEventPublisherTest` compares data-models §13 «Catalog R1» with the code, so the two new event types stand in §13a until AN-03 moves them. New paths in OpenAPI do not break `OpenApiContractTest`: operations not implemented yet are ignored.
 6. Texts to update with the code: `A-onboarding.md` (AN-05), `W1-booking-page.md` (AN-06), `M-online-booking.md` (AN-04).
@@ -240,7 +244,7 @@ Also for review: the login of §5 (rules 3–6); the public counter endpoint (§
 Start: after the acceptance of the current build (D-248).
 
 ```
-AN-01 → Leyla (§6) → AN-02 → AN-03 → AN-04, AN-06
+AN-01 → Leyla → AN-02 → AN-03 → AN-04, AN-06
                        │       └→ AN-05 (code; design may start now)
                        └→ AN-07 (needs Q-91; real signals after AN-03…AN-06) → Idrak: numbers
 ```
@@ -249,22 +253,27 @@ AN-02 creates all tables and columns, AN-03 writes into them. So AN-03 waits for
 
 ### AN-02 Backend: trace, self-booking flag, views, login (Rufat → Leyla → Idrak, M)
 
-Scope: one migration (§9 part 1 plus backfill of `self_booking`), the flag on creation, the trace in `AccountDeletionService.delete`, the retention job, the views, the role script.
+Scope: one migration (§9 part 1 plus backfill of `self_booking`), the flag on creation, one-time reset of `created_at` of slugs without a business, the trace in `AccountDeletionService.delete`, the daily job, the views, the role script.
 
 - [ ] Given the control data of §3, when the views are read, then every number equals §2 and §3.
 - [ ] When account D is deleted, then `cohorts` of week −8 is the same before and after, and `deletions` shows one account with last step 4.
 - [ ] When two accounts with equal weeks and steps are deleted, then there is one trace row with `accounts = 2`; also for two parallel deletions.
 - [ ] When a team account is deleted, then no trace row is written.
 - [ ] When an account is deleted by support, then the trace is the same as in the app.
-- [ ] When writing the trace fails, then `500 INTERNAL_ERROR` and the account, its data and its sessions are unchanged.
+- [ ] Given `analytics.account_steps` or the trace table fails (test with a broken view), when the master deletes the account, then `204`: the account, its data and sessions are gone, `created_at` of its slugs is reset, there is no trace row, and the log has one `deleted_account_trace_failed` without user id, business id, slug or email in its message or exception text. The same through support.
 - [ ] After a deletion, `created_at` of every slug of the business is `1970-01-01T00:00:00Z`; the slug stays taken and its page answers `404 MASTER_NOT_FOUND`.
 - [ ] The columns of `deleted_account_stats` are exactly those of §4.1 rule 2 (schema test).
 - [ ] When an appointment is created (manual or online) with the master's own contact phone, then `self_booking = true`; with another phone, without a phone or when the master has no contact phone → `false`.
 - [ ] When the client is then deleted, or the client's or master's phone changes, then `self_booking` does not change.
 - [ ] Given existing appointments whose client has the master's phone, when the migration runs, then they are `true` and all others `false`.
 - [ ] No API response contains `self_booking` or `analytics_excluded`.
-- [ ] The job, run on a Monday, deletes a trace row whose `deleted_week` is 105 weeks (735 days) ago and keeps one that is 104 weeks (728 days) ago.
-- [ ] Security: logged in as `sheasy_analytics_ro`, `SELECT` from each of the five views works; from every table and view of schema `public`, `clients` first, and from the internal views it gives `permission denied`; `INSERT`, `UPDATE`, `DELETE` and `CREATE TABLE` fail. The test goes over all tables, so a future table is covered.
+- [ ] The job, run on a Monday, deletes a trace row whose `deleted_week` is 58 weeks (406 days) ago and keeps one that is 57 weeks (399 days) ago.
+- [ ] Security: given at least two accounts with different steps deleted in separate transactions (one of them by support), when the job has run, then all trace rows carry one and the same service mark of the database, all slugs without a business carry one other mark, and matching `deleted_account_stats` with `business_slugs` and `support_actions` by these marks gives 0 rows. The test shows that before the job the marks of the trace rows differ: because of the savepoint, «0 matches» alone would pass without the job. Every combination and `accounts` is as before. Exact check: Leyla's review, M-1.
+- [ ] An account deleted while the job runs, before or after it takes the row, is counted: `accounts` grows by exactly 1; the job and the deletion both succeed.
+- [ ] After the migration and after every run of the job, all slugs without a business have `created_at = 1970-01-01T00:00:00Z` and stay taken.
+- [ ] `analytics.deletions` shows only the last 52 weeks, like `weekly` and `cohorts`.
+- [ ] Security: logged in as `sheasy_analytics_ro`, `SELECT` from each of the five views works; from every table and view of schema `public`, `clients` first, and from the internal views it gives `permission denied`; `INSERT`, `UPDATE`, `DELETE` and `CREATE TABLE` fail. The test goes over all tables, so a future table is covered. The role has no membership in other roles, and no `SECURITY DEFINER` function in our schemas is available to it.
+- [ ] Security: running the role script twice gives the same rights; after dropping and creating a view, one more run restores access.
 - [ ] Security: no column of the five views is a name, email, phone, note, amount or id; `slug` is only in `help_list`. The role script contains no password.
 - [ ] `help_list`: registered 2 days ago without a booking → absent; 4 days ago → `stuck`; 29 days ago → absent; 3 appointments created 10 days ago and none in the last 7 days → `silent`.
 
@@ -279,11 +288,12 @@ Scope: §4.5, two event types in the catalog (code and data-models §13 together
 - [ ] `{"type":"opened"}` for a known slug → `204`, today's `opened` + 1, `service_selected` unchanged; `service_selected` the other way round. The first request of the day creates the row.
 - [ ] 50 parallel requests from different IPs → the counter grows by exactly 50.
 - [ ] Baku date: at 19:59:59 UTC the old day, at 20:00:00 UTC the next day.
-- [ ] A historical slug counts for the same master. Unknown, blocked or deleted → `404 MASTER_NOT_FOUND`, identical bodies, nothing written.
+- [ ] A historical slug counts for the same master. Unknown, blocked or deleted → `404 MASTER_NOT_FOUND`, identical bodies, nothing written. The account deleted in parallel with the first opening of the day → `404 MASTER_NOT_FOUND`, never `500`.
 - [ ] Unknown or missing `type` → `400 VALIDATION_ERROR`, nothing written.
-- [ ] The 61st request / min from one IP → `429 RATE_LIMITED`; `GET` of the page and slots from this IP still works.
+- [ ] The 61st request / min from one IP → `429 RATE_LIMITED`, also when all 61 had an unknown slug or an invalid body; two IPv6 addresses of one /64 share the limit; `GET` of the page and slots from this IP still works.
 - [ ] `GET /v1/public/masters/{slug}` and `…/slots` never change the counter.
 - [ ] Security: after page-event requests neither the database nor the log lines of these requests contain the IP, its hash, cookie, `X-Device-Id` or user agent of the visitor; the Redis key lives ≤ 60 s. Log lines of other endpoints are unchanged.
+- [ ] Security: a `businessId` in the body of `/v1/me/analytics-events` changes nothing, the event belongs to the caller; the body is not in the logs.
 - [ ] Deleting the account deletes its counters and events.
 
 ### AN-04 Mobile: link shared (Yuri → Ivan → Idrak, S)
@@ -337,7 +347,9 @@ One screen, data only from the five views through `sheasy_analytics_ro`:
 - [ ] With 29 registered accounts there are only counts «n of m», with 30 also percent.
 - [ ] Tural opens the screen by one link; the page shows the time of the data.
 - [ ] The dashboard has no other database login; its queries read only schema `analytics`.
-- [ ] Security (Leyla): the connection is encrypted (`sslmode=require` or stronger), the password is not in the repository, the screen is not open to the internet.
+- [ ] Security (Leyla): the connection is encrypted with a check of the server certificate (`sslmode=verify-full`), the password is not in the repository, the screen is not open to the internet. The database is reachable only from where it is needed, if the hosting allows it.
+- [ ] Security (Leyla, §6 rule 4): results of `help_list` are not cached on disk; no subscriptions, exports, snapshots or public links; every viewer has a personal login to the dashboard.
+- [ ] The restore procedure in `docs/ops/runbook.md` includes the role script.
 
 ### ✅ Coverage
 
@@ -354,45 +366,49 @@ One screen, data only from the five views through `sheasy_analytics_ro`:
 - Recognising visitors, sources of traffic, screen-by-screen behaviour in the app.
 - Reason of account deletion; a queue of unsent signals.
 - Weekly snapshots of totals (P3), filter by sector and weeks 1–8 of retention (P6).
+- Protection of the page counter beyond the limit of §4.3 rule 8.
 
 ### ⚠️ Discrepancies
 
 | # | Where | What | Chosen |
 |---|---|---|---|
-| 1 | D-245 and the plan vs the prototype | The text counts a master to whom a client booked; the prototype leaves out cancelled bookings in the main metric but counts them in «first booking» | Count everywhere (T1) |
+| 1 | D-245 and the plan vs the prototype | The text counts a master to whom a client booked; the prototype leaves out cancelled bookings in the main metric but counts them in «first booking» | Count everywhere, waiting for Q-95 (T1) |
 | 2 | Plan vs plan | «Active: 3 bookings in 7 days» and the prototype's rolling 7 days vs «week starts on Monday» | Calendar week (P1) |
 | 3 | Plan, dashboard scheme | Filter by sector, but the trace of D-246 has no sector, so filtered cohorts would lose deleted accounts | No filter in release 1 (P6) |
 | 4 | Plan, dashboard scheme | Retention for weeks 1–8, metric and trace only week 4 | Week 4 (P6) |
-| 5 | Plan and AN-02 «no names» vs the plan's «page address» in the help list | A slug is often a name | Slug only in `help_list`, for Leyla (P7) |
+| 5 | Plan and AN-02 «no names» vs the plan's «page address» in the help list | A slug is often a name | Slug only in `help_list`, agreed by Leyla (P7) |
 | 6 | Backlog | AN-05 has no backend executor; AN-03 does not depend on AN-02 | Both events in AN-03; AN-03 after AN-02 (P10) |
 | 7 | release-1 §6.19 vs data-models §13 | «10 event types», in fact 12 | Corrected in §6.19 |
-| 8 | release-1 §3.2 | «Client deletion» is still listed as out of scope, CLIENT-02 is built | Not changed here, needs a separate fix |
+| 8 | release-1 §3.2 | «Client deletion» is still listed as out of scope, CLIENT-02 is built | Corrected in §3.2 |
 | 9 | Privacy Policy §9, §5 | Do not mention the trace and the page counter | §7.2 |
 | 10 | release-1 §10.3 Q-70 | «No client-side events, deleted with the account» | Superseded by D-246, marked there |
 
 ### Questions
 
-**For Tural**
+**Open, for Tural**
 
-- **T1.** Does an online booking that the master later cancelled count for the goal «100 masters»? A: yes, the client did book (recommended: this is the wording of D-245, and a past week does not change when a booking is cancelled later). B: no, stricter; the number is lower and changes backwards. Control data: 2 or 1.
+- **T1 (Q-95, waiting for Tural's answer).** Does an online booking that the master later cancelled count for the goal «100 masters»? A: yes, the client did book (recommended, the specification is written this way: it is the wording of D-245, and a past week does not change when a booking is cancelled later). B: no, stricter; the number is lower and changes backwards. Control data: 2 or 1.
 
-Already open: Q-91 (dashboard tool, at the start of AN-07); the look of the onboarding question (AN-05, after Aleksandra's variants).
+Open elsewhere: Q-91 (dashboard tool, at the start of AN-07); the look of the onboarding question (AN-05, after Aleksandra's variants); texts of §7.2 (lawyer, Tural).
 
-**For the PO**
+**Closed by the PO** (D-295; P7, P9 and the review findings: D-296)
 
-| # | Question | Options | Recommended (used here) |
-|---|---|---|---|
-| P1 | Week of «active» | calendar / rolling 7 days | Calendar, one rule for all |
-| P2 | Self-booking after client deletion | §1.1 A / B / C | A |
-| P3 | Past weekly totals shrink after an account deletion | accept, Nigar writes the finished week's main number into `status.md` / a table of weekly totals (S, one more job) | Accept |
-| P4 | What is an opening | once per tab, bookable page only / every load / also unavailable pages | Once per tab, bookable only |
-| P5 | Signal without network | lose it / keep and send later (local storage, duplicates) | Lose it |
-| P6 | Sector filter and retention of weeks 1–8 | later / now (more data in the trace, easier to recognise a person) | Later |
-| P7 | Slug in the help list | slug / internal id and a search by an engineer | Slug, if Leyla agrees |
-| P8 | Testers of the Google Play closed test | count if they are real masters / exclude | Count; exclude only the team and store-review accounts |
-| P9 | Retention of the trace | 730 days / no limit | 730 days, as `support_actions` |
-| P10 | Order of the backend work | as in §8 / as in the backlog | §8 |
-| P11 | List and texts of answers | §4.4 / other | §4.4 |
+| # | Question | Decision |
+|---|---|---|
+| P1 | Week of «active» | Calendar week |
+| P2 | Self-booking after client deletion | Option A of §1.1, `self_booking` |
+| P3 | Past weekly totals shrink after an account deletion | Accepted; the PO writes the total of every finished week into `docs/product/status.md` |
+| P4 | What is an opening | Once per tab, only a page that can be booked |
+| P5 | Signal without network | Lost, no queue |
+| P6 | Sector filter, retention of weeks 1–8 | Later |
+| P7 | Page address in the help list | Shown, only in `help_list`, with the conditions of §6 rule 4 |
+| P8 | Testers of the Google Play closed test | Counted; excluded are only team and store-review accounts |
+| P9 | Retention of the trace | 400 days |
+| P10 | Order of the backend work | As in §8: AN-03 after AN-02, both app events in AN-03 |
+| P11 | Answers and texts | As in §4.4 |
+| R1 | Trace and other tables | Nightly rewrite, §4.1 rule 5 |
+| R2 | A failure of the trace | The deletion always completes, §4.1 rule 1 |
+| R3 | Policy texts | «De-identified», not «anonymous», §7.2 |
 
 ## 9. Reference SQL
 
@@ -421,6 +437,7 @@ CREATE TABLE deleted_account_stats (
 
 -- part 2
 CREATE SCHEMA analytics;
+REVOKE ALL ON SCHEMA analytics FROM PUBLIC;
 CREATE FUNCTION analytics.week_of(t timestamptz) RETURNS date LANGUAGE sql STABLE AS
 $$ SELECT date_trunc('week', t AT TIME ZONE 'Asia/Baku')::date $$;
 
@@ -489,7 +506,7 @@ SELECT *, round(100.0 * ready / registered, 1) AS ready_pct, round(100.0 * link_
 CREATE VIEW analytics.deletions WITH (security_barrier) AS
 SELECT deleted_week, CASE WHEN retained_w4 THEN 6 WHEN first_online_14d THEN 5 WHEN page_opened THEN 4
     WHEN link_shared THEN 3 WHEN was_ready THEN 2 ELSE 1 END AS last_step, sum(accounts) AS accounts
-FROM deleted_account_stats GROUP BY 1, 2;
+FROM deleted_account_stats WHERE deleted_week >= analytics.week_of(now()) - 51 * 7 GROUP BY 1, 2;
 
 CREATE VIEW analytics.referral WITH (security_barrier) AS
 SELECT coalesce(r.source, 'not_answered') AS source, count(*) AS accounts
@@ -512,22 +529,54 @@ FROM s WHERE blocked_at IS NULL AND ((prev7 >= 3 AND last7 = 0)
     OR (NOT any_online AND registered_at <= now() - interval '3 days' AND registered_at > now() - interval '28 days'));
 ```
 
-Backfill, trace and login:
+Backfill (in the migration):
 
 ```sql
 UPDATE appointments a SET self_booking = true FROM clients c, businesses b
 WHERE c.id = a.client_id AND b.id = a.business_id AND c.phone_number = b.contact_phone;
+UPDATE business_slugs SET created_at = 'epoch' WHERE business_id IS NULL;
+```
 
--- in AccountDeletionService.delete, after the lock, before DELETE FROM businesses
+Trace, in `AccountDeletionService.delete` after the lock, before `DELETE FROM businesses`:
+
+```sql
+UPDATE business_slugs SET created_at = 'epoch' WHERE business_id = :businessId;
+SAVEPOINT trace; -- any error up to RELEASE: ROLLBACK TO SAVEPOINT trace, log, go on with the deletion
 INSERT INTO deleted_account_stats (registered_week, deleted_week, was_ready, link_shared, page_opened, first_online_14d, retained_w4)
 SELECT registered_week, analytics.week_of(now()), was_ready, link_shared, page_opened, first_online_14d, retained_w4
 FROM analytics.account_steps WHERE business_id = :businessId
 ON CONFLICT ON CONSTRAINT deleted_account_stats_pkey DO UPDATE SET accounts = deleted_account_stats.accounts + 1;
-UPDATE business_slugs SET created_at = 'epoch' WHERE business_id = :businessId;
+RELEASE SAVEPOINT trace;
+```
 
-CREATE ROLE sheasy_analytics_ro LOGIN CONNECTION LIMIT 5;
+Daily job, two transactions:
+
+```sql
+BEGIN;
+DELETE FROM deleted_account_stats WHERE deleted_week < (now() AT TIME ZONE 'Asia/Baku')::date - 400;
+WITH d AS (DELETE FROM deleted_account_stats RETURNING *)
+INSERT INTO deleted_account_stats SELECT * FROM d
+ORDER BY registered_week, deleted_week, was_ready, link_shared, page_opened, first_online_14d, retained_w4;
+COMMIT;
+BEGIN;
+UPDATE business_slugs SET created_at = 'epoch' WHERE business_id IS NULL;
+COMMIT;
+```
+
+Role script (shape; `sheasy` stands for the application login, the backup login is granted the same way):
+
+```sql
+DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'sheasy_analytics_ro') THEN CREATE ROLE sheasy_analytics_ro; END IF;
+END $$;
+ALTER ROLE sheasy_analytics_ro LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS CONNECTION LIMIT 5;
 ALTER ROLE sheasy_analytics_ro SET default_transaction_read_only = on;
 ALTER ROLE sheasy_analytics_ro SET statement_timeout = '15s';
+DO $$ BEGIN
+    EXECUTE format('REVOKE CONNECT, TEMPORARY ON DATABASE %I FROM PUBLIC', current_database());
+    EXECUTE format('GRANT CONNECT, TEMPORARY ON DATABASE %I TO sheasy', current_database());
+    EXECUTE format('GRANT CONNECT ON DATABASE %I TO sheasy_analytics_ro', current_database());
+END $$;
 GRANT USAGE ON SCHEMA analytics TO sheasy_analytics_ro;
 GRANT SELECT ON analytics.weekly, analytics.cohorts, analytics.deletions, analytics.referral, analytics.help_list TO sheasy_analytics_ro;
 ```

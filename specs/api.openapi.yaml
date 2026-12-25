@@ -485,7 +485,7 @@ paths:
         `authorizationCode` is exchanged and the resulting Apple token is revoked at once (falls back to the stored token if the exchange fails).
         Revokes linked Apple tokens (best effort), then deletes the user's business (services, working days and breaks, days off, clients, appointments,
         online booking metadata, entitlements, events), memberships, identities, devices and the user; slugs stay reserved; all sessions revoked.
-        With AN-02 a counter without any id or contact stays: week of registration, week of deletion and five yes/no steps (release-1 §6.19).
+        With AN-02 de-identified statistics without any id or contact stay (a failure to write them never stops the deletion): week of registration, week of deletion and five yes/no steps (release-1 §6.19).
       requestBody:
         required: true
         content:
@@ -1697,7 +1697,7 @@ paths:
       description: |
         Not implemented yet (AN-03). Adds 1 to the counter of this master for the current date in Baku. Sent by the browser, at most once per tab for
         each `type`; never sent by the web server, so link previews are not counted. IP, cookies, device id and user agent are not stored.
-        Rate limit 60 requests per IP per minute, separate from the limit of the other public `GET` endpoints.
+        Rate limit 60 requests per IP per minute, separate from the limit of the other public `GET` endpoints and counted before the body and the slug are checked.
       requestBody:
         required: true
         content:
