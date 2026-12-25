@@ -24,7 +24,8 @@ public record AppointmentResponse(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, description = "Name entered by the client online, only if it differs from client.name. null after the client is deleted (CLIENT-02).") String bookedName,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, nullable = true, maxLength = 500) String notes,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant createdAt,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant updatedAt) {
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant updatedAt,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED, description = "`true` = online booking that the master has not seen yet, any status and time (BOOK-04). Always `false` for `source: manual`.") boolean unseen) {
 
     /** {@code ClientRef}. */
     @Schema(name = "ClientRef")
@@ -50,7 +51,7 @@ public record AppointmentResponse(
         return new AppointmentResponse(view.id(), ClientRef.of(view.clientId(), view.clientName(), view.clientPhone()),
                 view.serviceId(), view.serviceName(), view.durationMinutes(), view.priceAmount().toPlainString(), "AZN",
                 view.startsAt(), view.endsAt(), view.status(), view.source(), view.bookedName(), view.notes(),
-                view.createdAt(), view.updatedAt());
+                view.createdAt(), view.updatedAt(), view.unseen());
     }
 
     /** Names, phone and notes are PII (SECURITY.md): never printed. */

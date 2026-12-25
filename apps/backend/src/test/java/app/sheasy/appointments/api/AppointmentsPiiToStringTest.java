@@ -74,7 +74,7 @@ class AppointmentsPiiToStringTest {
     @Test
     void responses() {
         AppointmentView view = new AppointmentView(UUID.randomUUID(), UUID.randomUUID(), NAME, PHONE, null, "Manikür", 60,
-                new BigDecimal("30.00"), SOON, SOON.plusSeconds(3600), "scheduled", "manual", null, NOTES, NOW, NOW);
+                new BigDecimal("30.00"), SOON, SOON.plusSeconds(3600), "scheduled", "manual", null, NOTES, NOW, NOW, false);
         AppointmentResponse response = AppointmentResponse.of(view);
 
         assertThat(response.client().name()).isEqualTo(NAME);

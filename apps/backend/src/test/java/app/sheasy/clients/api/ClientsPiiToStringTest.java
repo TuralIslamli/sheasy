@@ -26,7 +26,7 @@ class ClientsPiiToStringTest {
     private static final ClientView CLIENT = new ClientView(UUID.randomUUID(), NAME + " Əliyeva", PHONE, NOTES, 2, NOW, NOW,
             new BigDecimal("75.00"), NOW, NOW);
     private static final AppointmentView APPOINTMENT = new AppointmentView(UUID.randomUUID(), UUID.randomUUID(), NAME, PHONE, null,
-            "Manikür", 60, new BigDecimal("30.00"), NOW, NOW, "completed", "manual", NAME + " booked", NOTES, NOW, NOW);
+            "Manikür", 60, new BigDecimal("30.00"), NOW, NOW, "completed", "manual", NAME + " booked", NOTES, NOW, NOW, false);
 
     private static void assertNoPii(Object value) {
         assertThat(value.toString()).doesNotContain(NAME, PHONE, PHONE_DIGITS, NOTES);
