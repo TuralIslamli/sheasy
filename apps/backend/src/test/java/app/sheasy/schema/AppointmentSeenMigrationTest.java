@@ -34,11 +34,14 @@ class AppointmentSeenMigrationTest extends IntegrationTest {
         });
         UUID online = appointment(s, business, "online");
         UUID manual = appointment(s, business, "manual");
+        String updatedAt = "SELECT updated_at::text FROM " + s + "appointments WHERE id = ?";
+        String before = jdbc.queryForObject(updatedAt, String.class, online);
 
         flyway(schema, "11").migrate();
 
         assertThat(seen(s, online)).isTrue();
         assertThat(seen(s, manual)).isFalse();
+        assertThat(jdbc.queryForObject(updatedAt, String.class, online)).isEqualTo(before);
         assertThat(seen(s, appointment(s, business, "online"))).isFalse();
         assertThatThrownBy(() -> jdbc.update("UPDATE " + s + "appointments SET seen_at = now() WHERE id = ?", manual))
                 .isInstanceOf(DataIntegrityViolationException.class);

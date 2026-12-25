@@ -132,8 +132,10 @@ class AppointmentSeenTest extends BookingTestBase {
 
         for (UUID online : List.of(row(master, "online", "cancelled", "2026-12-02T11:00"),
                 row(master, "online", "completed", "2026-11-26T10:00"), row(master, "online", "scheduled", "2026-11-26T12:00"))) {
+            String before = withoutSeenAt(online);
             assertMarked(online);
             assertThat(seenAt(online)).isNotNull();
+            assertThat(withoutSeenAt(online)).isEqualTo(before);
         }
     }
 
@@ -348,6 +350,11 @@ class AppointmentSeenTest extends BookingTestBase {
     private Instant seenAt(UUID id) {
         Timestamp value = jdbc.queryForObject("SELECT seen_at FROM appointments WHERE id = ?", Timestamp.class, id);
         return value == null ? null : value.toInstant();
+    }
+
+    /** S4: every other column of the row. */
+    private String withoutSeenAt(UUID id) {
+        return jdbc.queryForObject("SELECT (to_jsonb(a) - 'seen_at')::text FROM appointments a WHERE id = ?", String.class, id);
     }
 
     private String snapshot(UUID id) {
