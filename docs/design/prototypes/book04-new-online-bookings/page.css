@@ -15,6 +15,7 @@ body { display: block; padding: 0; background: #E9ECF1; color: #111827; }
 .v { font-size: 14px; line-height: 20px; }
 .v > h3 { font-size: 16px; line-height: 24px; margin-bottom: 10px; }
 .v .rec { font-size: 12px; font-weight: 600; background: #111827; color: #FFFFFF; border-radius: 6px; padding: 3px 8px; margin-left: 6px; }
+.v .rec.no { background: #E5E7EB; color: #374151; }
 .v ul { margin: 6px 0 0 18px; } .v li { margin-top: 3px; }
 .v .m { margin: 12px 0 0; padding: 8px 12px; border-radius: 8px; background: #FFFFFF; min-height: 56px; }
 .v .txt { max-width: 393px; }
@@ -33,7 +34,7 @@ body { display: block; padding: 0; background: #E9ECF1; color: #111827; }
 .phone .t-navLabel { --ts: 1; }
 .phone[data-small] .homebar { display: none; }
 .phone button { display: block; }
-.two { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+.two { overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 
 /* «+» (FB-16 «Linza», group fab of tokens.json), drawn only */
 .plus { position: absolute; left: 50%; top: -18px; width: 60px; height: 60px; transform: translateX(-50%); border-radius: 50%; display: grid; place-items: center; color: #FFFFFF;
@@ -46,7 +47,7 @@ body { display: block; padding: 0; background: #E9ECF1; color: #111827; }
 .hh { display: flex; align-items: center; gap: 12px; padding: 32px 0 16px; }
 .hh .av { width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; background: #E5E7EB; color: #111827; flex: none; }
 .hh .iconbtn { display: grid; background: var(--bg-surfaceRaised); border: 1px solid var(--border-strong); }
-.gap6 { height: 24px; } .gap3 { height: 12px; }
+.gap6 { height: 24px; } .gap4 { height: 16px; } .gap3 { height: 12px; }
 .sect { padding: 0 4px; color: var(--text-secondary); }
 .tiles2 { display: flex; gap: 12px; }
 .tiles2 > div { flex: 1; min-width: 0; padding: 16px; }
@@ -90,17 +91,24 @@ body { display: block; padding: 0; background: #E9ECF1; color: #111827; }
 .calc { padding: 16px; margin-top: 40px; }
 .wk { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); text-align: center; }
 .wk .we { color: var(--status-error); }
-.dc { height: 40px; display: grid !important; place-items: center; width: 100%; }
-.dc .c { width: min(40px, 100%); aspect-ratio: 1; border-radius: 50%; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; color: var(--text-primary); font-weight: 500; font-size: min(calc(14px * var(--ts, 1)), 22px); line-height: 1; }
-.dc.we .c { color: var(--status-error); }
-.dc.today .c { box-shadow: inset 0 0 0 1.5px var(--text-accent); }
-.dc.sel .c { background: var(--accent-fill); color: var(--text-onAccent); box-shadow: 0 4px 6px #1C398E66; }
+.dc { position: relative; height: 40px; display: grid !important; place-items: center; width: 100%; }
+/* day_cell.dart: box 40 high, the circle is as wide as the cell lets it (35 at 320), number 14 grows with the text and is scaled down to fit */
+.dc .c { width: min(40px, 100%); height: 40px; display: flex; flex-direction: column; align-items: center; justify-content: center; position: relative; isolation: isolate; color: var(--text-primary); line-height: 1; }
+.dc .c b { font-weight: 500; font-size: min(calc(14px * var(--ts, 1)), 28px); letter-spacing: -.15px; }
+.dc.has .c b { font-size: min(calc(14px * var(--ts, 1)), 22px); } .big .dc.has .c { padding-top: 6px; } /* the number grows down, away from the mark */
+.dc .c::before { content: ""; position: absolute; z-index: -1; left: 50%; top: 50%; width: 100%; aspect-ratio: 1; transform: translate(-50%, -50%); border-radius: 50%; }
+.dc.we .c { color: var(--status-error); } .dc.rest .c, .dc.bad .c { color: var(--text-secondary); } .dc.bad.we .c { color: var(--status-error); }
+.dc.today .c::before { box-shadow: inset 0 0 0 1.5px var(--text-accent); }
+.dc.rest .c::before { background: repeating-linear-gradient(135deg, var(--border-strong) 0 2px, transparent 2px 6px); }
+.dc.sel .c { color: var(--text-onAccent); } .dc.sel .c::before { background: var(--accent-fill); box-shadow: 0 4px 6px #1C398E66; }
+.dc .c .sp { position: absolute; left: 50%; bottom: 2px; width: 5px; height: 5px; margin-left: -2.5px; border-radius: 50%; background: var(--status-warning); }
 .dc .d { display: flex; gap: 2px; margin-top: 2px; } .dc .d i { width: 4px; height: 4px; border-radius: 50%; background: var(--brand-blue500); } .dc.sel .d i { background: var(--brand-white); }
-.mk { position: absolute; top: -4px; right: -3px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--accent-fill); color: var(--text-onAccent); font-size: 11px; line-height: 16px; font-weight: 600; box-shadow: 0 0 0 2px var(--bg-surface); text-align: center; }
+/* K1: in the right corner of the cell and never outside it (the build clips there); its ring ends where the capitals of the date begin */
+.mk { position: absolute; top: -6px; right: 0; min-width: 16px; height: 16px; padding: 0 4px; border-radius: 8px; background: var(--accent-fill); color: var(--text-onAccent); font-size: 11px; line-height: 16px; font-weight: 600; box-shadow: 0 0 0 2px var(--bg-surface); text-align: center; }
 .dc.sel .mk { background: var(--brand-white); color: var(--brand-blue600); box-shadow: 0 0 0 2px var(--accent-fill); }
 .mk.dot { min-width: 0; padding: 0; width: 9px; height: 9px; top: 0; right: 1px; background: var(--text-accent); }
 .dc.sel .mk.dot { background: var(--brand-white); }
-[data-small] .mk { top: -8px; right: -8px; } [data-small] .mk.dot { top: -3px; right: -2px; }
+[data-small] .mk.dot { top: -3px; right: -2px; }
 .leg { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px 16px; margin-top: 8px; color: var(--text-secondary); }
 .leg span { display: inline-flex; align-items: center; gap: 6px; } .leg .mk { position: static; box-shadow: none; }
 .leg .sp { width: 5px; height: 5px; border-radius: 50%; background: var(--status-warning); } .leg .hatch { width: 14px; height: 14px; border-radius: 50%; }
@@ -122,3 +130,12 @@ body { display: block; padding: 0; background: #E9ECF1; color: #111827; }
 .sheet .line { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; border-bottom: 1px solid var(--border-default); } .sheet .line b { font-weight: inherit; text-align: right; }
 .sheet .hint { display: flex; gap: 8px; margin: 16px 0 12px; color: var(--text-secondary); } .sheet .hint svg { width: 16px; height: 16px; margin-top: 1px; }
 .scrim { width: 100%; height: 100%; }
+
+/* StaleNotice and the skeleton of Home, as in the build */
+.note { display: flex; align-items: center; gap: 8px; padding-left: 16px; border-radius: var(--radius-md); background: var(--bg-surfaceRaised); }
+.note svg { width: 16px; height: 16px; flex: none; }
+.note .b { flex: 1; min-width: 0; display: flex; align-items: center; } .note .b > span { flex: 1; padding: 8px 0; }
+.note button { min-height: 48px; padding: 0 12px; flex: none; }
+.big .note .b { display: block; } .big .note .b > span { display: block; padding-bottom: 0; } .big .note button { padding: 0 16px 0 0; text-align: left; }
+.skel { height: 92px; margin-bottom: 12px; border-radius: var(--radius-lg); background: var(--bg-surface); border: 1px solid var(--border-default); } .hh + .skel { height: 96px; }
+[data-theme="dark"] .skel { border-color: transparent; }
