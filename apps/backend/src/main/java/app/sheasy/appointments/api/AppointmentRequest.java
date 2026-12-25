@@ -101,7 +101,7 @@ abstract class AppointmentRequest {
             required(errors, "serviceName", sentAsNullIsError);
             return null;
         }
-        String normalized = PersonName.normalize(serviceName);
+        String normalized = PersonName.collapse(serviceName);
         int length = normalized.codePointCount(0, normalized.length());
         if (length < 1 || length > 60) {
             errors.add("serviceName", length < 1 ? "too_short" : "too_long");
