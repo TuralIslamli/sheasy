@@ -1,8 +1,8 @@
 ## 🎫 TASK: [AN-01] Internal product analytics: metric rules, four signals, reports
 
-Status: PO answers (D-295) and Leyla's review of 2026-12-25 (D-296) included; repeat look by Leyla; T1 answered by Tural on 2026-12-25: a booking the master later cancelled counts (D-298) · Author: Sergei · 2026-12-25
+Status: PO answers (D-295) and Leyla's review of 2026-12-25 (D-296) included; repeat look by Leyla; T1 answered by Tural on 2026-12-25: a booking the master later cancelled counts (D-298); wording after the repeat look and the place of the weekly totals (D-304) · Author: Sergei · 2026-12-25
 Base: `chore/acceptance-all-22-12`, commit `12ee7c2` (migrations V1–V10, OpenAPI 0.9.2). «Observed» below describes this code.
-Decisions: D-245 (goal), D-246 (four signals), D-247, D-248 (package), D-46 (account deletion), D-219 (client deletion), D-59 (events), D-295 and D-296 (PO answers, review), D-298 (Tural: a booking the master later cancelled counts for the goal; Q-95 closed). Open: Q-91 (dashboard tool).
+Decisions: D-245 (goal), D-246 (four signals), D-247, D-248 (package), D-46 (account deletion), D-219 (client deletion), D-59 (events), D-295 and D-296 (PO answers, review), D-298 (Tural: a booking the master later cancelled counts for the goal; Q-95 closed), D-304 (weekly totals stay outside the repository). Open: Q-91 (dashboard tool).
 Plan: «Аналитика Sheasy: цели, метрики, дашборд», https://claude.ai/artifact/S3Umky73yFP3EMotgXBpKy
 Free and Pro: identical. Nothing here is gated or visible to masters, except the onboarding question (§4.4).
 
@@ -30,7 +30,7 @@ How we know it works: AN-07 shows the ten metrics of §2, and Idrak's hand count
 7. **Percent** = 100 × numerator / denominator, one decimal, half up. Denominator 0 → no value (`NULL`, shown as «—»), never 0%.
 8. **Small numbers.** While fewer than 30 accounts are registered (deleted ones included, team accounts excluded), the dashboard shows «n of m» without percent.
 9. **History** is shown for 52 weeks.
-10. **What changes in the past.** Cohort metrics (3, 4, 5) stay correct after an account is deleted: the trace row takes its place (except when the trace could not be written, §4.1 rule 1). Weekly metrics (1, 2, 6, 7, 8, 9) are calculated from live accounts, so a past week gets smaller when an account is deleted. Accepted (D-295); the PO writes the total of every finished week into `docs/product/status.md`.
+10. **What changes in the past.** Cohort metrics (3, 4, 5) stay correct after an account is deleted: the trace row takes its place (except when the trace could not be written, §4.1 rule 1). Weekly metrics (1, 2, 6, 7, 8, 9) are calculated from live accounts, so a past week gets smaller when an account is deleted. Accepted (D-295). The PO writes the totals of every finished week into a file in the shared project folder. They never get into the repository, which is public: not into documents, pull requests, issues or screenshots (D-304). Whether to publish any figure is Tural's decision; until he decides, nothing is published.
 
 ### 1.1 Self-booking after the client is deleted
 
@@ -225,10 +225,10 @@ Review result: the trace is accepted as specified (option A) with three conditio
 
    | Place | AZ | RU | EN |
    |---|---|---|---|
-   | §5, instead of the events line | Ustaların Sheasy-dən necə istifadə etdiyini sayırıq: linki paylaşıblarmı, qeyd səhifəsi neçə dəfə açılıb, bizim haqqımızda haradan eşidiblər. Hesab silinənədək bu məlumatlar hesabla bağlıdır. Onların əsasında kimə kömək lazım olduğunu görürük və ustaya yaza bilərik. | Мы считаем, как мастера пользуются Sheasy: поделились ли ссылкой, сколько раз открыли страницу записи, откуда узнали о нас. До удаления аккаунта эти данные связаны с ним. По ним мы видим, кому нужна помощь, и можем написать мастеру. | We count how masters use Sheasy: whether they shared their link, how many times the booking page was opened, where they heard about us. Until the account is deleted, this data is linked to it. It shows us who needs help, and we may write to the master. |
+   | §5, instead of the events line | Ustaların Sheasy-dən necə istifadə etdiyini sayırıq: qeyd yaradırlarmı və online qeyd alırlarmı, linki paylaşıblarmı, qeyd səhifəsi neçə dəfə açılıb, bizim haqqımızda haradan eşidiblər. Hesab silinənədək bu məlumatlar hesabla bağlıdır. Onların əsasında kimə kömək lazım olduğunu görürük və ustaya yaza bilərik. | Мы считаем, как мастера пользуются Sheasy: создают ли записи и получают ли онлайн-записи, поделились ли ссылкой, сколько раз открыли страницу записи, откуда узнали о нас. До удаления аккаунта эти данные связаны с ним. По ним мы видим, кому нужна помощь, и можем написать мастеру. | We count how masters use Sheasy: whether they create appointments and get online bookings, whether they shared their link, how many times the booking page was opened, where they heard about us. Until the account is deleted, this data is linked to it. It shows us who needs help, and we may write to the master. |
    | §5, page counter | Qeyd səhifəsinin gün ərzində açılma sayı ilə birlikdə ziyarətçinin IP ünvanı, cookie və ya identifikatoru saxlanılmır. | Вместе с числом открытий страницы записи за день не сохраняются IP-адрес, cookie и идентификатор посетителя. | The daily number of page openings is stored without the visitor's IP address, cookie or identifier. |
    | §9, statistics | Hesab silindikdən sonra identifikatorsuz statistika saxlayırıq: qeydiyyat həftəsi, silinmə həftəsi və keçilmiş addımlar (məsələn, «link paylaşılıb»). Orada ad, əlaqə məlumatı, link və hesab nömrəsi yoxdur. Ustalar az olduqda belə bir sətir bir nəfərə aid ola bilər. Onu ən geci 14 aydan sonra silirik. | После удаления аккаунта мы оставляем обезличенную статистику: неделю регистрации, неделю удаления и пройденные шаги (например, «ссылкой поделились»). В ней нет имени, контактов, ссылки и номера аккаунта. Пока мастеров немного, такая строка может относиться к одному человеку. Мы удаляем её не позднее чем через 14 месяцев. | After an account is deleted we keep de-identified statistics: the week of registration, the week of deletion and the steps completed (for example, "link shared"). They contain no name, contacts, link or account number. While there are few masters, such a row may describe one person. We delete it within 14 months. |
-   | §9, page address | Səhifənizin ünvanı (sheasy.az/<link>) məşğul qalır və başqasına verilmir. | Адрес вашей страницы (sheasy.az/<ссылка>) остаётся занятым и не передаётся другому человеку. | The address of your page (sheasy.az/<link>) stays reserved and is never given to another person. |
+   | §9, instead of the current line about the public link text of a deleted account; its last sentence («It is not connected to any of your data») is removed | Səhifənizin ünvanı (sheasy.az/<link>) məşğul qalır və başqasına verilmir. | Адрес вашей страницы (sheasy.az/<ссылка>) остаётся занятым и не передаётся другому человеку. | The address of your page (sheasy.az/<link>) stays reserved and is never given to another person. |
    | §9, support | Hesabı dəstək xidməti silibsə, bu barədə xidməti qeyd (müraciətin nömrəsi, hesabın daxili nömrəsi və vaxt) 2 il saxlanılır. | Если аккаунт удаляла поддержка, служебная запись об этом (номер обращения, внутренний номер аккаунта и время) хранится 2 года. | If support deleted the account, a service record of it (request number, internal account number and time) is kept for 2 years. |
 
    «14 months» covers 400 days counted from the week of deletion. A changed text needs a new `PRIVACY_POLICY_VERSION` in the backend and in the texts of the app and the site.
@@ -349,6 +349,7 @@ One screen, data only from the five views through `sheasy_analytics_ro`:
 - [ ] The dashboard has no other database login; its queries read only schema `analytics`.
 - [ ] Security (Leyla): the connection is encrypted with a check of the server certificate (`sslmode=verify-full`), the password is not in the repository, the screen is not open to the internet. The database is reachable only from where it is needed, if the hosting allows it.
 - [ ] Security (Leyla, §6 rule 4): results of `help_list` are not cached on disk; no subscriptions, exports, snapshots or public links; every viewer has a personal login to the dashboard.
+- [ ] After the first finished week its totals are in the file in the shared project folder and equal the dashboard; the repository, its pull requests and issues contain no real figures of the dashboard and no screenshots of it (§1 rule 10). The control data of §3 is invented and may stay.
 - [ ] The restore procedure in `docs/ops/runbook.md` includes the role script.
 
 ### ✅ Coverage
@@ -365,7 +366,7 @@ One screen, data only from the five views through `sheasy_analytics_ro`:
 - Analytics for masters (release 2); own admin panel; Amplitude, PostHog or any third-party counter.
 - Recognising visitors, sources of traffic, screen-by-screen behaviour in the app.
 - Reason of account deletion; a queue of unsent signals.
-- Weekly snapshots of totals (P3), filter by sector and weeks 1–8 of retention (P6).
+- Automatic weekly snapshots of totals and publishing any figures (P3), filter by sector and weeks 1–8 of retention (P6).
 - Protection of the page counter beyond the limit of §4.3 rule 8.
 
 ### ⚠️ Discrepancies
@@ -397,7 +398,7 @@ Open elsewhere: Q-91 (dashboard tool, at the start of AN-07); the look of the on
 |---|---|---|
 | P1 | Week of «active» | Calendar week |
 | P2 | Self-booking after client deletion | Option A of §1.1, `self_booking` |
-| P3 | Past weekly totals shrink after an account deletion | Accepted; the PO writes the total of every finished week into `docs/product/status.md` |
+| P3 | Past weekly totals shrink after an account deletion | Accepted; the PO keeps the totals of finished weeks in the shared project folder, not in the repository; publishing them is Tural's decision, not published for now (D-304) |
 | P4 | What is an opening | Once per tab, only a page that can be booked |
 | P5 | Signal without network | Lost, no queue |
 | P6 | Sector filter, retention of weeks 1–8 | Later |
