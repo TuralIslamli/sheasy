@@ -30,7 +30,8 @@ class SchemaMigrationTest extends IntegrationTest {
     /** data-models §16 row 9. */
     private static final List<String> R1_TABLES = List.of("users", "auth_identities", "businesses", "business_members",
             "business_slugs", "working_days", "working_breaks", "days_off", "services", "clients", "appointments",
-            "online_bookings", "devices", "business_entitlements", "domain_events");
+            "online_bookings", "devices", "business_entitlements", "domain_events", "email_change_log", "support_actions",
+            "special_days", "special_day_breaks");
 
     private static final String APPOINTMENT = "INSERT INTO appointments (id, business_id, client_id, service_name, "
             + "duration_minutes, starts_at, ends_at, source) VALUES (gen_random_uuid(), :business, :client, 'X', 30, ";
@@ -39,7 +40,7 @@ class SchemaMigrationTest extends IntegrationTest {
     TransactionTemplate tx;
 
     @Test
-    void createsExactlyTheFifteenR1Tables() {
+    void createsExactlyTheR1Tables() {
         List<String> tables = jdbc.queryForList(
                 "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' "
                         + "AND table_type = 'BASE TABLE' AND table_name <> 'flyway_schema_history'", String.class);
@@ -77,6 +78,17 @@ class SchemaMigrationTest extends IntegrationTest {
                 .containsEntry("sectors", "{}").containsEntry("display_name", null).containsEntry("contact_phone", null);
         assertThat(columnDefault("services", "currency")).contains("AZN");
         assertThat(columnDefault("appointments", "currency")).contains("AZN");
+    }
+
+    /** V4 (SUP-T5): nullable support block, not blocked by default. */
+    @Test
+    void businessesAreNotBlockedByDefault() {
+        assertThat(jdbc.queryForMap("SELECT data_type, is_nullable, column_default FROM information_schema.columns "
+                        + "WHERE table_schema = 'public' AND table_name = 'businesses' AND column_name = 'blocked_at'"))
+                .containsEntry("data_type", "timestamp with time zone").containsEntry("is_nullable", "YES")
+                .containsEntry("column_default", null);
+        UUID business = createBusiness(createUser());
+        assertThat(jdbc.queryForObject("SELECT blocked_at FROM businesses WHERE id = ?", Object.class, business)).isNull();
     }
 
     @Test
@@ -125,7 +137,7 @@ class SchemaMigrationTest extends IntegrationTest {
                 .containsEntry("businesses_slug_fk", "a").containsEntry("working_days_business_fk", "c")
                 .containsEntry("working_breaks_day_fk", "c").containsEntry("days_off_business_fk", "c")
                 .containsEntry("services_business_fk", "c").containsEntry("clients_business_fk", "c")
-                .containsEntry("appointments_business_fk", "c").containsEntry("appointments_client_fk", "c")
+                .containsEntry("appointments_business_fk", "c").containsEntry("appointments_client_fk", "n")
                 .containsEntry("appointments_service_fk", "n").containsEntry("online_bookings_appointment_fk", "c")
                 .containsEntry("online_bookings_business_fk", "c").containsEntry("devices_user_fk", "c")
                 .containsEntry("business_entitlements_business_fk", "c").containsEntry("domain_events_business_fk", "c")
@@ -160,6 +172,8 @@ class SchemaMigrationTest extends IntegrationTest {
                 Arguments.of("UPDATE businesses SET contact_phone = '0501234567' WHERE id = :business", "businesses_contact_phone_ck"),
                 Arguments.of("UPDATE businesses SET sectors = '{manicure,manicure}' WHERE id = :business", "businesses_sectors_ck"),
                 Arguments.of("UPDATE businesses SET sectors = '{unknown}' WHERE id = :business", "businesses_sectors_ck"),
+                Arguments.of("UPDATE businesses SET sectors = '{yoga,yoga}' WHERE id = :business", "businesses_sectors_ck"),
+                Arguments.of("UPDATE businesses SET sectors = '{trainer}' WHERE id = :business", "businesses_sectors_ck"),
                 Arguments.of("UPDATE businesses SET timezone = 'Europe/Moscow' WHERE id = :business", "businesses_timezone_ck"),
                 Arguments.of("UPDATE businesses SET buffer_minutes = 7 WHERE id = :business", "businesses_buffer_minutes_ck"),
                 Arguments.of("UPDATE businesses SET display_name = 'A' WHERE id = :business", "businesses_display_name_ck"),
@@ -191,6 +205,12 @@ class SchemaMigrationTest extends IntegrationTest {
                         "days_off_range_ck"),
                 Arguments.of("INSERT INTO days_off (id, business_id, start_date, end_date) VALUES (gen_random_uuid(), :business, '2027-01-01', '2028-01-05')",
                         "days_off_range_ck"),
+                Arguments.of("INSERT INTO special_days (business_id, local_date, start_time, end_time) VALUES (:business, '2027-01-02', '09:00', '18:10')",
+                        "special_days_grid"),
+                Arguments.of("INSERT INTO special_days (business_id, local_date, start_time, end_time) VALUES (:business, '2027-01-02', '18:00', '09:00')",
+                        "special_days_order"),
+                Arguments.of("INSERT INTO special_day_breaks (id, business_id, local_date, start_time, end_time) "
+                        + "VALUES (gen_random_uuid(), :business, '2027-01-02', '12:00', '13:00')", "special_day_breaks_day"),
                 // services, clients, appointments
                 Arguments.of("INSERT INTO services (id, business_id, name, duration_minutes, price_amount, currency) "
                         + "VALUES (gen_random_uuid(), :business, 'X', 30, 10, 'USD')", "services_currency_ck"),
@@ -229,6 +249,17 @@ class SchemaMigrationTest extends IntegrationTest {
         }));
         assertThat(error).isInstanceOf(DataIntegrityViolationException.class);
         assertThat(violatedConstraint(error)).isEqualTo(constraint);
+    }
+
+    /** FB-09 (V3): all 13 sectors, including fitness, yoga, pilates, fit the CHECK. */
+    @Test
+    void acceptsAllThirteenSectors() {
+        tx.executeWithoutResult(status -> {
+            Fixture fixture = fixture();
+            assertThat(jdbc.update(fixture.bind("UPDATE businesses SET sectors = '{manicure,hair_cut,hair_color,eyelash,cosmetology,"
+                    + "massage,makeup,barber,tattoo,fitness,yoga,pilates,other}' WHERE id = :business"))).isEqualTo(1);
+            status.setRollbackOnly();
+        });
     }
 
     /** CLIENT-01 review F-3: the composite FK (business_id, client_id) rejects a client of another business in the database. */
@@ -365,6 +396,21 @@ class SchemaMigrationTest extends IntegrationTest {
         });
     }
 
+    /** CLIENT-02 S21: even a direct delete keeps the appointments, and only {@code client_id} becomes NULL. */
+    @Test
+    void deletingAClientClearsOnlyTheClientIdOfItsAppointments() {
+        tx.executeWithoutResult(status -> {
+            Fixture f = fixture();
+            jdbc.update(f.bind(APPOINTMENT + "'2026-12-01T10:00:00Z', '2026-12-01T10:30:00Z', 'manual')"));
+
+            jdbc.update("DELETE FROM clients WHERE id = ?", f.client());
+
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM appointments WHERE business_id = ? AND client_id IS NULL", Integer.class,
+                    f.business())).isEqualTo(1);
+            status.setRollbackOnly();
+        });
+    }
+
     @Test
     void acceptsValidRows() {
         tx.executeWithoutResult(status -> {
@@ -395,7 +441,8 @@ class SchemaMigrationTest extends IntegrationTest {
             Fixture f = fullFixture();
             jdbc.update("DELETE FROM businesses WHERE id = ?", f.business);
 
-            for (String table : List.of("working_days", "working_breaks", "days_off", "services", "clients", "appointments",
+            for (String table : List.of("working_days", "working_breaks", "days_off", "special_days", "special_day_breaks",
+                    "services", "clients", "appointments",
                     "online_bookings", "business_members", "business_entitlements", "domain_events")) {
                 assertThat(jdbc.queryForObject("SELECT count(*) FROM " + table + " WHERE business_id = ?", Integer.class, f.business))
                         .as(table).isZero();
@@ -441,6 +488,8 @@ class SchemaMigrationTest extends IntegrationTest {
         jdbc.update(f.bind("INSERT INTO working_days (business_id, weekday, start_time, end_time) VALUES (:business, 1, '09:00', '18:00')"));
         jdbc.update(f.bind("INSERT INTO working_breaks (id, business_id, weekday, start_time, end_time) VALUES (gen_random_uuid(), :business, 1, '13:00', '14:00')"));
         jdbc.update(f.bind("INSERT INTO days_off (id, business_id, start_date, end_date) VALUES (gen_random_uuid(), :business, '2027-01-01', '2027-01-05')"));
+        jdbc.update(f.bind("INSERT INTO special_days (business_id, local_date, start_time, end_time) VALUES (:business, '2027-01-06', '09:00', '18:00')"));
+        jdbc.update(f.bind("INSERT INTO special_day_breaks (id, business_id, local_date, start_time, end_time) VALUES (gen_random_uuid(), :business, '2027-01-06', '13:00', '14:00')"));
         UUID service = UUID.randomUUID();
         jdbc.update(f.bind("INSERT INTO services (id, business_id, name, duration_minutes, price_amount) VALUES ('" + service
                 + "', :business, 'Manicure', 30, 20)"));

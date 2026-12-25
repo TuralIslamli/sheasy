@@ -5,6 +5,8 @@ import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/phone_field.dart';
+import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/core/widgets/text_context_menu.dart';
 import 'package:sheasy/features/onboarding/domain/onboarding_providers.dart';
 import 'package:sheasy/features/onboarding/domain/profile_format.dart';
@@ -21,6 +23,7 @@ class NameStep extends ConsumerStatefulWidget {
     required this.onBack,
     this.initialName,
     this.initialPhone,
+    this.savedName,
   });
 
   /// Saved profile (or null when skipped).
@@ -33,18 +36,27 @@ class NameStep extends ConsumerStatefulWidget {
   /// `+994XXXXXXXXX` from the profile.
   final String? initialPhone;
 
+  /// The name in the profile; [initialName] may not be saved yet.
+  final String? savedName;
+
   @override
   ConsumerState<NameStep> createState() => _NameStepState();
 }
 
 class _NameStepState extends ConsumerState<NameStep> {
   late final _name = TextEditingController(text: widget.initialName ?? '');
-  late final _phone = TextEditingController(
-      text: formatPhoneDigits(phoneDigits(widget.initialPhone ?? '')));
+  late final _phone = PhoneController(widget.initialPhone);
   final _nameFocus = FocusNode();
-  final _phoneFocus = FocusNode();
+  final _nameKey = GlobalKey();
+  final _phoneKey = GlobalKey();
+
+  /// The server may have a value: an erased field is then sent as «».
+  late bool _nameSaved = widget.savedName?.isNotEmpty ?? false;
+  late bool _phoneSaved = widget.initialPhone?.isNotEmpty ?? false;
   bool _nameTouched = false;
-  bool _phoneTouched = false;
+
+  /// «Davam et» was pressed with both fields empty.
+  bool _askEither = false;
   String? _nameServerError;
   String? _phoneServerError;
   bool _saving = false;
@@ -55,9 +67,6 @@ class _NameStepState extends ConsumerState<NameStep> {
     _nameFocus.addListener(() {
       if (!_nameFocus.hasFocus) setState(() => _nameTouched = true);
     });
-    _phoneFocus.addListener(() {
-      if (!_phoneFocus.hasFocus) setState(() => _phoneTouched = true);
-    });
   }
 
   @override
@@ -65,38 +74,54 @@ class _NameStepState extends ConsumerState<NameStep> {
     _name.dispose();
     _phone.dispose();
     _nameFocus.dispose();
-    _phoneFocus.dispose();
     super.dispose();
   }
 
   String get _nameText => _name.text.trim();
-  String get _digits => phoneDigits(_phone.text);
+  String get _digits => _phone.digits;
   bool get _nameOk => _nameText.isEmpty || isNameValid(_nameText);
-  bool get _phoneOk => _digits.isEmpty || _digits.length == 9;
+  bool get _empty => _nameText.isEmpty && _digits.isEmpty;
   bool get _canContinue =>
-      (_nameText.isNotEmpty || _digits.isNotEmpty) &&
+      !_empty &&
       _nameOk &&
-      _phoneOk &&
+      !_phone.incomplete &&
       _nameServerError == null &&
       _phoneServerError == null;
 
+  void _showReason() {
+    final toName = _empty || !_nameOk || _nameServerError != null;
+    setState(() {
+      _askEither = _empty;
+      // The first letter after «name or number» is not an error yet.
+      if (!_empty) _nameTouched = true;
+      _phone.ask(first: !toName);
+    });
+    toName
+        ? goToField(_nameFocus, _nameKey)
+        : goToField(_phone.focus, _phoneKey);
+  }
+
   Future<void> _save() async {
+    if (_saving) return; // the snackbar's retry, or the button after it
     final l = AppLocalizations.of(context);
     setState(() => _saving = true);
+    final body = {
+      if (_nameText.isNotEmpty || _nameSaved) 'displayName': _nameText,
+      if (_digits.isNotEmpty || _phoneSaved)
+        'contactPhone': _digits.isEmpty ? '' : '+994$_digits',
+    };
+    // Before the answer: the server may save it and the answer get lost.
+    _nameSaved |= _nameText.isNotEmpty;
+    _phoneSaved |= _digits.isNotEmpty;
     try {
-      final me = await ref.read(onboardingRepositoryProvider).updateProfile({
-        if (_nameText.isNotEmpty) 'displayName': _nameText,
-        if (_digits.isNotEmpty) 'contactPhone': '+994$_digits',
-      });
+      final me =
+          await ref.read(onboardingRepositoryProvider).updateProfile(body);
       if (!mounted) return;
       setState(() => _saving = false);
       widget.onDone(me);
     } on ApiError catch (e) {
       if (!mounted) return;
-      final fields = {
-        for (final f in (e.details?['fields'] as List?) ?? const [])
-          if (f is Map) f['field']: f['code']
-      };
+      final fields = e.fieldErrors;
       setState(() {
         _saving = false;
         if (e.code == 'VALIDATION_ERROR' && fields.isNotEmpty) {
@@ -105,7 +130,10 @@ class _NameStepState extends ConsumerState<NameStep> {
                 ? l.err_name_reserved
                 : l.err_name_invalid;
           }
-          if (fields.containsKey('contactPhone')) _phoneServerError = l.err_phone_invalid;
+          if (fields.containsKey('contactPhone')) {
+            _phoneServerError = l.err_phone_invalid;
+            _phone.refused = false;
+          }
         }
       });
       if (e.code != 'VALIDATION_ERROR' || fields.isEmpty) {
@@ -120,11 +148,6 @@ class _NameStepState extends ConsumerState<NameStep> {
     final t = context.tokens;
     final nameError = _nameServerError ??
         (_nameTouched && !_nameOk ? l.err_name_invalid : null);
-    final phoneError = _phoneServerError ??
-        (_phoneTouched && !_phoneFocus.hasFocus && !_phoneOk
-            ? l.err_phone_incomplete
-            : null);
-    final phoneComplete = _digits.length == 9 && phoneError == null;
 
     return OnboardingShell(
       step: 2,
@@ -135,12 +158,19 @@ class _NameStepState extends ConsumerState<NameStep> {
       onBack: widget.onBack,
       onPrimary: _canContinue ? _save : null,
       onSkip: () => widget.onDone(null),
+      onBlocked: _showReason,
+      blockedReason: _empty
+          ? l.onb_name_or_phone
+          : !_nameOk || _nameServerError != null
+              ? _nameServerError ?? l.err_name_invalid
+              : _phoneServerError ?? l.err_phone_incomplete,
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _Field(
             label: l.onb_name_label,
-            help: l.onb_name_hint,
+            key: _nameKey,
+            help: _askEither ? l.onb_name_or_phone : l.onb_name_hint,
             error: nameError,
             child: TextField(
               controller: _name,
@@ -151,50 +181,29 @@ class _NameStepState extends ConsumerState<NameStep> {
               textCapitalization: TextCapitalization.words,
               autofillHints: const [AutofillHints.name],
               textInputAction: TextInputAction.next,
-              onChanged: (_) => setState(() => _nameServerError = null),
+              onChanged: (_) => setState(() {
+                _nameServerError = null;
+                _askEither = false;
+              }),
               style: AppTextStyles.bodyMd().copyWith(color: t.textPrimary),
               decoration: _decoration(context,
                   hint: l.onb_name_placeholder, error: nameError != null),
             ),
           ),
           const SizedBox(height: AppSpace.s5),
-          _Field(
+          PhoneField(
+            key: _phoneKey,
             label: l.onb_phone_label,
+            controller: _phone,
+            readOnly: _saving,
+            error: _phoneServerError,
             help: l.onb_phone_hint,
-            error: phoneError,
-            child: Semantics(
-              label: '${l.onb_phone_label}, +994',
-              child: TextField(
-                controller: _phone,
-                focusNode: _phoneFocus,
-                readOnly: _saving,
-                keyboardType: TextInputType.phone,
-                contextMenuBuilder: flutterTextContextMenu,
-                autofillHints: const [AutofillHints.telephoneNumberNational],
-                textInputAction: TextInputAction.done,
-                inputFormatters: [AzPhoneInputFormatter()],
-                onChanged: (_) => setState(() => _phoneServerError = null),
-                style: AppTextStyles.bodyMd().copyWith(color: t.textPrimary),
-                decoration: _decoration(
-                  context,
-                  hint: '50 123-45-67',
-                  error: phoneError != null,
-                  success: phoneComplete,
-                  prefix: Padding(
-                    padding: const EdgeInsets.only(left: AppSpace.s4, right: AppSpace.s3),
-                    child: Row(mainAxisSize: MainAxisSize.min, children: [
-                      Text('+994',
-                          style: AppTextStyles.bodyMd().copyWith(color: t.textPrimary)),
-                      const SizedBox(width: AppSpace.s3),
-                      Container(width: 1, height: 24, color: t.borderStrong),
-                    ]),
-                  ),
-                  suffix: phoneComplete
-                      ? Icon(LucideIcons.check, size: AppSize.iconMd, color: t.statusSuccess)
-                      : null,
-                ),
-              ),
-            ),
+            showComplete: true,
+            autofillHints: const [AutofillHints.telephoneNumberNational],
+            onChanged: () => setState(() {
+              _phoneServerError = null;
+              _askEither = false;
+            }),
           ),
         ],
       ),
@@ -206,16 +215,12 @@ InputDecoration _decoration(
   BuildContext context, {
   required String hint,
   bool error = false,
-  bool success = false,
-  Widget? prefix,
-  Widget? suffix,
 }) {
   final t = context.tokens;
   OutlineInputBorder b(Color c, double w) => OutlineInputBorder(
         borderRadius: BorderRadius.circular(AppRadius.lg),
         borderSide: BorderSide(color: c, width: w),
       );
-  final idle = error ? t.statusError : success ? t.statusSuccess : t.borderStrong;
   return InputDecoration(
     hintText: hint,
     hintStyle: AppTextStyles.bodyMd().copyWith(color: t.textSecondary),
@@ -224,10 +229,7 @@ InputDecoration _decoration(
     constraints: const BoxConstraints(minHeight: AppSize.buttonHeight),
     contentPadding:
         const EdgeInsets.symmetric(horizontal: AppSpace.s4, vertical: 18),
-    prefixIcon: prefix,
-    prefixIconConstraints: const BoxConstraints(minHeight: 24),
-    suffixIcon: suffix,
-    enabledBorder: b(idle, error || success ? 2 : 1),
+    enabledBorder: b(error ? t.statusError : t.borderStrong, error ? 2 : 1),
     focusedBorder: b(error ? t.statusError : t.borderFocus, 2),
   );
 }
@@ -235,7 +237,7 @@ InputDecoration _decoration(
 /// Upper-case label, the field, then help or error (icon + text, live region).
 class _Field extends StatelessWidget {
   const _Field(
-      {required this.label, required this.help, required this.error, required this.child});
+      {super.key, required this.label, required this.help, required this.error, required this.child});
 
   final String label;
   final String help;
@@ -248,10 +250,12 @@ class _Field extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label.toUpperCase(),
+        Text(upperFor(context, label),
             style: AppTextStyles.labelSm().copyWith(color: t.textSecondary)),
         const SizedBox(height: AppSpace.s2),
-        child,
+        MergeSemantics(
+          child: Semantics(hint: error == null ? help : null, child: child),
+        ),
         const SizedBox(height: AppSpace.s2),
         if (error != null)
           Semantics(
@@ -266,7 +270,11 @@ class _Field extends StatelessWidget {
             ]),
           )
         else
-          Text(help, style: AppTextStyles.labelSm().copyWith(color: t.textSecondary)),
+          // Read with the field.
+          ExcludeSemantics(
+            child: Text(help,
+                style: AppTextStyles.labelSm().copyWith(color: t.textSecondary)),
+          ),
       ],
     );
   }

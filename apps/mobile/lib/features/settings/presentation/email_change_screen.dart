@@ -8,9 +8,13 @@ import 'package:sheasy/core/providers/locale_provider.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
+import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/features/auth/domain/email_format.dart';
+import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
 import 'package:sheasy/features/auth/presentation/widgets/countdown.dart';
+import 'package:sheasy/features/auth/presentation/widgets/email_maybe_changed_hint.dart';
+import 'package:sheasy/features/auth/presentation/widgets/resend_code.dart';
 import 'package:sheasy/features/settings/domain/account_providers.dart';
 import 'package:sheasy/core/widgets/code_field.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
@@ -30,45 +34,100 @@ class EmailChangeScreen extends ConsumerStatefulWidget {
 class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
   final _email = TextEditingController();
   final _pin = TextEditingController();
+  final _codeFocus = FocusNode();
   _Step _step = _Step.newEmail;
   String _newEmail = '';
   String? _challengeId;
   DateTime? _resendAt;
+
+  /// Address step only: the server refused an early request (TECH-135 item 9).
+  DateTime? _addressRetryAt;
   bool _busy = false;
+  bool _resending = false;
   bool _pinError = false;
   String? _message;
+
+  /// A `confirm` ended without a clear answer: the change may be done. Kept
+  /// until the screen closes, whatever happens next (D-187).
+  bool _maybeDone = false;
 
   @override
   void dispose() {
     _email.dispose();
     _pin.dispose();
+    _codeFocus.dispose();
     super.dispose();
   }
 
   String _errorText(AppLocalizations l, ApiError e) {
     if (e.isOffline) return l.err_network;
-    if (e.code == 'VALIDATION_ERROR') return l.err_email_invalid;
+    if (e.code == 'VALIDATION_ERROR') {
+      return e.fieldErrors['newEmail'] == 'same_as_current'
+          ? l.err_email_same
+          : l.err_email_invalid;
+    }
     return apiErrorText(l, e.messageKey);
   }
+
+  /// After the frame: the first code step has no field yet.
+  void _focusCode() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _codeFocus.requestFocus();
+      });
 
   void _fail(ApiError e) {
     final l = AppLocalizations.of(context);
     final left = e.details?['attemptsLeft'];
     final wrongCode = e.code == 'OTP_INVALID';
-    if (wrongCode) _pin.clear();
+    final expired = e.code == 'OTP_EXPIRED';
+    if (wrongCode) {
+      _pin.clear();
+      _focusCode();
+    } else if (expired) {
+      _pin.clear();
+      _codeFocus.unfocus();
+    }
+    // D-90: a resend that came too early only restarts the countdown.
+    final tooEarly = _resending && e.code == 'OTP_RESEND_TOO_EARLY';
+    final addressTooEarly =
+        _step == _Step.newEmail && e.code == 'OTP_RESEND_TOO_EARLY';
     setState(() {
       _busy = false;
+      _resending = false;
       _pinError = wrongCode;
       _message = wrongCode && left is int
           ? l.err_otp_attempts_left(left)
           : _errorText(l, e);
+      if (tooEarly) {
+        _message = null;
+        _resendAt = retryDeadline(e.retryAfter, const Duration(seconds: 60));
+      }
+      if (addressTooEarly) {
+        _message = null;
+        _addressRetryAt =
+            retryDeadline(e.retryAfter, const Duration(seconds: 60));
+      }
+      if (expired) {
+        _resendAt = clock.now();
+        // `resend-new` takes only a live code: start over from the address.
+        if (_step == _Step.newCode) _step = _Step.newEmail;
+      }
     });
   }
 
+  /// Anything that is not an [ApiError] (secure storage, an unexpected body).
+  /// Never logged: it may carry the address, the code or a token.
+  void _crash() => setState(() {
+        _busy = false;
+        _resending = false;
+        _message = AppLocalizations.of(context).error_generic;
+      });
+
   void _toCode(_Step step, String challengeId, int resendIn) {
     _pin.clear();
+    _focusCode();
     setState(() {
       _busy = false;
+      _resending = false;
       _pinError = false;
       _message = null;
       _step = step;
@@ -77,8 +136,13 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
     });
   }
 
+  bool get _isExample =>
+      emailIssue(_email.text)?.kind == EmailIssueKind.example;
+
   /// Step 1, and «resend» of step 2 (the same call again).
   Future<void> _start() async {
+    if (_busy) return; // two taps in one frame: one request
+    if (_step == _Step.newEmail && _addressRetryAt != null) return;
     final email = normalizeEmail(_email.text);
     if (!isEmailFormatValid(email)) {
       setState(() => _message = AppLocalizations.of(context).err_email_invalid);
@@ -86,6 +150,7 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
     }
     setState(() {
       _busy = true;
+      _resending = _step == _Step.currentCode;
       _message = null;
     });
     try {
@@ -97,6 +162,8 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
       _toCode(_Step.currentCode, c.challengeId, c.resendAvailableInSeconds);
     } on ApiError catch (e) {
       if (mounted) _fail(e);
+    } catch (_) {
+      if (mounted) _crash();
     }
   }
 
@@ -114,11 +181,18 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
       _toCode(_Step.newCode, c.challengeId, c.resendAvailableInSeconds);
     } on ApiError catch (e) {
       if (mounted) _fail(e);
+    } catch (_) {
+      if (mounted) _crash();
     }
   }
 
   Future<void> _resendNew() async {
-    setState(() => _busy = true);
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _resending = true;
+      _message = null;
+    });
     try {
       final c = await ref.read(accountRepositoryProvider).resendNew(_challengeId!);
       if (!mounted) return;
@@ -126,6 +200,8 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
       _toCode(_Step.newCode, c.challengeId, c.resendAvailableInSeconds);
     } on ApiError catch (e) {
       if (mounted) _fail(e);
+    } catch (_) {
+      if (mounted) _crash();
     }
   }
 
@@ -139,6 +215,16 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
       _message = null;
     });
     final store = ref.read(sessionStoreProvider);
+    // The answer can come after this screen is closed (the session expired
+    // meanwhile), but not after the next sign-in: that is another account.
+    final uncertain = ref.read(emailChangeUncertainProvider.notifier);
+    final epoch = ref.read(accountEpochProvider.notifier);
+    final account = epoch.state;
+    void maybeDone() {
+      _maybeDone = true;
+      if (epoch.state == account) uncertain.state = true;
+    }
+
     try {
       final refresh = await store.refreshToken();
       if (refresh == null) {
@@ -156,16 +242,30 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
           );
       // The old tokens are dead: store the new pair before any other request.
       await store.replaceTokens(r.tokens);
-      await store.saveLastEmail(r.me.email);
+      try {
+        await store.saveLastEmail(r.me.email);
+      } catch (_) {} // only a pre-fill for the next sign-in; the change is done
+      uncertain.state = false;
       ref.invalidate(meProvider);
-      messenger.showSnackBar(SnackBar(content: Text(l.email_changed_toast)));
+      showMessage(messenger, l.email_changed_toast);
       nav.pop();
     } on ApiError catch (e) {
+      if (e.isOffline || e.code == ApiError.unknown || (e.status ?? 0) >= 500) {
+        maybeDone();
+      }
       if (mounted) _fail(e);
+    } catch (_) {
+      maybeDone();
+      if (mounted) _crash();
     }
   }
 
+  /// While confirming, leaving would let the success close one screen more; a
+  /// late answer of any code step would bring the master back to a code step.
+  bool get _backBlocked => _busy && _step != _Step.newEmail;
+
   void _back() {
+    if (_backBlocked) return;
     if (_step == _Step.newEmail) {
       Navigator.of(context).pop();
     } else {
@@ -179,36 +279,11 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
     }
   }
 
-  Widget _resend(AppLocalizations l, AppTokens t) {
-    final at = _resendAt;
-    if (at != null && clock.now().isBefore(at)) {
-      return Countdown(
-        deadline: at,
-        onDone: () => setState(() {}),
-        builder: (_, left) => Text(
-          l.code_resend_in((left.inMilliseconds / 1000).ceil()),
-          style: AppTextStyles.bodySm().copyWith(color: t.textSecondary),
-        ),
-      );
-    }
-    return TextButton(
-      style: TextButton.styleFrom(
-        padding: EdgeInsets.zero,
-        minimumSize: const Size(0, AppSize.touchTargetMin),
-        foregroundColor: t.textAccent,
-      ),
-      onPressed: _busy
-          ? null
-          : (_step == _Step.currentCode ? _start : _resendNew),
-      child: Text(l.code_resend, style: AppTextStyles.buttonTitle()),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final t = context.tokens;
-    final current = ref.watch(meProvider).valueOrNull?.email ?? '';
+    final current = ref.watch(currentMeProvider)?.email ?? '';
     final isCode = _step != _Step.newEmail;
 
     return PopScope(
@@ -221,7 +296,16 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
         appBar: AppBar(
           backgroundColor: t.bgScreen,
           elevation: 0,
-          leading: BackButton(color: t.textPrimary, onPressed: _back),
+          // `BackButton` without `onPressed` pops the route: it has no
+          // disabled state.
+          leading: _backBlocked
+              ? IconButton(
+                  icon: const BackButtonIcon(),
+                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                  disabledColor: t.textTertiary,
+                  onPressed: null,
+                )
+              : BackButton(color: t.textPrimary, onPressed: _back),
           title: Text(isCode ? l.code_title : l.email_new_title,
               style: AppTextStyles.titleSm().copyWith(color: t.textPrimary)),
         ),
@@ -233,18 +317,28 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
                 LabeledTextField(
                   label: l.email_label,
                   controller: _email,
-                  hint: l.email_placeholder,
+                  hint: exampleEmail,
                   keyboardType: TextInputType.emailAddress,
+                  autofocus: true,
                   readOnly: _busy,
-                  error: _message,
+                  error: _isExample ? l.email_is_example : _message,
                   onChanged: (_) => setState(() => _message = null),
                 ),
+                if (_maybeDone) const EmailMaybeChangedHint(),
                 const SizedBox(height: AppSpace.s6),
                 PrimaryButton(
                   label: l.email_send_code,
                   busy: _busy,
-                  onPressed: _email.text.trim().isEmpty ? null : _start,
+                  onPressed: _email.text.trim().isEmpty || _addressRetryAt != null
+                      ? null
+                      : _start,
                 ),
+                if (_addressRetryAt case final at?) ...[
+                  const SizedBox(height: AppSpace.s3),
+                  ResendCountdown(
+                      deadline: at,
+                      onDone: () => setState(() => _addressRetryAt = null)),
+                ],
               ] else ...[
                 Text(
                   _step == _Step.currentCode
@@ -256,7 +350,8 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
                 Center(
                   child: CodeField(
                     controller: _pin,
-                    enabled: !_busy,
+                    focusNode: _codeFocus,
+                    busy: _busy,
                     error: _pinError,
                     onChanged: (_) => setState(() {
                       _pinError = false;
@@ -271,20 +366,29 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
                     padding: const EdgeInsets.only(top: AppSpace.s4),
                     child: Semantics(
                       liveRegion: true,
-                      child: Row(children: [
-                        Icon(LucideIcons.circleAlert,
-                            size: AppSize.iconSm, color: t.statusError),
-                        const SizedBox(width: AppSpace.s1),
-                        Expanded(
-                          child: Text(_message!,
-                              style: AppTextStyles.labelSm()
-                                  .copyWith(color: t.statusError)),
-                        ),
-                      ]),
+                      child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(LucideIcons.circleAlert,
+                                size: AppSize.iconSm, color: t.statusError),
+                            const SizedBox(width: AppSpace.s1),
+                            Expanded(
+                              child: Text(_message!,
+                                  style: AppTextStyles.labelSm()
+                                      .copyWith(color: t.statusError)),
+                            ),
+                          ]),
                     ),
                   ),
+                if (_maybeDone) const EmailMaybeChangedHint(),
                 const SizedBox(height: AppSpace.s4),
-                _resend(l, t),
+                ResendCode(
+                  resendAt: _resendAt,
+                  sending: _resending,
+                  onResend: _busy
+                      ? null
+                      : (_step == _Step.currentCode ? _start : _resendNew),
+                ),
                 if (_step == _Step.currentCode) ...[
                   const SizedBox(height: AppSpace.s4),
                   InkWell(
@@ -295,7 +399,8 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
                       child: Text(l.email_change_no_access(supportEmail),
                           style: AppTextStyles.bodySm().copyWith(
                               color: t.textAccent,
-                              decoration: TextDecoration.underline)),
+                              decoration: TextDecoration.underline,
+                              decorationColor: t.textAccent)),
                     ),
                   ),
                 ],

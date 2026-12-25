@@ -19,6 +19,20 @@ export function addDays(date: string, n: number): string {
   return dt.toISOString().slice(0, 10);
 }
 
+/** The page books from today to today + 30 days. */
+export const HORIZON_DAYS = 30;
+
+/** A real calendar date inside the booking horizon; for values read from storage. */
+export function isBookableDate(value: unknown): value is string {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const today = todayInBaku();
+  return (
+    value >= today &&
+    value <= addDays(today, HORIZON_DAYS) &&
+    addDays(value, 0) === value // not 31 February
+  );
+}
+
 /** Inclusive day difference (b - a) in whole days. */
 export function daysBetween(a: string, b: string): number {
   const [ay, am, ad] = a.split('-').map(Number);
@@ -35,4 +49,14 @@ export function deviceNotInBaku(): boolean {
   } catch {
     return false;
   }
+}
+
+export type PartOfDay = 'morning' | 'afternoon' | 'evening';
+export const PARTS_OF_DAY: PartOfDay[] = ['morning', 'afternoon', 'evening'];
+
+/** Group for a Baku local "HH:mm": before 12:00 morning, before 17:00 afternoon, else evening. */
+export function partOfDay(localTime: string): PartOfDay {
+  const hour = Number(localTime.slice(0, 2));
+  if (hour < 12) return 'morning';
+  return hour < 17 ? 'afternoon' : 'evening';
 }

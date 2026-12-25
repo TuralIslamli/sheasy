@@ -2,6 +2,7 @@ package app.sheasy.appointments.api;
 
 import app.sheasy.appointments.AppointmentChanges;
 import app.sheasy.appointments.FieldErrors;
+import app.sheasy.appointments.api.CreateAppointmentRequest.NewClientInput;
 import app.sheasy.common.error.ApiException;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.math.BigDecimal;
@@ -11,12 +12,24 @@ import java.util.UUID;
 /**
  * {@code UpdateAppointmentRequest} (APPT-01 rule 7). Partial update: an absent property is unchanged; {@code serviceId}
  * ({@code null} = custom service) and {@code notes} ({@code null} clears them) may be sent as {@code null}, every other
- * property may not.
+ * property may not. At most one of {@code clientId} / {@code client} (TECH-56).
  */
+@Schema(description = "Partial update: an absent property is unchanged. At most one of `clientId` / `client`; both → 400 VALIDATION_ERROR {field: client, code: format}. "
+        + "`clientId: null` or `client: null` → 400 VALIDATION_ERROR {code: required} on that field.")
 public class UpdateAppointmentRequest extends AppointmentRequest {
 
+    private NewClientInput client;
     private UUID serviceId;
     private String notes;
+
+    public NewClientInput getClient() {
+        return client;
+    }
+
+    public void setClient(NewClientInput client) {
+        this.client = client;
+        present.add("client");
+    }
 
     @Schema(nullable = true, description = "`null` = custom service. A new service re-applies its name, duration and price for the properties not sent.")
     public UUID getServiceId() {
@@ -50,6 +63,17 @@ public class UpdateAppointmentRequest extends AppointmentRequest {
         if (present.contains("clientId") && getClientId() == null) {
             errors.add("clientId", "required");
         }
+        String clientName = null;
+        String clientPhone = null;
+        if (client != null) {
+            if (getClientId() != null) {
+                errors.add("client", "format");
+            }
+            clientName = client.validName(errors);
+            clientPhone = client.validPhone(errors);
+        } else if (present.contains("client")) {
+            errors.add("client", "required");
+        }
         String serviceName = validServiceName(errors, true);
         Integer duration = validDuration(errors, true);
         BigDecimal price = validPrice(errors, true);
@@ -60,11 +84,11 @@ public class UpdateAppointmentRequest extends AppointmentRequest {
         if (!errors.isEmpty()) {
             throw errors.toException();
         }
-        return new AppointmentChanges(getClientId(), present.contains("serviceId"), serviceId, serviceName, duration, price,
-                startsAt, present.contains("notes"), notes, overlapAllowed());
+        return new AppointmentChanges(getClientId(), clientName, clientPhone, present.contains("serviceId"), serviceId, serviceName,
+                duration, price, startsAt, present.contains("notes"), notes, overlapAllowed());
     }
 
-    /** Notes are PII (SECURITY.md): never printed. */
+    /** Client name, phone and notes are PII (SECURITY.md): never printed. */
     @Override
     public String toString() {
         return "UpdateAppointmentRequest[***]";

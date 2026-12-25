@@ -10,6 +10,9 @@ export type Sector =
   | 'makeup'
   | 'barber'
   | 'tattoo'
+  | 'fitness'
+  | 'yoga'
+  | 'pilates'
   | 'other';
 
 export type Locale = 'az' | 'ru' | 'en';
@@ -26,6 +29,8 @@ export interface PublicService {
 export interface PublicMaster {
   slug: string;
   displayName: string | null;
+  /** FB-11: only when open to everyone; missing on servers before 0.9.0. */
+  address?: string | null;
   sectors: Sector[];
   timezone: 'Asia/Baku';
   bookingAvailable: boolean;
@@ -67,6 +72,8 @@ export interface PublicBookingConfirmation {
   master: {
     displayName: string;
     phoneNumber: string;
+    /** FB-11: filled whenever the master has an address. */
+    address?: string | null;
   };
   serviceName: string;
   durationMinutes: number;

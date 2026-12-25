@@ -37,32 +37,52 @@ class SessionStore {
   static const deviceIdKey = 'sheasy_device_id';
   static const lastEmailKey = 'sheasy_last_email';
 
+  /// Number of the session on this phone: grows on sign-in, logout and expiry,
+  /// not on a token refresh. A request remembers it, so an answer that arrives
+  /// in another session is not applied to it (TECH-55).
+  int get session => _session;
+  int _session = 0;
+
   Future<String?> accessToken() => _storage.read(key: accessTokenKey);
   Future<String?> refreshToken() => _storage.read(key: refreshTokenKey);
 
-  /// Used after sign-in, refresh and email change (UI-30).
-  Future<void> replaceTokens(AuthTokensResponse tokens) async {
+  /// After sign-in: these tokens start a new session.
+  Future<void> startSession(AuthTokensResponse tokens) {
+    _session++;
+    return replaceTokens(tokens);
+  }
+
+  /// New tokens of the same session: refresh and email change (UI-30). Writes
+  /// nothing more once [ifSession] (by default the current one) is over.
+  Future<void> replaceTokens(AuthTokensResponse tokens, {int? ifSession}) async {
+    final session = ifSession ?? _session;
+    if (session != _session) return;
     await _storage.write(key: refreshTokenKey, value: tokens.refreshToken);
+    if (session != _session) return; // ended during the first write
     await _storage.write(key: accessTokenKey, value: tokens.accessToken);
   }
 
+  // `Future.wait` in the three clear methods: a key that cannot be deleted
+  // does not keep the others; the error is thrown after all of them.
+
   /// Keeps device id and last email (pre-fill on the next sign-in, D-56).
   Future<void> clearTokens() async {
-    await _storage.delete(key: accessTokenKey);
-    await _storage.delete(key: refreshTokenKey);
+    _session++;
+    await Future.wait([
+      _storage.delete(key: accessTokenKey),
+      _storage.delete(key: refreshTokenKey),
+    ]);
   }
 
   /// Logout and logout-all (UI-30): tokens and device id go, the last email
   /// stays for pre-fill.
   Future<void> clearSession() async {
-    await clearTokens();
-    await _storage.delete(key: deviceIdKey);
+    await Future.wait([clearTokens(), _storage.delete(key: deviceIdKey)]);
   }
 
   /// Account deletion (UI-30): nothing of the account stays on the phone.
   Future<void> clearAll() async {
-    await clearSession();
-    await _storage.delete(key: lastEmailKey);
+    await Future.wait([clearSession(), _storage.delete(key: lastEmailKey)]);
   }
 
   Future<String?> deviceId() => _storage.read(key: deviceIdKey);

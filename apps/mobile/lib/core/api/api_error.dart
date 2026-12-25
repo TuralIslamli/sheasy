@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/foundation.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 /// Typed failure for every API call: `ErrorResponse.code` from the server,
@@ -15,9 +16,33 @@ class ApiError implements Exception {
   final Duration? retryAfter;
 
   bool get isOffline => code == network;
+
+  /// The server said neither yes nor no in the form we know, so a write may
+  /// have gone through: load again what it changes.
+  bool get isUnreadable => code == unknown && (status ?? 200) < 300;
+  bool get isNotFound => code == 'NOT_FOUND';
   String get messageKey => _rangeTooLarge
       ? 'err_range_too_large'
-      : apiErrorMessageKey(code);
+      : _notStarted
+          ? 'err_appt_not_started'
+          : apiErrorMessageKey(code);
+
+  /// `details.fields` of a `VALIDATION_ERROR` as {field: code}, so a form can
+  /// show the error at the field the server named. Empty for other errors.
+  /// A malformed `fields` (not a list) gives an empty map: the generic error.
+  Map<String, String> get fieldErrors {
+    final fields = details?['fields'];
+    return {
+      if (code == 'VALIDATION_ERROR' && fields is List)
+        for (final f in fields)
+          if (f is Map && f['field'] is String) '${f['field']}': '${f['code']}'
+    };
+  }
+
+  /// The server always allows cancelling a scheduled appointment and refuses
+  /// completed / no-show only before its start.
+  bool get _notStarted =>
+      code == 'INVALID_STATUS_TRANSITION' && details?['from'] == 'scheduled';
 
   /// `GET /v1/appointments` over its row cap: only `details.fields` says so.
   bool get _rangeTooLarge {
@@ -30,7 +55,7 @@ class ApiError implements Exception {
   factory ApiError.from(DioException e) {
     final res = e.response;
     if (res == null) {
-      return const ApiError(network);
+      return ApiError(isUnreadableBody(e) ? unknown : network);
     }
     final data = res.data;
     final code = data is Map && data['code'] is String
@@ -50,6 +75,27 @@ class ApiError implements Exception {
 
   @override
   String toString() => 'ApiError($code, $status)';
+}
+
+/// Dio gives a body that is not JSON, or not the expected JSON type, as a
+/// failure without a response. An answer did come, so it is not «no network».
+bool isUnreadableBody(DioException e) =>
+    e.error is FormatException || e.error is TypeError;
+
+/// Every repository call, with the parsing of its answer: whatever fails, the
+/// screens get an [ApiError] (TECH-116).
+Future<T> apiCall<T>(Future<T> Function() call) async {
+  try {
+    return await call();
+  } on ApiError {
+    rethrow;
+  } on DioException catch (e) {
+    throw ApiError.from(e);
+  } catch (e) {
+    // The type only: the text of a parsing error can quote the body.
+    if (kDebugMode) debugPrint('[api] unreadable answer: ${e.runtimeType}');
+    throw const ApiError(ApiError.unknown);
+  }
 }
 
 /// release-1 §9 + feature specs. Field-level codes (VALIDATION_ERROR,
@@ -73,6 +119,7 @@ const apiErrorMessageKeys = <String, String>{
   'EMAIL_SIGN_IN_REQUIRED': 'err_email_sign_in_required',
   'EMAIL_TAKEN': 'err_email_taken',
   'REAUTH_FAILED': 'err_reauth_failed',
+  'DELETE_LOCKED_RECENT_EMAIL_CHANGE': 'err_delete_locked_email',
   'LEGAL_VERSION_MISMATCH': 'err_legal_version',
   'SLUG_INVALID': 'slug_invalid',
   'SLUG_RESERVED': 'slug_reserved',
@@ -82,8 +129,11 @@ const apiErrorMessageKeys = <String, String>{
   'DAY_OFF_LIMIT': 'err_day_off_limit',
   'SERVICE_NAME_EXISTS': 'err_service_exists',
   'CLIENT_PHONE_EXISTS': 'err_client_phone_exists',
+  'CLIENT_HAS_APPOINTMENTS': 'err_client_has_appointments',
   'APPOINTMENT_OVERLAP': 'appt_overlap_confirm',
   'APPOINTMENT_LIMIT': 'err_appointment_limit',
+  'APPOINTMENT_NOT_EDITABLE': 'err_appt_not_editable',
+  'INVALID_STATUS_TRANSITION': 'err_appt_status_changed',
 };
 
 String apiErrorMessageKey(String code) =>
@@ -105,6 +155,7 @@ String apiErrorText(AppLocalizations l, String key) => switch (key) {
       'err_email_sign_in_required' => l.err_email_sign_in_required,
       'err_email_taken' => l.err_email_taken,
       'err_reauth_failed' => l.err_reauth_failed,
+      'err_delete_locked_email' => l.err_delete_locked_email,
       'err_legal_version' => l.err_legal_version,
       'slug_invalid' => l.slug_invalid,
       'slug_reserved' => l.slug_reserved,
@@ -114,8 +165,12 @@ String apiErrorText(AppLocalizations l, String key) => switch (key) {
       'err_day_off_limit' => l.err_day_off_limit,
       'err_service_exists' => l.err_service_exists,
       'err_client_phone_exists' => l.err_client_phone_exists,
+      'err_client_has_appointments' => l.err_client_has_appointments,
       'appt_overlap_confirm' => l.appt_overlap_confirm,
       'err_appointment_limit' => l.err_appointment_limit,
       'err_range_too_large' => l.err_range_too_large,
+      'err_appt_not_editable' => l.err_appt_not_editable,
+      'err_appt_status_changed' => l.err_appt_status_changed,
+      'err_appt_not_started' => l.err_appt_not_started,
       _ => l.error_generic,
     };

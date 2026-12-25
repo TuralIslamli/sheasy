@@ -41,6 +41,13 @@ class AppointmentsLoggingTest extends AppointmentsTestBase {
         edit(id, "{\"notes\":\"" + NOTES_MARKER + " changed\",\"serviceName\":\"" + NAME_MARKER + "\"}");
         edit(id, "{\"notes\":\"" + NOTES_MARKER + "\",\"durationMinutes\":7}");
         edit(past, "{\"notes\":\"" + NOTES_MARKER + "\"}"); // 409 not editable
+        // TECH-56: the client of an edit, on 200, 400, 409 and 404.
+        String newClient = "{\"client\":{\"name\":\"" + NAME_MARKER + "\",\"phoneNumber\":\"+994557771235\"}}";
+        appointment(edit(id, newClient), 200);
+        error(edit(id, newClient.replace("+994557771235", "+99455777123")), 400, "VALIDATION_ERROR");
+        error(edit(id, newClient.replace(NAME_MARKER, NAME_MARKER + "x".repeat(60))), 400, "VALIDATION_ERROR");
+        error(edit(past, newClient), 409, "APPOINTMENT_NOT_EDITABLE");
+        error(edit(UUID.randomUUID(), newClient), 404, "NOT_FOUND");
         edit(UUID.randomUUID(), "{\"notes\":\"" + NOTES_MARKER + "\"}"); // 404
         status(past, "scheduled");
         status(id, "completed"); // 409
@@ -49,8 +56,19 @@ class AppointmentsLoggingTest extends AppointmentsTestBase {
         send(get(URL).param("from", "2026-12-01").param("to", "2026-12-01").param("status", NAME_MARKER), token);
 
         assertThat(output.getOut()).contains("\"path\":\"/v1/appointments\"").contains("\"path\":\"/v1/appointments/" + id + "\"")
-                .doesNotContain(NAME_MARKER).doesNotContain(NOTES_MARKER).doesNotContain(PHONE).doesNotContain("557771234")
+                .doesNotContain(NAME_MARKER).doesNotContain(NOTES_MARKER).doesNotContain(PHONE).doesNotContain("55777123")
                 .doesNotContain("709990000").doesNotContain("Aysel");
-        assertThat(output.getErr()).doesNotContain(NAME_MARKER).doesNotContain(NOTES_MARKER).doesNotContain(PHONE).doesNotContain("557771234");
+        assertThat(output.getErr()).doesNotContain(NAME_MARKER).doesNotContain(NOTES_MARKER).doesNotContain(PHONE).doesNotContain("55777123");
+    }
+
+    @Test
+    void aSavedCustomServiceNameIsNotLogged(CapturedOutput output) throws Exception {
+        String payload = payload(slot(Duration.ofDays(3)), "x").replace("Manikür", NAME_MARKER + "Service");
+
+        appointment(create(payload), 201);
+
+        assertThat(count("SELECT count(*) FROM services WHERE business_id = ?", business)).isEqualTo(1);
+        assertThat(output.getOut()).doesNotContain(NAME_MARKER);
+        assertThat(output.getErr()).doesNotContain(NAME_MARKER);
     }
 }

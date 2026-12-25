@@ -14,7 +14,7 @@ Onboarding: `PATCH /v1/me/profile {sectors}` → `PATCH {displayName, contactPho
 ### Business Rules
 1. `displayName`: `""` or `null` → stored `NULL`; otherwise the person-name rule of release-1 §6.11 rule 9 (D-123): NFC, collapse whitespace and trim, invisible character (`Cf`, Hangul fillers) → `400 VALIDATION_ERROR {field: displayName, code: format}`, 2–60 code points, regex `^[\p{L}][\p{L} .'-]*$`; else `400 VALIDATION_ERROR` (`field=displayName`). Brand tokens → `code: reserved` (release-1 §6.5 rule 1).
 2. `contactPhone`: trim; `""` or `null` → stored `NULL`; otherwise `^\+994[0-9]{9}$` (any +994 number, no prefix list, not verified — D-56) → else `400 VALIDATION_ERROR` (`field=contactPhone`).
-2a. `sectors`: 0–10 unique values from `manicure, hair_cut, hair_color, eyelash, cosmetology, massage, makeup, barber, tattoo, other`; duplicates or unknown → `400 VALIDATION_ERROR`. Replaces the whole set.
+2a. `sectors`: 0–13 unique values from `manicure, hair_cut, hair_color, eyelash, cosmetology, massage, makeup, barber, tattoo, fitness, yoga, pilates, other`; duplicates or unknown → `400 VALIDATION_ERROR`. Replaces the whole set.
 3. `bufferMinutes` ∈ {0, 5, 10, 15, 20, 30}; `bookingEnabled` boolean.
 4. `onboardingCompleted`: only `true` accepted; first call sets `onboardingCompletedAt = now()`; later calls keep the original value; `false` → `400 VALIDATION_ERROR`.
 5. `locale` (PATCH /v1/me) ∈ {az, ru, en}.

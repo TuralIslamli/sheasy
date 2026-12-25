@@ -30,6 +30,11 @@ class AccountEmailScreen extends ConsumerWidget {
     final l = AppLocalizations.of(context);
     final t = context.tokens;
     final me = ref.watch(meProvider);
+    onBackOnline(ref, () {
+      final v = ref.read(meProvider);
+      // The shell may have asked already: not twice.
+      if (v.hasError && !v.isLoading) ref.invalidate(meProvider);
+    });
 
     return Scaffold(
       backgroundColor: t.bgScreen,
@@ -42,6 +47,7 @@ class AccountEmailScreen extends ConsumerWidget {
       ),
       body: SafeArea(
         child: me.when(
+          skipLoadingOnRefresh: !me.hasError,
           loading: () => const Center(child: CircularProgressIndicator()),
           error: (e, _) => Padding(
             padding: const EdgeInsets.all(AppSpace.screenX),

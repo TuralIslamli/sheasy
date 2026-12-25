@@ -3,9 +3,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/api/api_models.dart' as api;
+import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/time/baku_time.dart';
+import 'package:sheasy/core/widgets/confirm_dialog.dart';
+import 'package:sheasy/core/widgets/message.dart';
+import 'package:sheasy/core/widgets/state_message.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
@@ -18,17 +22,116 @@ import 'package:sheasy/features/clients/presentation/widgets/client_avatar.dart'
 import 'package:sheasy/features/services/domain/service_format.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
+/// Failed and not already loading again (a tab may have asked first).
+bool _failed(AsyncValue<Object?> v) => v.hasError && !v.isLoading;
+
+bool _isGone(Object? e) => e is ApiError && e.isNotFound;
+
 /// M10 client card: contact, three stats, notes, appointment history.
-class ClientDetailScreen extends ConsumerWidget {
+class ClientDetailScreen extends ConsumerStatefulWidget {
   const ClientDetailScreen({super.key, required this.clientId});
 
   final String clientId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ClientDetailScreen> createState() => _ClientDetailScreenState();
+}
+
+class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
+  // Kept here: the answer of [_check] may come after the card was closed.
+  late ProviderContainer _container;
+  late ScaffoldMessengerState _messenger;
+  late AppLocalizations _l;
+  late ModalRoute<Object?> _route;
+
+  /// A failed deletion may have been done, and no answer has settled it yet.
+  bool _unsure = false;
+  bool _left = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _container = ProviderScope.containerOf(context, listen: false);
+    _messenger = ScaffoldMessenger.of(context);
+    _l = AppLocalizations.of(context);
+    _route = ModalRoute.of(context)!;
+  }
+
+  Future<void> _delete() async {
+    var unsure = false;
+    final deleted = await showDialog<bool>(
+      context: context,
+      barrierLabel: AppLocalizations.of(context).close,
+      builder: (_) => _DeleteDialog(
+          clientId: widget.clientId, onUnsure: (v) => unsure = v),
+    );
+    if (deleted == true) {
+      _left = true;
+      _removeAndClose();
+    } else if (unsure && mounted) {
+      await _check();
+    }
+  }
+
+  /// TECH-96 rule 4: asks quietly, not through [clientProvider], whose loading
+  /// and error would show on the card.
+  Future<void> _check() async {
+    _unsure = false; // an answer turns offline off, and that asks again
+    try {
+      await ref.read(clientsRepositoryProvider).get(widget.clientId);
+    } catch (e) {
+      if (_isGone(e)) return _gone();
+      _unsure = true;
+    }
+  }
+
+  /// The server says that the client does not exist (TECH-96 rule 2).
+  Future<void> _gone() async {
+    if (_left) return;
+    _left = true;
+    await _container.read(appointmentsRepositoryProvider).clearCache();
+    _removeAndClose();
+    showMessage(_messenger, _l.client_already_deleted);
+  }
+
+  /// CLIENT-02 rule 23, after the cache.
+  void _removeAndClose() {
+    if (_container.exists(clientsListProvider)) {
+      _container.read(clientsListProvider.notifier).remove(widget.clientId);
+    }
+    // Not invalidateAppointmentData: this card is on screen while it closes and
+    // would ask for the deleted client again.
+    _container
+      ..invalidate(clientsListProvider)
+      ..invalidate(appointmentsProvider)
+      ..invalidate(cachedDaysProvider);
+    if (!_route.isActive) return; // closed meanwhile
+    _route.navigator!
+      ..popUntil((r) => r == _route) // a sheet or a question over the card
+      ..pop();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final clientId = widget.clientId;
     final l = AppLocalizations.of(context);
     final t = context.tokens;
     final client = ref.watch(clientProvider(clientId));
+    ref.listen(clientProvider(clientId), (_, next) {
+      if (_isGone(next.error)) _gone();
+    });
+    final loading = Center(
+        child: Semantics(
+            label: l.a11y_loading, child: const CircularProgressIndicator()));
+    void edit() =>
+        showClientEditSheet(context, client.requireValue, onGone: _gone);
+    onBackOnline(ref, () {
+      if (_unsure) _check();
+      final card = clientProvider(clientId);
+      if (ref.exists(card) && _failed(ref.read(card))) ref.invalidate(card);
+      final visits = clientHistoryProvider(clientId);
+      if (ref.exists(visits) && _failed(ref.read(visits))) ref.invalidate(visits);
+    });
 
     return Scaffold(
       backgroundColor: t.bgScreen,
@@ -48,17 +151,16 @@ class ClientDetailScreen extends ConsumerWidget {
                 IconButton(
                   tooltip: l.edit,
                   icon: Icon(LucideIcons.pencil, color: t.textPrimary),
-                  onPressed: () => showClientEditSheet(context, client.requireValue),
+                  onPressed: edit,
                 ),
               const SizedBox(width: AppSpace.s2),
             ]),
           ),
           Expanded(
             child: client.when(
-              loading: () => Center(
-                  child: Semantics(
-                      label: l.a11y_loading, child: const CircularProgressIndicator())),
-              error: (e, _) => Center(
+              skipLoadingOnRefresh: !client.hasError,
+              loading: () => loading,
+              error: (e, _) => _isGone(e) ? loading : Center(
                 child: Column(mainAxisSize: MainAxisSize.min, children: [
                   Text(e is ApiError ? apiErrorText(l, e.messageKey) : l.error_generic,
                       style: AppTextStyles.titleSm().copyWith(color: t.textPrimary)),
@@ -67,7 +169,8 @@ class ClientDetailScreen extends ConsumerWidget {
                       child: Text(l.retry)),
                 ]),
               ),
-              data: (c) => _Body(client: c),
+              data: (c) => _Body(
+                  client: c, onEdit: edit, onDelete: _delete, onGone: _gone),
             ),
           ),
         ]),
@@ -76,10 +179,82 @@ class ClientDetailScreen extends ConsumerWidget {
   }
 }
 
+/// Asks, deletes and shows why it could not; pops true when the client is gone.
+class _DeleteDialog extends ConsumerStatefulWidget {
+  const _DeleteDialog({required this.clientId, required this.onUnsure});
+
+  final String clientId;
+
+  /// True after an error that does not say whether the client is still there.
+  final ValueChanged<bool> onUnsure;
+
+  @override
+  ConsumerState<_DeleteDialog> createState() => _DeleteDialogState();
+}
+
+class _DeleteDialogState extends ConsumerState<_DeleteDialog> {
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _run() async {
+    if (_busy) return; // two taps in one frame
+    final l = AppLocalizations.of(context);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final appointments = ref.read(appointmentsRepositoryProvider);
+    try {
+      await ref.read(clientsRepositoryProvider).delete(widget.clientId);
+      await appointments.clearCache();
+      if (mounted) Navigator.of(context).pop(true);
+    } catch (e) {
+      if (!mounted) return;
+      if (e is ApiError && e.code == 'CLIENT_HAS_APPOINTMENTS') {
+        // The card under the dialog shows «Növbəti qeyd».
+        ref
+          ..invalidate(clientProvider(widget.clientId))
+          ..invalidate(clientHistoryProvider(widget.clientId));
+        widget.onUnsure(false);
+      } else if (e is! ApiError || e.code != 'RATE_LIMITED') {
+        widget.onUnsure(true);
+      }
+      setState(() {
+        _busy = false;
+        _error = switch (e) {
+          ApiError(isOffline: true) => l.err_network,
+          ApiError() => apiErrorText(l, e.messageKey),
+          _ => l.error_generic,
+        };
+      });
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    return ConfirmDialog(
+      title: l.client_delete_confirm,
+      body: l.client_delete_body,
+      confirm: l.delete,
+      busy: _busy,
+      error: _error,
+      onConfirm: _run,
+    );
+  }
+}
+
 class _Body extends ConsumerWidget {
-  const _Body({required this.client});
+  const _Body(
+      {required this.client,
+      required this.onEdit,
+      required this.onDelete,
+      required this.onGone});
 
   final api.Client client;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+  final VoidCallback onGone;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -89,6 +264,9 @@ class _Body extends ConsumerWidget {
     final phone = c.phoneNumber;
     final next = c.nextAppointmentAt;
     final history = ref.watch(clientHistoryProvider(c.id));
+    ref.listen(clientHistoryProvider(c.id), (_, next) {
+      if (_isGone(next.error)) onGone();
+    });
 
     Widget tile(String caption, String value) => Expanded(
           child: Container(
@@ -130,8 +308,15 @@ class _Body extends ConsumerWidget {
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(AppRadius.md)),
                     ),
-                    onPressed: () => ref
-                        .read(telLauncherProvider)(Uri(scheme: 'tel', path: phone)),
+                    onPressed: () async {
+                      final messenger = ScaffoldMessenger.of(context);
+                      var opened = false;
+                      try {
+                        opened = await ref.read(telLauncherProvider)(
+                            Uri(scheme: 'tel', path: phone));
+                      } catch (_) {}
+                      if (!opened) showMessage(messenger, l.error_generic);
+                    },
                     icon: const Icon(LucideIcons.phone, size: AppSize.iconMd),
                     label: Text(l.client_call, style: AppTextStyles.buttonTitle()),
                   )
@@ -143,7 +328,7 @@ class _Body extends ConsumerWidget {
                       shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(AppRadius.md)),
                     ),
-                    onPressed: () => showClientEditSheet(context, c),
+                    onPressed: onEdit,
                     icon: const Icon(LucideIcons.plus, size: AppSize.iconMd),
                     label: Text(l.client_add_phone, style: AppTextStyles.buttonTitle()),
                   ),
@@ -173,7 +358,7 @@ class _Body extends ConsumerWidget {
             style: TextButton.styleFrom(
                 minimumSize: const Size(0, AppSize.touchTargetMin),
                 foregroundColor: t.textAccent),
-            onPressed: () => showClientEditSheet(context, c),
+            onPressed: onEdit,
             child: Text(l.edit, style: AppTextStyles.labelLg()),
           ),
         ]),
@@ -193,8 +378,41 @@ class _Body extends ConsumerWidget {
           ),
         ),
         history.when(
-          loading: () => const SizedBox.shrink(),
-          error: (_, __) => const SizedBox.shrink(),
+          skipLoadingOnRefresh: !history.hasError,
+          // No room on the first load (TECH-84); a retry shows that it runs.
+          loading: () => !history.hasError
+              ? const SizedBox.shrink()
+              : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  const SizedBox(height: AppSpace.s5),
+                  Text(l.client_history,
+                      style: AppTextStyles.labelLg().copyWith(color: t.textPrimary)),
+                  const SizedBox(height: AppSpace.s3),
+                  Center(
+                      child: Semantics(
+                          label: l.a11y_loading,
+                          child: const CircularProgressIndicator())),
+                ]),
+          error: (e, _) => _isGone(e)
+              ? const SizedBox.shrink()
+              : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const SizedBox(height: AppSpace.s5),
+            Text(l.client_history,
+                style: AppTextStyles.labelLg().copyWith(color: t.textPrimary)),
+            const SizedBox(height: AppSpace.s3),
+            StateMessage(
+              icon: LucideIcons.wifiOff,
+              error: true,
+              title: e is! ApiError
+                  ? l.error_generic
+                  : e.isOffline
+                      ? l.err_network
+                      : apiErrorText(l, e.messageKey),
+              action: SecondaryButton(
+                  label: l.retry,
+                  icon: LucideIcons.refreshCw,
+                  onPressed: () => ref.invalidate(clientHistoryProvider(c.id))),
+            ),
+          ]),
           data: (items) => items.isEmpty
               ? const SizedBox.shrink()
               : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -209,52 +427,111 @@ class _Body extends ConsumerWidget {
                       borderRadius: BorderRadius.circular(AppRadius.lg),
                       border: Border.all(color: t.borderDefault),
                     ),
-                    child: Column(children: [
-                      for (var i = 0; i < items.length; i++)
-                        _HistoryRow(
-                            appointment: items[i],
-                            clientId: c.id,
-                            last: i == items.length - 1),
-                    ]),
+                    child: _HistoryList(items: items, clientId: c.id),
                   ),
                 ]),
+        ),
+        const SizedBox(height: AppSpace.s5),
+        TextButton.icon(
+          style: TextButton.styleFrom(
+            foregroundColor: t.statusError,
+            minimumSize: const Size(0, AppSize.touchTargetMin),
+            padding: EdgeInsets.zero,
+          ),
+          onPressed: onDelete,
+          icon: const Icon(LucideIcons.trash2, size: AppSize.iconMd),
+          label: Text(l.client_delete, style: AppTextStyles.buttonTitle()),
         ),
       ]),
     );
   }
 }
 
-class _HistoryRow extends ConsumerWidget {
-  const _HistoryRow(
-      {required this.appointment, required this.clientId, required this.last});
+/// The visits. While one loads or its card is open, taps on all rows do
+/// nothing (TECH-135 item 2).
+class _HistoryList extends ConsumerStatefulWidget {
+  const _HistoryList({required this.items, required this.clientId});
 
-  final Appointment appointment;
+  final List<Appointment> items;
   final String clientId;
-  final bool last;
+
+  @override
+  ConsumerState<_HistoryList> createState() => _HistoryListState();
+}
+
+class _HistoryListState extends ConsumerState<_HistoryList> {
+  bool _locked = false;
+
+  /// The visit whose day is loading: its row shows the indicator.
+  String? _loading;
 
   /// UI-27 rule 3. The detail sheet reads its appointment from a calendar
   /// range provider, so the appointment's own day is loaded first.
-  Future<void> _open(BuildContext context, WidgetRef ref) async {
+  Future<void> _open(Appointment a) async {
+    if (_locked) return;
     final l = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
-    final a = appointment;
+    final clientId = widget.clientId;
     final range = DateRange(a.day, a.day);
+    setState(() {
+      _locked = true;
+      _loading = a.id;
+    });
+    // The range is autoDispose: hold it from the load until the sheet closes
+    // (unmounting this list closes the hold too).
+    final hold = ref.listenManual(appointmentsProvider(range), (_, __) {});
     try {
       await ref.read(appointmentsProvider(range).future);
     } catch (e) {
-      messenger.showSnackBar(SnackBar(
-          content: Text(e is ApiError ? apiErrorText(l, e.messageKey) : l.error_generic)));
+      if (!mounted) return;
+      hold.close();
+      setState(() {
+        _locked = false;
+        _loading = null;
+      });
+      showMessage(messenger,
+          e is ApiError ? apiErrorText(l, e.messageKey) : l.error_generic);
       return;
     }
-    if (!context.mounted) return;
-    await showAppointmentDetail(context, appointment: a, range: range);
-    // A status change there moves the visits and total spent.
-    ref.invalidate(clientHistoryProvider(clientId));
-    ref.invalidate(clientProvider(clientId));
+    if (!mounted) return;
+    setState(() => _loading = null);
+    // Not over another window, and not after this screen was left.
+    if (ModalRoute.isCurrentOf(context) != false) {
+      await showAppointmentDetail(context, appointment: a, range: range);
+      if (!mounted) return;
+      // A status change there moves the visits and total spent.
+      ref.invalidate(clientHistoryProvider(clientId));
+      ref.invalidate(clientProvider(clientId));
+    }
+    hold.close();
+    _locked = false;
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) => Column(children: [
+        for (var i = 0; i < widget.items.length; i++)
+          _HistoryRow(
+              appointment: widget.items[i],
+              loading: _loading == widget.items[i].id,
+              onOpen: () => _open(widget.items[i]),
+              last: i == widget.items.length - 1),
+      ]);
+}
+
+class _HistoryRow extends StatelessWidget {
+  const _HistoryRow(
+      {required this.appointment,
+      required this.loading,
+      required this.onOpen,
+      required this.last});
+
+  final Appointment appointment;
+  final bool loading;
+  final VoidCallback onOpen;
+  final bool last;
+
+  @override
+  Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final t = context.tokens;
     final a = appointment;
@@ -265,10 +542,10 @@ class _HistoryRow extends ConsumerWidget {
     return Semantics(
       button: true,
       excludeSemantics: true,
-      label: '$when, $what, ${visual.label}',
-      onTap: () => _open(context, ref),
+      label: '$when, $what, ${loading ? l.a11y_loading : visual.label}',
+      onTap: onOpen,
       child: InkWell(
-        onTap: () => _open(context, ref),
+        onTap: onOpen,
         child: Container(
           constraints: const BoxConstraints(minHeight: 56),
           padding: const EdgeInsets.symmetric(
@@ -286,15 +563,28 @@ class _HistoryRow extends ConsumerWidget {
               ]),
             ),
             const SizedBox(width: AppSpace.s3),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: AppSpace.s2, vertical: 2),
-              decoration: BoxDecoration(
-                color: visual.color.withValues(alpha: 0.18),
-                borderRadius: BorderRadius.circular(999),
+            // The pill keeps its place, so the row does not change size.
+            Stack(alignment: Alignment.centerRight, children: [
+              Visibility.maintain(
+                visible: !loading,
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpace.s2, vertical: 2),
+                  decoration: BoxDecoration(
+                    color: visual.bg,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(visual.label,
+                      style: AppTextStyles.pillBadge()
+                          .copyWith(color: visual.color)),
+                ),
               ),
-              child: Text(visual.label,
-                  style: AppTextStyles.pillBadge().copyWith(color: visual.color)),
-            ),
+              if (loading)
+                SizedBox.square(
+                    dimension: 20,
+                    child: CircularProgressIndicator(
+                        strokeWidth: 2, semanticsLabel: l.a11y_loading)),
+            ]),
           ]),
         ),
       ),

@@ -2,16 +2,19 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sheasy/core/navigation/main_shell.dart';
 import 'package:sheasy/core/navigation/offline_banner.dart';
+import 'package:sheasy/core/navigation/opening_window.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/providers/locale_provider.dart';
 import 'package:sheasy/core/providers/theme_provider.dart';
 import 'package:sheasy/core/theme/app_theme.dart';
+import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
 import 'package:sheasy/features/onboarding/presentation/onboarding_flow.dart';
 import 'package:sheasy/features/splash/splash_screen.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 final _navigatorKey = GlobalKey<NavigatorState>();
+final _openingWindow = OpeningWindow();
 final _messengerKey = GlobalKey<ScaffoldMessengerState>();
 
 class SheasyApp extends ConsumerWidget {
@@ -29,9 +32,9 @@ class SheasyApp extends ConsumerWidget {
         MaterialPageRoute<void>(builder: (_) => const SignInScreen()),
         (_) => false,
       );
-      _messengerKey.currentState?.showSnackBar(SnackBar(
-        content: Text(lookupAppLocalizations(locale).session_expired),
-      ));
+      if (_messengerKey.currentState case final messenger?) {
+        showMessage(messenger, lookupAppLocalizations(locale).session_expired);
+      }
     });
 
     return MaterialApp(
@@ -39,7 +42,9 @@ class SheasyApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       navigatorKey: _navigatorKey,
       scaffoldMessengerKey: _messengerKey,
-      builder: (context, child) => OfflineBanner(child: child!),
+      navigatorObservers: [_openingWindow],
+      builder: (context, child) =>
+          OfflineBanner(child: _openingWindow.guard(child!)),
       locale: locale,
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
@@ -61,17 +66,31 @@ class _Root extends ConsumerStatefulWidget {
 }
 
 class _RootState extends ConsumerState<_Root> {
-  late final Future<Widget> _start = _decide();
+  Widget? _start;
   bool _splashDone = false;
 
+  @override
+  void initState() {
+    super.initState();
+    _decide().then((start) {
+      if (mounted) setState(() => _start = start);
+    });
+  }
+
   /// With a session: Home, or Sector when onboarding was not finished
-  /// (UI-22 rule 4). Offline → Home, which reloads `/me` itself.
+  /// (UI-22 rule 4). No answer in time → Home; [MainShell] keeps asking for
+  /// `/me` and opens onboarding when the answer says so (TECH-60).
   Future<Widget> _decide() async {
-    if (await ref.read(sessionStoreProvider).refreshToken() == null) {
-      return const SignInScreen();
+    try {
+      if (await ref.read(sessionStoreProvider).refreshToken() == null) {
+        return const SignInScreen();
+      }
+    } catch (_) {
+      return const SignInScreen(); // unreadable tokens cannot sign anyone in
     }
     try {
-      final me = await ref.read(meProvider.future);
+      final me = await ref.read(meProvider.future).timeout(meLimit);
+      await ref.read(localeProvider.notifier).adoptAccountLocale(me.locale);
       if (me.profile.onboardingCompletedAt == null) return const OnboardingFlow();
     } catch (_) {}
     return const MainShell();
@@ -79,14 +98,9 @@ class _RootState extends ConsumerState<_Root> {
 
   @override
   Widget build(BuildContext context) {
-    if (!_splashDone) {
-      return SplashScreen(
-        onComplete: () => setState(() => _splashDone = true),
-      );
-    }
-    return FutureBuilder<Widget>(
-      future: _start,
-      builder: (_, snap) => snap.data ?? const SizedBox.shrink(),
-    );
+    final start = _start;
+    if (_splashDone && start != null) return start;
+    // The splash stays until the start screen is known: never a blank screen.
+    return SplashScreen(onComplete: () => setState(() => _splashDone = true));
   }
 }

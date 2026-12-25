@@ -1,20 +1,36 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { AlertTriangle, Check, WifiOff } from 'lucide-react';
 import type { PublicService, PublicSlot } from '@/lib/types';
 import type { Locale } from '@/i18n/config';
 import { formatDuration, formatLongDate, formatMoney } from '@/lib/format';
-import { maskNational, normalizeNationalDigits } from '@/lib/phone';
+import { completeNational, editNational, maskNational } from '@/lib/phone';
 import {
   validateBookingForm,
   isBookingFormValid,
   type BookingFormValues,
 } from '@/lib/validation';
 import { TurnstileWidget } from './TurnstileWidget';
+import { ActionBar, ctaClass } from './ActionBar';
 
-export type SubmitBanner = 'limit' | 'captcha_failed' | 'network' | null;
+export type SubmitBanner =
+  | 'limit'
+  | 'captcha_failed'
+  | 'network'
+  | 'offline'
+  | 'maybe_booked'
+  | 'unavailable'
+  | 'check_fields'
+  | 'rejected'
+  | null;
+
+/** Fields the server rejected (VALIDATION_ERROR / PHONE_NOT_ALLOWED): the text to show there. */
+export interface ServerFieldErrors {
+  name?: 'err_name' | 'err_name_format';
+  phone?: 'err_phone';
+}
 
 interface Props {
   service: PublicService;
@@ -25,6 +41,10 @@ interface Props {
   banner: SubmitBanner;
   /** Bump to reset the Turnstile widget (after CAPTCHA_INVALID). */
   captchaResetToken: number;
+  serverFieldErrors?: ServerFieldErrors;
+  /** Values to start with, and where to keep them. PII: memory only, never stored. */
+  draft?: BookingFormValues;
+  onDraftChange?: (values: BookingFormValues) => void;
   onChangeTime: () => void;
   onSubmit: (values: {
     name: string;
@@ -43,24 +63,54 @@ export function BookingForm({
   submitting,
   banner,
   captchaResetToken,
+  serverFieldErrors,
+  draft,
+  onDraftChange,
   onChangeTime,
   onSubmit,
 }: Props) {
   const t = useTranslations();
   const locale = useLocale() as Locale;
 
-  const [name, setName] = useState('');
-  const [national, setNational] = useState('');
-  const [consent, setConsent] = useState(false); // not pre-ticked (D-48)
+  const [name, setName] = useState(draft?.name ?? '');
+  const [national, setNational] = useState(draft?.national ?? '');
+  const [consent, setConsent] = useState(draft?.consent ?? false); // not pre-ticked (D-48)
   const [captchaToken, setCaptchaToken] = useState<string | null>(null);
   const [website, setWebsite] = useState(''); // honeypot
   const [touched, setTouched] = useState(false);
+  // The CTA stays disabled while invalid, so field errors show on blur.
+  const [blurred, setBlurred] = useState({ name: false, phone: false });
+  // Server-rejected fields; cleared when the client edits that field.
+  const [serverErr, setServerErr] = useState<ServerFieldErrors>({});
+  useEffect(
+    () => onDraftChange?.({ name, national, consent }),
+    [onDraftChange, name, national, consent],
+  );
+  useEffect(() => setServerErr(serverFieldErrors ?? {}), [serverFieldErrors]);
 
   const values: BookingFormValues = { name, national, consent };
   const errors = validateBookingForm(values);
   const formValid = isBookingFormValid(values);
-  const ctaDisabled = submitting || !formValid || banner === 'limit';
+  const blocked =
+    banner === 'limit' ||
+    banner === 'maybe_booked' ||
+    banner === 'unavailable' ||
+    banner === 'rejected';
   const showErrors = touched;
+  const nameError =
+    (showErrors || blurred.name ? errors.name : undefined) ?? serverErr.name;
+  const phoneError =
+    (showErrors || blurred.phone ? errors.phone : undefined) ?? serverErr.phone;
+  const ctaDisabled =
+    submitting || !formValid || blocked || !!serverErr.name || !!serverErr.phone;
+
+  const showPhone = (input: HTMLInputElement, digits: string, caret: number) => {
+    // Written here, so React finds the value in place and keeps the cursor.
+    input.value = maskNational(digits);
+    input.setSelectionRange(caret, caret);
+    setNational(digits);
+    setServerErr((s) => ({ ...s, phone: undefined }));
+  };
 
   const handleSubmit = () => {
     setTouched(true);
@@ -68,24 +118,32 @@ export function BookingForm({
     onSubmit({ name, national, consent, captchaToken, website });
   };
 
-  const ctaLabel = banner === 'network' ? t('form.retry') : t('form.cta');
+  const ctaLabel =
+    banner === 'network' || banner === 'offline' ? t('form.retry') : t('form.cta');
+
+  // Disabled CTA names the first thing that is missing (FB-08, D-176).
+  const missing =
+    errors.name ??
+    (errors.phone && errors.consent
+      ? 'hint_phone_consent'
+      : errors.phone
+        ? 'hint_phone'
+        : errors.consent
+          ? 'hint_consent'
+          : (serverErr.name ?? serverErr.phone));
+  const hint =
+    submitting || blocked || !missing ? undefined : t(`form.${missing}`);
 
   return (
     <div>
-      <div className="mt-2 flex items-center justify-between">
-        <h2 className="text-lg font-bold">{t('steps.step_details')}</h2>
-        <span className="text-xs text-secondary">
-          {t('steps.counter', { step: 3 })}
-        </span>
-      </div>
-
       {/* summary */}
-      <div className="mt-3 flex items-center gap-3 rounded-lg border border-border-default bg-surface-raised p-4">
+      <div className="mt-2 flex items-center gap-3 rounded-lg bg-surface-raised py-2 pl-4 pr-2">
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-[15px] font-bold">
-            {service.name} · {formatMoney(service.priceAmount)}
+          <span className="truncate text-[15px] font-semibold">
+            <bdi>{service.name}</bdi> · {formatMoney(service.priceAmount)}
           </span>
-          <span className="text-[13px] text-secondary">
+          {/* text-primary: secondary on surfaceRaised is 4.39:1 in light theme (below AA) */}
+          <span className="text-[13px] text-primary">
             {formatLongDate(date, locale)} · {slot.localTime} ·{' '}
             {formatDuration(service.durationMinutes, locale)}
           </span>
@@ -93,21 +151,23 @@ export function BookingForm({
         <button
           type="button"
           onClick={onChangeTime}
-          className="inline-flex min-h-touch items-center px-3 text-accent"
+          className="press inline-flex min-h-touch items-center rounded-md px-3 text-sm font-semibold text-accent"
         >
           {t('steps.change')}
         </button>
       </div>
 
+      <h2 className="mt-5 text-lg font-bold">{t('steps.step_details')}</h2>
+
       <form
-        className="mt-5"
+        className="mt-3"
         onSubmit={(e) => {
           e.preventDefault();
           handleSubmit();
         }}
         noValidate
       >
-        {/* name (optional) */}
+        {/* name (required) */}
         <label className="block">
           <span className="mb-2 block text-xs uppercase tracking-wide text-secondary">
             {t('form.name')}
@@ -115,21 +175,29 @@ export function BookingForm({
           <input
             type="text"
             autoComplete="name"
+            dir="auto"
             value={name}
             disabled={submitting}
-            onChange={(e) => setName(e.target.value)}
-            aria-invalid={showErrors && !!errors.name}
+            required
+            aria-required="true"
+            onChange={(e) => {
+              setName(e.target.value);
+              setServerErr((s) => ({ ...s, name: undefined }));
+            }}
+            onBlur={() => setBlurred((b) => ({ ...b, name: true }))}
+            aria-label={t('form.name')}
+            aria-invalid={!!nameError}
             className={`h-14 w-full rounded-lg border bg-surface-raised px-4 text-primary outline-none ${
-              showErrors && errors.name ? 'border-error' : 'border-border-strong'
+              nameError ? 'border-error' : 'border-border-strong'
             }`}
           />
-          {showErrors && errors.name && (
+          {nameError && (
             <span
               role="alert"
               className="mt-1.5 flex items-start gap-1.5 text-xs text-error"
             >
               <AlertTriangle className="mt-px h-4 w-4 shrink-0" aria-hidden />
-              {t('form.err_name')}
+              {t(`form.${nameError}`)}
             </span>
           )}
         </label>
@@ -141,7 +209,7 @@ export function BookingForm({
           </span>
           <div
             className={`flex h-14 w-full items-center gap-2 rounded-lg border bg-surface-raised px-4 ${
-              showErrors && errors.phone
+              phoneError
                 ? 'border-error'
                 : 'border-border-strong'
             }`}
@@ -156,15 +224,40 @@ export function BookingForm({
               placeholder={t('form.phone_placeholder')}
               value={maskNational(national)}
               disabled={submitting}
-              onChange={(e) =>
-                setNational(normalizeNationalDigits(e.target.value))
-              }
+              required
+              aria-required="true"
+              onPaste={(e) => {
+                // A complete number replaces the old one, wherever the cursor is.
+                const pasted = completeNational(e.clipboardData.getData('text'));
+                if (!pasted) return;
+                e.preventDefault();
+                showPhone(e.currentTarget, pasted, maskNational(pasted).length);
+              }}
+              onChange={(e) => {
+                const input = e.target;
+                // A keyboard's clipboard or autofill chip inserts without a paste event.
+                const inserted = completeNational((e.nativeEvent as InputEvent).data ?? '');
+                if (inserted) {
+                  showPhone(input, inserted, maskNational(inserted).length);
+                  return;
+                }
+                const edit = editNational(
+                  national,
+                  input.value,
+                  input.selectionStart ?? input.value.length,
+                  (e.nativeEvent as InputEvent).inputType === 'deleteContentForward',
+                );
+                showPhone(input, edit.digits, edit.caret);
+                // A pasted number that does not fit must not vanish silently.
+                if (edit.refused) setBlurred((b) => ({ ...b, phone: true }));
+              }}
+              onBlur={() => setBlurred((b) => ({ ...b, phone: true }))}
               aria-label={t('form.phone')}
-              aria-invalid={showErrors && !!errors.phone}
+              aria-invalid={!!phoneError}
               className="h-full min-w-0 flex-1 bg-transparent text-primary outline-none"
             />
           </div>
-          {showErrors && errors.phone && (
+          {phoneError && (
             <span
               role="alert"
               className="mt-1.5 flex items-start gap-1.5 text-xs text-error"
@@ -205,7 +298,11 @@ export function BookingForm({
           role="checkbox"
           aria-checked={consent}
           onClick={() => setConsent((v) => !v)}
-          className="mt-3 flex w-full items-start gap-3 py-2 text-left"
+          className={`press mt-4 flex w-full items-start gap-3 rounded-lg border p-3 text-left ${
+            consent
+              ? 'border-border-focus bg-accent-subtle'
+              : 'border-border-default'
+          }`}
         >
           <span
             className={`mt-px grid h-6 w-6 shrink-0 place-items-center rounded-sm border-2 ${
@@ -222,6 +319,8 @@ export function BookingForm({
             {t('form.consent')}{' '}
             <a
               href={`/${locale}/legal/privacy`}
+              target="_blank"
+              rel="noopener noreferrer"
               className="text-accent underline underline-offset-2"
               onClick={(e) => e.stopPropagation()}
             >
@@ -253,21 +352,35 @@ export function BookingForm({
         {banner === 'limit' && (
           <Banner icon="alert" text={t('errors.limit_generic')} />
         )}
+        {banner === 'maybe_booked' && (
+          <Banner icon="alert" text={t('errors.maybe_booked')} />
+        )}
+        {banner === 'unavailable' && (
+          <Banner icon="alert" text={t('errors.unavailable')} />
+        )}
+        {banner === 'rejected' && (
+          <Banner icon="alert" text={t('errors.rejected')} />
+        )}
+        {banner === 'check_fields' && (
+          <Banner icon="alert" text={t('errors.check_fields')} />
+        )}
         {banner === 'network' && (
           <Banner icon="wifi" text={t('errors.error_generic')} />
         )}
+        {banner === 'offline' && (
+          <Banner icon="wifi" text={t('errors.offline')} />
+        )}
 
-        {/* sticky CTA */}
-        <div className="sticky bottom-0 -mx-5 mt-6 border-t border-border-default bg-screen px-5 pb-6 pt-3">
+        <ActionBar
+          summary={`${formatLongDate(date, locale)} · ${slot.localTime}`}
+          price={formatMoney(service.priceAmount)}
+          hint={hint}
+        >
           <button
             type="submit"
             disabled={ctaDisabled}
             aria-busy={submitting}
-            className={`flex min-h-14 w-full items-center justify-center rounded-lg px-6 font-semibold ${
-              ctaDisabled
-                ? 'bg-surface-raised text-tertiary'
-                : 'bg-accent-fill text-on-accent'
-            }`}
+            className={ctaClass(ctaDisabled && !submitting)}
           >
             {submitting ? (
               <span
@@ -278,13 +391,13 @@ export function BookingForm({
               ctaLabel
             )}
           </button>
-        </div>
+        </ActionBar>
       </form>
     </div>
   );
 }
 
-function Banner({ icon, text }: { icon: 'alert' | 'wifi'; text: string }) {
+export function Banner({ icon, text }: { icon: 'alert' | 'wifi'; text: string }) {
   return (
     <div
       role="alert"

@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
 
 /// Empty / no-results / error card: round icon, title, optional hint and
 /// action (services, clients and later lists).
@@ -80,6 +82,62 @@ class SecondaryButton extends StatelessWidget {
       onPressed: onPressed,
       icon: Icon(icon, size: AppSize.iconMd),
       label: Text(label, style: AppTextStyles.buttonTitle()),
+    );
+  }
+}
+
+/// Shown above the last loaded data when a reload failed (e.g. offline):
+/// Home and Calendar; with [text], in place of the conflicts banner.
+class StaleNotice extends StatelessWidget {
+  const StaleNotice({super.key, required this.onRetry, this.text});
+
+  /// Null while the retry is running.
+  final VoidCallback? onRetry;
+  final String? text;
+
+  @override
+  Widget build(BuildContext context) {
+    final l = AppLocalizations.of(context);
+    final t = context.tokens;
+    // Large text: the button goes under the message, or they do not fit.
+    final stacked = MediaQuery.textScalerOf(context).scale(14) > 14 * 1.3;
+    // Only the text is inset: with one line the button sets the height, 48.
+    final message = Padding(
+      padding: EdgeInsets.only(
+          top: AppSpace.s2, bottom: stacked ? 0 : AppSpace.s2),
+      child: Semantics(
+        liveRegion: true,
+        child: Text(text ?? l.home_data_stale,
+            style: AppTextStyles.bodySm().copyWith(color: t.textPrimary)),
+      ),
+    );
+    final button = TextButton(
+        style: TextButton.styleFrom(
+          foregroundColor: t.textAccent,
+          // Under the text it starts where the text does.
+          padding: stacked ? const EdgeInsets.only(right: AppSpace.s4) : null,
+        ),
+        onPressed: onRetry,
+        child: Text(l.cal_retry, style: AppTextStyles.labelLg()));
+    return Container(
+      padding: const EdgeInsets.only(left: AppSpace.s4),
+      decoration: BoxDecoration(
+        color: t.bgSurfaceRaised,
+        borderRadius: BorderRadius.circular(AppRadius.md),
+      ),
+      child: Row(children: [
+        Icon(LucideIcons.cloudOff, size: AppSize.iconSm, color: t.textSecondary),
+        const SizedBox(width: AppSpace.s2),
+        Expanded(
+          child: stacked
+              ? Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  message,
+                  button,
+                ])
+              : message,
+        ),
+        if (!stacked) button,
+      ]),
     );
   }
 }

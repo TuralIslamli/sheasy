@@ -20,6 +20,12 @@ class CalendarCard extends StatelessWidget {
 
   /// Dates inside a day off (UI-31); null = none.
   final bool Function(DateTime day)? isDayOff;
+
+  /// Dates with special hours (FB-10); null = none.
+  final bool Function(DateTime day)? isSpecial;
+
+  /// Dates that could not be loaded; null = none.
+  final bool Function(DateTime day)? isFailed;
   final ValueChanged<DateTime> onSelectDay;
   final VoidCallback onToggleView;
   final VoidCallback onPrevMonth;
@@ -37,6 +43,8 @@ class CalendarCard extends StatelessWidget {
     required this.onPrevMonth,
     required this.onNextMonth,
     this.isDayOff,
+    this.isSpecial,
+    this.isFailed,
   });
 
   @override
@@ -85,6 +93,8 @@ class CalendarCard extends StatelessWidget {
               dotCounts: dotCounts,
               onSelect: onSelectDay,
               isDayOff: isDayOff,
+              isSpecial: isSpecial,
+              isFailed: isFailed,
             ),
             secondChild: Column(children: [
               MonthGrid(
@@ -94,8 +104,10 @@ class CalendarCard extends StatelessWidget {
                 dotCounts: dotCounts,
                 onSelect: onSelectDay,
                 isDayOff: isDayOff,
+                isSpecial: isSpecial,
+                isFailed: isFailed,
               ),
-              if (isDayOff != null) const _DayOffLegend(),
+              if (isDayOff != null) const _MonthLegend(),
             ]),
           ),
           const SizedBox(height: 12),
@@ -130,12 +142,19 @@ class _Header extends StatelessWidget {
       return SizedBox(width: double.infinity, child: text);
     }
 
+    final l10n = AppLocalizations.of(context);
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        _ArrowButton(icon: LucideIcons.chevronLeft, onTap: onPrevMonth),
+        _ArrowButton(
+            icon: LucideIcons.chevronLeft,
+            label: l10n.a11y_prev_month,
+            onTap: onPrevMonth),
         text,
-        _ArrowButton(icon: LucideIcons.chevronRight, onTap: onNextMonth),
+        _ArrowButton(
+            icon: LucideIcons.chevronRight,
+            label: l10n.a11y_next_month,
+            onTap: onNextMonth),
       ],
     );
   }
@@ -143,18 +162,26 @@ class _Header extends StatelessWidget {
 
 class _ArrowButton extends StatelessWidget {
   final IconData icon;
+  final String label;
   final VoidCallback onTap;
 
-  const _ArrowButton({required this.icon, required this.onTap});
+  const _ArrowButton(
+      {required this.icon, required this.label, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    return Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.all(4),
-        child: Icon(icon, size: 18, color: context.textSecondary),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(4),
+          child: Icon(icon, size: 18, color: context.textSecondary),
+        ),
       ),
     );
   }
@@ -166,6 +193,7 @@ class _WeekdayRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final t = context.tokens;
     return Row(
       children: List.generate(7, (i) {
         return Expanded(
@@ -173,7 +201,7 @@ class _WeekdayRow extends StatelessWidget {
             child: Text(
               labels[i],
               style: AppTextStyles.calendarWeekday().copyWith(
-                color: i >= 5 ? AppColors.weekendText : AppColors.weekdayLabel,
+                color: i >= 5 ? t.statusError : t.textSecondary,
               ),
             ),
           ),
@@ -218,22 +246,46 @@ class _ToggleButton extends StatelessWidget {
   }
 }
 
-/// Month view legend: hatched dot + «İstirahət günləri» (M-schedule).
-class _DayOffLegend extends StatelessWidget {
-  const _DayOffLegend();
+/// Month view legend: hatched dot + «İstirahət günləri» (M-schedule), amber
+/// dot + «Xüsusi saatlar» (FB-10).
+class _MonthLegend extends StatelessWidget {
+  const _MonthLegend();
 
   @override
   Widget build(BuildContext context) {
     final t = context.tokens;
+    final l = AppLocalizations.of(context);
+    Widget entry(Widget mark, String text) =>
+        Row(mainAxisSize: MainAxisSize.min, children: [
+          mark,
+          const SizedBox(width: 6),
+          Flexible(
+            child: Text(text,
+                style: AppTextStyles.labelSm().copyWith(color: t.textSecondary)),
+          ),
+        ]);
     return Padding(
       padding: const EdgeInsets.only(top: 8),
-      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-        CustomPaint(
-            size: const Size.square(14), painter: DayOffHatchPainter(t.borderStrong)),
-        const SizedBox(width: 6),
-        Text(AppLocalizations.of(context).days_off_title,
-            style: AppTextStyles.labelSm().copyWith(color: t.textSecondary)),
-      ]),
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        spacing: AppSpace.s4,
+        runSpacing: AppSpace.s1,
+        children: [
+          entry(
+              CustomPaint(
+                  size: const Size.square(14),
+                  painter: DayOffHatchPainter(t.borderStrong)),
+              l.days_off_title),
+          entry(
+              Container(
+                width: 5,
+                height: 5,
+                decoration: BoxDecoration(
+                    color: t.statusWarning, shape: BoxShape.circle),
+              ),
+              l.special_legend),
+        ],
+      ),
     );
   }
 }

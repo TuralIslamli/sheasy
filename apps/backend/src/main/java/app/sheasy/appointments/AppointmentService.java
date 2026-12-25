@@ -4,6 +4,8 @@ import app.sheasy.clients.AppointmentView;
 import app.sheasy.clients.ClientResolver;
 import app.sheasy.common.error.ApiException;
 import app.sheasy.common.error.ErrorCode;
+import app.sheasy.common.text.PersonName;
+import app.sheasy.common.text.TextFold;
 import app.sheasy.config.TimeConfig;
 import app.sheasy.event.DomainEventPublisher;
 import app.sheasy.services.ServiceCatalogService;
@@ -133,8 +135,13 @@ public class AppointmentService {
         }
         Instant endsAt = input.startsAt().plus(duration, ChronoUnit.MINUTES);
         checkOverlap(businessId, input.startsAt(), endsAt, null, input.allowOverlap());
+        UUID serviceId = input.serviceId();
+        // FB-05: a custom service is saved to the services list (only within the service range 15-480, step 5 already holds).
+        if (serviceId == null && duration >= 15 && duration <= 480) {
+            serviceId = services.findOrCreateForAppointment(businessId, actorUserId, serviceName, duration, price);
+        }
         UUID id = UUID.randomUUID();
-        repository.insert(businessId, id, clientId, input.serviceId(), serviceName, duration, price, input.startsAt(), endsAt,
+        repository.insert(businessId, id, clientId, serviceId, serviceName, duration, price, input.startsAt(), endsAt,
                 input.notes(), "manual", null, now);
         clients.onAppointmentCreated(businessId, clientId, now);
         // No name, phone or notes in the properties (D-59).
@@ -166,7 +173,9 @@ public class AppointmentService {
     public UUID createOnline(UUID businessId, ServiceView service, String clientName, String clientPhone, Instant startsAt,
                              Instant now) {
         UUID clientId = clients.findOrCreate(businessId, clientName, clientPhone);
-        String bookedName = repository.clientName(businessId, clientId).strip().equalsIgnoreCase(clientName) ? null : clientName;
+        // Names stored before TECH-48 may be in another form (NFD, two spaces, ’) than the entered one.
+        String storedName = PersonName.normalize(repository.clientName(businessId, clientId));
+        String bookedName = TextFold.fold(storedName).equals(TextFold.fold(clientName)) ? null : clientName;
         UUID id = UUID.randomUUID();
         repository.insert(businessId, id, clientId, service.id(), service.name(), service.durationMinutes(), service.priceAmount(),
                 startsAt, startsAt.plus(service.durationMinutes(), ChronoUnit.MINUTES), null, "online", bookedName, now);
@@ -182,6 +191,10 @@ public class AppointmentService {
     public AppointmentView update(UUID businessId, UUID id, AppointmentChanges changes) {
         repository.lockBusiness(businessId);
         AppointmentView current = repository.find(businessId, id).orElseThrow(AppointmentService::notFound);
+        // Tural 22.12 (AUD-02): the price of a completed appointment can be corrected; everything else stays locked.
+        if (AppointmentStatus.completed.name().equals(current.status()) && changes.onlyPrice()) {
+            return setPrice(businessId, current, changes.priceAmount());
+        }
         if (!AppointmentStatus.scheduled.name().equals(current.status())) {
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.APPOINTMENT_NOT_EDITABLE, "Only a scheduled appointment can be edited");
         }
@@ -220,6 +233,10 @@ public class AppointmentService {
         if (!startsAt.equals(current.startsAt()) || !endsAt.equals(current.endsAt())) {
             checkOverlap(businessId, startsAt, endsAt, id, changes.allowOverlap());
         }
+        // After every refusal: a refused edit creates no client (TECH-56 rule 8).
+        if (changes.clientName() != null && !isRepeatedClient(current, changes)) {
+            clientId = clients.findOrCreate(businessId, changes.clientName(), changes.clientPhone());
+        }
         repository.update(businessId, id, clientId, serviceId, serviceName, duration, price, startsAt, endsAt,
                 changes.setNotes() ? changes.notes() : current.notes(), now);
         return repository.find(businessId, id).orElseThrow();
@@ -231,25 +248,42 @@ public class AppointmentService {
      * @throws ApiException {@code 404 NOT_FOUND}, {@code 409 INVALID_STATUS_TRANSITION}
      */
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public AppointmentView changeStatus(UUID businessId, UUID actorUserId, UUID id, AppointmentStatus to) {
+    public AppointmentView changeStatus(UUID businessId, UUID actorUserId, UUID id, AppointmentStatus to, BigDecimal price) {
         repository.lockBusiness(businessId);
         AppointmentView current = repository.find(businessId, id).orElseThrow(AppointmentService::notFound);
         AppointmentStatus from = AppointmentStatus.valueOf(current.status());
         if (from == to) {
-            return current;
+            return price == null ? current : setPrice(businessId, current, price);
         }
         Instant now = clock.instant();
         if (!from.canMoveTo(to, !current.startsAt().isAfter(now))) {
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.INVALID_STATUS_TRANSITION, "Status transition is not allowed",
                     Map.of("from", from.name(), "to", to.name()));
         }
+        if (price != null) {
+            setPrice(businessId, current, price);
+        }
         repository.setStatus(businessId, id, to, now);
         if (to == AppointmentStatus.completed) {
             clients.onAppointmentCompleted(businessId, current.clientId(), current.startsAt());
+        } else if (from == AppointmentStatus.completed) {
+            clients.onAppointmentUncompleted(businessId, current.clientId());
         }
         events.publish(businessId, actorUserId, "appointment.status_changed", id,
                 Map.of("from", from.name(), "to", to.name(), "source", current.source()));
         return repository.find(businessId, id).orElseThrow();
+    }
+
+    /** TECH-56 rule 5: without phones, the same name is a resent edit (the response was lost), not a second client. */
+    private static boolean isRepeatedClient(AppointmentView current, AppointmentChanges changes) {
+        return current.clientId() != null && changes.clientPhone() == null && current.clientPhone() == null
+                && PersonName.normalize(current.clientName()).equals(changes.clientName());
+    }
+
+    private AppointmentView setPrice(UUID businessId, AppointmentView current, BigDecimal price) {
+        repository.update(businessId, current.id(), current.clientId(), current.serviceId(), current.serviceName(),
+                current.durationMinutes(), price, current.startsAt(), current.endsAt(), current.notes(), clock.instant());
+        return repository.find(businessId, current.id()).orElseThrow();
     }
 
     /** Rule 9: comma-separated valid statuses; an empty element, an unknown value or a blank filter is {@code 400}. */

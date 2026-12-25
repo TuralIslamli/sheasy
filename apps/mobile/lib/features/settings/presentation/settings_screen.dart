@@ -1,13 +1,19 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
-import 'package:sheasy/core/api/api_config.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/providers/locale_provider.dart';
 import 'package:sheasy/core/providers/theme_provider.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/confirm_dialog.dart';
+import 'package:sheasy/core/widgets/one_tap.dart';
+import 'package:sheasy/features/clients/domain/client_format.dart';
+import 'package:sheasy/features/legal/domain/legal_document.dart';
+import 'package:sheasy/features/legal/presentation/legal_document_screen.dart';
 import 'package:sheasy/features/onboarding/presentation/sector_step.dart';
 import 'package:sheasy/features/online_booking/presentation/online_booking_screen.dart';
 import 'package:sheasy/features/profile/presentation/profile_edit_screen.dart';
@@ -18,7 +24,6 @@ import 'package:sheasy/features/settings/presentation/account_email_screen.dart'
 import 'package:sheasy/features/settings/presentation/delete_account_screen.dart';
 import 'package:sheasy/features/settings/presentation/session_exit.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 /// Language names are shown in their own language everywhere.
 const _languages = [
@@ -37,6 +42,7 @@ class SettingsScreen extends ConsumerWidget {
   Future<void> _pickLanguage(BuildContext context, WidgetRef ref) async {
     final picked = await showModalBottomSheet<String>(
       context: context,
+      barrierLabel: AppLocalizations.of(context).close,
       backgroundColor: context.tokens.bgSurface,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
@@ -44,13 +50,17 @@ class SettingsScreen extends ConsumerWidget {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const SizedBox(height: AppSpace.s2),
           for (final (code, name) in _languages)
-            ListTile(
-              minTileHeight: 56,
-              title: Text(name),
-              trailing: ref.read(localeProvider).languageCode == code
-                  ? const Icon(LucideIcons.check)
-                  : null,
+            OneTap(
+              // Twice would close the screen under the sheet too.
               onTap: () => Navigator.of(context).pop(code),
+              builder: (onTap) => ListTile(
+                minTileHeight: 56,
+                title: Text(name),
+                trailing: ref.read(localeProvider).languageCode == code
+                    ? const Icon(LucideIcons.check)
+                    : null,
+                onTap: onTap,
+              ),
             ),
         ]),
       ),
@@ -64,50 +74,23 @@ class SettingsScreen extends ConsumerWidget {
     } on ApiError catch (_) {}
   }
 
-  Future<void> _logout(BuildContext context, WidgetRef ref) async {
-    final l = AppLocalizations.of(context);
-    final session = ref.read(sessionProvider.notifier);
-    final store = ref.read(sessionStoreProvider);
-    final account = ref.read(accountRepositoryProvider);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (_) => _ConfirmDialog(
-          title: l.logout_confirm,
-          body: l.logout_body,
-          confirm: l.settings_logout),
-    );
-    if (ok != true) return;
-    // Works offline: the server revoke is best effort, the local wipe is not.
-    final refresh = await store.refreshToken();
-    if (refresh != null) {
-      try {
-        await account.logout(refresh, await store.deviceId());
-      } on ApiError catch (_) {}
-    }
-    await session.signOutLocally();
-    if (context.mounted) openSignIn(context, ref);
-  }
-
-  Future<void> _logoutAll(BuildContext context, WidgetRef ref) async {
+  Future<void> _logout(BuildContext context, {bool all = false}) async {
     final done = await showDialog<bool>(
-        context: context, builder: (_) => const _LogoutAllDialog());
+        context: context,
+        barrierLabel: AppLocalizations.of(context).close,
+        builder: (_) => _LogoutDialog(all: all));
     // The dialog has already wiped the session.
     if (done == true && context.mounted) {
-      openSignIn(context, ref,
-          message: AppLocalizations.of(context).logout_all_done);
+      openSignIn(context,
+          message: all ? AppLocalizations.of(context).logout_all_done : null);
     }
   }
-
-  Future<void> _legal(WidgetRef ref, String page) => launchUrl(
-        Uri.https(webDomain, '/${ref.read(localeProvider).languageCode}/legal/$page'),
-        mode: LaunchMode.inAppBrowserView,
-      );
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l = AppLocalizations.of(context);
     final t = context.tokens;
-    final me = ref.watch(meProvider).valueOrNull;
+    final me = ref.watch(currentMeProvider);
     final locale = ref.watch(localeProvider).languageCode;
     final dark = ref.watch(isDarkModeProvider);
     final profile = me?.profile;
@@ -129,7 +112,8 @@ class SettingsScreen extends ConsumerWidget {
             label: profile!.displayName ?? me.email,
             sub: [
               for (final c in profile.sectors) sectorLabel(l, c),
-              if (profile.contactPhone != null) profile.contactPhone!,
+              if (profile.contactPhone != null)
+                formatClientPhone(profile.contactPhone!),
             ].join(' · '),
             onTap: () => _open(context, const ProfileEditScreen()),
           ),
@@ -161,25 +145,26 @@ class SettingsScreen extends ConsumerWidget {
         _Row(
             icon: LucideIcons.info,
             label: l.legal_terms,
-            onTap: () => _legal(ref, 'terms')),
+            onTap: () => LegalDocumentScreen.open(context, LegalDoc.terms)),
         _Row(
             icon: LucideIcons.lock,
             label: l.legal_privacy,
-            onTap: () => _legal(ref, 'privacy')),
+            onTap: () => LegalDocumentScreen.open(context, LegalDoc.privacy)),
         _Group(l.settings_account),
         _Row(
             icon: LucideIcons.mail,
             label: l.settings_email,
-            value: me?.email,
+            sub: me?.email,
+            subMaxLines: 2,
             onTap: () => _open(context, const AccountEmailScreen())),
         _Row(
             icon: LucideIcons.logOut,
             label: l.settings_logout,
-            onTap: () => _logout(context, ref)),
+            onTap: () => _logout(context)),
         _Row(
-            icon: LucideIcons.phone,
+            icon: LucideIcons.monitorSmartphone,
             label: l.logout_all,
-            onTap: () => _logoutAll(context, ref)),
+            onTap: () => _logout(context, all: true)),
         _Row(
             icon: LucideIcons.trash2,
             label: l.delete_account,
@@ -200,7 +185,7 @@ class _Group extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.fromLTRB(
             AppSpace.s1, AppSpace.s5, AppSpace.s1, AppSpace.s2),
-        child: Text(text.toUpperCase(),
+        child: Text(upperFor(context, text),
             style: AppTextStyles.labelSm()
                 .copyWith(color: context.tokens.textSecondary)),
       );
@@ -212,6 +197,7 @@ class _Row extends StatelessWidget {
     required this.label,
     required this.onTap,
     this.sub,
+    this.subMaxLines = 1,
     this.value,
     this.color,
   });
@@ -219,6 +205,7 @@ class _Row extends StatelessWidget {
   final IconData icon;
   final String label;
   final String? sub;
+  final int subMaxLines;
   final String? value;
   final Color? color;
   final VoidCallback onTap;
@@ -254,15 +241,16 @@ class _Row extends StatelessWidget {
                                 .copyWith(color: color ?? t.textPrimary)),
                         if (sub != null && sub!.isNotEmpty)
                           Text(sub!,
-                              maxLines: 1,
+                              maxLines: subMaxLines,
                               overflow: TextOverflow.ellipsis,
                               style: AppTextStyles.labelSm()
                                   .copyWith(color: t.textSecondary)),
                       ]),
                 ),
                 if (value != null)
-                  Flexible(
+                  Expanded(
                     child: Text(value!,
+                        textAlign: TextAlign.end,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: AppTextStyles.bodySm()
@@ -280,35 +268,21 @@ class _Row extends StatelessWidget {
   }
 }
 
-/// Danger confirmation with «Geri».
-class _ConfirmDialog extends StatelessWidget {
-  const _ConfirmDialog(
-      {required this.title, required this.body, required this.confirm});
+/// How long «Çıxış» waits for the server before it leaves without it.
+const _logoutLimit = Duration(seconds: 4);
 
-  final String title;
-  final String body;
-  final String confirm;
+/// «Çıxış» and «Bütün cihazlardan çıx» ([all]): confirm, wait with a spinner,
+/// wipe the local session. Pops true when the session is wiped.
+class _LogoutDialog extends ConsumerStatefulWidget {
+  const _LogoutDialog({required this.all});
 
-  @override
-  Widget build(BuildContext context) => _DialogShell(
-        title: title,
-        body: body,
-        confirm: confirm,
-        busy: false,
-        onConfirm: () => Navigator.of(context).pop(true),
-      );
-}
-
-/// `POST /v1/auth/logout-all`; on failure nothing is wiped and the dialog
-/// shows the error (UI-30 rule 3c).
-class _LogoutAllDialog extends ConsumerStatefulWidget {
-  const _LogoutAllDialog();
+  final bool all;
 
   @override
-  ConsumerState<_LogoutAllDialog> createState() => _LogoutAllDialogState();
+  ConsumerState<_LogoutDialog> createState() => _LogoutDialogState();
 }
 
-class _LogoutAllDialogState extends ConsumerState<_LogoutAllDialog> {
+class _LogoutDialogState extends ConsumerState<_LogoutDialog> {
   bool _busy = false;
   String? _error;
 
@@ -319,15 +293,37 @@ class _LogoutAllDialogState extends ConsumerState<_LogoutAllDialog> {
       _error = null;
     });
     final session = ref.read(sessionProvider.notifier);
+    final store = ref.read(sessionStoreProvider);
+    final account = ref.read(accountRepositoryProvider);
     try {
-      await ref.read(accountRepositoryProvider).logoutAll();
+      if (widget.all) {
+        // On failure nothing is wiped: the other phones are still signed in
+        // (UI-30 rule 3c).
+        await account.logoutAll();
+      } else {
+        // Works offline: the server revoke is best effort, the wipe is not.
+        final refresh = await store.refreshToken();
+        if (refresh != null) {
+          try {
+            await account
+                .logout(refresh, await store.deviceId())
+                .timeout(_logoutLimit);
+          } on ApiError catch (_) {
+          } on TimeoutException catch (_) {}
+        }
+      }
       await session.signOutLocally();
       if (mounted) Navigator.of(context).pop(true);
-    } on ApiError catch (e) {
+    } catch (e) {
+      // Not an ApiError: the phone could not wipe; the button tries again.
       if (!mounted) return;
       setState(() {
         _busy = false;
-        _error = e.isOffline ? l.err_network : apiErrorText(l, e.messageKey);
+        _error = switch (e) {
+          ApiError(isOffline: true) => l.err_network,
+          ApiError() => apiErrorText(l, e.messageKey),
+          _ => l.error_generic,
+        };
       });
     }
   }
@@ -335,101 +331,13 @@ class _LogoutAllDialogState extends ConsumerState<_LogoutAllDialog> {
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
-    return _DialogShell(
-      title: l.logout_all_confirm,
-      body: l.logout_all_body,
-      confirm: l.logout_all,
+    return ConfirmDialog(
+      title: widget.all ? l.logout_all_confirm : l.logout_confirm,
+      body: widget.all ? l.logout_all_body : l.logout_body,
+      confirm: widget.all ? l.logout_all : l.settings_logout,
       busy: _busy,
       error: _error,
       onConfirm: _run,
-    );
-  }
-}
-
-class _DialogShell extends StatelessWidget {
-  const _DialogShell({
-    required this.title,
-    required this.body,
-    required this.confirm,
-    required this.busy,
-    required this.onConfirm,
-    this.error,
-  });
-
-  final String title;
-  final String body;
-  final String confirm;
-  final bool busy;
-  final String? error;
-  final VoidCallback onConfirm;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    final t = context.tokens;
-    return Dialog(
-      backgroundColor: t.bgSurface,
-      insetPadding: const EdgeInsets.symmetric(horizontal: AppSpace.s6),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: t.borderDefault),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-            AppSpace.s5, AppSpace.s6, AppSpace.s5, AppSpace.s4),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(title,
-              textAlign: TextAlign.center,
-              style: AppTextStyles.titleSm().copyWith(color: t.textPrimary)),
-          const SizedBox(height: AppSpace.s2),
-          Text(body,
-              textAlign: TextAlign.center,
-              style: AppTextStyles.bodySm().copyWith(color: t.textSecondary)),
-          if (error != null) ...[
-            const SizedBox(height: AppSpace.s3),
-            Semantics(
-              liveRegion: true,
-              child: Text(error!,
-                  textAlign: TextAlign.center,
-                  style: AppTextStyles.labelSm().copyWith(color: t.statusError)),
-            ),
-          ],
-          const SizedBox(height: AppSpace.s5),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(AppSize.buttonHeight),
-                backgroundColor: AppStatusFill.error,
-                foregroundColor: AppStatusFill.onFill,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppRadius.lg)),
-              ),
-              onPressed: busy ? null : onConfirm,
-              child: busy
-                  ? const SizedBox.square(
-                      dimension: 22,
-                      child: CircularProgressIndicator(strokeWidth: 2.5))
-                  : Text(confirm, style: AppTextStyles.buttonTitle()),
-            ),
-          ),
-          const SizedBox(height: AppSpace.s2),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(AppSize.buttonHeight),
-                backgroundColor: t.bgSurfaceRaised,
-                foregroundColor: t.textPrimary,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppRadius.lg)),
-              ),
-              onPressed: busy ? null : () => Navigator.of(context).pop(false),
-              child: Text(l.back, style: AppTextStyles.buttonTitle()),
-            ),
-          ),
-        ]),
-      ),
     );
   }
 }

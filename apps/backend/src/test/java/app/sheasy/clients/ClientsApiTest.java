@@ -14,7 +14,6 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -127,11 +126,21 @@ class ClientsApiTest extends ClientsTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"\"A\"", "\" A \"", "\"\"", "\"   \"", "\"Leyla7\"", "\"Leyla@\"", "null", "[\"Leyla\"]", "{\"a\":1}"})
+    @ValueSource(strings = {"\"A\"", "\" A \"", "\"\"", "\"   \"", "\"A\\u200BB\"", "\"Ley\\u0007la\"", "\"A\\u200DB\"",
+            "\"A\\u034F\"", "\"\\u2800\\u2800\"", "null", "[\"Leyla\"]", "{\"a\":1}"})
     void patchWithAnInvalidNameIsRejected(String name) throws Exception {
         UUID id = client(business, "Leyla", null, Instant.now());
 
         assertInvalid(patchClient(token, id, "{\"name\":" + name + "}"), "name");
+    }
+
+    /** Tural 22.12 (AUD-02): a client name is the master's note, any visible characters. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Aysel 2", "Leyla (salon)", "Nərmin 🌸", "Leyla@", "http://x.az", "www.x.az", "a@b.az"})
+    void patchAcceptsDigitsBracketsAndEmojiInTheName(String name) throws Exception {
+        UUID id = client(business, "Leyla", null, Instant.now());
+
+        assertThat(ok(patchClient(token, id, "{\"name\":" + json(name) + "}"), "Client").path("name").asText()).isEqualTo(name);
     }
 
     @Test
@@ -274,7 +283,6 @@ class ClientsApiTest extends ClientsTestBase {
     }
 
     @Test
-    @Disabled("TECH-07: lower() maps I to i, so the dotless «ı» does not match «I»")
     void dotlessILowerCaseFindsUpperCaseI() throws Exception {
         client(business, "ILQAR", null, Instant.now());
 

@@ -31,12 +31,21 @@ describe('ServiceList', () => {
     expect(screen.getByText('Manikür')).toBeInTheDocument();
     expect(screen.getByText('Kirpik artırma')).toBeInTheDocument();
 
-    // Duration · price line, normalizing NBSP to a plain space.
-    const lines = Array.from(document.querySelectorAll('span'))
-      .filter((el) => el.children.length === 0)
-      .map((el) => normWs(el.textContent));
-    expect(lines).toContain('45 dəq · 30 ₼');
-    expect(lines).toContain('1 saat 30 dəq · 70,50 ₼');
+    // Duration under the name, price on the right (FB-08); NBSP → space.
+    const texts = Array.from(document.querySelectorAll('span')).map((el) =>
+      normWs(el.textContent),
+    );
+    expect(texts).toContain('45 dəq');
+    expect(texts).toContain('30 ₼');
+    expect(texts).toContain('1 saat 30 dəq');
+    expect(texts).toContain('70,50 ₼');
+  });
+
+  // ACC-W3: jsdom has no layout, so the wrapping class is checked.
+  it('wraps a 60-character service name without spaces', () => {
+    const name = 'B'.repeat(60);
+    renderWithIntl(<ServiceList services={[{ ...services[0], name }]} onSelect={() => {}} />);
+    expect(screen.getByText(name).parentElement).toHaveClass('break-words');
   });
 
   it('calls onSelect with the tapped service', async () => {

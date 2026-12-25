@@ -4,10 +4,12 @@ import 'package:sheasy/core/providers/plan_provider.dart';
 import 'package:sheasy/features/schedule/domain/working_hours_providers.dart';
 import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
+import 'package:sheasy/core/providers/locale_provider.dart';
 import 'package:sheasy/core/navigation/main_tab.dart';
 import 'package:sheasy/features/auth/data/auth_repository.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/clients/domain/clients_providers.dart';
+import 'package:sheasy/features/legal/legal_versions.dart';
 import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
 
 final authRepositoryProvider =
@@ -24,6 +26,14 @@ class LegalState {
   final bool mismatch;
 
   bool get failed => !loading && versions == null;
+
+  /// Server versions differ from the bundled texts or the last sign-in got
+  /// `LEGAL_VERSION_MISMATCH`: show `err_legal_version` (FB-02 rules 11–12).
+  bool get outdated =>
+      mismatch ||
+      (versions != null &&
+          (versions!.termsVersion != kTermsVersion ||
+              versions!.privacyPolicyVersion != kPrivacyPolicyVersion));
 }
 
 final legalProvider =
@@ -46,22 +56,11 @@ class LegalNotifier extends StateNotifier<LegalState> {
     }
   }
 
-  /// `details` of `LEGAL_VERSION_MISMATCH` carry the current versions.
-  void mismatch(Map<String, dynamic>? details) {
-    final current = details == null ? null : _tryParse(details);
-    state = LegalState(versions: current ?? state.versions, mismatch: true);
-  }
+  /// No retry with `details` versions: the app sends only bundled ones.
+  void mismatch() => state = LegalState(versions: state.versions, mismatch: true);
 
   void clearMismatch() {
     if (state.mismatch) state = LegalState(versions: state.versions);
-  }
-
-  static LegalVersions? _tryParse(Map<String, dynamic> d) {
-    try {
-      return LegalVersions.fromJson(d);
-    } catch (_) {
-      return null;
-    }
   }
 }
 
@@ -95,22 +94,37 @@ class PendingChallenge {
 
 final pendingChallengeProvider = StateProvider<PendingChallenge?>((ref) => null);
 
+/// An email change ended without a clear answer, so the last email may be the
+/// old address: the sign-in does not pre-fill it (D-193). In memory only; off
+/// after a sign-in, a finished email change and an account deletion.
+final emailChangeUncertainProvider = StateProvider<bool>((ref) => false);
+
 /// Rule 6 after `AuthSessionResponse` (device registration → UI-29, D-89):
 /// tokens and the email to secure storage, then `GET /v1/me`.
 /// Returns true when onboarding (UI-22) must open.
 final completeSignInProvider = Provider((ref) =>
     (String email, AuthSessionResponse session) async {
       final store = ref.read(sessionStoreProvider);
-      await store.replaceTokens(session.tokens);
+      // The previous account's answer received just before logout can still be
+      // written to the disk cache after the logout wipe (Leyla, PR #201).
+      // Before the tokens: if the wipe fails, nobody is signed in on top of it.
+      await ref.read(secureCacheProvider).wipe();
+      await store.startSession(session.tokens);
       await store.saveLastEmail(email);
       ref.read(sessionProvider.notifier).signedIn();
       ref.read(pendingChallengeProvider.notifier).state = null;
-      // Nothing of a previous account on this phone survives in memory
-      // (logout / deletion / expiry left it there, no screen shows it).
+      ref.read(emailChangeUncertainProvider.notifier).state = false;
+      // Reset what a previous account on this phone left in memory. Riverpod
+      // keeps a provider's last value through `invalidate` until the reload
+      // succeeds, so this list alone does not hide it from the next account:
+      // appointments, clients and days off are autoDispose and leave with the
+      // signed-in screens; /v1/me and the working week follow the epoch.
+      ref.read(accountEpochProvider.notifier).state++;
       ref
         ..invalidate(meProvider)
         ..invalidate(appointmentsProvider)
         ..invalidate(calendarFocusDayProvider)
+        ..invalidate(calendarFilterProvider)
         ..invalidate(clientsListProvider)
         ..invalidate(clientsQueryProvider)
         ..invalidate(profileNotifierProvider)
@@ -119,9 +133,10 @@ final completeSignInProvider = Provider((ref) =>
         ..invalidate(isProProvider);
       if (session.isNewUser) return true;
       try {
-        final me = await ref.read(meProvider.future);
+        final me = await ref.read(meProvider.future).timeout(meLimit);
+        await ref.read(localeProvider.notifier).adoptAccountLocale(me.locale);
         return me.profile.onboardingCompletedAt == null;
       } catch (_) {
-        return false; // signed in; Home reloads /me and shows its own error
+        return false; // signed in; MainShell keeps asking for /me
       }
     });

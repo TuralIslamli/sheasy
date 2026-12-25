@@ -31,10 +31,6 @@ class AppColors {
   static const cyan600 = Color(0xFF0092B8);
   static const blueGradientStart = Color(0xFF2B7FFF);
 
-  static const emerald500 = Color(0xFF10B981);
-  static const emeraldIconBg = Color(0x4D004F3B);
-  static const blueIconBg = Color(0x4D1C398E);
-
   static const red500 = Color(0xFFFB2C36);
   static const amber500 = Color(0xFFF59E0B);
 
@@ -42,13 +38,7 @@ class AppColors {
 
   // Calendar (UI-02)
   static const calendarSelectedBg = Color(0xFF155DFC);
-  static const weekdayLabel = Color(0xFF6A7282);
-  static const weekendText = Color(0xFFFF637E);
   static const dayDot = blueGradientStart;
-  static const badgeBlueBg = Color(0x331C398E);
-  static const badgeBlueText = blue400;
-  static const durationBadgeBg = Color(0xFF1E2939);
-  static const todayPillBg = Color(0x4D1C398E);
   static const callGreen = Color(0xFF00D492);
   static const callGreenBg = Color(0x33004F3B);
   static const statusRedBg = Color(0x33FB2C36);
@@ -61,26 +51,11 @@ class AppColors {
     colors: [blueGradientStart, cyan600],
   );
 
-  static const fabGradient = LinearGradient(
-    begin: Alignment(-0.6, -1.0),
-    end: Alignment(0.6, 1.0),
-    colors: [blue300, blue500, blue700],
-    stops: [0.077, 0.458, 0.923],
-  );
-
-  static const proFabGradient = LinearGradient(
-    begin: Alignment(-0.6, -1.0),
-    end: Alignment(0.6, 1.0),
-    colors: [Color(0xFFFBBF24), Color(0xFFF59E0B), Color(0xFFD97706)],
-  );
-
   // Status colours (tokens.md §1). Dark uses the bright brand set; light the
   // darker AA-passing set. `warning` = no_show.
-  static const darkStatusSuccess = Color(0xFF10B981);
   static const darkStatusWarning = Color(0xFFF59E0B);
   static const darkStatusError = Color(0xFFFF6467);
 
-  static const lightStatusSuccess = Color(0xFF047857);
   static const lightStatusWarning = Color(0xFFB45309);
   static const lightStatusError = Color(0xFFB91C1C);
 
@@ -107,8 +82,6 @@ extension AppColorsContext on BuildContext {
       isDark ? AppColors.darkTextSecondary : AppColors.lightTextSecondary;
   Color get accentBlue => isDark ? AppColors.blue400 : AppColors.blue600;
 
-  Color get statusSuccess =>
-      isDark ? AppColors.darkStatusSuccess : AppColors.lightStatusSuccess;
   Color get statusWarning =>
       isDark ? AppColors.darkStatusWarning : AppColors.lightStatusWarning;
   Color get statusError =>

@@ -11,16 +11,24 @@
     "choose_service": "Choose a service",
     "choose_time": "Choose a time",
     "step_details": "Your details",
-    "counter": "{step}/3",
-    "change": "Change"
+    "counter": "Step {step} / 3",
+    "change": "Change",
+    "continue": "Continue",
+    "hint_pick_time": "Pick a suitable time above"
   },
   "time": {
     "today_short": "Today",
-    "no_slots_day": "No free time on this day",
+    "no_slots_day": "No free time on this date",
     "no_slots_horizon": "No free time in the next 30 days",
-    "next_free_day": "Next free day: {date}",
+    "next_free_day": "Nearest free day: <day>{date}</day>",
     "choose_other_service": "Choose another service",
-    "slot_taken": "This time is already taken. Choose another"
+    "slot_taken": "This time is already taken. Choose another",
+    "tomorrow": "Tomorrow",
+    "closed": "Closed",
+    "morning": "Morning",
+    "afternoon": "Afternoon",
+    "evening": "Evening",
+    "slots_count": "{count, plural, one {# time} other {# times}}"
   },
   "form": {
     "name": "Your name",
@@ -31,23 +39,37 @@
     "cta": "Confirm booking",
     "retry": "Try again",
     "err_name": "Enter a valid name",
+    "err_name_required": "Enter your name",
+    "err_name_format": "The name can't contain a link, @ or a phone number",
     "err_phone": "Enter a valid mobile number",
-    "err_consent": "Confirm consent to continue"
+    "err_consent": "Confirm consent to continue",
+    "hint_phone_consent": "Enter your phone number and tick the consent",
+    "hint_phone": "Enter your phone number",
+    "hint_consent": "Tick the consent"
   },
   "errors": {
-    "limit_generic": "Booking limit reached. Call the master to book",
+    "limit_generic": "Online booking didn't work this time. Contact the master the way you usually do",
+    "maybe_booked": "This time is already taken. Your booking may have gone through — to check, contact the master the way you usually do",
     "captcha_failed": "Verification failed. Try again",
     "error_generic": "Something went wrong. Try again",
-    "unavailable": "The master is not accepting online bookings right now"
+    "temporary": "Couldn't open the page. Please try again in a moment",
+    "offline": "No internet connection. Try again",
+    "unavailable": "The master is not accepting online bookings right now",
+    "service_unavailable": "This service is no longer available. Choose another one",
+    "rejected": "The booking didn't go through. Reload the page and try again",
+    "check_fields": "Check your details and send again"
   },
   "confirmation": {
     "confirmed": "Your booking is confirmed",
-    "confirmed_sub": "See you soon, {name}!",
+    "confirmed_sub": "See you soon, <bdi>{name}</bdi>!",
     "conf_master": "Master",
     "conf_service": "Service",
     "conf_date": "Date",
     "conf_time": "Time",
     "conf_price": "Price",
+    "conf_phone": "Your number",
+    "booking_address": "Address",
+    "booking_map": "Open in maps",
     "master_phone": "Master's number",
     "call": "Call",
     "call_to_change": "To cancel or reschedule, call the master"
@@ -66,6 +88,15 @@
     "makeup": "Makeup",
     "barber": "Barber",
     "tattoo": "Tattoo",
+    "fitness": "Fitness",
+    "yoga": "Yoga",
+    "pilates": "Pilates",
     "other": "Other"
+  },
+  "legal": {
+    "terms": "Terms of Use",
+    "privacy": "Privacy Policy",
+    "draft": "Draft",
+    "version": "Version: {date}"
   }
 }

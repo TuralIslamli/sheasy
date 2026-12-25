@@ -18,12 +18,16 @@ class ConflictListItem extends StatelessWidget {
     required this.onOpen,
     this.onCall,
     this.last = false,
+    this.loading = false,
   });
 
   final ScheduleConflict conflict;
   final VoidCallback onOpen;
   final VoidCallback? onCall;
   final bool last;
+
+  /// The appointment is being loaded to open its card.
+  final bool loading;
 
   @override
   Widget build(BuildContext context) {
@@ -33,6 +37,7 @@ class ConflictListItem extends StatelessWidget {
     final date = '${CalendarLabels(l).dayMonth(c.localDate)}, '
         '${DateFormat('EEEE', l.localeName).format(c.localDate)}';
     final time = '${formatBakuTime(c.startsAt)} – ${formatBakuTime(c.endsAt)}';
+    final client = c.clientName ?? l.client_deleted;
     final dayOff = c.reason == ConflictReason.dayOff;
     final reason =
         dayOff ? l.conflict_reason_day_off : l.conflict_reason_outside;
@@ -44,37 +49,51 @@ class ConflictListItem extends StatelessWidget {
       ),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Expanded(
-          child: Semantics(
-            button: true,
-            label: '$date, $time, ${c.clientName}, ${c.serviceName}, $reason',
-            excludeSemantics: true,
-            child: InkWell(
-              borderRadius: BorderRadius.circular(AppRadius.md),
+          // Over the free corner beside the date: the row does not grow.
+          child: Stack(fit: StackFit.passthrough, children: [
+            Semantics(
+              button: true,
+              enabled: true,
+              label: '$date, $time, $client, ${c.serviceName}, $reason',
+              excludeSemantics: true,
               onTap: onOpen,
-              child: ConstrainedBox(
-                constraints:
-                    const BoxConstraints(minHeight: AppSize.touchTargetMin),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(date,
-                        style: AppTextStyles.labelSm()
-                            .copyWith(color: t.textSecondary)),
-                    const SizedBox(height: 2),
-                    Text('$time · ${c.clientName}',
-                        style: AppTextStyles.titleSm()
-                            .copyWith(color: t.textPrimary)),
-                    const SizedBox(height: 2),
-                    Text(c.serviceName,
-                        style: AppTextStyles.bodySm()
-                            .copyWith(color: t.textSecondary)),
-                    const SizedBox(height: AppSpace.s1),
-                    _ReasonChip(label: reason, warning: dayOff),
-                  ],
+              child: InkWell(
+                borderRadius: BorderRadius.circular(AppRadius.md),
+                onTap: onOpen,
+                child: ConstrainedBox(
+                  constraints:
+                      const BoxConstraints(minHeight: AppSize.touchTargetMin),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(date,
+                          style: AppTextStyles.labelSm()
+                              .copyWith(color: t.textSecondary)),
+                      const SizedBox(height: 2),
+                      Text('$time · $client',
+                          style: AppTextStyles.titleSm()
+                              .copyWith(color: t.textPrimary)),
+                      const SizedBox(height: 2),
+                      Text(c.serviceName,
+                          style: AppTextStyles.bodySm()
+                              .copyWith(color: t.textSecondary)),
+                      const SizedBox(height: AppSpace.s1),
+                      _ReasonChip(label: reason, warning: dayOff),
+                    ],
+                  ),
                 ),
               ),
             ),
-          ),
+          if (loading)
+            Positioned(
+              top: 0,
+              right: 0,
+              child: SizedBox.square(
+                  dimension: 20,
+                  child: CircularProgressIndicator(
+                      strokeWidth: 2, semanticsLabel: l.a11y_loading)),
+            ),
+          ]),
         ),
         if (onCall != null) ...[
           const SizedBox(width: AppSpace.s2),

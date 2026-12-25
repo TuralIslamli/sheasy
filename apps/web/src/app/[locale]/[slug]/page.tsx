@@ -5,6 +5,7 @@ import { isLocale } from '@/i18n/config';
 import { fetchPublicMaster } from '@/lib/api-server';
 import { isReserved } from '@/lib/slug';
 import { WEB_DOMAIN } from '@/lib/env';
+import { generateMetadata as notFoundMetadata } from '../not-found';
 import { BookingFlow } from '@/components/booking/BookingFlow';
 import { UnavailablePage } from '@/components/booking/UnavailablePage';
 
@@ -16,9 +17,11 @@ export async function generateMetadata({
   params,
 }: PageParams): Promise<Metadata> {
   const { locale, slug } = await params;
-  if (!isLocale(locale) || isReserved(slug)) return {};
+  // The browser applies this metadata after hydration, also on the 404 page.
+  if (!isLocale(locale) || isReserved(slug)) return notFoundMetadata();
 
   const result = await fetchPublicMaster(slug);
+  if (result.status === 'not_found') return notFoundMetadata();
   if (result.status !== 'ok' || !result.master.displayName) {
     return { title: 'Sheasy', robots: { index: false } };
   }
@@ -30,8 +33,10 @@ export async function generateMetadata({
     : master.sectors.map((s) => t(s)).join(', ');
 
   const canonical = `https://${WEB_DOMAIN}/${locale}/${master.slug}`;
+  // FSI…PDI isolate an RTL name so «— Sheasy» keeps its place (TECH-45).
+  const title = `\u2068${master.displayName}\u2069 — Sheasy`;
   return {
-    title: `${master.displayName} — Sheasy`,
+    title,
     description,
     alternates: {
       canonical,
@@ -42,7 +47,7 @@ export async function generateMetadata({
       },
     },
     openGraph: {
-      title: `${master.displayName} — Sheasy`,
+      title,
       description,
       url: canonical,
     },
@@ -59,8 +64,8 @@ export default async function BookingPage({ params }: PageParams) {
 
   if (result.status === 'not_found') notFound();
   if (result.status === 'rate_limited' || result.status === 'error') {
-    // Friendly fallback: treat as unavailable rather than crashing (Leyla F-1).
-    return <UnavailablePage />;
+    // Friendly fallback rather than crashing, without the reason (Leyla F-1).
+    return <UnavailablePage temporary />;
   }
 
   const master = result.master;

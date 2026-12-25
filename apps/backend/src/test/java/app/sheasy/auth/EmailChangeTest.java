@@ -14,8 +14,11 @@ import com.fasterxml.jackson.databind.JsonNode;
 import io.micrometer.core.instrument.Counter;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -46,6 +49,9 @@ class EmailChangeTest extends AuthIntegrationTest {
 
     @Autowired
     AuthRateLimitService rateLimits;
+
+    @Autowired
+    EmailChangeService emailChanges;
 
     // ── validation ──
 
@@ -283,6 +289,78 @@ class EmailChangeTest extends AuthIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM devices WHERE id = ?", Integer.class, device)).isEqualTo(1);
         assertThat(me(a.accessToken()).getResponse().getStatus()).isEqualTo(200);
         assertThat(refresh(b.refreshToken()).getResponse().getStatus()).isEqualTo(200);
+    }
+
+    /** SUP-T7: the change is logged with HMACs only, in the same transaction; SUP-T8: deletion is locked afterwards. */
+    @Test
+    void changeIsLoggedWithHashesOnlyAndLocksDeletion() throws Exception {
+        String old = newEmail();
+        String fresh = newEmail();
+        UUID user = createUserWithEmail(old);
+        SessionService.Tokens a = sessions.issue(user);
+
+        JsonNode done = changeEmail(user, a, fresh, null);
+
+        List<Map<String, Object>> rows = jdbc.queryForList("SELECT * FROM email_change_log WHERE user_id = ?", user);
+        assertThat(rows).hasSize(1);
+        assertThat(rows.get(0)).containsEntry("old_email_hash", hasher.hash(old)).containsEntry("new_email_hash", hasher.hash(fresh));
+        assertThat(rows.get(0).get("changed_at")).isEqualTo(
+                jdbc.queryForObject("SELECT tokens_valid_after FROM users WHERE id = ?", Object.class, user));
+        assertThat(rows.get(0).values().toString()).doesNotContain(old).doesNotContain(fresh);
+
+        String token = done.path("tokens").path("accessToken").asText();
+        JsonNode locked = assertError(post("/v1/me/deletion-code", token, "{\"locale\":\"az\"}"), 409,
+                "DELETE_LOCKED_RECENT_EMAIL_CHANGE");
+        assertThat(locked.path("details").path("lockedUntil").asText()).isNotBlank();
+    }
+
+    @Test
+    void failedConfirmLogsNothing() throws Exception {
+        String old = newEmail();
+        String fresh = newEmail();
+        UUID user = createUserWithEmail(old);
+        SessionService.Tokens a = sessions.issue(user);
+        String c2 = step2(a.accessToken(), step1(a.accessToken(), fresh), lastCode(old));
+        createUserWithEmail(fresh);
+        clock.advance(Duration.ofSeconds(2));
+
+        assertError(confirm(a.accessToken(), c2, lastCode(fresh), a.refreshToken(), null), 409, "EMAIL_TAKEN");
+
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM email_change_log WHERE user_id = ?", Integer.class, user)).isZero();
+    }
+
+    /**
+     * Leyla L-1: a support change-email that commits while confirm waits for the user row (after its first session
+     * check) wins; the caller's family is now older than tokens_valid_after, so it gets 401 and no new family.
+     */
+    @Test
+    void supportChangeCommittedBetweenSessionCheckAndApplyWins() throws Exception {
+        String old = newEmail();
+        String thief = newEmail();
+        String restored = newEmail();
+        UUID user = createUserWithEmail(old);
+        SessionService.Tokens a = sessions.issue(user);
+        String c2 = step2(a.accessToken(), step1(a.accessToken(), thief), lastCode(old));
+        String code = lastCode(thief);
+        clock.advance(Duration.ofSeconds(2));
+
+        CompletableFuture<MvcResult> confirm = new CompletableFuture<>();
+        holdingUserRow(user, () -> emailChanges.applyBySupport(user, restored), () -> {
+            // Support's change is not committed yet: confirm passes its first check and waits for the row lock.
+            CompletableFuture.runAsync(() -> {
+                try {
+                    confirm.complete(confirm(a.accessToken(), c2, code, a.refreshToken(), null));
+                } catch (Throwable e) {
+                    confirm.completeExceptionally(e);
+                }
+            });
+            awaitLockWaiter(jdbc);
+        });
+
+        assertError(confirm.get(10, TimeUnit.SECONDS), 401, "INVALID_REFRESH_TOKEN");
+        assertThat(jdbc.queryForObject("SELECT email FROM users WHERE id = ?", String.class, user)).isEqualTo(restored);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM email_change_log WHERE user_id = ?", Integer.class, user))
+                .isEqualTo(1);
     }
 
     @Test

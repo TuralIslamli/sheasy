@@ -10,12 +10,20 @@ export function digitsOnly(value: string): string {
   return value.replace(/\D/g, '');
 }
 
+/** Country code (also "+994 (0) 50 …") or trunk zero. */
+const dropPrefix = (d: string) => d.replace(/^(?:(?:00)?9940?|0)/, '');
+
 /**
  * Take raw user input for the national part (after the fixed +994 prefix) and
- * return at most 9 digits.
+ * return at most 9 digits. A pasted or autofilled country code (994…, 00994…) or
+ * trunk zero (0…) is dropped once there are more than 9 digits, so
+ * "+994 50 000 00 01" and "050 000 00 01" both give "500000001".
+ * With 9 digits or fewer nothing is dropped: "99 4xx-xx-xx" is a real number.
  */
 export function normalizeNationalDigits(value: string): string {
-  return digitsOnly(value).slice(0, 9);
+  let d = digitsOnly(value);
+  if (d.length > 9) d = dropPrefix(d);
+  return d.slice(0, 9);
 }
 
 /**
@@ -29,6 +37,56 @@ export function maskNational(value: string): string {
   if (d.length > 5) parts.push('-' + d.slice(5, 7));
   if (d.length > 7) parts.push('-' + d.slice(7, 9));
   return parts.join('');
+}
+
+/**
+ * The 9 national digits when the text is one complete number (spaces, dashes,
+ * brackets, dots and the direction marks iOS adds do not count), else null.
+ */
+export function completeNational(text: string): string | null {
+  const s = text.replace(/[\s\-\u2010\u2011().\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '');
+  return /^(?:(?:\+|00)?9940?|0)?([1-9]\d{8})$/.exec(s)?.[1] ?? null;
+}
+
+/**
+ * One edit of the masked phone field: the digits after it and where the cursor
+ * goes. As in the app (`AzPhoneInputFormatter`): the cursor stays at the edit, a
+ * number goes in whole or not at all, a full number takes no more digits.
+ * Exception: digits typed at the end of `994501234` go on, it may be `+994…`.
+ */
+export function editNational(
+  old: string,
+  value: string,
+  caret: number,
+  forwardDelete = false,
+): { digits: string; caret: number; refused: boolean } {
+  const raw = digitsOnly(value);
+  const before = digitsOnly(value.slice(0, caret)).length;
+  const digits = raw.length > 9 ? dropPrefix(raw) : raw;
+
+  // Digits were only added to a full number, `at` = how many stand before them.
+  const at = before - (raw.length - 9);
+  const addedToFull =
+    /^[1-9]\d{8}$/.test(old) &&
+    raw.length > 9 &&
+    at >= 0 &&
+    raw.slice(0, at) + raw.slice(before) === old;
+  const typedAtEnd = at === 9 && raw.length === 10;
+  if (digits.length > 9 || (addedToFull && !typedAtEnd)) {
+    const shift = value.length - maskNational(old).length;
+    return { digits: old, caret: Math.max(0, caret - shift), refused: true };
+  }
+
+  // A dropped prefix stood in front of the cursor.
+  const kept = Math.max(0, before - (raw.length - digits.length));
+  const offset = maskNational(digits.slice(0, kept)).length;
+  // Forward delete ends up behind a separator, or the next press would hit it.
+  const step = forwardDelete && /\D/.test(maskNational(digits)[offset] ?? '0') ? 1 : 0;
+  return {
+    digits,
+    caret: offset + step,
+    refused: false,
+  };
 }
 
 /**
@@ -54,4 +112,9 @@ export function isValidNational(national: string): boolean {
 /** Validate a full E.164 AZ number against the API pattern ^\+994[0-9]{9}$. */
 export function isValidE164(phone: string): boolean {
   return /^\+994[0-9]{9}$/.test(phone);
+}
+
+/** Display form "+994 XX XXX-XX-XX", as in the app; any other number as it came. */
+export function formatPhone(phone: string): string {
+  return isValidE164(phone) ? `+994 ${maskNational(phone.slice(4))}` : phone;
 }

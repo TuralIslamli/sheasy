@@ -2,12 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 /// A single day in the week strip / month grid: a 40×40 circle with the
 /// day number and up to three "has appointments" dots underneath.
 class DayCell extends StatelessWidget {
-  final int dayNumber;
+  final DateTime day;
   final bool isSelected;
   final bool isToday;
   final bool isWeekend;
@@ -18,41 +19,75 @@ class DayCell extends StatelessWidget {
   /// «İstirahət» label lives in the day header, not in the cell (D-98).
   final bool isDayOff;
 
+  /// Has special hours (FB-10): a dot at the bottom, «xüsusi saatlar» for the
+  /// screen reader.
+  final bool isSpecial;
+
+  /// Could not be loaded: muted number, «Yüklənmədi» for the screen reader,
+  /// so a cell without dots is not taken for a free day.
+  final bool isFailed;
+
   const DayCell({
     super.key,
-    required this.dayNumber,
+    required this.day,
     required this.isSelected,
     required this.isToday,
     required this.isWeekend,
     required this.dotCount,
     required this.onTap,
     this.isDayOff = false,
+    this.isSpecial = false,
+    this.isFailed = false,
   });
+
+  int get dayNumber => day.day;
 
   @override
   Widget build(BuildContext context) {
     final Color numberColor;
     if (isSelected) {
       numberColor = AppColors.white;
+    } else if (isFailed) {
+      // 0.85: paler than a loaded weekend, still 4.5:1 in both themes.
+      numberColor = isWeekend
+          ? context.tokens.statusError.withValues(alpha: 0.85)
+          : context.tokens.textSecondary;
     } else if (isDayOff) {
       numberColor = context.tokens.textSecondary;
     } else if (isWeekend) {
-      numberColor = AppColors.weekendText;
+      numberColor = context.tokens.statusError;
     } else {
       numberColor = context.textPrimary;
     }
 
     final dots = dotCount.clamp(0, 3);
 
+    final l10n = AppLocalizations.of(context);
+    final label = [
+      CalendarLabels(l10n).fullDate(day),
+      if (isToday) l10n.cal_today,
+      if (isSpecial) l10n.special_marker_a11y,
+      if (isDayOff) l10n.calendar_day_off,
+      if (isFailed) l10n.cal_error_title,
+      if (dotCount > 0) l10n.cal_count_unit(dotCount),
+    ];
     final hatched = isDayOff && !isSelected;
-    return GestureDetector(
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: label.join(', '),
+      excludeSemantics: true,
+      onTap: onTap,
+      child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
       child: Center(
-        child: Semantics(
-         label: isDayOff ? AppLocalizations.of(context).calendar_day_off : null,
-         child: CustomPaint(
+        child: CustomPaint(
           painter: hatched ? DayOffHatchPainter(context.tokens.borderStrong) : null,
+          foregroundPainter: isSpecial
+              ? _SpecialDotPainter(context.tokens.statusWarning,
+                  ring: isSelected ? AppColors.white : null)
+              : null,
           child: Container(
             width: 40,
             height: 40,
@@ -75,9 +110,15 @@ class DayCell extends StatelessWidget {
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Text(
-                  '$dayNumber',
-                  style: AppTextStyles.calendarDay().copyWith(color: numberColor),
+                Flexible(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      '$dayNumber',
+                      style: AppTextStyles.calendarDay()
+                          .copyWith(color: numberColor),
+                    ),
+                  ),
                 ),
                 if (dots > 0) ...[
                   const SizedBox(height: 2),
@@ -102,11 +143,31 @@ class DayCell extends StatelessWidget {
               ],
             ),
           ),
-         ),
         ),
+      ),
       ),
     );
   }
+}
+
+/// 5 pt dot under the appointment dots. [ring]: amber alone is not visible on
+/// the fill of the selected day.
+class _SpecialDotPainter extends CustomPainter {
+  const _SpecialDotPainter(this.color, {this.ring});
+
+  final Color color;
+  final Color? ring;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final center = Offset(size.width / 2, size.height - 4.5);
+    if (ring != null) canvas.drawCircle(center, 3.5, Paint()..color = ring!);
+    canvas.drawCircle(center, 2.5, Paint()..color = color);
+  }
+
+  @override
+  bool shouldRepaint(_SpecialDotPainter old) =>
+      old.color != color || old.ring != ring;
 }
 
 /// 2 pt diagonal stripes (135°) clipped to a circle: the day-off marker in

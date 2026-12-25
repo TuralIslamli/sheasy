@@ -5,17 +5,21 @@ import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 /// Checklist widget shown when the master's booking is not ready.
-/// [missing] is the list from [BookingReadiness.missing].
+/// [missing] is [BookingReadiness.missing] without `booking_disabled`.
 /// [onItem] is called with the item key — the caller handles navigation.
 class ReadinessChecklist extends StatelessWidget {
   const ReadinessChecklist({
     super.key,
     required this.missing,
     required this.onItem,
+    this.servicesHidden = false,
   });
 
   final List<String> missing;
   final void Function(String key) onItem;
+
+  /// There are active services, all hidden from clients.
+  final bool servicesHidden;
 
   @override
   Widget build(BuildContext context) {
@@ -25,7 +29,7 @@ class ReadinessChecklist extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          l10n.ob_readiness_title,
+          l10n.ob_checklist_title,
           style: AppTextStyles.titleSm().copyWith(color: t.textPrimary),
         ),
         const SizedBox(height: AppSpace.s3),
@@ -55,9 +59,10 @@ class ReadinessChecklist extends StatelessWidget {
     return switch (key) {
       'display_name' => l10n.ob_missing_display_name,
       'contact_phone' => l10n.ob_missing_contact_phone,
-      'services' => l10n.ob_missing_services,
+      'services' => servicesHidden
+          ? l10n.ob_missing_services_hidden
+          : l10n.ob_missing_services,
       'working_hours' => l10n.ob_missing_working_hours,
-      'booking_disabled' => l10n.ob_missing_booking_disabled,
       _ => key,
     };
   }

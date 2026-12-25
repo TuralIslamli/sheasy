@@ -23,12 +23,14 @@ import org.springframework.stereotype.Repository;
 class ProfileRepository {
 
     private static final String BUSINESS_COLUMNS = "SELECT display_name, contact_phone, sectors, slug, slug_customized, "
-            + "timezone, booking_enabled, buffer_minutes, subscription_tier, onboarding_completed_at FROM businesses WHERE id = ?";
+            + "timezone, booking_enabled, buffer_minutes, subscription_tier, onboarding_completed_at, "
+            + "address, address_visibility FROM businesses WHERE id = ?";
 
     private static final RowMapper<MeView.Business> BUSINESS = (rs, row) -> new MeView.Business(
             rs.getString("display_name"), rs.getString("contact_phone"), sectors(rs.getArray("sectors")), rs.getString("slug"),
             rs.getBoolean("slug_customized"), rs.getString("timezone"), rs.getBoolean("booking_enabled"),
-            rs.getInt("buffer_minutes"), rs.getString("subscription_tier"), instant(rs.getObject("onboarding_completed_at", OffsetDateTime.class)));
+            rs.getInt("buffer_minutes"), rs.getString("subscription_tier"), instant(rs.getObject("onboarding_completed_at", OffsetDateTime.class)),
+            rs.getString("address"), rs.getString("address_visibility"));
 
     private final JdbcTemplate jdbc;
 
@@ -62,10 +64,15 @@ class ProfileRepository {
         return jdbc.queryForObject(BUSINESS_COLUMNS + " FOR UPDATE", BUSINESS, businessId);
     }
 
-    /** At least one active, not deleted service (data-models §7). */
+    /** Appointments created through the public page, any status (BOOK-03, D-95). */
+    long countOnlineBookings(UUID businessId) {
+        return jdbc.queryForObject("SELECT count(*) FROM appointments WHERE business_id = ? AND source = 'online'", Long.class, businessId);
+    }
+
+    /** At least one active, publicly visible, not deleted service (data-models §7, D-107). */
     boolean hasActiveService(UUID businessId) {
         return Boolean.TRUE.equals(jdbc.queryForObject(
-                "SELECT EXISTS (SELECT 1 FROM services WHERE business_id = ? AND is_active AND deleted_at IS NULL)",
+                "SELECT EXISTS (SELECT 1 FROM services WHERE business_id = ? AND is_active AND public_visible AND deleted_at IS NULL)",
                 Boolean.class, businessId));
     }
 
@@ -79,13 +86,14 @@ class ProfileRepository {
         jdbc.update("UPDATE users SET locale = ?, updated_at = ? WHERE id = ?", locale.name(), Timestamp.from(now), userId);
     }
 
-    void updateBusiness(UUID businessId, String displayName, String contactPhone, List<Sector> sectors, boolean bookingEnabled,
+    void updateBusiness(UUID businessId, String displayName, String contactPhone, String address, String addressVisibility,
+                        List<Sector> sectors, boolean bookingEnabled,
                         int bufferMinutes, Instant onboardingCompletedAt, Instant now) {
         String[] sectorNames = sectors.stream().map(Sector::name).toArray(String[]::new);
         jdbc.update(connection -> {
             var statement = connection.prepareStatement("UPDATE businesses SET display_name = ?, contact_phone = ?, "
-                    + "sectors = ?, booking_enabled = ?, buffer_minutes = ?, onboarding_completed_at = ?, updated_at = ? "
-                    + "WHERE id = ?");
+                    + "sectors = ?, booking_enabled = ?, buffer_minutes = ?, onboarding_completed_at = ?, updated_at = ?, "
+                    + "address = ?, address_visibility = ? WHERE id = ?");
             statement.setString(1, displayName);
             statement.setString(2, contactPhone);
             statement.setArray(3, connection.createArrayOf("varchar", sectorNames));
@@ -93,7 +101,9 @@ class ProfileRepository {
             statement.setInt(5, bufferMinutes);
             statement.setTimestamp(6, onboardingCompletedAt == null ? null : Timestamp.from(onboardingCompletedAt));
             statement.setTimestamp(7, Timestamp.from(now));
-            statement.setObject(8, businessId);
+            statement.setString(8, address);
+            statement.setString(9, addressVisibility);
+            statement.setObject(10, businessId);
             return statement;
         });
     }

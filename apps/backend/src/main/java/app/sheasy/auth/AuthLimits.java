@@ -35,7 +35,8 @@ public class AuthLimits {
         return Map.copyOf(keys);
     }
 
-    static int parse(String variable, String raw) {
+    /** Also used by the booking limits ({@code BookingLimits}). */
+    public static int parse(String variable, String raw) {
         int value;
         try {
             value = Integer.parseInt(raw == null ? "" : raw.trim());

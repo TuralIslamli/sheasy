@@ -19,6 +19,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
+import org.springframework.validation.method.ParameterErrors;
 import org.springframework.web.HttpMediaTypeException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -67,6 +68,12 @@ public class GlobalExceptionHandler {
     ResponseEntity<ErrorResponse> handleParameterValidation(HandlerMethodValidationException ex, HttpServletRequest request) {
         List<Map<String, String>> fields = new ArrayList<>();
         ex.getParameterValidationResults().forEach(result -> {
+            // A @Valid body validated together with a constrained parameter: report its fields, not the parameter name.
+            if (result instanceof ParameterErrors errors) {
+                errors.getFieldErrors().forEach(error -> fields.add(field(error.getField(), fieldCode(error))));
+                errors.getGlobalErrors().forEach(error -> fields.add(field(error.getObjectName(), "format")));
+                return;
+            }
             String name = result.getMethodParameter().getParameterName();
             for (MessageSourceResolvable error : result.getResolvableErrors()) {
                 fields.add(field(name, constraintCode(lastCode(error), error.getArguments(), result.getArgument())));

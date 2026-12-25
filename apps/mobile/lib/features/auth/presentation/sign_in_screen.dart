@@ -4,6 +4,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/core/widgets/two_anchors_icon.dart';
 import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
 import 'package:sheasy/features/auth/presentation/email_code_screen.dart';
@@ -24,7 +25,9 @@ class SignInScreen extends ConsumerWidget {
     final reopen = pending != null && !pending.isExpired;
     final email = reopen
         ? pending.email
-        : await ref.read(sessionStoreProvider).lastEmail() ?? '';
+        : ref.read(emailChangeUncertainProvider)
+            ? ''
+            : await ref.read(sessionStoreProvider).lastEmail() ?? '';
     nav.push(MaterialPageRoute<void>(
         builder: (_) => EmailEntryScreen(initialEmail: email)));
     // After LEGAL_VERSION_MISMATCH: back to the same challenge (UI-21).
@@ -56,13 +59,17 @@ class SignInScreen extends ConsumerWidget {
                   shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(AppRadius.md)),
                 ),
-                onPressed: () => ref.read(legalProvider.notifier).load(),
+                // The fading banner can still be tapped: one request.
+                onPressed: () {
+                  if (ref.read(legalProvider).loading) return;
+                  ref.read(legalProvider.notifier).load();
+                },
                 icon: const Icon(LucideIcons.refreshCw, size: AppSize.iconSm),
                 label: Text(l.retry, style: AppTextStyles.labelSmStrong()),
               ),
             ),
           )
-        : legal.mismatch
+        : legal.outdated
             ? AuthBanner(
                 kind: AuthBannerKind.warning,
                 icon: LucideIcons.info,
@@ -70,7 +77,8 @@ class SignInScreen extends ConsumerWidget {
               )
             : null;
 
-    return Scaffold(
+    return MessageAboveBlock(
+      child: Scaffold(
       backgroundColor: t.bgScreen,
       body: SafeArea(
         child: Padding(
@@ -111,34 +119,38 @@ class SignInScreen extends ConsumerWidget {
                         child: banner,
                       ),
               ),
-              SocialSignInButton(
-                variant: SocialSignInVariant.email,
-                label: l.auth_continue_email,
-                onPressed: legal.versions == null || legal.loading
-                    ? null
-                    : () => _continueWithEmail(context, ref),
-              ),
-              const SizedBox(height: AppSpace.s4),
-              if (legal.loading)
-                SizedBox(
-                  height: 36,
-                  child: Center(
-                    child: Semantics(
-                      label: l.a11y_loading,
-                      child: SizedBox.square(
-                        dimension: 20,
-                        child: CircularProgressIndicator(
-                            strokeWidth: 2.5, color: t.textSecondary),
-                      ),
-                    ),
+              PinnedBlock(
+                child: Column(children: [
+                  SocialSignInButton(
+                    variant: SocialSignInVariant.email,
+                    label: l.auth_continue_email,
+                    onPressed: legal.versions == null || legal.loading
+                        ? null
+                        : () => _continueWithEmail(context, ref),
                   ),
-                )
-              else
-                const LegalAcceptLine(),
+                  const SizedBox(height: AppSpace.s4),
+                  if (legal.loading)
+                    SizedBox(
+                      height: 36,
+                      child: Center(
+                        child: Semantics(
+                          label: l.a11y_loading,
+                          child: SizedBox.square(
+                            dimension: 20,
+                            child: CircularProgressIndicator(
+                                strokeWidth: 2.5, color: t.textSecondary),
+                          ),
+                        ),
+                      ),
+                    )
+                  else
+                    const LegalAcceptLine(),
+                ]),
+              ),
             ],
           ),
         ),
       ),
-    );
+    ));
   }
 }

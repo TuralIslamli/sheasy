@@ -5,14 +5,16 @@ import 'package:intl/intl.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/api/api_models.dart' as api;
 import 'package:sheasy/core/storage/secure_cache.dart';
+import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 
 /// `GET/POST /v1/appointments`, `GET/PATCH /v1/appointments/{id}`,
 /// `POST /v1/appointments/{id}/status`, `GET /v1/clients` (OpenAPI 0.5.0).
 ///
-/// The last loaded range is cached in the encrypted Hive box
-/// `appointments_cache` (business rule 6, D-48): a read-through for instant
-/// display, always revalidated by a live request. The cache is wiped on
+/// Every loaded day is cached in the encrypted Hive box `appointments_cache`
+/// (business rule 6, D-48): a read-through for instant display, always
+/// revalidated by a live request. By day, not by range: the week, the month
+/// and Home share what any of them has loaded. The cache is wiped on
 /// logout / session expiry / account deletion via [SecureCache.wipe].
 class AppointmentsRepository {
   AppointmentsRepository(this._dio, this._cache);
@@ -20,57 +22,99 @@ class AppointmentsRepository {
   final Dio _dio;
   final SecureCache _cache;
 
+  /// The day of the last clean-up of past days, yyyy-MM-dd.
+  String? _cleanedOn;
+
+  /// Bumped by every accepted write and by [clearCache]: a list asked for
+  /// before it is old, and goes neither to the cache nor to the screen.
+  int get cacheRun => _cacheRun;
+  int _cacheRun = 0;
+
+  /// Lists are numbered as they are asked for. Ranges share days, so each day
+  /// remembers which list wrote it: an older one does not replace it.
+  int _lists = 0;
+  final _writtenBy = <String, int>{};
+
   static const boxName = 'appointments_cache';
   static final _ymd = DateFormat('yyyy-MM-dd');
 
-  static String rangeKey(DateTime from, DateTime to) =>
-      '${_ymd.format(from)}_${_ymd.format(to)}';
+  static String dayKey(DateTime day) => _ymd.format(day);
+
+  static List<DateTime> _days(DateTime from, DateTime to) => [
+        for (var d = from; !d.isAfter(to); d = DateTime(d.year, d.month, d.day + 1))
+          d
+      ];
 
   /// Appointments whose local date is in `[from, to]` (inclusive), sorted by
-  /// `startsAt` asc. `from`/`to` are local (Asia/Baku) calendar days.
-  Future<List<Appointment>> list(DateTime from, DateTime to) => _call(() async {
+  /// `startsAt` asc. `from`/`to` are local (Asia/Baku) calendar days. With a
+  /// [status] the days are not whole, so nothing goes to the cache (FB-13b).
+  Future<List<Appointment>> list(DateTime from, DateTime to,
+          {AppointmentStatus? status}) =>
+      apiCall(() async {
+        final run = _cacheRun;
+        final number = ++_lists;
         final r = await _dio.get<Map<String, dynamic>>(
           '/v1/appointments',
           queryParameters: {
             'from': _ymd.format(from),
             'to': _ymd.format(to),
+            if (status != null) 'status': status.api,
           },
         );
         final items = (r.data!['items'] as List).cast<Map<String, dynamic>>();
-        await _writeCache(rangeKey(from, to), items);
-        return [for (final j in items) Appointment.fromApi(api.Appointment.fromJson(j))];
+        final list = [
+          for (final j in items) Appointment.fromApi(api.Appointment.fromJson(j))
+        ];
+        if (status != null) return list;
+        final byDay = {
+          for (final d in _days(from, to)) d: <Map<String, dynamic>>[]
+        };
+        for (final (i, a) in list.indexed) {
+          byDay[a.day]?.add(items[i]);
+        }
+        await _writeCache(byDay, run, number);
+        return list;
       });
 
-  Future<Appointment> get(String id) => _call(() async {
+  Future<Appointment> get(String id) => apiCall(() async {
         final r = await _dio.get<Map<String, dynamic>>('/v1/appointments/$id');
         return Appointment.fromApi(api.Appointment.fromJson(r.data!));
       });
 
-  Future<Appointment> changeStatus(String id, AppointmentStatus status) =>
-      _call(() async {
+  /// [priceAmount]: the final price with `completed` (FB-13a), the one before
+  /// it with `scheduled` (undo, FB-13b).
+  Future<Appointment> changeStatus(String id, AppointmentStatus status,
+          {String? priceAmount}) =>
+      apiCall(() async {
         final r = await _dio.post<Map<String, dynamic>>(
           '/v1/appointments/$id/status',
-          data: {'status': status.api},
+          data: {
+            'status': status.api,
+            if (priceAmount != null) 'priceAmount': priceAmount,
+          },
         );
+        _cacheRun++;
         return Appointment.fromApi(api.Appointment.fromJson(r.data!));
       });
 
   /// `POST /v1/appointments` (UI-26 rule 1).
-  Future<Appointment> create(Map<String, Object?> body) => _call(() async {
+  Future<Appointment> create(Map<String, Object?> body) => apiCall(() async {
         final r = await _dio.post<Map<String, dynamic>>('/v1/appointments', data: body);
+        _cacheRun++;
         return Appointment.fromApi(api.Appointment.fromJson(r.data!));
       });
 
   /// `PATCH /v1/appointments/{id}`: changed fields only (UI-26 rule 3).
   Future<Appointment> update(String id, Map<String, Object?> body) =>
-      _call(() async {
+      apiCall(() async {
         final r = await _dio.patch<Map<String, dynamic>>('/v1/appointments/$id',
             data: body);
+        _cacheRun++;
         return Appointment.fromApi(api.Appointment.fromJson(r.data!));
       });
 
   /// `GET /v1/clients?query=` for the client picker (1–60 chars).
-  Future<List<api.ClientRef>> searchClients(String query) => _call(() async {
+  Future<List<api.ClientRef>> searchClients(String query) => apiCall(() async {
         final r = await _dio.get<Map<String, dynamic>>('/v1/clients',
             queryParameters: {'query': query});
         return [
@@ -79,36 +123,74 @@ class AppointmentsRepository {
         ];
       });
 
-  /// Last cached snapshot for a range, or null if none. Never throws:
-  /// a missing key or a cipher failure just yields no cached data.
+  /// The cached appointments of a range, or null unless every day of it is
+  /// cached.
   Future<List<Appointment>?> cached(DateTime from, DateTime to) async {
+    final byDay = await cachedDays(from, to);
+    return byDay.length < _days(from, to).length
+        ? null
+        : [for (final day in byDay.values) ...day];
+  }
+
+  /// The days of a range that are cached. Never throws: a missing key or a
+  /// cipher failure just yields no cached data.
+  Future<Map<DateTime, List<Appointment>>> cachedDays(
+      DateTime from, DateTime to) async {
     try {
       final box = await _cache.open<String>(boxName);
-      final raw = box.get(rangeKey(from, to));
-      if (raw == null) return null;
-      final items = (jsonDecode(raw) as List).cast<Map<String, dynamic>>();
-      return [
-        for (final j in items) Appointment.fromApi(api.Appointment.fromJson(j))
-      ];
+      return {
+        for (final d in _days(from, to))
+          if (box.get(dayKey(d)) case final String raw)
+            d: [
+              for (final j in (jsonDecode(raw) as List).cast<Map<String, dynamic>>())
+                Appointment.fromApi(api.Appointment.fromJson(j))
+            ]
+      };
     } catch (_) {
-      return null;
+      return const {};
     }
   }
 
-  Future<void> _writeCache(String key, List<Map<String, dynamic>> items) async {
+  /// A client was deleted: the name is in every cached day (CLIENT-02 rule 23).
+  Future<void> clearCache() async {
+    _cacheRun++;
+    try {
+      await (await _cache.open<String>(boxName)).clear();
+    } catch (_) {
+      // The client is deleted anyway.
+    }
+  }
+
+  Future<void> _writeCache(
+      Map<DateTime, List<Map<String, dynamic>>> byDay, int run, int number) async {
     try {
       final box = await _cache.open<String>(boxName);
-      await box.put(key, jsonEncode(items));
+      if (run != _cacheRun) return;
+      final entries = {
+        for (final e in byDay.entries)
+          if ((_writtenBy[dayKey(e.key)] ?? 0) < number)
+            dayKey(e.key): jsonEncode(e.value)
+      };
+      for (final day in entries.keys) {
+        _writtenBy[day] = number;
+      }
+      await box.putAll(entries);
+      // Past days would pile up on the phone. What the current month's grid
+      // shows and the last 7 days stay. Once a day: a past month opened
+      // today can be reopened offline (M-2).
+      final today = bakuToday();
+      if (_cleanedOn == dayKey(today)) return;
+      _cleanedOn = dayKey(today);
+      final first = DateTime(today.year, today.month);
+      final grid = DateTime(first.year, first.month, 2 - first.weekday);
+      final week = DateTime(today.year, today.month, today.day - 7);
+      final oldest = dayKey(grid.isBefore(week) ? grid : week);
+      await box.deleteAll([
+        for (final String k in box.keys)
+          if (!entries.containsKey(k) && k.compareTo(oldest) < 0) k
+      ]);
     } catch (_) {
       // Caching is best-effort; a failure must not break a successful load.
-    }
-  }
-
-  Future<T> _call<T>(Future<T> Function() f) async {
-    try {
-      return await f();
-    } on DioException catch (e) {
-      throw ApiError.from(e);
     }
   }
 }

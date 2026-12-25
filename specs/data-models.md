@@ -1,9 +1,9 @@
 # Data Models
 
-Status: R1 (Release 1), draft for review · Updated 2026-12-22 by Sergei (SUP-DOC: §11b `support_actions`; DOC-02: composite FKs `appointments → clients / services` and `UNIQUE (business_id, id)` as built in APPT-01); earlier 2026-11-29 (security review F-01…F-14: Redis keys §14, Apple token format §2; D-56 email / Google / Apple sign-in, D-59 business workspace, entitlements, events; earlier: D-43 schedule, D-45 no limits, D-46 deletion, D-48 security)
+Status: R1 (Release 1), draft for review · Updated 2026-12-22 by Sergei (FB-10 special hours on a date: §6.4 `special_days`, §6.5 `special_day_breaks` (D-152); FB-11 `businesses.address` / `address_visibility`; earlier the same day SUP-DOC: §11b `support_actions`; DOC-02: composite FKs `appointments → clients / services` and `UNIQUE (business_id, id)` as built in APPT-01); earlier 2026-11-29 (security review F-01…F-14: Redis keys §14, Apple token format §2; D-56 email / Google / Apple sign-in, D-59 business workspace, entitlements, events; earlier: D-43 schedule, D-45 no limits, D-46 deletion, D-48 security)
 Database: PostgreSQL 16 (ADR-0002), migrations with Flyway. Ephemeral state: Redis (ADR-0004).
-Scope: `specs/release-1.md`. API contract: `specs/api.openapi.yaml` 0.5.2.
-Migration: `apps/backend/src/main/resources/db/migration/V1__baseline.sql` is merged but has not been applied to any shared database; it is rewritten to this document by task PROFILE-06 (§14 lists every change).
+Scope: `specs/release-1.md` and the acceptance follow-ups `specs/tasks/FB-10…FB-15`. API contract: `specs/api.openapi.yaml` 0.9.2.
+Migration: `apps/backend/src/main/resources/db/migration/V1__baseline.sql` is merged but has not been applied to any shared database; it is rewritten to this document by task PROFILE-06 (§14 lists every change). Since FB-05 (2026-12-18) `V1` is applied on the stakeholder's test machine, so every later schema change is a new migration: `V2__services_public_visible.sql` (§7).
 
 ## Conventions
 
@@ -26,14 +26,17 @@ erDiagram
   users ||--o{ business_members : "member of"
   businesses ||--o{ business_members : "has (R1: 1 owner)"
   users ||--o{ devices : "push tokens"
+  users ||--o{ email_change_log : "email changes (90 days)"
   businesses ||--o{ business_slugs : "current + historical"
   businesses ||--o{ working_days : "weekly hours"
   working_days ||--o{ working_breaks : "0-3 breaks"
-  businesses ||--o{ days_off : "date exceptions"
+  businesses ||--o{ days_off : "closed dates"
+  businesses ||--o{ special_days : "special hours of a date (FB-10)"
+  special_days ||--o{ special_day_breaks : "0-3 breaks"
   businesses ||--o{ services : offers
   businesses ||--o{ clients : owns
   businesses ||--o{ appointments : owns
-  clients ||--o{ appointments : books
+  clients |o--o{ appointments : "books (none after client deletion)"
   services |o--o{ appointments : "snapshot source"
   appointments ||--o| online_bookings : "if source=online"
   businesses ||--o{ business_entitlements : "features (R1: none)"
@@ -87,7 +90,9 @@ The workspace (D-59). In R1 = one master's business. Row is also the **per-busin
 | `id` | uuid | no | | PK (= `business_id` used everywhere) |
 | `display_name` | varchar(60) | yes | | public name; `CHECK (display_name IS NULL OR char_length(display_name) >= 2)`; no brand token when set via API (release-1 §6.5 rule 1, TECH-17; rows saved before are not checked) |
 | `contact_phone` | varchar(13) | yes | | phone shown to clients after booking (D-44, D-56); not verified; `CHECK (contact_phone IS NULL OR contact_phone ~ '^\+994[0-9]{9}$')` |
-| `sectors` | varchar(16)[] | no | `'{}'` | values ⊂ {`manicure, hair_cut, hair_color, eyelash, cosmetology, massage, makeup, barber, tattoo, other`}, max 10, unique |
+| `address` | varchar(200) | yes | | FB-11: one line, normalized by the API (NFC, whitespace collapsed, trimmed); `CHECK (address IS NULL OR char_length(address) >= 5)`; personal data — never logged, never in `domain_events` |
+| `address_visibility` | varchar(16) | no | `'after_booking'` | FB-11: `CHECK (address_visibility IN ('after_booking','public'))`; `after_booking` = only in the booking confirmation, `public` = also on the public page |
+| `sectors` | varchar(16)[] | no | `'{}'` | values ⊂ {`manicure, hair_cut, hair_color, eyelash, cosmetology, massage, makeup, barber, tattoo, fitness, yoga, pilates, other`}, max 13, unique |
 | `slug` | varchar(30) | no | | current slug; FK → `business_slugs.slug` (deferrable) |
 | `slug_customized` | boolean | no | `false` | true after first manual change |
 | `timezone` | varchar(32) | no | `'Asia/Baku'` | `CHECK (timezone = 'Asia/Baku')` in R1 |
@@ -95,6 +100,7 @@ The workspace (D-59). In R1 = one master's business. Row is also the **per-busin
 | `buffer_minutes` | smallint | no | `0` | `CHECK (buffer_minutes IN (0,5,10,15,20,30))` |
 | `subscription_tier` | varchar(8) | no | `'free'` | `CHECK (subscription_tier IN ('free','pro'))`; always `free` in R1 (D-25, D-45); informational — features are decided by entitlements (§12) |
 | `onboarding_completed_at` | timestamptz | yes | | |
+| `blocked_at` | timestamptz | yes | | support block of the public page (SUP-T5, D-76; migration V4). Set and cleared only by an engineer via SQL (support runbook); no API reads or writes it. Not `NULL` → public profile, slots and booking answer `404 MASTER_NOT_FOUND` exactly like an unknown slug; the master's app keeps working; slugs stay reserved |
 | `created_at`, `updated_at` | timestamptz | no | `now()` | |
 
 Indexes: `UNIQUE (slug)`.
@@ -130,7 +136,7 @@ Resolution: `GET /public/masters/{slug}` → `business_slugs.slug = lower(:slug)
 
 ## 6. Work schedule (D-43)
 
-Effective working time of a local date = (no day off on that date) ∧ (working day of its weekday) → `[start_time, end_time)` minus all breaks of that weekday. Rules: release-1 §6.9. All writes run under the per-business lock.
+Effective working time of a local date: inside a day off (§6.3) → none; else a special day of that date (§6.4) → `[start_time, end_time)` minus its breaks (§6.5); else a working day of its weekday (§6.1) → `[start_time, end_time)` minus all breaks of that weekday (§6.2); else none. Rules: release-1 §6.9 and `specs/tasks/FB-10-partial-working-day.md`. All writes run under the per-business lock.
 
 ### 6.1 `working_days`
 
@@ -174,7 +180,37 @@ Non-working dates (single date or inclusive range, e.g. vacation).
 | `created_at`, `updated_at` | timestamptz | no | `now()` | |
 
 Indexes: `(business_id, end_date)` (list of current/future ranges; slot engine lookup `start_date <= :to AND end_date >= :from`).
-Rules enforced by the application (inside the per-business lock): no overlap between ranges of one business (inclusive dates); `start_date >= today` on create; `end_date <= today + 365`; ≤ 100 rows with `end_date >= today` per business (technical cap). Ended rows are kept until account deletion and are not returned by the API.
+Rules enforced by the application (inside the per-business lock): no overlap between ranges of one business (inclusive dates); `start_date >= today` on create; `end_date <= today + 365`; ≤ 100 rows with `end_date >= today` per business (technical cap). Ended rows are kept until account deletion and are not returned by the API. FB-10: creating or changing a range deletes the `special_days` rows (§6.4) of its dates in the same transaction.
+
+### 6.4 `special_days`
+
+FB-10 (D-152): special working hours of one date. Replaces the weekly hours of that date: shorter, longer, or a non-working weekday opened. Always a working date — a closed date is a day off (§6.3).
+
+| Column | Type | Null | Default | Notes |
+|---|---|---|---|---|
+| `business_id` | uuid | no | | FK → `businesses.id` ON DELETE CASCADE |
+| `local_date` | date | no | | local date (Asia/Baku) |
+| `start_time` | time | no | | `special_days_grid`: 15-minute grid as in §6.1 |
+| `end_time` | time | no | | same grid check; `special_days_order CHECK (start_time < end_time AND end_time <= '23:45')` |
+| `created_at`, `updated_at` | timestamptz | no | `now()` | |
+
+PK: `(business_id, local_date)` — at most one special day per date.
+Rules enforced by the application (inside the per-business lock): `today <= local_date <= today + 365` on write; a date never has a day off and a special day at the same time — `PUT` on a single-date day off (`start_date = end_date = local_date`) deletes that day off in the same transaction, `PUT` on a date inside a longer day off → `409 DAY_OFF_OVERLAP`, a day-off write deletes the special days of its range (§6.3). `PUT /v1/me/special-days/{date}` = delete the row of the date (cascades breaks) + insert, in one transaction. Past rows (`local_date < today`) are kept until account deletion and are not returned by the API.
+Migration: next free Flyway version at merge time, `V{n}__special_days.sql` (§6.4 and §6.5; D-115: V1 is not edited).
+
+### 6.5 `special_day_breaks`
+
+| Column | Type | Null | Default | Notes |
+|---|---|---|---|---|
+| `id` | uuid | no | | PK |
+| `business_id` | uuid | no | | part of FK |
+| `local_date` | date | no | | FK `(business_id, local_date)` → `special_days (business_id, local_date)` ON DELETE CASCADE |
+| `start_time` | time | no | | 15-min grid check as in §6.1 |
+| `end_time` | time | no | | 15-min grid check; `CHECK (start_time < end_time)` |
+| `created_at` | timestamptz | no | `now()` | |
+
+Indexes: `(business_id, local_date, start_time)`.
+Rules enforced by the application (inside the per-business lock): ≤ 3 rows per `(business_id, local_date)`; break strictly inside the hours of the date (`day.start_time < start_time`, `end_time < day.end_time`); no overlap between breaks of one date (touching allowed).
 
 ## 7. `services`
 
@@ -186,13 +222,17 @@ Rules enforced by the application (inside the per-business lock): no overlap bet
 | `duration_minutes` | smallint | no | | `CHECK (duration_minutes BETWEEN 15 AND 480 AND duration_minutes % 5 = 0)` |
 | `price_amount` | numeric(10,2) | no | | `CHECK (price_amount BETWEEN 0 AND 10000)` |
 | `currency` | char(3) | no | `'AZN'` | |
-| `is_active` | boolean | no | `true` | |
+| `is_active` | boolean | no | `true` | false → hidden from the appointment form and the public page |
+| `public_visible` | boolean | no | `true` | D-107, migration `V2`. Public page, slots and online bookings use only `is_active AND public_visible`; master side ignores it. `false` for a service auto-saved from a custom appointment service (FB-05) |
 | `deleted_at` | timestamptz | yes | | soft delete |
 | `created_at`, `updated_at` | timestamptz | no | `now()` | |
 
-Indexes: `UNIQUE (business_id, lower(name)) WHERE deleted_at IS NULL`; `(business_id, created_at) WHERE deleted_at IS NULL`.
+Indexes: `UNIQUE (business_id, az_fold(name)) WHERE deleted_at IS NULL` — `az_fold(t) = lower(translate(t, 'İIıƏəŞşÇçĞğÖöÜü', 'iiieessccggoouu'))`: names differing only in case or Azerbaijani letters are one name (D-70, TECH-07); `(business_id, created_at) WHERE deleted_at IS NULL`.
 Constraint `services_business_id_uq UNIQUE (business_id, id)`: target of the composite FK `appointments (business_id, service_id)` (§9). `id` alone is already unique; the pair lets the database guarantee that an appointment never points to another business's service.
 No limit on the number of services (D-45).
+Booking readiness item `services`: no row with `is_active AND public_visible AND deleted_at IS NULL`.
+`V2__services_public_visible.sql`: `ADD COLUMN public_visible boolean NOT NULL DEFAULT true`, then `UPDATE services SET public_visible = false, is_active = true WHERE NOT is_active` (the mobile switch «Online qeyddə göstər» moved from `is_active` to `public_visible`).
+Find-or-create from an appointment (FB-05): at most 2 attempts of `INSERT … ON CONFLICT (business_id, az_fold(name)) WHERE deleted_at IS NULL DO NOTHING` (inserted when the update count is 1; the new service is active and hidden from the public page, D-107) → else `SELECT id … WHERE business_id = ? AND az_fold(name) = az_fold(?) AND deleted_at IS NULL` (returns `Optional`, never throws on 0 rows); both empty → error `500`, transaction rolled back. The comparison is `az_fold`, the same as the unique index above (D-70, TECH-07), so «Saç Boyama» finds «saç boyama» and «sac boyama». Same pattern as client find-or-create by phone.
 
 ## 8. `clients`
 
@@ -209,7 +249,9 @@ A person in one business's book. Created only through appointments (manual or on
 | `created_at`, `updated_at` | timestamptz | no | `now()` | |
 
 Indexes: `UNIQUE (business_id, phone_number) WHERE phone_number IS NOT NULL`; `(business_id, last_activity_at DESC)`.
-Constraint `clients_business_id_uq UNIQUE (business_id, id)`: target of the composite FK `appointments (business_id, client_id)` (§9; Leyla F-3 of the CLIENT-01 review). No `pg_trgm` in R1 (D-51); `ILIKE` without index is acceptable for ≤ 1 000 clients per business.
+Constraint `clients_business_id_uq UNIQUE (business_id, id)`: target of the composite FK `appointments (business_id, client_id)` (§9; Leyla F-3 of the CLIENT-01 review). No `pg_trgm` in R1 (D-51); name search is `az_fold(name) LIKE az_fold(pattern)` (D-70, see §7) without index, acceptable for ≤ 1 000 clients per business. Name order (tie-break) uses the ICU collation `az` (Azerbaijani alphabet), not byte order (TECH-07).
+
+Deletion (CLIENT-02, `DELETE /v1/clients/{clientId}`): the row is deleted, there is no soft delete. In the same transaction the client's appointments get `client_id`, `booked_name` and `notes` = `NULL`, and `client_phone_hash` of the matching `online_bookings` becomes `NULL`. Refused while the client has a `scheduled` appointment with `starts_at > now()`.
 
 Derived (computed by query, not stored): `visits_count`, `last_visit_at`, `next_appointment_at`, `total_spent_amount` — see release-1 §6.11.
 
@@ -219,8 +261,8 @@ Derived (computed by query, not stored): `visits_count`, `last_visit_at`, `next_
 |---|---|---|---|---|
 | `id` | uuid | no | | PK; also the public `bookingId` |
 | `business_id` | uuid | no | | FK → `businesses.id` ON DELETE CASCADE |
-| `client_id` | uuid | no | | composite FK `appointments_client_fk (business_id, client_id)` → `clients (business_id, id)` ON DELETE CASCADE |
-| `service_id` | uuid | yes | | composite FK `appointments_service_fk (business_id, service_id)` → `services (business_id, id)` ON DELETE SET NULL (`service_id`) — only `service_id` becomes `NULL`, `business_id` stays (PostgreSQL ≥ 15 column list); `NULL` for custom services. Services are soft-deleted in R1 (§7), so in practice no service row is removed while its appointments exist |
+| `client_id` | uuid | yes | | composite FK `appointments_client_fk (business_id, client_id)` → `clients (business_id, id)` ON DELETE SET NULL (`client_id`) — only `client_id` becomes `NULL`, `business_id` stays. `NULL` = the client was deleted (CLIENT-02); every new appointment has a client |
+| `service_id` | uuid | yes | | composite FK `appointments_service_fk (business_id, service_id)` → `services (business_id, id)` ON DELETE SET NULL (`service_id`) — only `service_id` becomes `NULL`, `business_id` stays (PostgreSQL ≥ 15 column list); a custom service on create is saved to `services` and linked (FB-05); `NULL` when it was not saved (duration outside 15–480) or after PATCH `serviceId: null`. Services are soft-deleted in R1 (§7), so in practice no service row is removed while its appointments exist |
 | `service_name` | varchar(60) | no | | snapshot |
 | `duration_minutes` | smallint | no | | snapshot; `CHECK (duration_minutes BETWEEN 5 AND 720 AND duration_minutes % 5 = 0)` |
 | `price_amount` | numeric(10,2) | no | `0` | snapshot; `CHECK (price_amount BETWEEN 0 AND 10000)` |
@@ -229,7 +271,7 @@ Derived (computed by query, not stored): `visits_count`, `last_visit_at`, `next_
 | `ends_at` | timestamptz | no | | `CHECK (ends_at = starts_at + make_interval(mins => duration_minutes))` |
 | `status` | varchar(16) | no | `'scheduled'` | `CHECK (status IN ('scheduled','completed','cancelled','no_show'))` |
 | `source` | varchar(8) | no | | `CHECK (source IN ('manual','online'))`; immutable |
-| `booked_name` | varchar(60) | yes | | online only, when entered name ≠ client name |
+| `booked_name` | varchar(60) | yes | | online only, when entered name ≠ client name; `NULL` after the client is deleted (CLIENT-02) |
 | `notes` | varchar(500) | yes | | never logged, never in push |
 | `status_changed_at` | timestamptz | yes | | |
 | `cancelled_at` | timestamptz | yes | | set when status → cancelled |
@@ -239,7 +281,7 @@ Indexes:
 - `(business_id, starts_at)` — calendar range and overlap checks.
 - `(business_id, starts_at) WHERE status <> 'cancelled'` — slot calculation and schedule conflicts.
 - `(client_id, starts_at DESC)` — client history.
-- `(business_id, created_at) WHERE source = 'online'` — daily limit L5.
+- `(business_id, created_at) WHERE source = 'online'` — daily limit L5; also serves `MasterProfile.onlineBookingCount` (count of `source = 'online'` rows of the business, any status; computed, not stored — BOOK-03, D-95).
 
 No DB exclusion constraint on overlap: manual appointments may overlap by design (`allowOverlap`). Online bookings are protected by the per-business lock + re-check.
 
@@ -253,7 +295,7 @@ Metadata of appointments created through the public page (1:1 with `appointments
 |---|---|---|---|---|
 | `appointment_id` | uuid | no | | PK, FK → `appointments.id` ON DELETE CASCADE |
 | `business_id` | uuid | no | | FK → `businesses.id` ON DELETE CASCADE |
-| `client_phone_hash` | varchar(64) | no | | HMAC-SHA256(`HMAC_SECRET`, E.164 phone), 64 hex chars; for limits L1 (per business) and L2 (all businesses). Raw phone is **not** stored here (D-48) |
+| `client_phone_hash` | varchar(64) | yes | | HMAC-SHA256(`HMAC_SECRET`, E.164 phone), 64 hex chars; for limits L1 (per business) and L2 (all businesses). Raw phone is **not** stored here (D-48) |
 | `ip_hash` | varchar(64) | yes | | HMAC-SHA256(ip, secret), nulled after 90 days; used by L7 |
 | `device_hash` | varchar(64) | yes | | HMAC-SHA256(X-Device-Id, secret), nulled after 90 days |
 | `locale` | varchar(2) | no | | page language |
@@ -264,7 +306,7 @@ Metadata of appointments created through the public page (1:1 with `appointments
 Indexes: `(client_phone_hash, created_at)`; `(business_id, client_phone_hash)`; `(device_hash, created_at)`; `(business_id, ip_hash, created_at)`; `(business_id, created_at)`.
 Retention job (daily): `UPDATE online_bookings SET ip_hash = NULL, device_hash = NULL WHERE created_at < now() - interval '90 days'`.
 
-Limit queries (release-1 §6.13): L1 = rows with `business_id`, `client_phone_hash` joined to `appointments` with `status = 'scheduled' AND starts_at > now()`; L2 = rows with `client_phone_hash` and `created_at > now() - 24 h`; L3 = by `device_hash`; L5 = by `business_id`; L7 = by `(business_id, ip_hash)` and `created_at > now() - 24 h`. `client_phone_hash` is kept for the life of the row; it is a pseudonym, not reversible without `HMAC_SECRET`.
+Limit queries (release-1 §6.13): L1 = rows with `business_id`, `client_phone_hash` joined to `appointments` with `status = 'scheduled' AND starts_at > now()`; L2 = rows with `client_phone_hash` and `created_at > now() - 24 h`; L3 = by `device_hash`; L5 = by `business_id`; L7 = by `(business_id, ip_hash)` and `created_at > now() - 24 h`. `client_phone_hash` is kept for the life of the row or until the client is deleted (CLIENT-02, then `NULL`); it is a pseudonym, not reversible without `HMAC_SECRET`.
 
 ## 11. `devices`
 
@@ -282,6 +324,23 @@ FCM registrations for push (D-32). Devices belong to the **user** (a person's ph
 
 Indexes: `UNIQUE (md5(fcm_token))` (D-51; tokens up to 4096 chars exceed the btree row limit); `(user_id, last_seen_at)`.
 Max 10 per user (the least recently seen is deleted on the 11th). All rows of the user are deleted by «log out on all devices»; all rows except the caller's `deviceId` are deleted on a change of email (release-1 §6.4 rule 8, §6.20). Push language is taken from `users.locale`. Push about a business event (`booking.created`) goes to the devices of every member of the business with role `owner` (R1: one user).
+
+## 11a. `email_change_log`
+
+One row per confirmed change of the account email (release-1 §6.20 rule 4; support runbook SUP-T7). Lets support check a claim «it wasn't me» without depending on how long the hosting keeps logs, and drives the deletion lock after a change of email (release-1 §6.15 rule 1b, SUP-T8). Migration `V5__email_change_log.sql`.
+
+| Column | Type | Null | Default | Notes |
+|---|---|---|---|---|
+| `id` | uuid | no | | PK |
+| `user_id` | uuid | no | | FK → `users.id` ON DELETE CASCADE (rows go with the account, D-46) |
+| `changed_at` | timestamptz | no | | time of the change, = `users.tokens_valid_after` set by the same transaction |
+| `old_email_hash` | varchar(64) | no | | HMAC-SHA256(`HMAC_SECRET`, old address as stored: lower-cased), 64 lower-case hex chars (`CHECK`). The address itself is **not** stored |
+| `new_email_hash` | varchar(64) | no | | same for the new address |
+| `created_at` | timestamptz | no | `now()` | |
+
+Indexes: `(user_id, changed_at)`; `(changed_at)` for the retention job.
+Written by the email change in the same transaction as `UPDATE users` (no row without a change, no change without a row). Support compares the HMAC of an address named by the master with the stored values; the HMAC is not reversible without `HMAC_SECRET`.
+Retention job (daily, 03:40 Asia/Baku): `DELETE FROM email_change_log WHERE changed_at < now() - interval '90 days'`.
 
 ## 11b. `support_actions`
 
@@ -353,7 +412,9 @@ Catalog R1 (`schema_version = 1`):
 | `slug.changed` | manual slug change | — | `{}` | PROFILE-02 |
 | `working_hours.updated` | `PUT /v1/me/working-hours` | — | `{workingDays: int, breaks: int}` | PROFILE-03 |
 | `day_off.created` | day off created | day off id | `{days: int}` | PROFILE-05 |
+| `special_day.saved` | `PUT /v1/me/special-days/{date}` (create or replace); no date, no times in the properties | — | `{breaks: int}` | FB-10 |
 | `service.created` | service created | service id | `{durationMinutes: int, priceAmount: "30.00"}` | SERVICE-01 |
+| `client.deleted` | client deleted by the master | client id (the row no longer exists) | `{}` | CLIENT-02 |
 | `appointment.created` | manual appointment created | appointment id | `{source: manual, durationMinutes: int}` | APPT-01 |
 | `appointment.status_changed` | status change | appointment id | `{from: status, to: status, source: manual\|online}` | APPT-01 |
 | `booking.created` | online booking created | appointment id | `{source: online, durationMinutes: int, leadTimeMinutes: int}` | BOOKING-02 |
@@ -377,7 +438,7 @@ Catalog R1 (`schema_version = 1`):
 | `rt:{tokenHash}` | `{userId, familyId, rotatedAt?, childHash?, superseded?}` refresh token; `rotatedAt` + `childHash` used for the 30 s reuse grace; `superseded = true` marks a child replaced inside the grace — it stays until its own TTL ends and presenting it is reuse (release-1 §6.4 rule 4) | 30 days |
 | `rt:user:{userId}` | sorted set of active `familyId` by creation (max 10) | 30 days |
 | `slugchk:{userId}` | availability-check counter | 60 s |
-| `idem:booking:{key}` | `{requestHash, status, responseBody}` — body contains client name and business contact phone; values never logged | 24 h |
+| `idem:booking:{key}` | `{requestHash, status, responseBody}` — body contains client name, business contact phone and address; values never logged | 24 h |
 | `rl:public:get:{ipHash}` | counter (L6) | 60 s |
 | `rl:public:get:internal` | counter for requests with a valid `X-Internal-Key` (600 / min) | 60 s |
 | `rl:public:post:{ipHash}:h` / `:d` | counters (L4) | 3600 s / 86400 s |
@@ -428,5 +489,9 @@ Code already in `main` that depends on the old schema (AUTH-00) and must follow 
 | 2026-11-29 | **SMS-OTP and password removed**: `users.phone_number`, `password_hash`, `password_changed_at` and the SMS Redis keys (`otp:sms:*`, `vt:*`, `login:*`) are gone; added `users.email*`, `auth_identities`, `tokens_valid_after`; master phone moved to `businesses.contact_phone` (not verified) | D-56 |
 | 2026-11-29 | Security review F-01…F-14: email change purposes `email_change_current` / `email_change_new`; `superseded` refresh children; `cfg:email_daily_cap`, `logoutall:user:*`; atomic Lua check of codes; Apple token format `v1:` + AAD; devices deleted on logout-all / email change. No table or column change (V1 baseline and §16 unchanged) | F-01…F-08 |
 | 2026-11-29 | `master_profiles` → `businesses` + `business_members`; `master_id` → `business_id`; `master_slugs` → `business_slugs`; `subscription_tier` moved to `businesses`; new `business_entitlements`, `domain_events` | D-59 |
+| 2026-12-18 | `services.public_visible` (migration `V2`, first migration after `V1`); public filter and readiness use `is_active AND public_visible`; FB-05 find-or-create rule (2 attempts, `Optional` lookup) | D-107, FB-05, Leyla's review of PR #137 |
 | 2026-12-22 | `UNIQUE (business_id, id)` on `clients` and `services`; composite FKs `appointments (business_id, client_id)` and `(business_id, service_id)` (as built in APPT-01) | Leyla F-3 (CLIENT-01), APPT-01 review; DOC-02 |
+| 2026-12-22 | New `email_change_log` (§11a, migration V5): HMAC of the old and new address per change of email, kept 90 days | Support runbook SUP-T7, SUP-T8 |
 | 2026-12-22 | New `support_actions` (§11b, migration V7, PR #177): audit of support commands, no FK on `user_id`, no PII, kept 730 days | SUP-T9, `specs/support-tools.md` §5; SUP-DOC |
+| 2026-12-22 | New `special_days` (§6.4) and `special_day_breaks` (§6.5); event `special_day.saved`; `businesses.address` / `address_visibility`. New migrations, numbers assigned at merge | Tural at the R1 acceptance 22.12.2026: FB-10 (D-136, D-152), FB-11 (D-137, D-138) |
+| 2026-12-23 | Client deletion: `appointments.client_id` nullable, FK `appointments_client_fk` CASCADE → SET NULL (`client_id`); `online_bookings.client_phone_hash` nullable; event `client.deleted`. New migration, number assigned at merge | CLIENT-02 (D-209, Q-87) |

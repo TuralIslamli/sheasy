@@ -1,0 +1,97 @@
+/* FB-08 · public booking page sheasy.az/<slug>: before / after. Colours unchanged (tokens only); buttons, scroll, spacing, feedback change. */
+
+/* ---------- BEFORE (as in apps/web/src/components/booking/*) ---------- */
+.b-svc { display: flex; align-items: center; gap: var(--space-3); min-height: 64px; width: 100%; padding: var(--space-4); border-radius: var(--radius-lg);
+  background: var(--bg-surface); border: var(--size-borderWidth) solid var(--border-default); box-shadow: var(--shadow-card); text-align: left; }
+.b-days { display: flex; gap: 6px; overflow-x: auto; margin: 0 -20px; padding: 0 20px; scrollbar-width: none; }
+.b-day { width: 48px; height: 64px; flex: none; border-radius: var(--radius-md); border: var(--size-borderWidth) solid var(--border-default);
+  background: var(--bg-surface); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.b-day.on { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--text-onAccent); }
+.b-day.off { background: transparent; color: var(--text-tertiary); }
+.b-day.off b { text-decoration: line-through; }
+.b-slots { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-2); }
+.b-slot { min-height: 44px; border-radius: var(--radius-full); border: var(--size-borderWidth) solid var(--border-strong); background: var(--bg-surfaceRaised);
+  display: grid; place-items: center; }
+
+/* ---------- AFTER ---------- */
+/* compact sticky header with progress */
+.a-head { position: sticky; top: 0; z-index: 4; background: var(--bg-screen); margin: 0 calc(-1 * var(--space-screenX)); padding: 0 var(--space-3) var(--space-2); }
+.a-head .bar { display: flex; align-items: center; gap: var(--space-2); min-height: 56px; }
+.a-prog { display: flex; gap: var(--space-1); padding: 0 var(--space-2); }
+.a-prog i { flex: 1; height: 4px; border-radius: var(--radius-full); background: var(--border-default); display: block; }
+.a-prog i.done { background: var(--accent-fill); }
+
+/* pressable surfaces: one rule for every tappable thing */
+.press { transition: transform .12s ease, background-color .12s ease, box-shadow .12s ease; -webkit-tap-highlight-color: transparent; }
+.press:active, .press.is-pressed { transform: scale(.97); }
+
+/* services */
+.a-svc { display: flex; align-items: center; gap: var(--space-3); min-height: 76px; width: 100%; padding: var(--space-4); border-radius: var(--radius-xl);
+  background: var(--bg-surface); border: var(--size-borderWidth) solid var(--border-default); box-shadow: var(--shadow-card); text-align: left; }
+.a-svc.is-pressed, .a-svc:active { background: var(--bg-surfaceRaised); border-color: var(--border-strong); }
+.a-svc .price { text-align: right; flex: none; }
+.a-svc .go { width: 32px; height: 32px; border-radius: var(--radius-full); background: var(--bg-accentSubtle); color: var(--text-accent); display: grid; place-items: center; flex: none; }
+.a-svc .go svg { width: 18px; height: 18px; }
+
+/* service summary chip at top of step 2/3 */
+.a-sum { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-2) var(--space-2) var(--space-4); border-radius: var(--radius-lg);
+  background: var(--bg-surfaceRaised); }
+
+/* day ribbon */
+.a-month { display: flex; justify-content: space-between; align-items: center; min-height: 44px; }
+.a-days { display: flex; gap: var(--space-2); overflow-x: auto; margin: 0 calc(-1 * var(--space-screenX)); padding: var(--space-1) var(--space-screenX) var(--space-2);
+  scroll-snap-type: x proximity; scroll-padding-inline: var(--space-screenX); scrollbar-width: none; }
+.a-days::-webkit-scrollbar, .a-row::-webkit-scrollbar { display: none; }
+.a-day { width: 60px; height: 76px; flex: none; scroll-snap-align: start; border-radius: var(--radius-lg); border: 1.5px solid var(--border-strong);
+  background: var(--bg-surface); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; position: relative; }
+.a-day .dot { width: 6px; height: 6px; border-radius: var(--radius-full); background: var(--status-success); margin-top: 2px; }
+.a-day.on { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--text-onAccent); box-shadow: var(--shadow-card); }
+.a-day.on .dot { background: var(--text-onAccent); }
+.a-day.off { background: transparent; border-style: dashed; border-color: var(--border-default); color: var(--text-tertiary); cursor: default; }
+.a-day.off .t-micro { color: var(--text-secondary); }
+
+/* time rows by part of day — horizontal, snap, fade at the edge */
+.a-group { margin-top: var(--space-4); }
+.a-group .gh { display: flex; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); color: var(--text-secondary); }
+.a-group .gh svg { width: 16px; height: 16px; }
+.a-rowwrap { position: relative; margin: 0 calc(-1 * var(--space-screenX)); }
+.a-rowwrap::after { content: ""; position: absolute; top: 0; bottom: 0; right: 0; width: 28px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--bg-screen)); }
+.a-row { display: flex; gap: var(--space-2); overflow-x: auto; padding: 2px var(--space-screenX); scroll-snap-type: x proximity; scroll-padding-inline: var(--space-screenX); scrollbar-width: none; }
+.a-slot { min-width: 84px; height: 48px; flex: none; scroll-snap-align: start; border-radius: var(--radius-md); border: 1.5px solid var(--border-strong);
+  background: var(--bg-surface); display: grid; place-items: center; font-variant-numeric: tabular-nums; }
+.a-slot.is-pressed, .a-slot:active { background: var(--bg-surfaceRaised); }
+.a-slot.on { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--text-onAccent); box-shadow: 0 0 0 3px var(--bg-accentSubtle); }
+
+/* sticky action bar — sits above the browser chrome, always reachable */
+.a-cta { position: absolute; left: 0; right: 0; bottom: 84px; z-index: 6; padding: var(--space-3) var(--space-screenX) var(--space-3);
+  background: var(--bg-screen); border-top: var(--size-borderWidth) solid var(--border-default); box-shadow: 0 -8px 24px #0000000F; }
+.a-cta .sumline { display: flex; justify-content: space-between; align-items: baseline; gap: var(--space-2); margin-bottom: var(--space-2); min-height: 20px; }
+.btn.xl { min-height: 56px; border-radius: var(--radius-lg); width: 100%; gap: var(--space-2); }
+.btn.xl:active, .btn.xl.is-pressed { background: var(--accent-fillPressed); transform: scale(.98); }
+.btn.xl[disabled] { transform: none; }
+.hint { display: flex; gap: var(--space-1_5); align-items: center; justify-content: center; margin-top: var(--space-2); color: var(--text-secondary); }
+.hint svg { width: 14px; height: 14px; }
+
+/* form */
+.a-field + .a-field { margin-top: var(--space-4); }
+.a-check { display: flex; gap: var(--space-3); align-items: flex-start; padding: var(--space-3); border-radius: var(--radius-lg); width: 100%; text-align: left;
+  border: var(--size-borderWidth) solid var(--border-default); margin-top: var(--space-4); }
+.a-check.on { border-color: var(--border-focus); background: var(--bg-accentSubtle); }
+.a-check .box { width: 24px; height: 24px; border-radius: var(--radius-sm); border: 2px solid var(--text-secondary); flex: none; display: grid; place-items: center; color: var(--text-onAccent); }
+.a-check.on .box { background: var(--accent-fill); border-color: var(--accent-fill); }
+.a-check .box svg { width: 16px; height: 16px; stroke-width: 3; }
+[data-theme="light"] .a-check.on .muted { color: var(--text-primary); }
+
+/* demo-only marker for the "pressed" state screenshot */
+.press-mark { outline: 2px dashed var(--status-warning); outline-offset: 3px; }
+
+@media (prefers-reduced-motion: reduce) { .press, .btn.xl { transition: none; } .press:active, .press.is-pressed, .btn.xl:active { transform: none; } }
+/* light: text.secondary on surfaceRaised is 4.39:1 → primary while pressed (tokens rule) */
+[data-theme="light"] .a-svc:active .muted, [data-theme="light"] .a-svc.is-pressed .muted { color: var(--text-primary); }
+
+/* FB-11: address under the master block and on the confirmation */
+.b11-addr { display: flex; gap: var(--space-2); align-items: flex-start; }
+.b11-addr > svg { width: var(--size-icon-md); height: var(--size-icon-md); color: var(--text-secondary); }
+.b11-addr p, .b11-text { overflow-wrap: anywhere; }
+.phone.w360 { width: 360px; } /* demo frame only */

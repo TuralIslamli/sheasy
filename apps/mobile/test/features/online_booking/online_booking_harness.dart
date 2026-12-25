@@ -83,12 +83,16 @@ FakeBackend bookingBackend({
         case '/v1/me/profile' when o.method == 'PATCH':
           return (200, meJson(afterPatch ?? meInitial));
         case '/v1/me/profile/slug-availability':
+          // As the server: without `slug` it is a 400.
+          if (!o.uri.queryParameters.containsKey('slug')) {
+            return (400, err('VALIDATION_ERROR'));
+          }
           return (200, slugAvail ?? availabilityResponse(true));
         case '/v1/me/profile/slug':
           if (slugPutStatus == 429) {
             return (429, err('SLUG_CHANGE_LIMIT'));
           }
-          return (slugPutStatus, {'slug': 'new-slug'});
+          return (slugPutStatus, meJson(meInitial));
         default:
           return (404, err('NOT_FOUND'));
       }

@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 /// Grab bar at the top of a bottom sheet.
@@ -47,7 +50,8 @@ class SheetHeader extends StatelessWidget {
         ),
         IconButton(
           tooltip: AppLocalizations.of(context).close,
-          onPressed: () => Navigator.of(context).pop(),
+          // Through the sheet's PopScope, like the barrier and Back.
+          onPressed: () => Navigator.of(context).maybePop(),
           icon: Icon(Icons.close, size: AppSize.iconMd, color: t.textSecondary),
         ),
       ]),
@@ -69,7 +73,7 @@ class SheetFooter extends StatelessWidget {
   final String label;
   final bool enabled;
   final bool busy;
-  final VoidCallback onTap;
+  final FutureOr<void> Function() onTap;
   final AppTokens t;
 
   @override
@@ -84,28 +88,8 @@ class SheetFooter extends StatelessWidget {
         color: t.bgSurface,
         border: Border(top: BorderSide(color: t.borderDefault)),
       ),
-      child: SizedBox(
-        width: double.infinity,
-        height: AppSize.buttonHeight,
-        child: FilledButton(
-          style: FilledButton.styleFrom(
-            backgroundColor: enabled ? t.accentFill : t.bgSurfaceRaised,
-            foregroundColor: enabled ? t.textOnAccent : t.textTertiary,
-            shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(AppRadius.lg)),
-          ),
-          onPressed: enabled && !busy ? onTap : null,
-          child: busy
-              ? SizedBox.square(
-                  dimension: 22,
-                  child: CircularProgressIndicator(
-                    strokeWidth: 2.5,
-                    color: t.textOnAccent,
-                  ),
-                )
-              : Text(label, style: AppTextStyles.buttonTitle()),
-        ),
-      ),
+      child: PrimaryButton(
+          label: label, busy: busy, onPressed: enabled ? onTap : null),
     );
   }
 }
@@ -178,6 +162,74 @@ class _TimeWheelPickerState extends State<TimeWheelPicker> {
             ),
           ),
         ]),
+      ),
+    );
+  }
+}
+
+/// Weekday chip (FB-04): pill, min 44 x 44; [error] = break does not fit.
+class DayChip extends StatelessWidget {
+  const DayChip({
+    super.key,
+    required this.label,
+    required this.semanticLabel,
+    required this.selected,
+    required this.onTap,
+    this.error = false,
+  });
+
+  final String label;
+  final String semanticLabel;
+  final bool selected;
+  final bool error;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final bg = error
+        ? t.statusErrorSubtle
+        : selected
+            ? t.accentFill
+            : t.bgSurfaceRaised;
+    final fg = error
+        ? t.statusError
+        : selected
+            ? t.textOnAccent
+            : t.textPrimary;
+    final border = error
+        ? t.statusError
+        : selected
+            ? t.accentFill
+            : t.borderStrong;
+    return Semantics(
+      button: true,
+      // Not `toggled`: that is a switch, and the state must be «selected».
+      enabled: onTap != null,
+      selected: selected,
+      label: error ? '$semanticLabel, ${AppLocalizations.of(context).wh_chip_not_fit}' : semanticLabel,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Material(
+        color: bg,
+        shape: StadiumBorder(side: BorderSide(color: border)),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+                minWidth: AppSize.touchTargetMin,
+                minHeight: AppSize.touchTargetMin),
+            child: Center(
+              widthFactor: 1,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpace.s3),
+                child: Text(label,
+                    style: AppTextStyles.labelLg().copyWith(color: fg)),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

@@ -184,12 +184,6 @@ class AppTextStyles {
         letterSpacing: -0.1504,
       );
 
-  static TextStyle smallButton() => GoogleFonts.inter(
-        fontSize: 12,
-        fontWeight: FontWeight.w600,
-        height: 18 / 12,
-      );
-
   static TextStyle tabLabel() => GoogleFonts.inter(
         fontSize: 12,
         fontWeight: FontWeight.w600,
@@ -259,6 +253,12 @@ class AppTextStyles {
         height: 16 / 12,
       );
 
+  static TextStyle caption() => GoogleFonts.inter(
+        fontSize: 12,
+        fontWeight: FontWeight.w400,
+        height: 16 / 12,
+      );
+
   static TextStyle labelSmStrong() => GoogleFonts.inter(
         fontSize: 12,
         fontWeight: FontWeight.w600,
@@ -266,3 +266,11 @@ class AppTextStyles {
         fontFeatures: const [FontFeature.tabularFigures()],
       );
 }
+
+/// Upper case for labels. Dart's toUpperCase is not locale-aware: in
+/// Azerbaijani the dotted «i» must become «İ», not «I».
+String upperFor(BuildContext context, String text) =>
+    (Localizations.localeOf(context).languageCode == 'az'
+            ? text.replaceAll('i', 'İ')
+            : text)
+        .toUpperCase();

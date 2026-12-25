@@ -9,20 +9,16 @@ class OnboardingRepository {
   final Dio _dio;
 
   Future<MeResponse> updateProfile(Map<String, Object> body) async {
-    try {
+    return apiCall(() async {
       final r = await _dio.patch<Map<String, dynamic>>('/v1/me/profile', data: body);
       return MeResponse.fromJson(r.data!);
-    } on DioException catch (e) {
-      throw ApiError.from(e);
-    }
+    });
   }
 
   /// [days]: `WorkingDay` objects; weekdays left out are non-working.
   Future<void> replaceWorkingHours(List<Map<String, Object>> days) async {
-    try {
+    return apiCall(() async {
       await _dio.put<Object>('/v1/me/working-hours', data: {'days': days});
-    } on DioException catch (e) {
-      throw ApiError.from(e);
-    }
+    });
   }
 }

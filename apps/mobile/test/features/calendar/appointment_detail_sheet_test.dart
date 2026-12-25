@@ -1,11 +1,15 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sheasy/core/widgets/confirm_dialog.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
 
 import 'appointments_harness.dart';
 
@@ -58,6 +62,13 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  Future<void> complete(WidgetTester tester) async {
+    await tester.tap(find.text('Tamamlandı'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tamamla · 30\u00a0₼'));
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('scheduled & started shows Tamamlandı + Gəlmədi + Ləğv et',
       (tester) async {
     final api = AppointmentsApi([
@@ -92,6 +103,25 @@ void main() {
     expect(find.text('Tamamlandı'), findsNothing);
     expect(find.text('Redaktə et'), findsOneWidget);
     expect(find.text('Ləğv et'), findsOneWidget);
+  });
+
+  testWidgets('M-1: the note row is «Şərh»',
+      (tester) async {
+    final api = AppointmentsApi([
+      {
+        ...appt(
+          id: 'a1',
+          startsAt: '2026-04-23T06:00:00Z',
+          endsAt: '2026-04-23T07:00:00Z',
+        ),
+        'notes': 'açıq çalarlar',
+      },
+    ]);
+    await pumpScreen(tester, api: api, home: host(range, 'a1'));
+    await open(tester);
+
+    expect(find.text('Şərh'), findsOneWidget);
+    expect(find.text('Qeyd'), findsNothing);
   });
 
   testWidgets('completed shows back-to-scheduled + no-show', (tester) async {
@@ -147,7 +177,8 @@ void main() {
     expect(find.text('Online adı: Leyla M.'), findsOneWidget);
   });
 
-  testWidgets('tapping Tamamlandı posts the status change', (tester) async {
+  testWidgets('Tamamlandı posts the status with the price on the button',
+      (tester) async {
     final api = AppointmentsApi([
       appt(
         id: 'a1',
@@ -158,15 +189,14 @@ void main() {
     await pumpScreen(tester, api: api, home: host(range, 'a1'));
     await open(tester);
 
-    await tester.tap(find.text('Tamamlandı'));
-    await tester.pumpAndSettle();
+    await complete(tester);
 
     expect(api.statusBodies(), [
-      {'status': 'completed'},
+      {'status': 'completed', 'priceAmount': '30.00'},
     ]);
   });
 
-  testWidgets('409 INVALID_STATUS_TRANSITION shows error_generic + reloads',
+  testWidgets('409 INVALID_STATUS_TRANSITION says the status changed + reloads',
       (tester) async {
     final api = AppointmentsApi(
       [
@@ -182,10 +212,9 @@ void main() {
     await open(tester);
 
     final listsBefore = api.getCount;
-    await tester.tap(find.text('Tamamlandı'));
-    await tester.pumpAndSettle();
+    await complete(tester);
 
-    expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsOneWidget);
+    expect(find.text('Qeydin statusu artıq dəyişib. Yeni statusa baxın'), findsOneWidget);
     // Reloaded the range after the conflict.
     expect(api.getCount, greaterThan(listsBefore));
   });
@@ -202,5 +231,259 @@ void main() {
     await tester.pump(const Duration(milliseconds: 500));
     expect(find.byType(AppointmentFormSheet), findsOneWidget);
     expect(find.text('Qeydi redaktə et'), findsOneWidget);
+  });
+
+  testWidgets('TECH-103 AC15: «Ləğv et» asks; «Geri» sends nothing',
+      (tester) async {
+    final api = AppointmentsApi([
+      appt(
+        id: 'a1',
+        startsAt: '2026-04-23T06:00:00Z',
+        endsAt: '2026-04-23T07:00:00Z',
+      ),
+    ]);
+    await pumpScreen(tester, api: api, home: host(range, 'a1'));
+    await open(tester);
+    int writes() => api.fake.requests.where((r) => r.method != 'GET').length;
+    await tester.tap(find.text('Ləğv et'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ConfirmDialog), findsOneWidget);
+    expect(writes(), 0);
+    await tester.tap(find.text('Geri'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ConfirmDialog), findsNothing);
+    expect(writes(), 0);
+  });
+
+  group('QA 22.12: a failed status change', () {
+    Future<AppointmentsApi> openFailing(WidgetTester tester) async {
+      final api = AppointmentsApi([
+        appt(
+          id: 'a1',
+          startsAt: '2026-04-23T06:00:00Z',
+          endsAt: '2026-04-23T07:00:00Z',
+          source: 'online',
+        ),
+      ], statusError: true);
+      await pumpScreen(tester, api: api, home: host(range, 'a1'));
+      await open(tester);
+      return api;
+    }
+
+    testWidgets('the error is visible, not under the sheet', (tester) async {
+      await openFailing(tester);
+      await complete(tester);
+      expect(find.text('Qeydin statusu artıq dəyişib. Yeni statusa baxın').hitTestable(),
+          findsOneWidget);
+    });
+
+    testWidgets('no network at all: the sheet stays open with the error',
+        (tester) async {
+      final api = await openFailing(tester);
+      api.offline = true; // the reload after the failure fails too
+      await complete(tester);
+      expect(find.text('Qeydin statusu artıq dəyişib. Yeni statusa baxın').hitTestable(),
+          findsOneWidget);
+    });
+
+    testWidgets('the appointment is gone after the reload: the sheet closes, '
+        'the page shows the error', (tester) async {
+      final api = await openFailing(tester);
+      api.items.clear();
+      await complete(tester);
+      expect(find.byType(AppointmentDetailSheet), findsNothing);
+      expect(find.text('Qeydin statusu artıq dəyişib. Yeni statusa baxın').hitTestable(),
+          findsOneWidget);
+    });
+
+    testWidgets('a failed cancel does not say «tell the client»',
+        (tester) async {
+      await openFailing(tester);
+      await tester.tap(find.text('Ləğv et'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Ləğv et').last); // the dialog button
+      await tester.pumpAndSettle();
+      expect(find.textContaining('Müştəriyə xəbər verin'), findsNothing);
+      expect(find.text('Qeydin statusu artıq dəyişib. Yeni statusa baxın').hitTestable(),
+          findsOneWidget);
+    });
+
+    testWidgets('a retry that succeeds clears the error and shows the hint',
+        (tester) async {
+      final api = await openFailing(tester);
+      Future<void> cancel() async {
+        await tester.tap(find.text('Ləğv et'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Ləğv et').last);
+        await tester.pumpAndSettle();
+      }
+
+      await cancel();
+      api.statusError = false;
+      await cancel();
+      expect(find.textContaining('Müştəriyə xəbər verin'), findsOneWidget);
+      expect(find.text('Qeydin statusu artıq dəyişib. Yeni statusa baxın'), findsNothing);
+    });
+  });
+
+  group('TECH-73 own texts', () {
+    const generic = 'Xəta baş verdi. Yenidən cəhd edin';
+    const changed = 'Qeydin statusu artıq dəyişib. Yeni statusa baxın';
+    const notEditable = 'Qeydin statusu dəyişib. Onu redaktə etmək olmaz';
+
+    (int, Object) refusal(int status, String code, [String? from]) => (
+          status,
+          {
+            'code': code,
+            'message': code,
+            'traceId': 't',
+            if (from != null) 'details': {'from': from, 'to': 'completed'},
+          }
+        );
+
+    Future<AppointmentsApi> openCard(WidgetTester tester,
+        {String startsAt = '2026-04-23T06:00:00Z',
+        String endsAt = '2026-04-23T07:00:00Z'}) async {
+      final api =
+          AppointmentsApi([appt(id: 'a1', startsAt: startsAt, endsAt: endsAt)]);
+      await pumpScreen(tester, api: api, home: host(range, 'a1'));
+      await open(tester);
+      return api;
+    }
+
+    void answer(AppointmentsApi api, (int, Object) reply) =>
+        api.fake.write = Completer()..complete(reply);
+
+    Future<void> noShow(WidgetTester tester) async {
+      await tester.tap(find.text('Gəlmədi'));
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('A-3: the reloaded status and its buttons', (tester) async {
+      final api = await openCard(tester);
+      // Rule A2: the other screens reload too, here another range.
+      final other = DateRange(DateTime(2026, 5, 1), DateTime(2026, 5, 7));
+      final sub = ProviderScope.containerOf(
+              tester.element(find.byType(AppointmentDetailSheet)))
+          .listen(appointmentsProvider(other), (_, __) {});
+      addTearDown(sub.close);
+      await tester.pumpAndSettle();
+      int loads() => api.fake.requests
+          .where((r) => '${r.uri.queryParameters['from']}'.startsWith('2026-05-01'))
+          .length;
+      final before = loads();
+      expect(before, greaterThan(0));
+      api.items.single['status'] = 'cancelled';
+      answer(api, refusal(409, 'INVALID_STATUS_TRANSITION', 'cancelled'));
+      await noShow(tester);
+      expect(loads(), greaterThan(before));
+      expect(find.text(changed), findsOneWidget);
+      expect(find.text(generic), findsNothing);
+      expect(find.text('Gəlmədi'), findsNothing);
+      expect(find.text('Ləğv et'), findsNothing);
+    });
+
+    testWidgets('A-4: from «scheduled» → not started yet', (tester) async {
+      final api = await openCard(tester);
+      answer(api, refusal(409, 'INVALID_STATUS_TRANSITION', 'scheduled'));
+      await noShow(tester);
+      expect(find.text('Qeydin vaxtı hələ çatmayıb'), findsOneWidget);
+    });
+
+    for (final (what, reply) in <(String, (int, Object))>[
+      ('500', refusal(500, 'INTERNAL')),
+      ('not an ApiError', (200, <String, Object>{})),
+    ]) {
+      testWidgets('A-8: $what → the common error, not locked', (tester) async {
+        final api = await openCard(tester);
+        answer(api, reply);
+        await noShow(tester);
+        expect(find.text(generic), findsOneWidget);
+        await noShow(tester);
+        expect(api.statusBodies(), hasLength(2));
+      });
+    }
+
+    testWidgets('A-15: no network → err_network, a second tap sends again',
+        (tester) async {
+      final api = await openCard(tester);
+      api
+        ..writeOffline = true
+        ..offline = true; // the reload after it fails too
+      await noShow(tester);
+      expect(find.text('İnternet bağlantısı yoxdur').hitTestable(),
+          findsOneWidget);
+      expect(find.text(generic), findsNothing);
+      expect(find.text('Gəlmədi'), findsOneWidget);
+      await noShow(tester);
+      expect(
+          api.fake.requests.where((r) => r.method == 'POST'), hasLength(2));
+    });
+
+    for (final lang in ['az', 'ru', 'en']) {
+      testWidgets('L-1: 320 pt, text ×2, $lang: the text fits in the card',
+          (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 2;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        final l = lookupAppLocalizations(Locale(lang));
+        final api = AppointmentsApi([
+          appt(
+              id: 'a1',
+              startsAt: '2026-04-23T06:00:00Z',
+              endsAt: '2026-04-23T07:00:00Z')
+        ]);
+        await pumpScreen(tester,
+            api: api,
+            home: host(range, 'a1'),
+            locale: Locale(lang),
+            size: const Size(320, 568));
+        await open(tester);
+        for (final (from, text) in [
+          ('scheduled', l.err_appt_not_started),
+          ('cancelled', l.err_appt_status_changed),
+        ]) {
+          answer(api, refusal(409, 'INVALID_STATUS_TRANSITION', from));
+          final button = find.text(l.appt_no_show);
+          await tester.ensureVisible(button);
+          await tester.tap(button);
+          await tester.pumpAndSettle();
+          expect(find.text(text).hitTestable(), findsOneWidget);
+          expect(tester.takeException(), isNull);
+        }
+      });
+    }
+
+    testWidgets('A-1, A-2: the edit form stays above the card that lost its '
+        'appointment; closing the form closes the card', (tester) async {
+      final api = await openCard(tester,
+          startsAt: '2026-04-23T19:00:00Z', endsAt: '2026-04-23T19:30:00Z');
+      await tester.tap(find.text('Redaktə et'));
+      await tester.pumpAndSettle();
+      final notes = find.byType(TextField).last;
+      await tester.ensureVisible(notes);
+      await tester.enterText(notes, 'allergiya');
+      await tester.pumpAndSettle();
+      answer(api, refusal(409, 'APPOINTMENT_NOT_EDITABLE'));
+      api.items.clear();
+      final lists = api.getCount;
+      await tester.tap(find.text('Saxla'));
+      await tester.pumpAndSettle();
+
+      expect(find.text(notEditable), findsOneWidget);
+      expect(find.text(generic), findsNothing);
+      expect(api.getCount, greaterThan(lists));
+      expect(find.byType(AppointmentFormSheet), findsOneWidget);
+      expect(find.text('allergiya'), findsOneWidget);
+      expect(find.text('Dəyişikliklər saxlanılmasın?'), findsNothing);
+
+      await tester.tap(find.descendant(
+          of: find.byType(AppointmentFormSheet),
+          matching: find.byType(IconButton).first));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Saxlama'));
+      await tester.pumpAndSettle();
+      expect(find.byType(AppointmentFormSheet), findsNothing);
+      expect(find.byType(AppointmentDetailSheet), findsNothing);
+    });
   });
 }

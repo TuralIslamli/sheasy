@@ -41,8 +41,8 @@ void main() {
     // Label only once: in the day header, never inside a week cell.
     expect(find.text('İstirahət'), findsOneWidget);
     expect(
-        find.text('İstirahət günü — online qeyd bağlıdır. Bu gün üçün 1 qeyd qalıb, '
-            'o ləğv edilməyib.'),
+        find.text('İstirahət günü — online qeyd bağlıdır. Bu tarixdə 1 qeyd qalıb, '
+            'ləğv edilməyib.'),
         findsOneWidget);
   });
 

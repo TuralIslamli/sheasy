@@ -1,34 +1,45 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
+import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
+import 'package:sheasy/core/widgets/sheet_constraints.dart';
+import 'package:sheasy/core/widgets/unsaved_dialog.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.dart';
 import 'package:sheasy/features/schedule/domain/days_off_models.dart';
 import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
+import 'package:sheasy/features/schedule/domain/special_days.dart';
 import 'package:sheasy/features/schedule/presentation/date_range_picker.dart';
 import 'package:sheasy/features/schedule/presentation/days_off_text.dart';
+import 'package:sheasy/features/schedule/presentation/special_day_editor.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
-/// Dates whose appointments may now fall outside the schedule: the sheet
-/// returns them after a create or a date change (UI-31 rule 4).
+/// Dates whose appointments may now fall outside the schedule, after a create
+/// or a date change (UI-31 rule 4).
 typedef DayOffConflictRange = ({DateTime from, DateTime to});
 
-/// Add ([existing] null) or edit a day off. Returns the range to check for
-/// conflicts, or null (dismissed, deleted, label-only change).
-Future<DayOffConflictRange?> showDayOffEditorSheet(
+/// First date of the saved day off, and the range to check for conflicts (null
+/// after a label-only change).
+typedef SavedDayOff = ({DateTime start, DayOffConflictRange? check});
+
+/// Add ([existing] null) or edit a day off. Null: dismissed or deleted.
+Future<SavedDayOff?> showDayOffEditorSheet(
   BuildContext context, {
   DayOff? existing,
 }) =>
-    showModalBottomSheet<DayOffConflictRange>(
+    showModalBottomSheet<SavedDayOff>(
       context: context,
+      barrierLabel: AppLocalizations.of(context).close,
       isScrollControlled: true,
       useSafeArea: true,
+      constraints: sheetConstraints(context),
       backgroundColor: context.tokens.bgSurface,
+      // A drag closes a sheet past PopScope; ✕, the barrier and Back ask first.
+      enableDrag: false,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (_) => DayOffEditorSheet(existing: existing),
@@ -70,6 +81,14 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
   DayOffError? get _localError =>
       validateDayOff(_today, _start, _end, startLocked: _startLocked);
 
+  /// Differs from what the sheet opened with (D-156).
+  bool get _dirty {
+    final old = widget.existing;
+    return daysBetween(old?.start ?? _today, _start) != 0 ||
+        daysBetween(old?.end ?? _today, _end) != 0 ||
+        (_labelValue ?? '') != (old?.label ?? '').trim();
+  }
+
   @override
   void dispose() {
     _label.dispose();
@@ -99,26 +118,20 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
         if (!range) _end = _start;
       });
 
-  void _snack(String text) => ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(text),
-          behavior: SnackBarBehavior.floating,
-          margin: const EdgeInsets.fromLTRB(AppSpace.s4, 0, AppSpace.s4, 112),
-        ),
-      );
+  void _snack(String text) => showMessage(ScaffoldMessenger.of(context), text);
 
   /// `404 NOT_FOUND`: the range is gone (ended or removed elsewhere), so the
   /// list is refreshed and the sheet closes (UI-31 rule 3).
   bool _handleGone(ApiError e) {
     if (e.code != 'NOT_FOUND') return false;
-    ref.invalidate(daysOffProvider);
+    reloadDateExceptions(ref);
     _snack(AppLocalizations.of(context).error_generic);
     Navigator.of(context).pop();
     return true;
   }
 
   Future<void> _save() async {
-    if (_localError != null) return;
+    if (_busy || _localError != null) return; // two taps in one frame
     final repo = ref.read(daysOffRepositoryProvider);
     final old = widget.existing;
     final changes = <String, Object?>{
@@ -141,48 +154,37 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
       } else {
         await repo.update(old.id, changes);
       }
-      ref.invalidate(daysOffProvider);
+      reloadDateExceptions(ref);
       if (!mounted) return;
       _snack(AppLocalizations.of(context).saved);
       final datesChanged = old == null ||
           changes.containsKey('startDate') ||
           changes.containsKey('endDate');
-      Navigator.of(context).pop(datesChanged
-          ? (from: _start.isBefore(_today) ? _today : _start, to: _end)
-          : null);
-    } on ApiError catch (e) {
-      if (!mounted || _handleGone(e)) return;
+      Navigator.of(context).pop((
+        start: _start,
+        check: datesChanged
+            ? (from: _start.isBefore(_today) ? _today : _start, to: _end)
+            : null,
+      ));
+    } catch (e) {
+      final error = e is ApiError ? e : const ApiError(ApiError.unknown);
+      if (!mounted || _handleGone(error)) return;
+      // It may be saved with an unreadable or lost answer: show it, so that
+      // the master does not add the same day again.
+      if (error.isUnreadable || error.isOffline) reloadDateExceptions(ref);
       setState(() {
         _busy = false;
-        _failure = e;
+        _failure = error;
       });
     }
   }
 
   Future<void> _delete() async {
-    final l = AppLocalizations.of(context);
-    final text = dayOffRangeText(
-        CalendarLabels(l), widget.existing!.start, widget.existing!.end);
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (_) => _DeleteDialog(dates: text),
-    );
-    if (ok != true || !mounted) return;
-    setState(() {
-      _busy = true;
-      _failure = null;
-    });
-    try {
-      await ref.read(daysOffRepositoryProvider).delete(widget.existing!.id);
-      ref.invalidate(daysOffProvider);
-      if (mounted) Navigator.of(context).pop();
-    } on ApiError catch (e) {
-      if (!mounted || _handleGone(e)) return;
-      setState(() {
-        _busy = false;
-        _failure = e;
-      });
-    }
+    if (_busy) return; // «Saxla» tapped in the same frame
+    final day = widget.existing!;
+    final done = await deleteDateException(context, ref, day.start, day);
+    if (!done || !mounted) return;
+    Navigator.of(context).pop();
   }
 
   String _dayOffErrorText(AppLocalizations l, DayOffError e) => switch (e) {
@@ -215,21 +217,31 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
     final days = daysBetween(_start, _end) + 1;
     final labels = CalendarLabels(l);
     final maxDate = addDays(_today, 365);
+    // FB-10 rule 33: the server deletes them with the save.
+    final special = [
+      for (final s in ref.watch(specialDaysProvider).valueOrNull ??
+          const <SpecialDay>[])
+        if (!s.date.isBefore(_start) && !s.date.isAfter(_end))
+          labels.dayMonth(s.date),
+    ];
 
-    return Padding(
+    return PopScope(
+      canPop: !_dirty && !_busy,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop || _busy) return;
+        if (await confirmUnsaved(context) && context.mounted) {
+          Navigator.of(context).pop();
+        }
+      },
+      child: Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: Column(mainAxisSize: MainAxisSize.min, children: [
-        Container(
-          width: 36,
-          height: 5,
-          margin: const EdgeInsets.only(top: AppSpace.s2),
-          decoration: BoxDecoration(
-              color: t.borderStrong, borderRadius: BorderRadius.circular(999)),
-        ),
+        const SizedBox(height: AppSpace.s2),
         Padding(
           padding: const EdgeInsets.only(left: AppSpace.s5, right: AppSpace.s3),
-          child: SizedBox(
-            height: 52,
+          child: ConstrainedBox(
+            // Grows with large text.
+            constraints: const BoxConstraints(minHeight: 52),
             child: Row(children: [
               Expanded(
                 child: Text(_editing ? l.edit : l.days_off_add,
@@ -238,7 +250,7 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
               IconButton(
                 tooltip: l.close,
                 icon: Icon(LucideIcons.x, color: t.textPrimary),
-                onPressed: _busy ? null : () => Navigator.of(context).pop(),
+                onPressed: _busy ? null : () => Navigator.of(context).maybePop(),
               ),
             ]),
           ),
@@ -251,7 +263,7 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
               if (!_editing) ...[
                 _Segmented(
                   rangeMode: _rangeMode,
-                  onChanged: _busy ? (_) {} : _setMode,
+                  onChanged: _busy ? null : _setMode,
                 ),
                 const SizedBox(height: AppSpace.s4),
               ],
@@ -270,15 +282,23 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
                 end: _end,
                 minDate: _today,
                 maxDate: maxDate,
-                onTap: _busy ? (_) {} : _onTap,
+                onTap: _busy ? null : _onTap,
               ),
-              if (_startLocked) ...[
+              for (final (icon, text) in [
+                if (_startLocked) (LucideIcons.lock, l.days_off_start_locked),
+                if (special.isNotEmpty)
+                  (
+                    LucideIcons.info,
+                    l.special_removed_by_day_off(
+                        unbrokenDates(special.join(', ')))
+                  ),
+              ]) ...[
                 const SizedBox(height: AppSpace.s2),
                 Row(children: [
-                  Icon(LucideIcons.lock, size: AppSize.iconSm, color: t.textSecondary),
+                  Icon(icon, size: AppSize.iconSm, color: t.textSecondary),
                   const SizedBox(width: AppSpace.s1_5),
                   Expanded(
-                    child: Text(l.days_off_start_locked,
+                    child: Text(text,
                         style: AppTextStyles.labelSm()
                             .copyWith(color: t.textSecondary)),
                   ),
@@ -291,8 +311,8 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
                 readOnly: _busy,
                 help: l.days_off_label_hint,
                 maxLength: 60,
+                maxLengthInCodePoints: true,
                 textCapitalization: TextCapitalization.sentences,
-                inputFormatters: [LengthLimitingTextInputFormatter(60)],
                 onChanged: (_) => setState(() => _failure = null),
               ),
               if (_editing) ...[
@@ -322,6 +342,7 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
           ),
         ),
       ]),
+      ),
     );
   }
 }
@@ -331,7 +352,7 @@ class _Segmented extends StatelessWidget {
   const _Segmented({required this.rangeMode, required this.onChanged});
 
   final bool rangeMode;
-  final ValueChanged<bool> onChanged;
+  final ValueChanged<bool>? onChanged;
 
   @override
   Widget build(BuildContext context) {
@@ -339,15 +360,19 @@ class _Segmented extends StatelessWidget {
     final t = context.tokens;
     Widget seg(String label, bool range) {
       final selected = rangeMode == range;
+      final change = onChanged;
+      final tap = change == null ? null : () => change(range);
       return Expanded(
         child: Semantics(
           button: true,
+          enabled: tap != null,
           selected: selected,
           excludeSemantics: true,
           label: label,
+          onTap: tap,
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: () => onChanged(range),
+            onTap: tap,
             child: Container(
               height: AppSize.touchTargetMin - 8,
               alignment: Alignment.center,
@@ -441,70 +466,6 @@ class _SummaryCard extends StatelessWidget {
           ),
         ],
       ]),
-    );
-  }
-}
-
-/// «İstirahət günü silinsin?» + what changes for the clients.
-class _DeleteDialog extends StatelessWidget {
-  const _DeleteDialog({required this.dates});
-
-  final String dates;
-
-  @override
-  Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
-    final t = context.tokens;
-    return Dialog(
-      backgroundColor: t.bgSurface,
-      insetPadding: const EdgeInsets.symmetric(horizontal: AppSpace.s6),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: t.borderDefault),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(
-            AppSpace.s5, AppSpace.s6, AppSpace.s5, AppSpace.s4),
-        child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text(l.days_off_delete_confirm,
-              textAlign: TextAlign.center,
-              style: AppTextStyles.titleSm().copyWith(color: t.textPrimary)),
-          const SizedBox(height: AppSpace.s2),
-          Text(l.days_off_delete_body(dates),
-              textAlign: TextAlign.center,
-              style: AppTextStyles.bodySm().copyWith(color: t.textSecondary)),
-          const SizedBox(height: AppSpace.s5),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(AppSize.buttonHeight),
-                backgroundColor: AppStatusFill.error,
-                foregroundColor: AppStatusFill.onFill,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppRadius.lg)),
-              ),
-              onPressed: () => Navigator.of(context).pop(true),
-              child: Text(l.days_off_delete, style: AppTextStyles.buttonTitle()),
-            ),
-          ),
-          const SizedBox(height: AppSpace.s2),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              style: FilledButton.styleFrom(
-                minimumSize: const Size.fromHeight(AppSize.buttonHeight),
-                backgroundColor: t.bgSurfaceRaised,
-                foregroundColor: t.textPrimary,
-                shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(AppRadius.lg)),
-              ),
-              onPressed: () => Navigator.of(context).pop(false),
-              child: Text(l.back, style: AppTextStyles.buttonTitle()),
-            ),
-          ),
-        ]),
-      ),
     );
   }
 }

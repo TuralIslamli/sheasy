@@ -10,18 +10,22 @@ import 'package:sheasy/l10n/app_localizations.dart';
 
 import '../../test_me.dart';
 
-/// Card golden — manual/online × 4 statuses, light + dark (UI-25 DoD).
+/// Card golden — manual/online × 4 statuses and one without a client
+/// (CLIENT-02), light + dark (UI-25 DoD).
 /// Skipped by default; run with --dart-define=RUN_GOLDEN_TESTS=true
 /// --update-goldens and inspect before checking in.
 void main() {
   setUpAll(initBakuTime);
 
-  Appointment make(AppointmentStatus status, AppointmentSource source) =>
+  Appointment make(AppointmentStatus status, AppointmentSource source,
+          {bool deleted = false}) =>
       Appointment(
         id: '${status.name}-${source.name}',
-        clientId: 'c',
-        clientName: 'Könül Rəhimova',
-        clientPhone: source == AppointmentSource.online ? null : '+994502221409',
+        clientId: deleted ? null : 'c',
+        clientName: deleted ? null : 'Könül Rəhimova',
+        clientPhone: deleted || source == AppointmentSource.online
+            ? null
+            : '+994502221409',
         serviceId: null,
         serviceName: 'Manikür + gel-lak',
         durationMinutes: 90,
@@ -36,7 +40,7 @@ void main() {
       );
 
   Future<void> pump(WidgetTester tester, ThemeMode mode) async {
-    await tester.binding.setSurfaceSize(const Size(390, 900));
+    await tester.binding.setSurfaceSize(const Size(390, 1200));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(ProviderScope(overrides: [meOverride], child: MaterialApp(
       debugShowCheckedModeBanner: false,
@@ -67,6 +71,11 @@ void main() {
                         onTap: () {},
                       ),
                     ),
+                AppointmentCard(
+                  appointment: make(AppointmentStatus.completed,
+                      AppointmentSource.manual, deleted: true),
+                  onTap: () {},
+                ),
               ],
             ),
           ),

@@ -11,16 +11,24 @@
     "choose_service": "Xidmət seçin",
     "choose_time": "Vaxt seçin",
     "step_details": "Məlumatlarınız",
-    "counter": "{step}/3",
-    "change": "Dəyiş"
+    "counter": "Addım {step} / 3",
+    "change": "Dəyiş",
+    "continue": "Davam et",
+    "hint_pick_time": "Yuxarıdan uyğun vaxtı seçin"
   },
   "time": {
     "today_short": "Bu gün",
-    "no_slots_day": "Bu gün üçün boş vaxt yoxdur",
+    "no_slots_day": "Bu tarix üçün boş vaxt yoxdur",
     "no_slots_horizon": "Yaxın 30 gündə boş vaxt yoxdur",
-    "next_free_day": "Növbəti boş gün: {date}",
+    "next_free_day": "Ən yaxın boş gün: <day>{date}</day>",
     "choose_other_service": "Başqa xidmət seçin",
-    "slot_taken": "Bu vaxt artıq tutulub. Başqa vaxt seçin"
+    "slot_taken": "Bu vaxt artıq tutulub. Başqa vaxt seçin",
+    "tomorrow": "Sabah",
+    "closed": "Bağlı",
+    "morning": "Səhər",
+    "afternoon": "Gündüz",
+    "evening": "Axşam",
+    "slots_count": "{count} vaxt"
   },
   "form": {
     "name": "Adınız",
@@ -31,23 +39,37 @@
     "cta": "Qeydiyyatı təsdiqlə",
     "retry": "Yenidən cəhd et",
     "err_name": "Adınızı düzgün daxil edin",
+    "err_name_required": "Adınızı yazın",
+    "err_name_format": "Adda link, @ işarəsi və ya telefon nömrəsi olmamalıdır",
     "err_phone": "Mobil nömrəni düzgün daxil edin",
-    "err_consent": "Davam etmək üçün razılığı təsdiqləyin"
+    "err_consent": "Davam etmək üçün razılığı təsdiqləyin",
+    "hint_phone_consent": "Telefon nömrəsini yazın və razılığı qeyd edin",
+    "hint_phone": "Telefon nömrəsini yazın",
+    "hint_consent": "Razılığı qeyd edin"
   },
   "errors": {
-    "limit_generic": "Qeyd limiti keçilib. Əlavə qeyd üçün ustaya zəng edin",
+    "limit_generic": "İndi online yazılmaq alınmadı. Ustaya özünüz bildiyiniz yolla yazın",
+    "maybe_booked": "Bu vaxt artıq tutulub. Ola bilsin, qeydiniz artıq alınıb — dəqiqləşdirmək üçün ustaya özünüz bildiyiniz yolla yazın",
     "captcha_failed": "Yoxlama alınmadı. Yenidən cəhd edin",
     "error_generic": "Xəta baş verdi. Yenidən cəhd edin",
-    "unavailable": "Usta hazırda online qeyd qəbul etmir"
+    "temporary": "Səhifəni açmaq alınmadı. Bir az sonra yenidən cəhd edin",
+    "offline": "İnternet bağlantısı yoxdur. Yenidən cəhd edin",
+    "unavailable": "Usta hazırda online qeyd qəbul etmir",
+    "service_unavailable": "Bu xidmət artıq mövcud deyil. Başqa xidmət seçin",
+    "rejected": "Qeyd alınmadı. Səhifəni yeniləyin və yenidən cəhd edin",
+    "check_fields": "Məlumatları yoxlayın və yenidən göndərin"
   },
   "confirmation": {
     "confirmed": "Qeydiyyatınız təsdiqləndi",
-    "confirmed_sub": "Sizi gözləyirik, {name}!",
+    "confirmed_sub": "Sizi gözləyirik, <bdi>{name}</bdi>!",
     "conf_master": "Usta",
     "conf_service": "Xidmət",
     "conf_date": "Tarix",
     "conf_time": "Vaxt",
     "conf_price": "Qiymət",
+    "conf_phone": "Nömrəniz",
+    "booking_address": "Ünvan",
+    "booking_map": "Xəritədə aç",
     "master_phone": "Ustanın nömrəsi",
     "call": "Zəng et",
     "call_to_change": "Ləğv etmək və ya vaxtı dəyişmək üçün ustaya zəng edin"
@@ -66,6 +88,15 @@
     "makeup": "Makiyaj",
     "barber": "Barber",
     "tattoo": "Tatu",
+    "fitness": "Fitnes",
+    "yoga": "Yoqa",
+    "pilates": "Pilates",
     "other": "Digər"
+  },
+  "legal": {
+    "terms": "İstifadə şərtləri",
+    "privacy": "Məxfilik siyasəti",
+    "draft": "Layihə",
+    "version": "Versiya: {date}"
   }
 }

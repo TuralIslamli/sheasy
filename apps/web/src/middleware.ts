@@ -71,17 +71,45 @@ export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
   const nonce = crypto.randomUUID();
 
-  const segments = pathname.split('/').filter(Boolean);
+  // Slugs and routes are lower-case only; a printed link may not be (TECH-136).
+  // A path with `%` is never a slug: left as it is.
+  const path = pathname.includes('%') ? pathname : pathname.toLowerCase();
+  const segments = path.split('/').filter(Boolean);
   const first = segments[0];
 
+  // TECH-45: a path Next cannot decode (raw `%`) gets its bare 400 page.
+  // Serve it as `/<locale>/_` instead: `_` is never a valid slug, so the
+  // page answers with the normal 404 "not found" without calling the API.
+  let undecodable = false;
+  try {
+    decodeURIComponent(pathname);
+  } catch {
+    undecodable = true;
+  }
+
+  if (path !== pathname && isReserved(first)) {
+    const url = req.nextUrl.clone();
+    url.pathname = path;
+    return withSecurityHeaders(NextResponse.redirect(url, 307), nonce);
+  }
+
   // Already locale-prefixed: just add headers (and nonce for the request).
-  if (first && isLocale(first)) {
+  if ((first && isLocale(first)) || undecodable) {
     const csp = buildCsp(nonce);
     const requestHeaders = new Headers(req.headers);
     requestHeaders.set('x-nonce', nonce);
     // Next.js reads the nonce from the request CSP header and applies it to its
     // own <script> tags.
     requestHeaders.set('Content-Security-Policy', csp);
+    // next-intl reads it where no locale param is passed (metadata of the 404 page).
+    const locale = first && isLocale(first) ? first : pickLocale(req);
+    requestHeaders.set('X-NEXT-INTL-LOCALE', locale);
+    if (undecodable) {
+      const url = req.nextUrl.clone();
+      url.pathname = `/${locale}/_`;
+      const res = NextResponse.rewrite(url, { request: { headers: requestHeaders } });
+      return withSecurityHeaders(res, nonce);
+    }
     const res = NextResponse.next({ request: { headers: requestHeaders } });
     return withSecurityHeaders(res, nonce);
   }
@@ -95,7 +123,7 @@ export function middleware(req: NextRequest) {
   // Bare slug (or root): redirect to the locale-prefixed URL.
   const locale = pickLocale(req);
   const url = req.nextUrl.clone();
-  url.pathname = `/${locale}${pathname === '/' ? '' : pathname}`;
+  url.pathname = `/${locale}${path === '/' ? '' : path}`;
   const res = NextResponse.redirect(url, 307);
   return withSecurityHeaders(res, nonce);
 }

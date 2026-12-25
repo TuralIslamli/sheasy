@@ -13,6 +13,12 @@ class MonthGrid extends StatelessWidget {
   /// Dates inside a day off (UI-31); null = none.
   final bool Function(DateTime day)? isDayOff;
 
+  /// Dates with special hours (FB-10); null = none.
+  final bool Function(DateTime day)? isSpecial;
+
+  /// Dates that could not be loaded; null = none.
+  final bool Function(DateTime day)? isFailed;
+
   const MonthGrid({
     super.key,
     required this.visibleMonth,
@@ -21,6 +27,8 @@ class MonthGrid extends StatelessWidget {
     required this.dotCounts,
     required this.onSelect,
     this.isDayOff,
+    this.isSpecial,
+    this.isFailed,
   });
 
   @override
@@ -51,13 +59,15 @@ class MonthGrid extends StatelessWidget {
               final weekday = col + 1;
               return Expanded(
                 child: DayCell(
-                  dayNumber: dayNumber,
+                  day: day,
                   isSelected: day == selectedDay,
                   isToday: day == today,
                   isWeekend: weekday >= 6,
                   dotCount: dotCounts[day] ?? 0,
                   onTap: () => onSelect(day),
                   isDayOff: isDayOff?.call(day) ?? false,
+                  isSpecial: isSpecial?.call(day) ?? false,
+                  isFailed: isFailed?.call(day) ?? false,
                 ),
               );
             }),

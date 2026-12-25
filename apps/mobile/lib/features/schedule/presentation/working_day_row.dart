@@ -52,8 +52,10 @@ class WorkingDayRow extends StatelessWidget {
 
     return Semantics(
       button: true,
+      enabled: true,
       label: semanticLabel,
       excludeSemantics: true,
+      onTap: onTap,
       child: InkWell(
         onTap: onTap,
         child: Container(

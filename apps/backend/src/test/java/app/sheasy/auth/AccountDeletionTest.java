@@ -4,14 +4,22 @@ import static app.sheasy.auth.EmailCodeLimitsTest.assertError;
 import static app.sheasy.auth.EmailCodeLimitsTest.assertRateLimited;
 import static app.sheasy.auth.EmailCodeLimitsTest.retryAfter;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 import app.sheasy.auth.email.EmailMessage;
+import app.sheasy.common.error.ApiException;
+import app.sheasy.common.error.ErrorCode;
 import app.sheasy.support.SpecSchemaContract;
 import com.fasterxml.jackson.databind.JsonNode;
+import java.sql.Timestamp;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -41,10 +49,13 @@ class AccountDeletionTest extends AuthIntegrationTest {
 
     /** Every table that holds data of the user or the business (data-models §16, minus business_slugs). */
     static final List<String> BUSINESS_TABLES = List.of("businesses", "business_members", "working_days", "working_breaks",
-            "days_off", "services", "clients", "appointments", "online_bookings", "business_entitlements", "domain_events");
+            "days_off", "special_days", "special_day_breaks", "services", "clients", "appointments", "online_bookings", "business_entitlements", "domain_events");
 
     @Autowired
     SessionService sessions;
+
+    @Autowired
+    AccountDeletionService deletions;
 
     @AfterEach
     void restoreRedis() {
@@ -182,6 +193,55 @@ class AccountDeletionTest extends AuthIntegrationTest {
 
     // ── error handling ──
 
+    /** SUP-T8 (release-1 §6.15 rule 1b): 7 days after a change of email neither a code is sent nor anything deleted. */
+    @Test
+    void recentEmailChangeLocksBothEndpointsAndBothVariantsAndKeepsTheChallenge() throws Exception {
+        Account a = account();
+        String challengeId = requestCodeOk(a.token());
+        String code = lastCode(a.email());
+        int sent = stub().messages().size();
+        Instant changedAt = clock.instant().minus(Duration.ofDays(6)).truncatedTo(ChronoUnit.MICROS); // Postgres rounds nanos
+        logEmailChange(a.id(), changedAt.minus(Duration.ofDays(30))); // an older change does not move the date
+        logEmailChange(a.id(), changedAt);
+        String until = changedAt.plus(Duration.ofDays(7)).toString();
+
+        JsonNode byCode = assertError(delete(a.token(), codeBody(challengeId, code)), 409, "DELETE_LOCKED_RECENT_EMAIL_CHANGE");
+        JsonNode newCode = assertError(post("/v1/me/deletion-code", a.token(), "{\"locale\":\"az\"}"), 409,
+                "DELETE_LOCKED_RECENT_EMAIL_CHANGE");
+        JsonNode byApple = assertError(delete(a.token(), appleBody()), 409, "DELETE_LOCKED_RECENT_EMAIL_CHANGE");
+
+        for (JsonNode error : List.of(byCode, newCode, byApple)) {
+            assertThat(Instant.parse(error.path("details").path("lockedUntil").asText())).isEqualTo(Instant.parse(until));
+        }
+        assertThat(stub().messages()).hasSize(sent);
+        assertThat(userExists(a.id())).isTrue();
+
+        // The challenge was not consumed: once the lock is gone the same code deletes the account.
+        jdbc.update("DELETE FROM email_change_log WHERE user_id = ?", a.id());
+        assertThat(delete(a.token(), codeBody(challengeId, code)).getResponse().getStatus()).isEqualTo(204);
+    }
+
+    @Test
+    void emailChangeOlderThanSevenDaysDoesNotLock() throws Exception {
+        Account a = account();
+        logEmailChange(a.id(), clock.instant().minus(Duration.ofDays(7)).minusSeconds(60));
+
+        deleteOk(a);
+
+        assertThat(userExists(a.id())).isFalse();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM email_change_log WHERE user_id = ?", Integer.class, a.id()))
+                .as("rows go with the account").isZero();
+    }
+
+    @Test
+    void emailChangeOfAnotherUserDoesNotLock() throws Exception {
+        Account a = account();
+        Account other = account();
+        logEmailChange(other.id(), clock.instant());
+
+        deleteOk(a);
+    }
+
     @Test
     void wrongCodeIsInvalidThenLockedAndNothingIsDeleted() throws Exception {
         Account a = account();
@@ -297,6 +357,50 @@ class AccountDeletionTest extends AuthIntegrationTest {
         assertThat(userExists(a.id())).isFalse();
     }
 
+    /** Leyla L-2: an email change committed while the in-app deletion waits for the user row locks the deletion. */
+    @Test
+    void emailChangeCommittedWhileInAppDeletionWaitsForTheRowLocksIt() throws Exception {
+        Account a = account();
+        String body = codeBody(requestCodeOk(a.token()), lastCode(a.email()));
+        CompletableFuture<MvcResult> deletion = new CompletableFuture<>();
+
+        holdingUserRow(a.id(), () -> logEmailChange(a.id(), clock.instant()), () -> {
+            CompletableFuture.runAsync(() -> {
+                try {
+                    deletion.complete(delete(a.token(), body));
+                } catch (Throwable e) {
+                    deletion.completeExceptionally(e);
+                }
+            });
+            awaitLockWaiter(jdbc);
+        });
+
+        assertError(deletion.get(10, TimeUnit.SECONDS), 409, "DELETE_LOCKED_RECENT_EMAIL_CHANGE");
+        assertThat(userExists(a.id())).isTrue();
+    }
+
+    /** Leyla L-2, support variant (SUP-T4 uses the same delete transaction). */
+    @Test
+    void emailChangeCommittedWhileSupportDeletionWaitsForTheRowLocksIt() throws Exception {
+        Account a = account();
+        CompletableFuture<AccountDeletionService.Deletion> deletion = new CompletableFuture<>();
+
+        holdingUserRow(a.id(), () -> logEmailChange(a.id(), clock.instant()), () -> {
+            CompletableFuture.runAsync(() -> {
+                try {
+                    deletion.complete(deletions.deleteBySupport(a.id(), () -> { }));
+                } catch (Throwable e) {
+                    deletion.completeExceptionally(e);
+                }
+            });
+            awaitLockWaiter(jdbc);
+        });
+
+        assertThatThrownBy(() -> deletion.get(10, TimeUnit.SECONDS)).cause().isInstanceOfSatisfying(ApiException.class,
+                e -> assertThat(e.code()).isEqualTo(ErrorCode.DELETE_LOCKED_RECENT_EMAIL_CHANGE));
+        assertThat(userExists(a.id())).isTrue();
+    }
+
     @Test
     void withoutBearerBothEndpointsAreUnauthorized() throws Exception {
         assertError(post("/v1/me/deletion-code", null, "{\"locale\":\"az\"}"), 401, "UNAUTHORIZED");
@@ -386,10 +490,15 @@ class AccountDeletionTest extends AuthIntegrationTest {
         UUID client = UUID.randomUUID();
         UUID service = UUID.randomUUID();
         UUID appointment = UUID.randomUUID();
+        // FB-11: the address goes with the account (the businesses row is deleted).
+        jdbc.update("UPDATE businesses SET address = 'Nizami küç. 5' WHERE id = ?", business);
         jdbc.update("INSERT INTO working_days (business_id, weekday, start_time, end_time) VALUES (?, 1, '09:00', '18:00')", business);
         jdbc.update("INSERT INTO working_breaks (id, business_id, weekday, start_time, end_time) VALUES (?, ?, 1, '13:00', '14:00')",
                 UUID.randomUUID(), business);
         jdbc.update("INSERT INTO days_off (id, business_id, start_date, end_date) VALUES (?, ?, '2027-01-01', '2027-01-05')",
+                UUID.randomUUID(), business);
+        jdbc.update("INSERT INTO special_days (business_id, local_date, start_time, end_time) VALUES (?, '2027-01-06', '09:00', '18:00')", business);
+        jdbc.update("INSERT INTO special_day_breaks (id, business_id, local_date, start_time, end_time) VALUES (?, ?, '2027-01-06', '13:00', '14:00')",
                 UUID.randomUUID(), business);
         jdbc.update("INSERT INTO services (id, business_id, name, duration_minutes, price_amount) VALUES (?, ?, 'Manicure', 30, 20)",
                 service, business);
@@ -399,6 +508,12 @@ class AccountDeletionTest extends AuthIntegrationTest {
                 appointment, business, client, service);
         jdbc.update("INSERT INTO online_bookings (appointment_id, business_id, client_phone_hash, locale, consent_accepted_at, "
                 + "privacy_policy_version) VALUES (?, ?, repeat('a', 64), 'az', now(), '2026-12-01')", appointment, business);
+        // CLIENT-02 S21: an online appointment whose client was deleted.
+        UUID withoutClient = UUID.randomUUID();
+        jdbc.update("INSERT INTO appointments (id, business_id, service_name, duration_minutes, starts_at, ends_at, source) "
+                + "VALUES (?, ?, 'Manicure', 30, '2026-11-01T10:00:00Z', '2026-11-01T10:30:00Z', 'online')", withoutClient, business);
+        jdbc.update("INSERT INTO online_bookings (appointment_id, business_id, locale, consent_accepted_at, privacy_policy_version) "
+                + "VALUES (?, ?, 'az', now(), '2026-12-01')", withoutClient, business);
         jdbc.update("INSERT INTO business_entitlements (business_id, feature_key, source) VALUES (?, 'seats', 'grant')", business);
         jdbc.update("INSERT INTO domain_events (id, business_id, actor_user_id, event_type) VALUES (?, ?, ?, 'onboarding.completed')",
                 UUID.randomUUID(), business, a.id());
@@ -411,6 +526,11 @@ class AccountDeletionTest extends AuthIntegrationTest {
             assertThat(jdbc.queryForObject("SELECT count(*) FROM " + table + " WHERE " + column + " = ?", Integer.class, business))
                     .as(table).isPositive();
         }
+    }
+
+    void logEmailChange(UUID user, Instant at) {
+        jdbc.update("INSERT INTO email_change_log (id, user_id, changed_at, old_email_hash, new_email_hash) "
+                + "VALUES (?, ?, ?, repeat('a', 64), repeat('b', 64))", UUID.randomUUID(), user, Timestamp.from(at));
     }
 
     UUID businessOf(UUID user) {
