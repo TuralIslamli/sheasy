@@ -51,7 +51,7 @@ void main() {
   // Thursday 23 Apr 2026, 13:00 Baku.
   final clock = DateTime.utc(2026, 4, 23, 9);
   const stale = 'Məlumatlar köhnə ola bilər';
-  const failed = 'Yüklənmədi';
+  const failed = 'İnternet bağlantısı yoxdur';
   const retry = 'Yenidən cəhd et';
 
   Map<String, Object?> aysel() => appt(
@@ -201,7 +201,8 @@ void main() {
     expect(number('28'), const Color(0xFF99A1AF));
     expect(number('18'), const Color(0xFFFF6467).withValues(alpha: 0.85));
     expect(tester.widget<DayCell>(cell('22')).isFailed, isFalse);
-    expect(find.bySemanticsLabel(RegExp('^28 aprel, .*$failed')), findsOneWidget);
+    // The day of the grid keeps its own words (TECH-135 item 12).
+    expect(find.bySemanticsLabel(RegExp('^28 aprel, .*Yüklənmədi')), findsOneWidget);
     await tester.tap(cell('28'));
     await tester.pumpAndSettle();
     expect(find.text(failed), findsOneWidget);

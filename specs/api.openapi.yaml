@@ -37,7 +37,7 @@ info:
     - Auth (D-48): `OtpVerificationResponse.legal`; `RegisterRequest.acceptedTermsVersion` + `acceptedPrivacyPolicyVersion`; `LEGAL_VERSION_MISMATCH`;
       `PASSWORD_POLICY_VIOLATION.details.reason`; global daily SMS cap (`RATE_LIMITED`).
     - Public booking (D-48): unified `429 BOOKING_LIMIT_REACHED` without `details` and with `Retry-After: 3600` for every booking limit (L1–L5, L7);
-      new limit L7 (3 per IP per master per 24 h); L5 = 20; `PublicMaster.captchaRequired`; `CreatePublicBookingRequest.captchaToken`; `CAPTCHA_INVALID`;
+      new limit L7 (per IP per master per 24 h; 8 since TECH-137, was 3); L5 = 20; `PublicMaster.captchaRequired`; `CreatePublicBookingRequest.captchaToken`; `CAPTCHA_INVALID`;
       optional `X-Internal-Key` on `GET /v1/public/masters/{slug}` (server-side web requests).
     - Domains fixed (D-47).
 
@@ -1721,7 +1721,7 @@ paths:
       description: |
         Creates appointment (status scheduled, source online), finds or creates the client by phone, then (after commit) sends push to the master.
         Limits (D-48): L1 2 active future online bookings per phone per master; L2 5 per phone / 24 h; L3 5 per X-Device-Id / 24 h;
-        L4 10 POSTs per IP / 60 min and 30 / 24 h; L5 20 per master / 24 h; L7 3 per (IP, master) / 24 h;
+        L4 30 POSTs per IP / 60 min and 100 / 24 h; L5 20 per master / 24 h; L7 8 per (IP, master) / 24 h (defaults, server settings: TECH-137);
         the master already has 2000 scheduled future appointments (TECH-44, limit `future`).
         Every limit returns the same `429 BOOKING_LIMIT_REACHED` without `details` and with `Retry-After: 3600`; the limit type is only logged.
         When backend flag `BOOKING_CAPTCHA_ENABLED=true` (`PublicMaster.captchaRequired`), `captchaToken` (Cloudflare Turnstile) is required.

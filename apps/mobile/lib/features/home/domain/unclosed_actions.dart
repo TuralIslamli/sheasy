@@ -53,6 +53,9 @@ class UnclosedActions extends AutoDisposeNotifier<UnclosedState> {
       _live = false;
       _unlock?.cancel();
     });
+    // Another action sent for the row: «Təkrar» would repeat the older one.
+    ref.listen(statusSentProvider,
+        (_, sent) => _dropFailures((id) => sent.contains(id)));
     return const UnclosedState();
   }
 
@@ -77,17 +80,29 @@ class UnclosedActions extends AutoDisposeNotifier<UnclosedState> {
         outcome: UnclosedOutcome(a, error: e));
   }
 
-  void clearFailures() {
-    if (state.failed.isEmpty) return;
+  void clearFailures() => _dropFailures((_) => true);
+
+  /// The block was read again and has only [ids]: the errors of the rows that
+  /// left go with them. True if there were any.
+  bool keepFailures(Set<String> ids) =>
+      _dropFailures((id) => !ids.contains(id));
+
+  bool _dropFailures(bool Function(String id) drop) {
+    if (!state.failed.keys.any(drop)) return false;
     state = UnclosedState(
-        busyId: state.busyId, locked: state.locked, outcome: state.outcome);
+        busyId: state.busyId,
+        locked: state.locked,
+        failed: {...state.failed}..removeWhere((id, _) => drop(id)),
+        outcome: state.outcome);
+    return true;
   }
 
   Future<void> _close(DateRange range, Appointment a, CloseRequest r) async {
-    final failed = {...state.failed}..remove(a.id);
-    _lock(failed, busyId: a.id);
+    _lock({...state.failed}..remove(a.id), busyId: a.id);
     final e = await _send(range, a.id, r);
     if (!_live) return;
+    // Taken after the wait: a reload may have dropped errors meanwhile.
+    final failed = {...state.failed};
     if (e == null) {
       return _settle(failed: failed, outcome: UnclosedOutcome(a, closed: r));
     }
@@ -95,9 +110,7 @@ class UnclosedActions extends AutoDisposeNotifier<UnclosedState> {
       return _settle(failed: failed, outcome: UnclosedOutcome(a, error: e));
     }
     // The list was read again: without the row, the server did save it.
-    final list = ref.read(appointmentsProvider(range)).valueOrNull ?? const [];
-    if (list.any((x) =>
-        x.id == a.id && x.status == AppointmentStatus.scheduled)) {
+    if (_unclosed(range, a.id)) {
       failed[a.id] = (request: r, error: e);
     } else {
       invalidateAppointmentData(ref.invalidate);
@@ -114,11 +127,18 @@ class UnclosedActions extends AutoDisposeNotifier<UnclosedState> {
       price: o.closed!.price == null ? null : a.priceAmount,
     ));
     if (!_live) return;
+    // The row is back after the reload: the server did save the undo.
+    final saved = e == null ||
+        e.code != 'INVALID_STATUS_TRANSITION' && _unclosed(range, a.id);
     if (e != null) invalidateAppointmentData(ref.invalidate);
     _settle(
         failed: state.failed,
-        outcome: e == null ? state.outcome : UnclosedOutcome(a, error: e));
+        outcome: saved ? state.outcome : UnclosedOutcome(a, error: e));
   }
+
+  bool _unclosed(DateRange range, String id) =>
+      (ref.read(appointmentsProvider(range)).valueOrNull ?? const []).any(
+          (x) => x.id == id && x.status == AppointmentStatus.scheduled);
 
   Future<ApiError?> _send(DateRange range, String id, CloseRequest r) async {
     // Home may move to the range of the next day meanwhile.

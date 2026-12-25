@@ -9,7 +9,9 @@ final daysOffRepositoryProvider = Provider<DaysOffRepository>(
     (ref) => DaysOffRepository(ref.watch(apiClientProvider)));
 
 /// Today in Asia/Baku; tests override it with a fixed date.
-final bakuTodayProvider = Provider<DateTime>((ref) => bakuDateNow());
+/// autoDispose: a screen opened again gets the current date (TECH-135 item 8).
+final bakuTodayProvider =
+    Provider.autoDispose<DateTime>((ref) => bakuDateNow());
 
 /// Current and future days off, sorted by start (server order). The Calendar
 /// marks them (UI-31 rule 7, D-98); every write invalidates it. autoDispose:
@@ -41,14 +43,13 @@ void reloadDateExceptions(WidgetRef ref) => ref
 /// days are not loaded.
 final dateScheduleProvider =
     Provider.autoDispose.family<DateSchedule?, DateTime>((ref, date) {
-  final week = ref.watch(workingHoursProvider);
+  ref.watch(workingHoursProvider);
+  // Never the previous account's: the week outlives a sign-out.
+  final week = ref.read(workingHoursProvider.notifier).known;
   final daysOff = ref.watch(daysOffProvider).valueOrNull;
   final special = ref.watch(specialDaysProvider).valueOrNull;
-  // The week outlives a sign-out: until it loads again it may be the previous
-  // account's.
-  if (!week.hasValue || week.hasError || week.isReloading) return null;
-  if (daysOff == null || special == null) return null;
-  return DateSchedule(date, week.requireValue, daysOff, special);
+  if (week == null || daysOff == null || special == null) return null;
+  return DateSchedule(date, week, daysOff, special);
 });
 
 /// Conflicts in the default range, for the banner on «İş qrafiki».

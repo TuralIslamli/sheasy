@@ -23,13 +23,13 @@ A client books a free slot with name + phone, without OTP (D-33); the booking is
 7. Turnstile (D-48): if `BOOKING_CAPTCHA_ENABLED=false` (default) → `captchaToken` ignored. If `true` → `captchaToken` required; server POSTs to `https://challenges.cloudflare.com/turnstile/v0/siteverify` with `secret = TURNSTILE_SECRET_KEY` and `response = captchaToken` (no IP sent), timeout 3 s. Missing token, `success=false`, timeout or any error → `400 CAPTCHA_INVALID` (fail closed, ⚠️ Assumption Q-60 b); log event `captcha_verify_error` for timeout/error (no token in log).
 8. Readiness false → `409 BOOKING_UNAVAILABLE`. Unknown slug → `404 MASTER_NOT_FOUND`. Service not active/deleted/foreign → `404 SERVICE_NOT_FOUND`.
 9. `startsAt` must be one of `SlotEngine.freeSlots(master, service, localDate(startsAt), now)` computed under the lock (includes breaks and days off, BOOKING-01) → else `409 SLOT_UNAVAILABLE`.
-10. Limits (release-1 §6.13), `phoneHash = HMAC-SHA256(HMAC_SECRET, clientPhone)`, `ipHash`, `deviceHash` likewise:
+10. Limits (release-1 §6.13; the numbers are defaults of server settings, L4 and L7 updated 23.12.2026, TECH-137), `phoneHash = HMAC-SHA256(HMAC_SECRET, clientPhone)`, `ipHash`, `deviceHash` likewise:
     - L1: `online_bookings` with this `business_id` and `client_phone_hash = phoneHash` whose appointment has `status = scheduled` and `starts_at > now` ≥ 2.
     - L2: `online_bookings` with `client_phone_hash = phoneHash`, `created_at > now − 24 h` (all masters) ≥ 5.
     - L3: `online_bookings` with `device_hash = deviceHash`, last 24 h ≥ 5.
-    - L4: booking POSTs per IP: 10 / 60 min and 30 / 24 h, counted for all attempts before the transaction (Redis).
+    - L4: booking POSTs per IP: 30 / 60 min and 100 / 24 h, counted for all attempts before the transaction (Redis). An attempt refused by the hourly limit does not spend the daily one.
     - L5: `online_bookings` of this master, last 24 h ≥ **20**; on reaching it log `WARN booking_master_daily_limit {masterId}` (once per master per 24 h) for the team alert.
-    - L7: `online_bookings` of this master with `ip_hash = ipHash`, last 24 h ≥ **3**.
+    - L7: `online_bookings` of this master with `ip_hash = ipHash`, last 24 h ≥ **8**.
 11. **Unified answer** for L1, L2, L3, L4, L5, L7: `429 BOOKING_LIMIT_REACHED`, body `{code, message: "Booking limit reached", traceId}` — **no `details`** — and `Retry-After: 3600`. The limit id goes only to the log (`limit=L1…L7`, no phone) and metric `booking_limit_total{limit}`.
 12. Client: find-or-create by phone (CLIENT-01). If client exists and its name ≠ `clientName` (case-insensitive, trimmed) → `appointments.booked_name = clientName`.
 13. Appointment snapshot from service: `service_name`, `duration_minutes`, `price_amount`; `ends_at = starts_at + duration`.
@@ -65,9 +65,9 @@ A client books a free slot with name + phone, without OTP (D-33); the booking is
 - [ ] When `website = "x"`, then `422 BOOKING_REJECTED` and no rows are created.
 - [ ] When a phone has 2 future online bookings with the master, then the 3rd → `429 BOOKING_LIMIT_REACHED`.
 - [ ] When the 6th booking in 24 h comes from one phone (different masters), then `429 BOOKING_LIMIT_REACHED`; same for one `X-Device-Id`.
-- [ ] When the 11th POST in 60 min comes from one IP, then `429 BOOKING_LIMIT_REACHED`.
+- [ ] When the 31st POST in 60 min comes from one IP, then `429 BOOKING_LIMIT_REACHED`.
 - [ ] When a master has 20 online bookings in 24 h, then the 21st → `429 BOOKING_LIMIT_REACHED` and one `booking_master_daily_limit` WARN is logged.
-- [ ] When one IP (different phones and device ids) made 3 bookings with one master in 24 h, then the 4th with that master → `429 BOOKING_LIMIT_REACHED`, and a booking from the same IP with another master → `201`.
+- [ ] When one IP (different phones and device ids) made 8 bookings with one master in 24 h, then the 9th with that master → `429 BOOKING_LIMIT_REACHED`, and a booking from the same IP with another master → `201`.
 - [ ] For each of L1, L2, L3, L4, L5, L7 the response body has no `details` key, `code = BOOKING_LIMIT_REACHED`, `Retry-After = 3600`, and bodies are identical except `traceId` (parameterized test).
 - [ ] When `BOOKING_CAPTCHA_ENABLED=true` and `captchaToken` is missing → `400 CAPTCHA_INVALID`; siteverify mocked `success=false` → `400 CAPTCHA_INVALID`; siteverify times out (> 3 s) → `400 CAPTCHA_INVALID` and `captcha_verify_error` logged; siteverify `success=true` → `201`.
 - [ ] When `BOOKING_CAPTCHA_ENABLED=false`, then a request with any or no `captchaToken` → `201` and siteverify is never called.

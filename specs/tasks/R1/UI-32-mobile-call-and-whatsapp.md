@@ -11,7 +11,7 @@ Not in Figma. Appointment card: `docs/design/prototypes/mobile-r1/` (Home and Ca
 ### Screen states
 - Card (Home «Gözləyən qeydlər» list, Calendar week and month day lists): client with phone → «Zəng et» + «Mesaj» icon buttons; client without phone → no buttons, card layout as before.
 - Detail sheet: next to the existing «Zəng et» a «Mesaj» button (same size); without phone → neither.
-- Statuses: `scheduled` → «Mesaj» with reminder text; `completed`, `no_show`, `cancelled` → «Mesaj» without text.
+- Statuses: `scheduled` → «Mesaj» with reminder text, once started or passed — with the greeting only (rule 3); `completed`, `no_show`, `cancelled` → «Mesaj» without text.
 - Launch failure (no handler for `https` — practically never): `error_generic`. On a screen: toast. Inside a bottom sheet (appointment detail, schedule conflicts sheet): an error line inside the sheet, because a snackbar is drawn under the open sheet (ACC-D1, `b2ac51e`; `ContactActions.onResult`).
 - Light/dark (D-21).
 
@@ -23,7 +23,7 @@ Not in Figma. Appointment card: `docs/design/prototypes/mobile-r1/` (Home and Ca
 ### Business rules
 1. Buttons are rendered only if `appointment.client.phoneNumber != null` (release-1 §6.17 rule 2).
 2. «Zəng et» → `tel:+994XXXXXXXXX` via `url_launcher`.
-3. «Mesaj» → `https://wa.me/994XXXXXXXXX` (digits of E.164 without `+`); for `status = scheduled` append `?text=` + `Uri.encodeComponent(ReminderText…)`; other statuses — no `text` (⚠️ Q-69).
+3. «Mesaj» → `https://wa.me/994XXXXXXXXX` (digits of E.164 without `+`); `text` is appended as `?text=` + `Uri.encodeComponent(…)` and depends on the moment of the tap (corrected 2026-12-23, TECH-135 item 6): `scheduled` and `startsAt` is later than now → `ReminderText…`; `scheduled` and already started or passed → the greeting only (`wa_greeting`, or `wa_greeting_no_name` for a name that looks like a contact); other statuses — no `text` (D-102).
 4. Open with `launchUrl(uri, mode: LaunchMode.externalApplication)`: the WhatsApp app if installed (universal / app link), otherwise the browser. No `whatsapp://` scheme, no `LSApplicationQueriesSchemes` / `<queries>` entries needed.
 5. Reminder text: `wa_reminder` when `profile.displayName != null`, else `wa_reminder_no_name`; language = current app locale (⚠️ Q-69); `{date}` = `DateFormat('d MMMM, EEEE', locale)` of the local date in Asia/Baku (AZ «5 dekabr, şənbə» for 2026-12-05); `{time}` = `HH:mm` Asia/Baku; `{clientName}` = `client.name`; `{serviceName}` = appointment `serviceName`; `{masterName}` = `displayName`.
 6. The master edits the text in WhatsApp; Sheasy has no in-app editor and stores nothing about the message.
@@ -47,7 +47,7 @@ Keys from release-1 §9: `appt_call`, `appt_message`, `wa_reminder`, `wa_reminde
 - [ ] When a card's client has phone `+994501234567`, then the card shows «Zəng et» and «Mesaj», each with a hit area ≥ 44 × 44 pt (widget test on `size`).
 - [ ] When the client has no phone, then neither button exists on the card nor in the detail.
 - [ ] When «Zəng et» is tapped, then `launchUrl` receives `tel:+994501234567`.
-- [ ] When «Mesaj» is tapped on a `scheduled` appointment (AZ, client «Aysel», service «Manikür», `2026-12-05T10:30:00Z`, master «Aynur»), then `launchUrl` receives `https://wa.me/994501234567?text=` + the URL-encoded «Salam, Aysel! Qeydinizi xatırladıram: 5 dekabr, şənbə, saat 14:30, Manikür. Görüşənədək! Aynur» with `mode = externalApplication`.
+- [ ] When «Mesaj» is tapped before the start of a `scheduled` appointment (AZ, client «Aysel», service «Manikür», `2026-12-05T10:30:00Z`, master «Aynur»), then `launchUrl` receives `https://wa.me/994501234567?text=` + the URL-encoded «Salam, Aysel! Qeydinizi xatırladıram: 5 dekabr, şənbə, saat 14:30, Manikür. Görüşənədək! Aynur» with `mode = externalApplication`.
 - [ ] When the app language is RU / EN, then the text is the RU / EN template with the date «5 декабря, суббота» / «5 December, Saturday».
 - [ ] When `displayName` is null, then the text ends with «Görüşənədək!» (no signature).
 - [ ] When «Mesaj» is tapped on a `completed`, `no_show` or `cancelled` appointment, then the URL is `https://wa.me/994501234567` without `text`.

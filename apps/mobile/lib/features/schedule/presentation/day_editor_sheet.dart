@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/sheet_constraints.dart';
 import 'package:sheasy/core/widgets/unsaved_dialog.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.dart';
 import 'package:sheasy/features/schedule/domain/days_off_models.dart';
@@ -16,10 +18,11 @@ import 'package:sheasy/l10n/app_localizations.dart';
 
 /// Shows the DayEditorSheet (variant B, D-50).
 /// Returns the updated [DayState] on save, null if dismissed without saving.
+/// [initial] may watch: the open sheet follows it until the master edits.
 Future<DayState?> showDayEditorSheet(
   BuildContext context, {
   required int weekdayIndex,
-  required DayState initial,
+  required DayState Function(WidgetRef) initial,
   required Future<void> Function(DayState, Set<int> copyTo) onSave,
   DateSchedule? date,
   Future<bool> Function(BuildContext)? onBackToUsual,
@@ -29,17 +32,20 @@ Future<DayState?> showDayEditorSheet(
       barrierLabel: AppLocalizations.of(context).close,
       isScrollControlled: true,
       useSafeArea: true,
+      constraints: sheetConstraints(context),
       backgroundColor: context.tokens.bgSurface,
       // A drag closes a sheet past PopScope; ✕, the barrier and Back ask first.
       enableDrag: false,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
-      builder: (_) => DayEditorSheet(
-        weekdayIndex: weekdayIndex,
-        initial: initial,
-        onSave: onSave,
-        date: date,
-        onBackToUsual: onBackToUsual,
+      builder: (_) => Consumer(
+        builder: (_, ref, __) => DayEditorSheet(
+          weekdayIndex: weekdayIndex,
+          initial: initial(ref),
+          onSave: onSave,
+          date: date,
+          onBackToUsual: onBackToUsual,
+        ),
       ),
     );
 
@@ -98,11 +104,27 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
     if (dayOff != null && !dayOff.isSingle) _longDayOff = dayOff;
   }
 
+  /// Read again while the sheet is open: shown unless the master is editing.
+  @override
+  void didUpdateWidget(DayEditorSheet old) {
+    super.didUpdateWidget(old);
+    if (sameDay(old.initial, widget.initial) ||
+        _busy ||
+        _differs(old.initial) ||
+        ModalRoute.isCurrentOf(context) == false) {
+      return;
+    }
+    _day = widget.initial.copyWith(breaks: [...widget.initial.breaks]);
+    _open = null; // the wheel shows the old time
+  }
+
   bool get _valid => _day.valid;
 
-  bool get _dirty {
+  bool get _dirty => _differs(widget.initial);
+
+  bool _differs(DayState b) {
     if (_longDayOff != null) return false;
-    final a = _day, b = widget.initial;
+    final a = _day;
     if (widget.date != null) return !sameDay(a, b);
     // FB-04: days picked in «copy to» are unsaved input too.
     if (_copyTo.isNotEmpty ||

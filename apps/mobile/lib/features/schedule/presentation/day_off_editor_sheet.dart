@@ -7,6 +7,7 @@ import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
 import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
+import 'package:sheasy/core/widgets/sheet_constraints.dart';
 import 'package:sheasy/core/widgets/unsaved_dialog.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.dart';
 import 'package:sheasy/features/schedule/domain/days_off_models.dart';
@@ -35,6 +36,7 @@ Future<SavedDayOff?> showDayOffEditorSheet(
       barrierLabel: AppLocalizations.of(context).close,
       isScrollControlled: true,
       useSafeArea: true,
+      constraints: sheetConstraints(context),
       backgroundColor: context.tokens.bgSurface,
       // A drag closes a sheet past PopScope; ✕, the barrier and Back ask first.
       enableDrag: false,
@@ -167,9 +169,9 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
     } catch (e) {
       final error = e is ApiError ? e : const ApiError(ApiError.unknown);
       if (!mounted || _handleGone(error)) return;
-      // It may be saved with an unreadable answer: show it, so that the
-      // master does not add the same day again.
-      if (error.isUnreadable) reloadDateExceptions(ref);
+      // It may be saved with an unreadable or lost answer: show it, so that
+      // the master does not add the same day again.
+      if (error.isUnreadable || error.isOffline) reloadDateExceptions(ref);
       setState(() {
         _busy = false;
         _failure = error;

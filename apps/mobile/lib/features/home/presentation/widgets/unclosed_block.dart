@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -6,6 +7,7 @@ import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/core/widgets/confirm_dialog.dart';
 import 'package:sheasy/core/widgets/one_tap.dart';
+import 'package:sheasy/core/widgets/sheet_constraints.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
@@ -194,6 +196,7 @@ class _UnclosedRow extends ConsumerWidget {
       barrierLabel: AppLocalizations.of(context).close,
       isScrollControlled: true,
       useSafeArea: true,
+      constraints: sheetConstraints(context),
       backgroundColor: context.tokens.bgSurface,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
@@ -216,12 +219,13 @@ class _UnclosedRow extends ConsumerWidget {
       case _More.open:
         await _open(context);
       case _More.cancel:
+        final past = !a.endsAt.isAfter(clock.now());
         final confirmed = await showDialog<bool>(
           context: context,
           barrierLabel: AppLocalizations.of(context).close,
           builder: (_) => ConfirmDialog(
             title: l.appt_cancel_confirm,
-            body: l.appt_cancel_body,
+            body: past ? l.appt_cancel_body_past : l.appt_cancel_body,
             confirm: l.appt_cancel,
           ),
         );
@@ -284,7 +288,9 @@ class _UnclosedRow extends ConsumerWidget {
     final button = OneTap(
       onTap: () => guard(() => failure == null
           ? _close(ref, AppointmentStatus.completed, price: a.priceAmount)
-          : _close(ref, failure.request.status, price: failure.request.price)),
+          : _close(ref, failure.request.status,
+              // The price the row shows now, not the first attempt's (D-230).
+              price: failure.request.price == null ? null : a.priceAmount)),
       builder: (onTap) => _CloseButton(
         label: label,
         semanticsLabel: '$label: $name, ${a.serviceName}',

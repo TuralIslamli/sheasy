@@ -45,6 +45,9 @@ class PublicBookingApiTest extends BookingTestBase {
     @Autowired
     PublicBookingService service;
 
+    @Autowired
+    BookingLimits limits;
+
     // ───────────── validation ─────────────
 
     @Test
@@ -402,6 +405,18 @@ class PublicBookingApiTest extends BookingTestBase {
 
     // ───────────── limits ─────────────
 
+    /** TECH-137: without environment variables the limits are those of the spec. Overrides: ConfiguredBookingLimitsTest. */
+    @Test
+    void defaultLimitsMatchTheSpec() {
+        assertThat(limits.l1PhoneMasterFuture).isEqualTo(2);
+        assertThat(limits.l2PhoneDaily).isEqualTo(5);
+        assertThat(limits.l3DeviceDaily).isEqualTo(5);
+        assertThat(limits.l4IpHourly).isEqualTo(30);
+        assertThat(limits.l4IpDaily).isEqualTo(100);
+        assertThat(limits.l5MasterDaily).isEqualTo(20);
+        assertThat(limits.l7IpMasterDaily).isEqualTo(8);
+    }
+
     @Test
     void l1ThirdFutureBookingOfOnePhoneWithOneMaster() throws Exception {
         Master m = master();
@@ -437,18 +452,18 @@ class PublicBookingApiTest extends BookingTestBase {
     }
 
     @Test
-    void l4EleventhPostFromOneIpInAnHour() throws Exception {
+    void l4ThirtyFirstPostFromOneIpInAnHour() throws Exception {
         Master m = master();
         String ip = randomIp();
         Map<String, Object> honeypot = body(m, WEDNESDAY_10);
         honeypot.put("website", "x");
-        for (int i = 0; i < 10; i++) {
+        for (int i = 0; i < 30; i++) {
             error(book(m.slug(), honeypot, uniqueKey(), uniqueKey(), ip), 422, "BOOKING_REJECTED");
         }
         limit(book(m.slug(), body(m, WEDNESDAY_10), uniqueKey(), uniqueKey(), ip));
         // IPv6 addresses of one /64 share the bucket.
         String v6 = "2001:db8:" + Integer.toHexString(1 + (int) (Math.random() * 60000)) + ":1::";
-        for (int i = 0; i < 10; i++) {
+        for (int i = 0; i < 30; i++) {
             error(book(m.slug(), honeypot, uniqueKey(), uniqueKey(), v6 + Integer.toHexString(i + 1)), 422, "BOOKING_REJECTED");
         }
         limit(book(m.slug(), body(m, WEDNESDAY_10), uniqueKey(), uniqueKey(), v6 + "ff"));
@@ -487,14 +502,14 @@ class PublicBookingApiTest extends BookingTestBase {
     }
 
     @Test
-    void l7FourthBookingFromOneIpWithOneMasterButNotWithAnother() throws Exception {
+    void l7NinthBookingFromOneIpWithOneMasterButNotWithAnother() throws Exception {
         Master m = master();
         Master other = master();
         String ip = randomIp();
-        for (String time : List.of("10:00", "12:00", "14:00")) {
+        for (String time : List.of("10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00")) {
             created(book(m.slug(), body(m, "2026-12-02T" + time), uniqueKey(), uniqueKey(), ip));
         }
-        limit(book(m.slug(), body(m, "2026-12-02T16:00"), uniqueKey(), uniqueKey(), ip));
+        limit(book(m.slug(), body(m, "2026-12-03T10:00"), uniqueKey(), uniqueKey(), ip));
         created(book(other.slug(), body(other, WEDNESDAY_10), uniqueKey(), uniqueKey(), ip));
     }
 
@@ -526,14 +541,14 @@ class PublicBookingApiTest extends BookingTestBase {
                                 future.plusSeconds(3600L * i));
                     }
                 }
-                case "L4" -> redis.opsForValue().set("rl:public:post:" + hasher.hash(ip) + ":h", "10", Duration.ofMinutes(5));
+                case "L4" -> redis.opsForValue().set("rl:public:post:" + hasher.hash(ip) + ":h", "30", Duration.ofMinutes(5));
                 case "L5" -> {
                     for (int i = 0; i < 20; i++) {
                         seed(m.business(), hasher.hash(phone()), null, null, now.minusSeconds(60), future.plusSeconds(3600L * i));
                     }
                 }
                 default -> {
-                    for (int i = 0; i < 3; i++) {
+                    for (int i = 0; i < 8; i++) {
                         seed(m.business(), hasher.hash(phone()), null, hasher.hash(ip), now.minusSeconds(60), future.plusSeconds(3600L * i));
                     }
                 }

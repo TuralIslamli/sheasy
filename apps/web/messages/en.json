@@ -18,9 +18,9 @@
   },
   "time": {
     "today_short": "Today",
-    "no_slots_day": "No free time on this day",
+    "no_slots_day": "No free time on this date",
     "no_slots_horizon": "No free time in the next 30 days",
-    "next_free_day": "Next free day: {date}",
+    "next_free_day": "Nearest free day: <day>{date}</day>",
     "choose_other_service": "Choose another service",
     "slot_taken": "This time is already taken. Choose another",
     "tomorrow": "Tomorrow",
@@ -48,7 +48,7 @@
     "hint_consent": "Tick the consent"
   },
   "errors": {
-    "limit_generic": "Booking limit reached. To book more, contact the master the way you usually do",
+    "limit_generic": "Online booking didn't work this time. Contact the master the way you usually do",
     "maybe_booked": "This time is already taken. Your booking may have gone through — to check, contact the master the way you usually do",
     "captcha_failed": "Verification failed. Try again",
     "error_generic": "Something went wrong. Try again",
@@ -67,6 +67,7 @@
     "conf_date": "Date",
     "conf_time": "Time",
     "conf_price": "Price",
+    "conf_phone": "Your number",
     "booking_address": "Address",
     "booking_map": "Open in maps",
     "master_phone": "Master's number",

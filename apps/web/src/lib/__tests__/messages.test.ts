@@ -24,3 +24,12 @@ it.each([
   expect(m.errors.maybe_booked).not.toMatch(call);
   expect(m.errors.limit_generic).not.toMatch(call);
 });
+
+// TECH-136: the text also reaches a client who has never booked.
+it.each([
+  ['az', az, /limit|əlavə/i],
+  ['ru', ru, /лимит|новой/i],
+  ['en', en, /limit|more/i],
+])('%s limit text does not speak of a limit or another booking', (_l, m, words) => {
+  expect(m.errors.limit_generic).not.toMatch(words);
+});

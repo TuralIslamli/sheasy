@@ -455,8 +455,8 @@ void main() {
     await tester.pumpAndSettle(); // B's load failed
     expect(find.text('Aysel A'), findsNothing);
     expect(find.text('Leyla A'), findsNothing);
-    expect(find.text('İnternet bağlantısı yoxdur'), findsOneWidget); // Home
-    expect(find.text('Yüklənmədi'), findsOneWidget); // Calendar
+    // Home and Calendar both name the cause (TECH-135 item 12).
+    expect(find.text('İnternet bağlantısı yoxdur'), findsNWidgets(2));
   });
   testWidgets(
       'account switch: A\'s answer that lands after the logout wipe never '
@@ -534,7 +534,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Aysel A'), findsNothing);
     expect(find.text('Məlumatlar köhnə ola bilər'), findsNothing);
-    expect(find.text('İnternet bağlantısı yoxdur'), findsOneWidget); // Home
-    expect(find.text('Yüklənmədi'), findsOneWidget); // Calendar
+    // Home and Calendar both name the cause (TECH-135 item 12).
+    expect(find.text('İnternet bağlantısı yoxdur'), findsNWidgets(2));
   });
 }

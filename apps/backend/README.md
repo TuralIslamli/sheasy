@@ -70,6 +70,13 @@ TEST_REDIS_URL=redis://127.0.0.1:6379 \
 | `EMAIL_HTTP_PROVIDER_NAME`, `EMAIL_HTTP_URL` (HTTP email adapter; `EMAIL_PROVIDER` must equal the name) | empty | required unless `EMAIL_PROVIDER=stub`; any other `EMAIL_PROVIDER` fails startup |
 | `EMAIL_FROM`, `EMAIL_DAILY_CAP` | `Sheasy <no-reply@sheasy.az>`, `500` | same defaults; runtime override of the cap: Redis `cfg:email_daily_cap` (1–100000, re-read ≤ 60 s) |
 | `OTP_ADDR_HOURLY`, `OTP_ADDR_DAILY`, `OTP_IP_HOURLY`, `OTP_IP_DAILY`, `OTP_VERIFY_IP_HOURLY`, `OTP_USER_DAILY`, `SOCIAL_IP_15MIN` | `5`, `10`, `10`, `30`, `30`, `5`, `20` | same defaults; each an integer ≥ 1, else startup fails naming the variable |
+| `BOOKING_IP_MASTER_DAILY` (L7, bookings to one master from one network / 24 h: one person filling a master's calendar under different phones) | `8` | same default; with captcha only: `10`; lower than `BOOKING_MASTER_DAILY`; an integer ≥ 1, else startup fails naming the variable |
+| `BOOKING_IP_HOURLY` (L4, booking attempts from one network / 60 min, all masters, failed ones included: scripts and bursts) | `30` | same default; with captcha only: `60`; an integer ≥ 1, else startup fails naming the variable |
+| `BOOKING_IP_DAILY` (L4, the same / 24 h: slow scripts that stay under the hourly limit) | `100` | same default; with captcha only: `300`; an integer ≥ 1, else startup fails naming the variable |
+| `BOOKING_PHONE_MASTER_FUTURE` (L1, future bookings of one phone with one master: one client holding many slots) | `2` | same default; an integer ≥ 1, else startup fails naming the variable |
+| `BOOKING_PHONE_DAILY` (L2, bookings of one phone / 24 h, all masters: mass bookings with one (or someone else's) number) | `5` | same default; an integer ≥ 1, else startup fails naming the variable |
+| `BOOKING_DEVICE_DAILY` (L3, bookings of one device id / 24 h, all masters: one browser changing phones) | `5` | same default; an integer ≥ 1, else startup fails naming the variable |
+| `BOOKING_MASTER_DAILY` (L5, online bookings of one master / 24 h: flooding a calendar from many networks) | `20` | same default; an integer ≥ 1, else startup fails naming the variable |
 | `TRUSTED_PROXY_CLOUDFLARE` / `CLOUDFLARE_IP_RANGES` | `false` | `false`; ranges required when `true` |
 | `WEB_DOMAIN` / `API_DOMAIN` | `sheasy.az` / `api.sheasy.az` | same defaults |
 | `CORS_ALLOWED_ORIGINS` | `http://localhost:3000` | `https://{WEB_DOMAIN}` |

@@ -1,8 +1,12 @@
 // FB-10 rules 31–33: «Xüsusi günlər» on «İş qrafiki» and the hint in the
 // day-off sheet.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sheasy/core/api/api_error.dart';
+import 'package:sheasy/core/api/api_models.dart' show AuthTokensResponse;
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/app_theme.dart';
 import 'package:sheasy/features/schedule/domain/days_off_models.dart';
@@ -16,6 +20,7 @@ import 'package:sheasy/features/schedule/presentation/day_timeline.dart';
 import 'package:sheasy/features/schedule/presentation/days_off_section.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
+import '../../core/api/fake_backend.dart';
 import '../../core/widgets/visual_check.dart';
 import '../auth/auth_harness.dart';
 import 'schedule_harness.dart';
@@ -192,6 +197,28 @@ void main() {
     await settle(t);
     expect(c.read(workingHoursProvider).hasError, isTrue);
     expect(c.read(date), isNull);
+    await drain(t);
+  });
+
+  testWidgets('a week edit is not sent in another session', (t) async {
+    final api = ScheduleApi();
+    final c = await pumpSchedule(t, api);
+    final gate = api.weekGate = Completer<void>();
+    c.invalidate(workingHoursProvider);
+    await t.pump();
+    Object? error;
+    final saving = c
+        .read(workingHoursProvider.notifier)
+        .change((w) => w)
+        .catchError((Object e) => error = e);
+    await c.read(sessionStoreProvider).startSession(
+        AuthTokensResponse.fromJson(tokens('acc-2', 'ref-2')));
+    c.read(accountEpochProvider.notifier).state++;
+    gate.complete();
+    await settle(t);
+    await saving;
+    expect(error, isA<ApiError>());
+    expect(api.requests('PUT', '/v1/me/working-hours'), isEmpty);
     await drain(t);
   });
 

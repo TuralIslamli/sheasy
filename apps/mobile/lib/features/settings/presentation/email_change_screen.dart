@@ -39,6 +39,9 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
   String _newEmail = '';
   String? _challengeId;
   DateTime? _resendAt;
+
+  /// Address step only: the server refused an early request (TECH-135 item 9).
+  DateTime? _addressRetryAt;
   bool _busy = false;
   bool _resending = false;
   bool _pinError = false;
@@ -58,7 +61,11 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
 
   String _errorText(AppLocalizations l, ApiError e) {
     if (e.isOffline) return l.err_network;
-    if (e.code == 'VALIDATION_ERROR') return l.err_email_invalid;
+    if (e.code == 'VALIDATION_ERROR') {
+      return e.fieldErrors['newEmail'] == 'same_as_current'
+          ? l.err_email_same
+          : l.err_email_invalid;
+    }
     return apiErrorText(l, e.messageKey);
   }
 
@@ -81,6 +88,8 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
     }
     // D-90: a resend that came too early only restarts the countdown.
     final tooEarly = _resending && e.code == 'OTP_RESEND_TOO_EARLY';
+    final addressTooEarly =
+        _step == _Step.newEmail && e.code == 'OTP_RESEND_TOO_EARLY';
     setState(() {
       _busy = false;
       _resending = false;
@@ -91,6 +100,11 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
       if (tooEarly) {
         _message = null;
         _resendAt = retryDeadline(e.retryAfter, const Duration(seconds: 60));
+      }
+      if (addressTooEarly) {
+        _message = null;
+        _addressRetryAt =
+            retryDeadline(e.retryAfter, const Duration(seconds: 60));
       }
       if (expired) {
         _resendAt = clock.now();
@@ -128,6 +142,7 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
   /// Step 1, and «resend» of step 2 (the same call again).
   Future<void> _start() async {
     if (_busy) return; // two taps in one frame: one request
+    if (_step == _Step.newEmail && _addressRetryAt != null) return;
     final email = normalizeEmail(_email.text);
     if (!isEmailFormatValid(email)) {
       setState(() => _message = AppLocalizations.of(context).err_email_invalid);
@@ -314,8 +329,16 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
                 PrimaryButton(
                   label: l.email_send_code,
                   busy: _busy,
-                  onPressed: _email.text.trim().isEmpty ? null : _start,
+                  onPressed: _email.text.trim().isEmpty || _addressRetryAt != null
+                      ? null
+                      : _start,
                 ),
+                if (_addressRetryAt case final at?) ...[
+                  const SizedBox(height: AppSpace.s3),
+                  ResendCountdown(
+                      deadline: at,
+                      onDone: () => setState(() => _addressRetryAt = null)),
+                ],
               ] else ...[
                 Text(
                   _step == _Step.currentCode

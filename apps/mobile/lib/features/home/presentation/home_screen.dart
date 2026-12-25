@@ -40,7 +40,8 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     with WidgetsBindingObserver {
   late DateTime _today;
   Timer? _midnight;
-  bool _bannerDismissed = false;
+  /// Card variants closed with «Sonra»: each hides only itself (TECH-135).
+  final _dismissed = <({bool blocked, bool ready})>{};
 
   DateRange get _range => DateRange(_today, _today);
 
@@ -85,19 +86,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) {
-      ref.read(unclosedActionsProvider.notifier).clearFailures();
       if (!_syncToday()) _refresh();
-      _refreshOnlineBookingCount();
+      _refreshMe();
     }
   }
 
-  // BOOK-03: while the share banner shows, re-read /v1/me so it hides after the first online booking.
-  void _refreshOnlineBookingCount() {
-    if ((ref.read(currentMeProvider)?.profile.onlineBookingCount ?? 0) ==
-        0) {
-      ref.invalidate(meProvider);
-    }
-  }
+  // The card follows /v1/me: bookings (BOOK-03) and readiness (TECH-135).
+  void _refreshMe() => ref.invalidate(meProvider);
 
   Future<void> _refresh() => Future.wait([
         for (final range in [_range, _unclosed.value])
@@ -156,6 +151,14 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final unclosedList = appointmentsProvider(_unclosed.value);
     ref.listen(unclosedActionsProvider.select((s) => s.outcome),
         (_, o) => _onOutcome(o));
+    // TECH-138 rule 5: a row that left the block takes its error with it.
+    ref.listen(unclosedList, (_, next) {
+      if (next is! AsyncData<List<Appointment>> || next.isLoading) return;
+      final ids = {for (final a in unclosedOf(next.value, _now)) a.id};
+      if (ref.read(unclosedActionsProvider.notifier).keepFailures(ids)) {
+        invalidateAppointmentData(ref.invalidate);
+      }
+    });
     ref.listen(appointmentsTickProvider, (_, __) {
       ref.read(appointmentsProvider(_range).notifier).refreshQuietly();
       ref.read(unclosedList.notifier).refreshQuietly();
@@ -173,21 +176,27 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       if (ref.read(p).hasError) ref.invalidate(p);
       ref.read(unclosedList.notifier).refreshQuietly();
     });
-    // D-54: the share banner hides once the first online booking arrives.
+    // Card of the booking page (D-54, TECH-135 item 5); none without /v1/me.
     final me = ref.watch(currentMeProvider);
-    final onlineBookings = me?.profile.onlineBookingCount ?? 0;
-    // TECH-102: the master switched booking off themselves: nothing to ask.
-    final missing = me?.bookingReadiness.missing ?? const [];
-    final switchedOff =
-        missing.length == 1 && missing.first == 'booking_disabled';
-    final showBanner =
-        onlineBookings == 0 && !_bannerDismissed && !switchedOff;
+    ({bool blocked, bool ready})? card;
+    if (me != null) {
+      final missing = me.bookingReadiness.missing;
+      final accepting = !missing.contains('booking_disabled');
+      final steps = missing.any((m) => m != 'booking_disabled');
+      final noBookings = me.profile.onlineBookingCount == 0;
+      if (accepting && steps) {
+        card = (blocked: true, ready: false);
+      } else if (noBookings && (accepting || steps)) {
+        card = (blocked: false, ready: accepting);
+      }
+    }
+    if (_dismissed.contains(card)) card = null;
 
     return Container(
       color: context.screenBg,
       child: RefreshIndicator(
         onRefresh: () {
-          _refreshOnlineBookingCount();
+          _refreshMe();
           return _refresh();
         },
         child: ListView(
@@ -201,17 +210,18 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (showBanner) ...[
+                  if (card != null) ...[
                     ShareBookingBanner(
-                      ready: me?.bookingReadiness.ready ?? true,
-                      onLater: () => setState(() => _bannerDismissed = true),
+                      ready: card.ready,
+                      blocked: card.blocked,
+                      onLater: () => setState(() => _dismissed.add(card!)),
                       onShare: () async {
                         await Navigator.of(context).push(
                           MaterialPageRoute<void>(
                               builder: (_) => const OnlineBookingScreen()),
                         );
                         // The page may work now: the card follows /v1/me.
-                        if (mounted) _refreshOnlineBookingCount();
+                        if (mounted) _refreshMe();
                       },
                     ),
                     const SizedBox(height: 24),

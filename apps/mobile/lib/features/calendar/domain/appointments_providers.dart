@@ -18,9 +18,19 @@ final appointmentsRepositoryProvider = Provider<AppointmentsRepository>(
 /// Set from elsewhere to show that day after a save (UI-26 rule 5).
 final calendarFocusDayProvider = StateProvider<DateTime?>((ref) => null);
 
+/// «Təqvim» status filter; a saved form puts it back to [all] (TECH-135).
+enum CalendarFilter { all, completed, scheduled }
+
+final calendarFilterProvider =
+    StateProvider<CalendarFilter>((ref) => CalendarFilter.all);
+
 /// Bumped once a minute by `MainShell`; Home and the Calendar then reload what
 /// they show with [AppointmentsNotifier.refreshQuietly] (TECH-88).
 final appointmentsTickProvider = StateProvider<int>((ref) => 0);
+
+/// The id of an appointment whose status or price has just been sent, from any
+/// screen (TECH-138 rule 5). A new list each time, so the same id notifies too.
+final statusSentProvider = StateProvider<List<String>>((ref) => const []);
 
 /// Inclusive local (Asia/Baku) calendar-day range requested from the API; with
 /// a [status], only its appointments.
@@ -180,6 +190,7 @@ class AppointmentsNotifier
   /// changed the appointment, so every screen reloads.
   Future<ApiError?> changeStatus(String id, AppointmentStatus status,
       {String? priceAmount}) async {
+    ref.read(statusSentProvider.notifier).state = [id];
     final run = _repo.cacheRun;
     try {
       _apply(
@@ -201,6 +212,7 @@ class AppointmentsNotifier
   /// lost. Not awaited, so the error shows at once.
   Future<void> savePrice(String id,
       {required bool complete, String? priceAmount}) async {
+    ref.read(statusSentProvider.notifier).state = [id];
     final run = _repo.cacheRun;
     try {
       _apply(

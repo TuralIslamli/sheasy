@@ -23,7 +23,7 @@ OpenAPI 0.9.0: `GET /v1/me/special-days`, `PUT` и `DELETE /v1/me/special-days/{
 2. **Правки вида, обязательные до приёмки:** строка часов в Календаре при ширине 320 и тексте ×2 не рвёт текст по буквам — при крупном тексте `special_change` уходит под текст, к левому краю текстовой колонки, отступ `AppSpace.s2`, нажимается по-прежнему вся строка; интервал времени не рвётся посередине («13:00 –» / «14:00») — неразрывные пробелы вокруг тире, перенос допустим только у « · » и перед словом «fasilə».
 3. **Правки вида в этой же ветке:** в легенде месяца вторая отметка — точка 5 pt `statusWarning` и текст `special_legend`, отметки переносятся при крупном тексте; зачёркнутый прежний перерыв стоит у того перерыва, который его заменил (сначала сопоставляются перерывы, пересекающиеся по времени, остальные по порядку); дата не рвётся между числом и месяцем («28» / «dekabr») — неразрывный пробел.
 4. **Лист конфликтов, одна запись.** Текст `conflicts_body` получает форму единственного числа: для одной даты одна запись — частый случай, а текст говорил «Onlar» и «müştərilərlə».
-5. **Отступления Ivan от прототипа приняты** (Aleksandra согласна): диапазон в одном месяце «1 – 5 yanvar» во всех местах; зачёркнутое сравнивается с недельным графиком; «Adi qrafikə qaytar» видна только при исключении; часы и перерыв в первой строке Календаря; точка с белым кольцом на выбранном дне; «Davam edir» переносится под даты; шкала дня расширяется за 08–20; у листа нет полоски-ручки; `AppRadius.sm` = 8. `404` на `DELETE` после «Saxla» закрывает лист с тостом (для «Adi qrafikə qaytar» — правило 28); ошибка `WORKING_HOURS_INVALID` в режиме даты показана у поля или перерыва.
+5. **Отступления Ivan от прототипа приняты** (Aleksandra согласна): диапазон в одном месяце «1 – 5 yanvar» во всех местах; зачёркнутое сравнивается с недельным графиком; «Adi qrafikə qaytar» видна только при исключении; часы и перерыв в первой строке Календаря; точка с белым кольцом на выбранном дне; «Davam edir» переносится под даты; шкала дня расширяется за 08–20; у листа нет полоски-ручки; `AppRadius.sm` = 8. `404` на `DELETE` после «Saxla» закрывает лист с тостом (с 24.12.2026 это тост `saved`, правило 30; для «Adi qrafikə qaytar» — правило 28); ошибка `WORKING_HOURS_INVALID` в режиме даты показана у поля или перерыва.
 6. **Не в эту задачу:** крупный текст при ширине 320 вне новых экранов (TECH-81, TECH-78); «Dəyiş» на дате внутри отпуска мог бы сразу открывать лист этого отпуска — идея, в бэклог.
 
 | Ключ | Есть сейчас | AZ | RU | EN |
@@ -82,7 +82,7 @@ OpenAPI 0.9.0: `GET /v1/me/special-days`, `PUT` и `DELETE /v1/me/special-days/{
 1. Мастер открывает редактор даты 24.12 (как попасть — раздел «Навигация»). Видно: `special_only_this_date`, «İş günü» включён, 10:00–19:00, перерыв 13:00–14:00, строка «Adi qrafik (cümə axşamı): 10:00 – 19:00 · fasilə 13:00 – 14:00». «Saxla» неактивна: изменений нет.
 2. Мастер ставит конец 17:00 и перерыв 13:00–15:00. Рядом с новыми значениями видны старые, зачёркнутые: 19:00 и 13:00 – 14:00.
 3. «Saxla» → `PUT /v1/me/special-days/2026-12-24` с телом `{"start":"10:00","end":"17:00","breaks":[{"start":"13:00","end":"15:00"}]}` → `200 SpecialDay`.
-4. Mobile → `GET /v1/me/schedule-conflicts?from=2026-12-24&to=2026-12-24` → `total = 1` (Murad 17:30–18:30, `reason = outside_working_hours`) → лист конфликтов (UI-31) с кнопкой «Zəng et». При `total = 0` — тост `special_saved`.
+4. Mobile → `GET /v1/me/schedule-conflicts?from=2026-12-24&to=2026-12-24` → `total = 1` (Murad 17:30–18:30, `reason = outside_working_hours`) → лист конфликтов (UI-31) с кнопкой «Zəng et». При `total = 0` — тост `special_saved`, если страница записи принимает клиентов, иначе `saved` (правило 29).
 5. Слоты 24.12 для услуги 60 минут (других записей нет): `10:00…12:00` (9 вариантов) и `15:00…16:00` (5 вариантов).
 6. «Adi qrafikə qaytar» → вопрос `special_back_confirm` с текстом `special_back_body` («24 dekabr üçün …») → красная «Qaytar» → `DELETE /v1/me/special-days/2026-12-24` → `204` → снова проверка конфликтов → дата идёт по неделе.
 
@@ -143,11 +143,11 @@ OpenAPI 0.9.0: `GET /v1/me/special-days`, `PUT` и `DELETE /v1/me/special-days/{
     - иначе по неделе: рабочий день недели → включён с его часами; нерабочий → выключен.
 25. Когда мастер включает «İş günü» на закрытой дате, часы заполняются так: часы этого дня недели, если он рабочий; иначе часы первого рабочего дня недели (понедельник → воскресенье); если рабочих дней нет — 10:00–19:00 без перерывов.
 26. «Saxla» активна, только когда состояние отличается от начального и локальные проверки проходят (как в листе дня недели: `err_hours_order`, `wh_break_outside`, `wh_break_overlap`, не больше 3 перерывов — `wh_breaks_max`). Ответ `400 WORKING_HOURS_INVALID` показывается у поля или перерыва так же, как в листе дня недели.
-27. Сохранение. Желаемое состояние сравнивается с недельным шаблоном T дня недели этой даты. Каждый случай — **один запрос**:
+27. Сохранение. Желаемое состояние сравнивается с недельным шаблоном T дня недели этой даты. T берётся из свежей недели: редактор при открытии перечитывает `GET /v1/me/working-hours`, «Saxla» ждёт ответа; чтение не удалось → T из последней известной недели (исправлено 24.12.2026, TECH-133). Уже показанные в редакторе обычные часы при этом не меняются. Каждый случай — **один запрос**:
 
     | Желаемое | Условие | Запрос |
     |---|---|---|
-    | закрыто | T — нерабочий день | `DELETE /v1/me/special-days/{date}` (дата возвращается к шаблону; бывает, только если был особый день) |
+    | закрыто | T — нерабочий день | `DELETE /v1/me/special-days/{date}` (дата возвращается к шаблону; бывает, если был особый день или этот день недели только что сделали нерабочим на другом телефоне — тогда ответ `404`, правило 30) |
     | закрыто | T — рабочий день | `POST /v1/me/days-off` с `{"startDate": date, "endDate": date, "label": null}` (особый день сервер удалит сам) |
     | открыто, часы H | H совпадает с T (часы и все перерывы) | удалить исключение: `DELETE /v1/me/special-days/{date}` или `DELETE /v1/me/days-off/{id}` однодневного выходного |
     | открыто, часы H | H отличается от T или T нерабочий | `PUT /v1/me/special-days/{date}` с H (однодневный выходной сервер удалит сам) |
@@ -159,13 +159,15 @@ OpenAPI 0.9.0: `GET /v1/me/special-days`, `PUT` и `DELETE /v1/me/special-days/{
     - запрос уходит из диалога: индикатор на красной кнопке, диалог во время запроса не закрывается, два нажатия дают один `DELETE`;
     - ошибка видна в диалоге (нет сети — `err_network`, `429` — `err_rate_limited`, остальное — `error_generic`), красная кнопка повторяет запрос; `404 NOT_FOUND` значит, что исключения уже нет, и считается успехом;
     - после успеха диалог и редактор закрываются, дальше правило 29.
-29. После успешного запроса обновить кэш выходных и особых дней (он живёт сессию, как в UI-31). Если время могло сократиться (`PUT` особого дня, `POST` выходного, `DELETE` особого дня) — запросить `GET /v1/me/schedule-conflicts?from={date}&to={date}`: `total > 0` → существующий лист конфликтов UI-31 (`conflicts_title`, `conflicts_body`, чип `conflict_reason_outside` или `conflict_reason_day_off`); `total = 0` → тост (`special_saved` после `PUT`, иначе `saved`). После `DELETE` выходного конфликтов не бывает — только тост `saved`.
+29. После успешного запроса обновить кэш выходных и особых дней (он живёт сессию, как в UI-31). Если время могло сократиться (`PUT` особого дня, `POST` выходного, `DELETE` особого дня) — запросить `GET /v1/me/schedule-conflicts?from={date}&to={date}`: `total > 0` → существующий лист конфликтов UI-31 (`conflicts_title`, `conflicts_body`, чип `conflict_reason_outside` или `conflict_reason_day_off`); `total = 0` → тост: `special_saved` после `PUT`, если в профиле, который держит приложение, `bookingReadiness.ready = true`; во всех других случаях, и когда профиль не загружен, — `saved` (исправлено 23.12.2026, TECH-138). После `DELETE` выходного конфликтов не бывает — только тост `saved`.
 30. Ошибки:
     - `409 DAY_OFF_OVERLAP` на `PUT` → обновить списки, лист переходит в режим только чтения с `special_in_vacation`;
     - `409 DAY_OFF_OVERLAP` на `POST` выходного → обновить списки, `err_day_off_overlap`;
     - `422 DAY_OFF_LIMIT` → `err_day_off_limit`, лист остаётся открытым;
     - `400 VALIDATION_ERROR {field: date, code: min}` (пока лист был открыт, по Баку наступил следующий день) → тост `err_day_off_past`, лист закрывается, списки обновляются;
-    - `404 NOT_FOUND` на `DELETE` после «Saxla» → лист закрывается, списки обновляются, тост `error_generic`; ошибки «Adi qrafikə qaytar» — в её диалоге (правило 28);
+    - `404 NOT_FOUND` на `DELETE` после «Saxla» → это успех: исключения у даты уже нет, она идёт по недельному шаблону. Лист закрывается, списки обновляются, дальше правило 29: проверка конфликтов после особого дня, тост `saved`; после однодневного выходного проверки нет, только тост `saved` (исправлено 24.12.2026, TECH-133; прочитано в коде и тестах `49ad69e`; раньше был `error_generic`). Известно и принято PO: сервер отвечает `404` и тогда, когда дата уже прошла или особый день на другом телефоне заменили выходным; мастер видит `saved`, а обновлённые списки показывают, что есть на самом деле;
+    - `404 NOT_FOUND` на `PUT` или `POST` после «Saxla» → лист закрывается, списки обновляются, тост `error_generic`;
+    - ошибки «Adi qrafikə qaytar» — в её диалоге (правило 28);
     - нет сети → `err_network`, лист остаётся открытым с введёнными значениями.
 
 **Список «Xüsusi günlər»** — секция выходных в «İş qrafiki» получает заголовок `special_days_title` и показывает оба вида исключений
@@ -178,7 +180,12 @@ OpenAPI 0.9.0: `GET /v1/me/special-days`, `PUT` и `DELETE /v1/me/special-days/{
 
 34. В неделе и месяце дата с особым днём получает свою отметку (маркер по прототипу), отличную от штриховки выходного (D-98). Метка для скринридера: «{дата}, `special_marker_a11y`».
 35. У выбранной даты (сегодня или будущей) под заголовком дня — строка `wh_hours_label` («İş saatları») с эффективным временем: «10:00 – 17:00 · fasilə 13:00 – 15:00» и подписью `special_custom_hours` для особого дня; для закрытой даты — `special_list_closed`. У прошедших дат строки нет: прошедшие особые дни API не отдаёт.
-36. Данные — `GET /v1/me/special-days`, `GET /v1/me/days-off`, `GET /v1/me/working-hours` (кэш сессии; обновление после любой записи и по pull-to-refresh).
+36. Данные — `GET /v1/me/special-days`, `GET /v1/me/days-off`, `GET /v1/me/working-hours`. Приложение держит их всю сессию и перечитывает так (исправлено 24.12.2026, TECH-133; прочитано в коде `42ab8b2`):
+    - все три — жест вниз в Календаре; повтор плашки и вернувшаяся сеть перечитывают то, что в ошибке;
+    - особые дни и выходные — после каждого успешного сохранения или удаления, а также когда ответ нечитаем или потерян: сервер мог сохранить;
+    - неделя — при каждом открытии «İş qrafiki» и возврате в приложение, пока он открыт; при открытии редактора даты; после неудачного сохранения недели; после «Saxla» на шаге часов онбординга. После успешного сохранения в «İş qrafiki» Календарь сразу показывает сохранённую неделю без нового запроса. Если неделя уже читается, открытие «İş qrafiki» или редактора второй запрос не отправляет;
+    - само открытие Календаря и возврат в приложение на нём эти три списка не перечитывают, только записи;
+    - перечитать не удалось → отметки дат остаются прежними, над строкой дня плашка `home_data_stale` с повтором, строка `wh_hours_label` скрыта до успешного чтения.
 
 **Навигация**
 
@@ -267,11 +274,12 @@ OpenAPI 0.9.0: `GET /v1/me/special-days`, `PUT` и `DELETE /v1/me/special-days/{
 - [ ] Given the master sets 10:00–17:00 and a break 13:00–15:00, then the old values are shown struck through, and on «Saxla» exactly one request `PUT /v1/me/special-days/2026-12-24` is sent with these values.
 - [ ] Given a working weekday without exceptions, when «İş günü» is switched off and «Saxla» tapped, then exactly one request `POST /v1/me/days-off` with `{"startDate":"2026-12-24","endDate":"2026-12-24","label":null}` is sent.
 - [ ] Given a special day, when the master edits the hours back to the weekly template and taps «Saxla», then `DELETE /v1/me/special-days/{date}` is sent instead of `PUT`.
+- [ ] Given that `DELETE` answers `404 NOT_FOUND` (the exception is already gone, or the date never had one and the weekday was changed on another phone), then the toast is `saved`, the sheet closes and the lists are read again; given `404` on the `PUT` of «Saxla», then the toast is `error_generic`, the sheet closes and the lists are read again.
 - [ ] Given a single-date day off, when «Adi qrafikə qaytar» is tapped, then the dialog `days_off_delete_confirm` with `days_off_delete_body` («24 dekabr») opens and no request is sent; when the red «Sil» is tapped, then exactly one `DELETE /v1/me/days-off/{id}` is sent, no conflicts request follows and the toast `saved` is shown.
 - [ ] Given a special day on 2026-12-24, when «Adi qrafikə qaytar» is tapped, then the dialog `special_back_confirm` with `special_back_body` («24 dekabr») opens and no request is sent; when the red «Qaytar» is tapped, then exactly one `DELETE /v1/me/special-days/2026-12-24` is sent and the conflicts of that date are requested (rule 29).
 - [ ] Given either dialog, when «Geri» is tapped, then nothing is sent and the editor keeps the entered values; when the red button is tapped twice in one frame, then one `DELETE` is sent; when the request fails, then the error is shown inside the dialog and the red button tries again.
 - [ ] Given a date inside a multi-day day off, when the editor opens, then it is read-only with `special_in_vacation` and has no «Saxla».
-- [ ] Given a saved special day and conflicts `total = 1`, then the UI-31 conflicts sheet lists the appointment with the chip «İş saatlarından kənar»; given `total = 0`, then the toast `special_saved` is shown.
+- [ ] Given a saved special day and conflicts `total = 1`, then the UI-31 conflicts sheet lists the appointment with the chip «İş saatlarından kənar»; given `total = 0` and `bookingReadiness.ready = true`, then the toast `special_saved` is shown; given `total = 0` and the page not ready or the profile not loaded, then the toast `saved`.
 - [ ] Given special days and days off, when «İş qrafiki» opens, then «Xüsusi günlər» shows both kinds in one list sorted by date, the special day as «Xüsusi saatlar · 10:00 – 17:00».
 - [ ] Given a special day on 2026-12-24, when the Calendar shows that week or month, then 24 has the special-day marker; when 24 is selected, then the row reads «10:00 – 17:00 · fasilə 13:00 – 15:00» with `special_custom_hours`.
 - [ ] Given a past date is selected in the Calendar, then there is no «İş saatları» row.

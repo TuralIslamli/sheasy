@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -60,15 +61,18 @@ class ContactActions extends ConsumerWidget {
     void call() => _run(context,
         () => ref.read(telLauncherProvider)(Uri(scheme: 'tel', path: phone)));
     void message() => _run(context, () {
-          final text = appointment.status == AppointmentStatus.scheduled
-              ? ReminderText.build(
-                  locale: locale,
-                  clientName: name,
-                  serviceName: appointment.serviceName,
-                  startsAt: appointment.startsAt,
-                  masterName: master,
-                )
-              : null;
+          // At tap time: once started, a reminder is out of date (TECH-135).
+          final text = appointment.status != AppointmentStatus.scheduled
+              ? null
+              : appointment.hasStarted(clock.now())
+                  ? ReminderText.greeting(locale, name)
+                  : ReminderText.build(
+                      locale: locale,
+                      clientName: name,
+                      serviceName: appointment.serviceName,
+                      startsAt: appointment.startsAt,
+                      masterName: master,
+                    );
           return ref.read(externalLauncherProvider)(
               WhatsAppLink.build(phone, text), LaunchMode.externalApplication);
         });
