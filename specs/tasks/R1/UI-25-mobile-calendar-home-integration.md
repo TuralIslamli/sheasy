@@ -10,7 +10,7 @@ Calendar `docs/design/figma-export/calendar/`, Home `home/`. node ID = <TO_FILL_
 
 ### Screen states
 - Calendar week/month: loading skeleton, data, empty («Qeyd yoxdur»), error with retry; pull-to-refresh; refresh on app resume and on push received.
-- Status tabs «Hamısı / Gözlənilir / Tamamlandı» (existing, R-13 pending design).
+- Status tabs «Hamısı / Gözlənilir / Tamamlandı» (existing, R-13 pending design). A label is always one line and shrinks when it does not fit ([TECH-149](TECH-149-status-filter-large-text.md)).
 - Card: time, client name, service, duration (localized — fixes R-15), price, status colour, «Online» badge when `source=online`; tap on the card opens the detail (D-50); when the client has a phone, the card shows the quick actions «Zəng et» and «Mesaj» (component `ContactActions` from UI-32 — UI-25 leaves the slot in the card layout per Aleksandra's updated prototype).
 - Detail sheet: client (name, phone with «Zəng et» `tel:` and «Mesaj» — `ContactActions`, UI-32), service, date/time, duration, price, notes, `bookedName` line «Online adı: …» when present; actions by status: scheduled → «Redaktə et», «Tamamlandı», «Gəlmədi» (only if started), «Ləğv et»; completed/no_show → «Gözlənilir»-ə qaytar and switch between them; cancelled → none.
 - Cancel confirm; for `source=online` after cancel show hint `appt_cancel_online_hint` + «Zəng et».

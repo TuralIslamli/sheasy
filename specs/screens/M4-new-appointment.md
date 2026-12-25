@@ -1,6 +1,6 @@
 # M4 — New / edit appointment (SHEASY tap)
 
-Status: draft for approval (Nigar) · Author: Aleksandra, Sergei · 29.11.2026, date sheet and overlap dialog 23.12.2026 (TECH-77), service and client blocks 23.12.2026 (D-218), phone rule and deleted client 23.12.2026 (D-220) · Tasks: UI-26, CLIENT-02, TECH-56, TECH-75, TECH-77, TECH-89, AUD-08 · Decisions: D-30, D-43, D-175, D-189, D-197, D-208, D-218, D-219, D-220
+Status: draft for approval (Nigar) · Author: Aleksandra, Sergei · 29.11.2026, date sheet and overlap dialog 23.12.2026 (TECH-77), service and client blocks 23.12.2026 (D-218), phone rule and deleted client 23.12.2026 (D-220), country code typed again, replacing paste and search hint 25.12.2026 (D-297) · Tasks: UI-26, CLIENT-02, TECH-56, TECH-75, TECH-77, TECH-89, TECH-140, TECH-143, AUD-08 · Decisions: D-30, D-43, D-175, D-189, D-197, D-208, D-218, D-219, D-220, D-297
 **Source: prototype `docs/design/prototypes/mobile-r1/index.html?screen=form`,** except these parts, where this file wins: the client and service blocks (D-218; Aleksandra's document and renders are in the shared project folder, `/mnt/project-files/design/batch8/`), the date sheet and the overlap dialog (D-208). Not in Figma. UI-26 mentions `prototypes/appointment-form/`; it lives in `mobile-r1/`.
 
 Bottom sheet over the Calendar: title «Yeni qeyd» / «Qeydi redaktə et», close ✕, footer «Saxla». It is as high as its content; the highest is screen height − max(56, top inset of the screen + 44), that is 64 free above at an inset of 20 and 103 at 59 (TECH-134; read in the code of `42ab8b2`). The rest scrolls between the title and the footer, also with the keyboard. No grab bar, no drag to close; ✕, the scrim above the sheet and Back ask `unsaved_confirm` when there are changes. Free and Pro are the same (D-45). Builds without AUD-08, TECH-75 and TECH-89 still show the older look; the tasks say which rule comes with which.
@@ -22,12 +22,13 @@ No warning for outside hours, a break or a day off (D-43).
 1. First row, always directly under the field: Lucide `plus` and `appt_new_client_q`, `text.accent`, min height 52, a long name wraps.
 2. Found clients: avatar sm, name, phone. Divider `border.default` between rows.
 3. Search failed: error line and `retry` right under the first row instead of found clients (TECH-89). «Failed» is never shown as «nobody found».
+4. More clients match than are shown (`totalItems` is greater than the number of client rows): after the last row the hint `appt_client_more_hint`, in the look of the other explanations of the list. Not tappable, read after the rows. Not shown while the search runs, after an error, with nobody found or with an empty field ([TECH-143](../tasks/R1/TECH-143-clients-refresh-search-hint.md), rules 8–13).
 
 **Chosen client**: row with avatar, name, phone and ✕.
 
 **New client card**: name (2–60 characters), phone (`+994`, 9 digits, optional), then «Mövcuddan seç», which puts the name (or, without a name, the number) back into the field and searches again.
 - **From the search field to the card** (a tap on the first row or «Saxla»). Text of digits, `+`, spaces, hyphens, round brackets and dots with 3 digits or more is a number, other text is a name. A full Azerbaijani number (9 digits, or `+994` / `994` / `00994` / `0` and 9 digits) or an unfinished one without a country code goes to the phone. Any other number (longer, foreign code) is never cut to fit: name and phone stay empty, `err_phone_not_az` under the phone.
-- **Phone input**, the same in all four phone fields of the app (TECH-75 rules 33–42): a tenth typed digit is refused silently. A refused paste, autofill or contact number leaves the field as it was and shows `err_phone_not_az` in the usual error look until the next edit of the number. It does not block «Saxla».
+- **Phone input**, the same in all four phone fields of the app (TECH-75 rules 33–42): a tenth typed digit is refused silently. Exception: the country code typed again digit by digit after «+994» (`994…`, `00994…`); the number stays unfinished from the tenth digit until it is whole, then the code is dropped. A full number that comes at once (paste, autofill) replaces the whole field, the cursor goes to the end and `err_phone_not_az` disappears. Any other paste, autofill or contact number that does not fit leaves the field as it was and shows `err_phone_not_az` in the usual error look until the next edit of the number. It does not block «Saxla».
 - **Look and the line under the phone** (TECH-107), the same in all four fields: «+994», divider, number on one baseline; when the widest full number does not fit, «+994» goes to its own line above the field. One line under the field, the first that fits: error → unfinished number after blur or «Saxla»: `err_phone_incomplete` → `phone_starts_994_hint` → unfinished number: `phone_format_hint` → nothing. An unfinished number brought from the search shows `phone_format_hint`.
 - Phone taken: 300 ms after the ninth digit the app looks the number up; only an exact match counts. Field in the error state (border `status.error` 2, icon and `labelSm`), text `err_client_phone_exists_name`. Under it the button `appt_use_client`: Lucide `user-check` 20, `labelLg`, `text.accent`, min height 44. It replaces the card with that client's row and closes the keyboard; the typed name is dropped, the client's own name stays.
 - The error disappears as soon as the number changes. Fewer than 9 digits, a free number or a failed check show nothing.
@@ -62,7 +63,7 @@ Chips of active services, then «Başqa xidmət», always last. Order as in the 
 
 ## Form states
 
-Empty («Saxla» disabled; a tap on it shows `err_appt_client`, `err_appt_service` and `err_price_required` and scrolls to the client, the keyboard stays closed — TECH-107) · client search · search failed · new client · new client opened by «Saxla» · phone taken · phone refused · client deleted meanwhile · edit without a client · filled · custom service · services loading / failed · validation · date sheet · overlap dialog · edit (prefilled) · saving.
+Empty («Saxla» disabled; a tap on it shows `err_appt_client`, `err_appt_service` and `err_price_required` and scrolls to the client, the keyboard stays closed — TECH-107) · client search · client search with more matches than shown · search failed · new client · new client opened by «Saxla» · phone taken · phone refused · client deleted meanwhile · edit without a client · filled · custom service · services loading / failed · validation · date sheet · overlap dialog · edit (prefilled) · saving.
 
 - **Unsaved input.** Text in the client field counts: «Saxla» is active and closing asks «Dəyişikliklər saxlanılmasın?».
 - **Validation.** All errors show at once; the form scrolls to the first one (client, service, price). The keyboard does not open by itself.
@@ -132,6 +133,7 @@ The common question dialog: title `appt_overlap_confirm` (`titleSm`, centred), b
 | `appt_client` (in the app) | Müştəri | Клиент | Client |
 | `appt_client_search` (text changed, TECH-75) | Ad və ya nömrə yazın | Введите имя или номер | Type a name or number |
 | `appt_new_client_q` | Yeni müştəri: «{query}» | Новый клиент: «{query}» | New client: “{query}” |
+| `appt_client_more_hint` (new, TECH-143; AZ to be proofread) | İlk {count} müştəri göstərilir. Adı və ya nömrəni dəqiqləşdirin | Показаны первые {count}. Уточните имя или номер | Showing the first {count}. Refine the name or number |
 | `appt_pick_existing` | Mövcuddan seç | Выбрать из списка | Pick existing |
 | `appt_phone_optional` | Telefon (istəyə görə) | Телефон (необязательно) | Phone (optional) |
 | `appt_duration` / `appt_price` | Müddət / Qiymət | Длительность / Цена | Duration / Price |

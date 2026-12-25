@@ -171,6 +171,15 @@ Shared files (`apps/mobile/lib/`; ● = the task changes the file):
 - TECH-106 touches 14 files that call a message, so it goes last. If Ivan is free earlier, he can check assumption A1 of TECH-106 (test renders, no code to merge).
 - Files changed by one task only are in the «Files» section of each spec.
 
+## Added on 2026-12-25 (batch 11)
+
+Not counted in the 32 tasks above and not on the critical path. TECH-140 and TECH-130 of the same batch have no file of their own: their rules are in [TECH-75](TECH-75-client-phone-and-new-client.md) (rules 36–38), [TECH-102](TECH-102-online-booking-switched-off.md) (rules 17–18) and [TECH-96](TECH-96-client-gone-elsewhere.md) (rule 9).
+
+| ID | Task | Owner | Size | Depends on | Leyla |
+|---|---|---|---|---|---|
+| [TECH-143](TECH-143-clients-refresh-search-hint.md) | «Müştərilər»: pull to refresh and a silent re-read on return to the app; the client search of the appointment form says when only the first matches are shown (D-293, D-297) | Yuri (review Ivan) | S | — | — |
+| [TECH-149](TECH-149-status-filter-large-text.md) | Labels of the status filter in the Calendar and of «Gün / Tarix aralığı» stay on one line with large text (D-299) | Yuri (review Ivan) | S | TECH-143 (order only) | — |
+
 ## Order and critical path
 
 ```mermaid
