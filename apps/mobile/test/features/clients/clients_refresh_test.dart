@@ -467,7 +467,8 @@ void main() {
       await drain(t);
     });
 
-    testWidgets('a next page was loading or had failed: only the notice',
+    testWidgets('a next page was loading or had failed: no indicator, no old '
+        'error',
         (t) async {
       final api = _Api(30);
       final c = await _open(t, api);
@@ -486,7 +487,7 @@ void main() {
       expect(_skeleton, findsNothing);
 
       api.broken = false;
-      await t.tap(retry);
+      await t.tap(retry.first);
       await settle(t);
       api.broken = true;
       unawaited(c.read(clientsListProvider.notifier).loadMore());
@@ -495,7 +496,50 @@ void main() {
       c.invalidate(clientsListProvider);
       await settle(t);
       expect(notice, findsOneWidget);
-      expect(retry, findsOneWidget);
+      expect(retry, findsNWidgets(2)); // the notice and the end of the list
+      await drain(t);
+    });
+
+    testWidgets('more pages on the server: the error at the end too; its retry '
+        'reads page 0; fails → both stay, succeeds → both gone', (t) async {
+      final api = _Api(45);
+      final c = await _open(t, api);
+      api.broken = true;
+      await reopen(t, c);
+      await t.drag(find.byType(CustomScrollView), const Offset(0, -5000));
+      await settle(t);
+      final text = find.text('Xəta baş verdi. Yenidən cəhd edin');
+      final atEnd = retry.hitTestable();
+      expect(atEnd, findsOneWidget);
+      expect(notice.hitTestable(), findsNothing);
+      expect(api.asked, [(0, null)]);
+
+      for (final fails in [true, false]) {
+        api
+          ..broken = fails
+          ..gate = Completer<void>()
+          ..asked.clear();
+        await t.tap(atEnd);
+        await t.pump();
+        await t.tap(atEnd, warnIfMissed: false);
+        await settle(t, 2);
+        expect(api.asked, [(0, null)]);
+        expect(text, findsOneWidget);
+        expect(notice, findsOneWidget);
+        expect(_skeleton, findsNothing);
+        api.gate!.complete();
+        api.gate = null;
+        await settle(t, 1);
+        if (fails) {
+          await settle(t);
+          expect(text, findsOneWidget);
+          expect(notice, findsOneWidget);
+        }
+      }
+      await settle(t);
+      expect(text, findsNothing);
+      expect(notice, findsNothing);
+      expect(api.asked, [(0, null), (1, null)]); // the end is in sight
       await drain(t);
     });
 

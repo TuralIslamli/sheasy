@@ -226,6 +226,15 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen>
                               () => ref
                                   .read(clientsListProvider.notifier)
                                   .loadMore(retry: true)),
+                        // The list must not just stop: the notice may be out of
+                        // sight, and no page is asked for until a good reload.
+                        if (stale && d.hasMore)
+                          loadError(
+                              context,
+                              list.error!,
+                              list.isLoading
+                                  ? null
+                                  : () => ref.invalidate(clientsListProvider)),
                       ]);
                     },
                   ),

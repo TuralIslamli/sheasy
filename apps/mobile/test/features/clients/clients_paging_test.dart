@@ -96,9 +96,8 @@ void main() {
     expect(api.pages, [0]);
     expect(_indicator, findsNothing);
     api.broken.clear();
-    await t.ensureVisible(find.text(_retry)); // the notice over the list, D-300
-    await t.pump();
-    await t.tap(find.text(_retry));
+    await _toEnd(t); // the error is under the last row (D-300)
+    await t.tap(find.text(_retry).hitTestable());
     await settle(t);
     await _toEnd(t);
     expect(api.pages, [0, 0, 1]);
