@@ -60,7 +60,8 @@ String formatPhoneDigits(String d) {
 
 /// Input of the four phone fields (TECH-75 rules 35–38): a number goes in whole
 /// or not at all, and a full one does not change by adding digits, except when
-/// the country code is typed again by hand (TECH-140).
+/// the country code is typed again by hand. A full number that comes at once
+/// replaces the whole field (TECH-140).
 class AzPhoneInputFormatter extends TextInputFormatter {
   AzPhoneInputFormatter({required this.onInsert});
 
@@ -88,6 +89,14 @@ class AzPhoneInputFormatter extends TextInputFormatter {
     final old = phoneDigits(oldValue.text);
     final many = inserted.runes.length > 1;
     final byHand = !many && (rawLength <= 1 || old == _typed);
+    final pasted = many ? parseAzPhone(inserted, trunkZero: true) : null;
+    if (pasted != null && isPhoneComplete(pasted)) {
+      onInsert(refused: false);
+      _typed = '';
+      final text = formatPhoneDigits(pasted);
+      return TextEditingValue(
+          text: text, selection: TextSelection.collapsed(offset: text.length));
+    }
     if (inserted.isNotEmpty) {
       final codeGoesOn = byHand &&
           startsWithCountryCode(old) &&

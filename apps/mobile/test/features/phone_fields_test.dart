@@ -11,6 +11,7 @@ import 'package:sheasy/features/profile/presentation/profile_edit_screen.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 import '../core/api/fake_backend.dart';
+import '../test_me.dart';
 import '../core/widgets/visual_check.dart';
 import 'appointment_form/appointment_form_test.dart' as form;
 import 'auth/auth_harness.dart';
@@ -405,6 +406,32 @@ void main() {
         await drain(t);
       });
 
+      testWidgets('TECH-140: a pasted full number replaces the one in the field '
+          'and takes the refusal off', (t) async {
+        await open(t, form.api());
+        await insertAt(t, phone, '501234567');
+        for (final at in [0, 5, 12]) {
+          await insertAt(t, phone, '+7 916 123 45 67', at: at);
+          expect(withCursor(t, phone), '50 123-45-67'.replaceRange(at, at, '|'));
+          expectLine(t, notAz, error: true);
+          for (final (paste, shown) in [
+            ('+994 55 999 88 77', '55 999-88-77|'),
+            ('0501234567', '50 123-45-67|'),
+          ]) {
+            await insertAt(t, phone, paste, at: at);
+            expect(withCursor(t, phone), shown);
+            expectLine(t, usual(name));
+          }
+        }
+        // The same number again: the text does not change, the refusal goes.
+        await insertAt(t, phone, '567');
+        expectLine(t, notAz, error: true);
+        await insertAt(t, phone, '+994501234567');
+        expect(withCursor(t, phone), '50 123-45-67|');
+        expectLine(t, usual(name));
+        await drain(t);
+      });
+
       testWidgets('TECH-140: «+994…» typed by one digit', (t) async {
         await open(t, form.api());
         for (final d in '+99450123456'.split('')) {
@@ -558,6 +585,36 @@ void main() {
     expect(fake.requests.last.data, {'displayName': 'Leyla'});
     await drain(t);
   });
+
+  for (final (name, screen) in <(String, Widget)>[
+    (
+      'client sheet',
+      Scaffold(
+          body: ClientEditSheet(
+              onGone: () async {},
+              client: Client.fromJson((form.clientPage([
+                {'id': 'c1', 'name': 'Leyla', 'phoneNumber': '+994994501234'}
+              ])['items'] as List)
+                  .single as Map<String, dynamic>)))
+    ),
+    ('profile', const ProfileEditScreen()),
+  ]) {
+    testWidgets('TECH-140: $name: a pasted full number replaces the saved one',
+        (t) async {
+      await pumpAuth(t, form.api(),
+          home: screen,
+          me: testMe.copyWith(
+              profile: testMe.profile.copyWith(contactPhone: '+994501234567')));
+      final saved = t.widget<TextField>(phone).controller!.text;
+      expect(saved, hasLength(12));
+      await insertAt(t, phone, '567');
+      expect(withCursor(t, phone), '$saved|');
+      await insertAt(t, phone, '+994 55 999 88 77', at: 0);
+      expect(withCursor(t, phone), '55 999-88-77|');
+      expect(find.text(notAz), findsNothing);
+      await drain(t);
+    });
+  }
 
   testWidgets('a saved number that starts with 0 does not lock the name', (t) async {
     await pumpAuth(t, form.api(),

@@ -694,7 +694,7 @@ void main() {
         (t) async {
       final a = await card(t, '501234567');
       await settle(t, 6);
-      await insertAt(t, phoneField, '55 111 22 33');
+      await insertAt(t, phoneField, '+7 916 123 45 67');
       expect(find.text(notAz), findsOneWidget);
       expect(find.text(taken), findsNothing);
       expect(find.text(use), findsNothing);

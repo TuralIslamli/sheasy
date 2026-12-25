@@ -56,7 +56,7 @@ void main() {
     expect(edit('05 012-34-56|', '05 012-34-567|'), '50 123-45-67|');
     // A pasted prefix is dropped in front of the cursor.
     expect(edit('|', '+994501234567|'), '50 123-45-67|');
-    expect(edit('|', '050|1234567'), '50| 123-45-67');
+    expect(edit('|', '050|1234567'), '50 123-45-67|'); // TECH-140
   });
 
   group('TECH-84 D-6: paste, replace, autofill', () {
@@ -95,7 +95,7 @@ void main() {
 
     test('too many digits pasted: refused, not cut to a wrong number', () {
       expect(apply(value('|'), value('+7 912 345 67 89|')), value('|'));
-      expect(apply(value('50 1|'), value('50 1994701234567|')), value('50 1|'));
+      expect(apply(value('50 1|'), value('50 19947012345678|')), value('50 1|'));
       expect(apply(all, value('7012345678|')), all);
     });
 
@@ -103,6 +103,68 @@ void main() {
       expect(apply(all, value('|')), value('|'));
       expect(edit('50 555-01-02|', '50 555-01-0|'), '50 555-01-0|');
     });
+  });
+
+  group('TECH-140: a pasted full number replaces the field', () {
+    // In front, in the middle, at the end, a selected part.
+    const cursors = [
+      TextSelection.collapsed(offset: 0),
+      TextSelection.collapsed(offset: 5),
+      TextSelection.collapsed(offset: 12),
+      TextSelection(baseOffset: 3, extentOffset: 6),
+    ];
+    (TextEditingValue, List<bool>) paste(
+        String old, TextSelection at, String text) {
+      final said = <bool>[];
+      final v = AzPhoneInputFormatter(
+              onInsert: ({required refused}) => said.add(refused))
+          .formatEditUpdate(
+              TextEditingValue(text: old, selection: at),
+              TextEditingValue(
+                  text: old.replaceRange(at.start, at.end, text),
+                  selection:
+                      TextSelection.collapsed(offset: at.start + text.length)));
+      return (v, said);
+    }
+
+    for (final text in [
+      '+994 55 999 88 77',
+      '0559998877',
+      '994559998877',
+      '00994559998877',
+      '+994 (0) 55 999-88-77',
+      '(055) 999-88-77',
+      '559998877',
+      '055.999.88.77',
+      '\u202A+994 55 999 88 77\u202C',
+    ]) {
+      test('«$text»', () {
+        for (final old in ['50 123-45-67', '99 450-12-34', '99 450-12-345']) {
+          for (final at in cursors) {
+            final (v, said) = paste(old, at, text);
+            expect(v, value('55 999-88-77|'), reason: '$old, $at');
+            expect(said, [false]);
+          }
+        }
+        expect(paste('50 1', const TextSelection.collapsed(offset: 2), text).$1,
+            value('55 999-88-77|'));
+      });
+    }
+
+    for (final text in [
+      '5599988771',
+      '+7 916 123 45 67',
+      '+994 55 999 88 77 +994 50 123 45 67',
+      '055 999 88 77, 050 123 45 67',
+    ]) {
+      test('«$text»: refused, the number and the cursor stay', () {
+        for (final at in cursors) {
+          final (v, said) = paste('50 123-45-67', at, text);
+          expect(v, TextEditingValue(text: '50 123-45-67', selection: at));
+          expect(said, [true]);
+        }
+      });
+    }
   });
 
   group('TECH-140: the country code typed again', () {
@@ -272,7 +334,7 @@ void main() {
             expect(v.selection.baseOffset, at);
             expect(refused, isNull);
           }
-          for (final paste in ['56', '567', '994', '+994', full]) {
+          for (final paste in ['56', '567', '994', '+994']) {
             final (v, refused) = insert(full, at, paste);
             expect((v.text, v.selection.baseOffset, refused), (full, at, true),
                 reason: '«$paste» at $at');
