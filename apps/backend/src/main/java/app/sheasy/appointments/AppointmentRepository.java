@@ -24,10 +24,13 @@ import org.springframework.stereotype.Repository;
 @Repository
 class AppointmentRepository {
 
+    /** BOOK-04 S1: an online booking the master has not seen; needs the alias {@code a}. */
+    private static final String UNSEEN = "a.source = 'online' AND a.seen_at IS NULL";
+
     private static final String SELECT = "SELECT a.id, a.client_id, c.name AS client_name, c.phone_number AS client_phone, "
             + "a.service_id, a.service_name, a.duration_minutes, a.price_amount, a.starts_at, a.ends_at, a.status, a.source, "
             + "a.booked_name, a.notes, a.created_at, a.updated_at, "
-            + "a.source = 'online' AND a.seen_at IS NULL AS unseen FROM appointments a "
+            + UNSEEN + " AS unseen FROM appointments a "
             + "LEFT JOIN clients c ON c.id = a.client_id AND c.business_id = a.business_id ";
 
     private static final RowMapper<AppointmentView> VIEW = (rs, row) -> new AppointmentView(rs.getObject("id", UUID.class),
@@ -71,7 +74,7 @@ class AppointmentRepository {
             statuses.forEach(status -> args.add(status.name()));
         }
         if (unseenOnly) {
-            sql.append(" AND a.source = 'online' AND a.seen_at IS NULL");
+            sql.append(" AND ").append(UNSEEN);
         }
         args.add(limit);
         return jdbc.query(sql.append(" ORDER BY a.starts_at, a.id LIMIT ?").toString(), VIEW, args.toArray());
@@ -152,8 +155,8 @@ class AppointmentRepository {
      * @return {@code false} when nothing changed (already seen, manual, another business's or unknown)
      */
     boolean markSeen(UUID businessId, UUID id, Instant now) {
-        return jdbc.update("UPDATE appointments SET seen_at = ? WHERE id = ? AND business_id = ? AND source = 'online' "
-                + "AND seen_at IS NULL", Timestamp.from(now), id, businessId) == 1;
+        return jdbc.update("UPDATE appointments a SET seen_at = ? WHERE a.id = ? AND a.business_id = ? AND " + UNSEEN,
+                Timestamp.from(now), id, businessId) == 1;
     }
 
     /** One overlapping appointment of {@code details.conflicts}. */
