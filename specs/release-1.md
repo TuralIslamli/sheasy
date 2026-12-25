@@ -610,7 +610,7 @@ Request fields: `serviceId`, `startsAt`, `clientName`, `clientPhone`, `consentAc
 
 1. Only event in R1: `booking.created` (online booking created) → all registered devices of the master. No push for actions made by the master, no push about schedule conflicts.
 2. Text in master `locale`; client name (≤ 30 chars) and service name only; no phone, no notes, no price in payload.
-3. Android: `android.notification.visibility = PRIVATE`, channel `bookings` with lock-screen visibility private — on a secure lock screen the content is hidden until unlock. iOS: no change (system "Show Previews: When Unlocked" by default).
+3. Android: `android.notification.visibility = PRIVATE`, channel `bookings` with lock-screen visibility private — on a secure lock screen the content is hidden until unlock. iOS: the system setting "Show Previews" decides; on an iPhone with Touch ID the text may be visible by default (`push-matrix.md`, «Lock screen»).
 4. Delivery asynchronous after DB commit; FCM `ttl` 24 h, priority high; 3 retries with backoff 2 s / 10 s / 60 s on 5xx/timeouts; token removed on `UNREGISTERED` / `INVALID_ARGUMENT`. Booking success does not depend on push.
 5. Full matrix: `specs/push-matrix.md`.
 

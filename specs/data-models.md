@@ -324,7 +324,7 @@ FCM registrations for push (D-32). Devices belong to the **user** (a person's ph
 | `created_at` | timestamptz | no | `now()` | |
 
 Indexes: `UNIQUE (md5(fcm_token))` (D-51; tokens up to 4096 chars exceed the btree row limit); `(user_id, last_seen_at)`.
-Max 10 per user (the least recently seen is deleted on the 11th). All rows of the user are deleted by «log out on all devices»; all rows except the caller's `deviceId` are deleted on a change of email (release-1 §6.4 rule 8, §6.20). Push language is taken from `users.locale`. Push about a business event (`booking.created`) goes to the devices of every member of the business with role `owner` (R1: one user).
+Max 10 per user (the least recently seen is deleted on the 11th). Rows with `last_seen_at` older than 35 days get no push and are deleted once a day (TECH-148, not in the code yet). All rows of the user are deleted by «log out on all devices»; all rows except the caller's `deviceId` are deleted on a change of email (release-1 §6.4 rule 8, §6.20). Push language is taken from `users.locale`. Push about a business event (`booking.created`) goes to the devices of every member of the business with role `owner` (R1: one user).
 
 ## 11a. `email_change_log`
 
