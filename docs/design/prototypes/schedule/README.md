@@ -1,8 +1,10 @@
 # «İş qrafiki» — HTML prototype (UI-24, UI-31)
 
-**Date:** 29.11.2026 · **Author:** Aleksandra · **Basis:** D-43, D-49, D-19, D-26 · **Status:** awaiting choice A / B (Nigar → Tural) · **Spec:** `specs/screens/M-schedule.md`
+**Date:** 29.11.2026 · **Author:** Aleksandra · **Basis:** D-43, D-49, D-19, D-26 · **Status:** B chosen (D-50); FB-04 parts added 18.12.2026, awaiting Nigar's approval · **Spec:** `specs/screens/M-schedule.md`
 
-Open `variant-a.html` or `variant-b.html` in a browser; no network needed. The right panel switches screen, state, dark/light theme and shows the AZ/RU/EN text table. URL: `?screen=schedule|day|editor|dayoff|conflicts|calendar&state=…&theme=light`.
+Open `variant-a.html` or `variant-b.html` in a browser; no network needed. The right panel switches screen, state, dark/light theme and shows the AZ/RU/EN text table. URL: `?screen=schedule|day|common|editor|dayoff|conflicts|calendar&state=…&theme=light`.
+
+**FB-04 (variant B only, 18.12.2026):** row «Ümumi fasilə» under the week (`screen=schedule`, states `data`, `nobreak`, `nodays`); sheet «Ümumi fasilə» (`screen=common`: `edit`, `new`, `picker`, `notfit`, `order`, `nodays`, `saving`, `error`); block «Digər günlərə də tətbiq et» in the day sheet (`screen=day&state=copy`). The common break value and the not-fit days are computed in `screens.js` by FB-04 rules 2 and 8, so mock states match the spec. Spec: `specs/screens/M-schedule.md`.
 
 | File | Idea | Pros | Cons |
 |---|---|---|---|
