@@ -564,4 +564,60 @@ void main() {
       });
     }
   });
+
+  group('TECH-150: what is empty is told by the answer on the screen', () {
+    final none = find.text('Heç nə tapılmadı');
+    final noClients = find.text('Hələ müştəri yoxdur');
+    final field = find.byType(TextField);
+
+    for (final (name, left) in [('Zz', 'nothing found'), ('Client 1', 'rows')]) {
+      testWidgets('the search is cleared: $left and the field stay until the '
+          'answer; it fails → the error under the field', (t) async {
+        final api = _Api();
+        await _open(t, api);
+        await t.enterText(field, name);
+        await settle(t, 6);
+        final shown = name == 'Zz' ? none : find.text('Client 1');
+        void expectBefore() {
+          expect(find.descendant(of: find.byType(ClientsScreen), matching: field),
+              findsOneWidget);
+          expect(noClients, findsNothing);
+          expect(name == 'Zz' ? none : find.text('Client 1').last, findsOneWidget);
+        }
+
+        expect(shown, findsWidgets);
+        for (final fails in [true, false]) {
+          api
+            ..broken = fails
+            ..gate = Completer<void>();
+          await t.enterText(field, '');
+          await settle(t, 6);
+          expectBefore();
+          api.gate!.complete();
+          api.gate = null;
+          await settle(t);
+          expect(field, findsOneWidget);
+          expect(noClients, findsNothing);
+          if (!fails) {
+            expect(find.text('Client 0'), findsOneWidget);
+            break;
+          }
+          expect(find.byType(StateMessage), findsOneWidget);
+          expect(find.byType(StaleNotice), findsNothing);
+          api.broken = false;
+          await t.enterText(field, name);
+          await settle(t, 6);
+        }
+        await drain(t);
+      });
+    }
+
+    testWidgets('no clients at all: the text without the field, as before',
+        (t) async {
+      await _open(t, _Api(0));
+      expect(noClients, findsOneWidget);
+      expect(field, findsNothing);
+      await drain(t);
+    });
+  });
 }
