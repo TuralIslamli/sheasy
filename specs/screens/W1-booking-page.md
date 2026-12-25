@@ -6,6 +6,7 @@ Updated 22.12.2026 by Aleksandra: the master address on step 1 and on the confir
 Updated 23.12.2026 by Sergei (batch 5, TECH-69 W-1…W-3, Aleksandra's notes, PO decision D-191): header gaps 4 px below 360 px and the step caption on one line; 8 px under the title row of step 2; the master phone on the confirmation as `+994 XX XXX-XX-XX`, never wrapped, `tel:` compact.
 Updated 22.12.2026 by Sergei: the client name is required and may contain any visible characters; server-error mapping on submit (Tural's decisions 22.12.2026, FB-15, web PR #199); on this page a name with a link, `@` or a phone number is rejected (D-140). See «Form validation and server errors (step 3)».
 Updated 23.12.2026 by Sergei (DOC-04): the form is kept on Back / Forward and on a language switch (D-177); `BOOKING_REJECTED` has its own text (D-176); the CTA hint names the first missing thing (D-176); a gone master on step 2 (W-8); narrow-screen wrapping (D-182); the 404 tab title (CAND3-1); `data-nosnippet` on the address (D-171).
+Updated 25.12.2026 by Sergei (TECH-142, **not implemented yet**; every such rule is marked «TECH-142»): consent tap, controls that are off while sending, 404 pages, no-break spaces, refused paste of a number, narrow screens and large text.
 **Visual source:** prototype `docs/design/prototypes/booking-page-fb08/index.html` (screen «После», accepted by Tural for FB-08; screen «Адрес мастера» = `?screen=address` for FB-11). Older prototypes `docs/design/prototypes/booking-page/variant-a.html` / `variant-b.html` are history only. Not in Figma.
 **Code:** `apps/web/src/components/booking/*`, `apps/web/src/components/LocaleSwitch.tsx`, `apps/web/src/lib/format.ts`.
 This file is the screen spec that UI-10 calls `specs/web-pages/master-public-page.md`.
@@ -31,7 +32,7 @@ Happy path: service 1 + day 0–1 + time 1 + «Davam et» 1 + name + phone + con
 
 ### Language switch keeps progress (TECH-39, D-177)
 
-- AZ / RU / EN in the header switches the language on any step, except while the form is being sent: then the three buttons are disabled (opacity 50 %), so the answer is not lost (TECH-136). The switch keeps the client where they were: same step, same service, same day and highlighted time, and on step 3 the typed name, phone and consent.
+- AZ / RU / EN in the header switches the language on any step, except while the form is being sent: then the three buttons are disabled (opacity 50 %), so the answer is not lost (TECH-136). «Dəyiş», the consent (with its policy link) and the back arrow of the header are disabled in the same way (TECH-142). The switch keeps the client where they were: same step, same service, same day and highlighted time, and on step 3 the typed name, phone and consent.
 - How: the switch keeps the query string (`/az/<slug>?step=2` → `/ru/<slug>?step=2`) and replaces the current history entry. The selection (service id, slot `startsAt` + `localTime` and its date, the chosen day `day`) is kept in `sessionStorage` under `sheasy:booking:<slug>` and restored before paint after the page remounts in the new language. A reload of the same tab restores it too.
 - Personal data (D-177, D-118): name, phone and consent are kept **only in the page memory** (a map per master slug, `drafts` in `BookingFlow.tsx`), never in `sessionStorage`, `localStorage`, a cookie or the URL. They survive browser Back / Forward between steps and a language switch, because neither reloads the document (checked in Chromium, TECH-64 W-4). After a reload of the tab and after a successful booking (`201`) the form is empty. The honeypot `website` and the captcha token are not kept.
 - The stored day and the date of the stored time are accepted only when each is a real date from today to today + 30 days (Asia/Baku). Any other value is dropped as if it had not been saved: no day → the first day with free time, no date of the time → no time; the service is kept. The stored time is also dropped when `startsAt` or `localTime` is not a string. Damaged day with a valid stored time → the day of that time (TECH-136). A stored time that is not in the loaded free times of its day (passed or taken) is dropped once the day loads; the service is kept and «Davam et» stays disabled until a new time is picked. A stored service that the master has removed is ignored (step 1). The entry is removed after a successful booking. If `sessionStorage` is unavailable (some private modes) the page works as before, only without keeping the selection across a language switch.
@@ -57,11 +58,24 @@ Frame 390 × 844, mobile-first; desktop: same column, max width 480, centred. Li
 - **Footer** (step 1 and confirmation): «Online qeyd: Sheasy» + «Məxfilik siyasəti» (44 high).
 - **Pressed state**: everything tappable scales to .97 with a raised background; the CTA uses `accent.fillPressed`.
 
+## Narrow screens and large text (TECH-142)
+
+Width 320–430 px, text at 100 % and 200 %, AZ / RU / EN, every screen of the page:
+
+1. The page never scrolls sideways; only the day ribbon and the rows of times scroll inside themselves.
+2. No text is cut, covered or outside the screen, its button, tile or card. «…» is allowed only for the master name in the compact header and the service name in the chip of steps 2–3; the price, duration, date and time are always whole.
+3. What does not fit side by side moves to the next line and the block grows. This also holds for the title «Vaxt seçin» and the month range, which stay on one line only while they fit (D-182).
+4. A long word in the master name or a service name breaks inside; the page's own words do not.
+5. The summary above the CTA wraps, so the time is always visible. The bottom padding of the page is not less than the height of the sticky bar.
+6. At 100 % the look does not change, except for the cases where the text was cut: the date summary and the price in the chip at 320 px, a long word in the master name.
+7. Day tiles with large text, the compact header, the phone field, the phone numbers and the title of the confirmation: the choice of Aleksandra is pending (`specs/tasks/R1/TECH-142-booking-page-leftovers.md`, «Решает Aleksandra»). At 100 % the tile stays 60 × 76.
+
 ## Dates and times
 
 - All dates are Asia/Baku calendar dates; times are the `localTime` the API returns. No conversion through the device time zone.
 - AZ month and weekday names come from our own table in `apps/web/src/lib/format.ts`, not from `Intl` (Chrome and Android Chrome ship no `az` locale data and show «M12 22, Tue»). The strings are the same as full-ICU `az-AZ` (Node, Safari): «22 dekabr, çərşənbə axşamı», short weekdays «B., B.E., Ç.A., Ç., C.A., C., Ş.». RU and EN use `Intl`.
-- Money: «30 ₼», «70,50 ₼».
+- Money: «30 ₼», «70,50 ₼», with U+00A0 before the sign.
+- No-break spaces (TECH-142): U+00A0 between a number and its unit in a duration («45 dəq», «1 saat 30 dəq»; an ordinary space between hours and minutes) and between the day number and the month in a long date.
 
 ## States
 
@@ -83,7 +97,8 @@ Frame 390 × 844, mobile-first; desktop: same column, max width 480, centred. Li
 | check fields | `400 VALIDATION_ERROR` naming no form field: banner `errors.check_fields`, values kept |
 | unavailable on submit | `409 BOOKING_UNAVAILABLE` or `404 MASTER_NOT_FOUND` on submit: banner `errors.unavailable`, CTA disabled, no retry |
 | rejected | `422 BOOKING_REJECTED` on submit: banner `errors.rejected` (D-176), no retry button, CTA disabled, values kept; the reason is never named. Back to step 2 and forward again, or a reload, clears the banner |
-| submitting | CTA spinner, inputs and the language switch disabled |
+| phone paste refused (TECH-142) | `form.err_phone_not_az` under the phone field, the number unchanged; the CTA depends only on the number in the field |
+| submitting | CTA spinner; inputs, the language switch, «Dəyiş», the consent and the back arrow disabled (the last three: TECH-142) |
 | captcha / captcha failed | Turnstile; banner `captcha_failed`, form values kept |
 | limit | Banner `limit_generic` (one text for every limit, D-48) |
 | network | Banner `error_generic`, CTA label «Yenidən cəhd et» (same Idempotency-Key) |
@@ -91,7 +106,7 @@ Frame 390 × 844, mobile-first; desktop: same column, max width 480, centred. Li
 | address open to everyone | Step 1: address row and «Xəritədə aç» under the master block |
 | no address, or only after booking | Step 1 without the row and without a gap; the client is not told that a hidden address exists |
 | unavailable | Master block without the address (the server returns `null`, also with «Hamı görsün» on) + card `unavailable`, no form |
-| not found | HTTP 404 page: wordmark, `not_found` + hint. Tab title «{`notFound.not_found`} — Sheasy» («Səhifə tapılmadı — Sheasy» / «Страница не найдена — Sheasy» / «Page not found — Sheasy»), with and without JavaScript, on every 404 under `/<locale>/…` including `/<locale>/legal` and an unknown legal document (CAND3-1). No master name or address in the title or metadata |
+| not found | HTTP 404 page: wordmark, `not_found` + hint. Tab title «{`notFound.not_found`} — Sheasy» («Səhifə tapılmadı — Sheasy» / «Страница не найдена — Sheasy» / «Page not found — Sheasy»), with and without JavaScript, on every 404 under `/<locale>/…` including `/<locale>/legal` and an unknown legal document (CAND3-1). TECH-142: the same page, in the language of the address and with the language switch, for `/<locale>` itself (`sheasy.az` without a master) and any deeper path without a page; a reserved path without a language (`/legal`, `/blog`, `/pricing`) gets `307` to the same path with the language. An address with a dot and without a language shows a plain AZ page with the title «Səhifə tapılmadı — Sheasy» and no switch. No master name or address in the title or metadata |
 
 ## Master address (FB-11)
 
@@ -130,7 +145,8 @@ A path with capital letters is brought to lower case by one `307`, together with
 2. A full number (9 digits) takes no more digits. Exception: a digit typed at the end of a number that starts with `994` goes on, because the client may be typing the country code. The page takes it for any such number, the app only for one typed digit by digit (TECH-75 rules 36–37).
 3. A country code (`+994`, `994`, `00994`, `+994 (0)`) or a leading `0` is dropped when there are more than 9 digits. Nine digits that start with `99` are a real number.
 4. **Paste of a complete number** — exactly 9 national digits, the first one not 0, after spaces, dashes, brackets, dots, invisible direction marks (iOS adds them) and the prefix of rule 3 are removed — replaces the whole content of the field, wherever the cursor is; the cursor goes to the end. The same when the number arrives in one piece without a paste event (clipboard suggestion of the keyboard, autofill).
-5. Paste of anything else that does not fit leaves the field unchanged; if the number in the field is not valid, `err_phone` is shown.
+5. **Refused paste (TECH-142).** Anything else that arrives in one piece is refused as a whole when more than 9 digits would result (without the country code and the leading 0), when it only adds digits to a full number, when it starts with `+` or `00` not followed by `994`, or when it has no digits. The number and the cursor stay, `form.err_phone_not_az` is shown under the field whatever the field holds, the same text as in the app (TECH-75 rules 38 and 40). It does not block the CTA, stays on blur and disappears with the next change of the number. The pasted text is not stored or logged. Until TECH-142 is done: `err_phone`, and only if the number in the field is not valid.
+6. A tenth digit typed on the keyboard is refused silently.
 
 ## Form validation and server errors (step 3)
 
@@ -147,6 +163,8 @@ Source: Tural's decisions 22.12.2026 (client name required; client names may con
 1. The CTA «Qeydiyyatı təsdiqlə» is active only when all three are valid (and no server field error is pending, rule 4).
 2. An error appears under a field when the client leaves it (blur) or after a tap on the CTA; not while the client types in a field for the first time. Errors are announced to screen readers (`role="alert"`, as built in PR #199).
 3. Values are never cleared by an error.
+
+**Consent tap (TECH-142).** An error that appears on blur moves the consent down. One tap on the consent still toggles it exactly once, wherever it lands; a tap on «Məxfilik siyasəti» opens the policy and never toggles the consent.
 
 **CTA hint (D-176).** Under the disabled CTA the hint names the first thing that is missing, in field order; only existing texts are used:
 1. The name is empty → `form.err_name_required`; the name is not valid → `form.err_name`.
@@ -215,6 +233,7 @@ All texts of the page. `sector` names: the same as in the app (`specs/screens/M1
 | `form.retry` | Yenidən cəhd et | Повторить | Try again |
 | `form.err_name` | Adınızı düzgün daxil edin | Введите имя корректно | Enter a valid name |
 | `form.err_phone` | Mobil nömrəni düzgün daxil edin | Введите корректный мобильный номер | Enter a valid mobile number |
+| `form.err_phone_not_az` (TECH-142) | Azərbaycan nömrəsi lazımdır: +994 və 9 rəqəm | Нужен номер Азербайджана: +994 и 9 цифр | Azerbaijani number needed: +994 and 9 digits |
 | `form.err_consent` | Davam etmək üçün razılığı təsdiqləyin | Подтвердите согласие, чтобы продолжить | Confirm consent to continue |
 | `form.hint_phone_consent` | Telefon nömrəsini yazın və razılığı qeyd edin | Введите номер телефона и отметьте согласие | Enter your phone number and tick the consent |
 | `form.hint_phone` | Telefon nömrəsini yazın | Введите номер телефона | Enter your phone number |
