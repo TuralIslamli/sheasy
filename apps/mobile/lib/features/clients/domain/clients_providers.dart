@@ -39,6 +39,8 @@ class ClientsListNotifier extends AutoDisposeAsyncNotifier<ClientsList> {
   /// Changes when the list is reloaded or a client leaves it.
   int _list = 0;
 
+  bool _quiet = false;
+
   @override
   Future<ClientsList> build() async {
     final q = ref.watch(clientsQueryProvider);
@@ -59,6 +61,33 @@ class ClientsListNotifier extends AutoDisposeAsyncNotifier<ClientsList> {
     final left = [for (final c in cur.items) if (c.id != id) c];
     state = AsyncData(ClientsList(
         left, cur.totalItems - (cur.items.length - left.length)));
+  }
+
+  /// The first page again, unseen (TECH-143): no skeleton, no error. Not when
+  /// further pages are loaded: they would leave from under the master.
+  Future<void> refreshQuietly() async {
+    final cur = state.valueOrNull;
+    if (_quiet || cur == null || state.isLoading || state.hasError) return;
+    if (_next > 1 || cur.loadingMore) return;
+    final q = ref.read(clientsQueryProvider);
+    final list = _list;
+    bool isOld() => list != _list || ref.read(clientsQueryProvider) != q;
+    _quiet = true;
+    try {
+      final page = await ref
+          .read(clientsRepositoryProvider)
+          .list(query: q.isEmpty ? null : q);
+      // A next page asked for meanwhile wins.
+      if (isOld() || _next > 1 || (state.valueOrNull?.loadingMore ?? true)) {
+        return;
+      }
+      state = AsyncData(ClientsList(
+          page.items, page.items.isEmpty ? 0 : page.totalItems));
+    } catch (_) {
+      // The list stays; the next return or pull asks again.
+    } finally {
+      _quiet = false;
+    }
   }
 
   Future<void> loadMore({bool retry = false}) async {

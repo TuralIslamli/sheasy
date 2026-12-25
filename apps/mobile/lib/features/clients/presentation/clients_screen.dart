@@ -28,7 +28,8 @@ class ClientsScreen extends ConsumerStatefulWidget {
   ConsumerState<ClientsScreen> createState() => _ClientsScreenState();
 }
 
-class _ClientsScreenState extends ConsumerState<ClientsScreen> {
+class _ClientsScreenState extends ConsumerState<ClientsScreen>
+    with WidgetsBindingObserver {
   final _search = TextEditingController();
   final _scroll = ScrollController();
   Timer? _debounce;
@@ -37,6 +38,16 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
   void initState() {
     super.initState();
     _scroll.addListener(_loadMoreAtEnd);
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Another tab is reloaded when it opens.
+    if (state == AppLifecycleState.resumed &&
+        ref.read(mainTabIndexProvider) == clientsTabIndex) {
+      ref.read(clientsListProvider.notifier).refreshQuietly();
+    }
   }
 
   void _loadMoreAtEnd() {
@@ -47,6 +58,7 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _debounce?.cancel();
     _search.dispose();
     _scroll.dispose();
@@ -103,92 +115,100 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen> {
 
     return Container(
       color: t.bgScreen,
-      child: CustomScrollView(
-        controller: _scroll,
-        slivers: [
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(
-                AppSpace.screenX, AppSpace.s4, AppSpace.screenX, 0),
-            sliver: SliverToBoxAdapter(
-              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                Text(l.clients_title,
-                    style: AppTextStyles.titleXl().copyWith(color: t.textPrimary)),
-                if (!noClientsAtAll) ...[
-                  const SizedBox(height: AppSpace.s4),
-                  _SearchField(
-                      controller: _search, onChanged: _onChanged, onClear: _clear),
-                ],
-                const SizedBox(height: AppSpace.s3),
-              ]),
-            ),
-          ),
-          SliverPadding(
-            padding: EdgeInsets.fromLTRB(
-                AppSpace.screenX, 0, AppSpace.screenX, 88 + bottom),
-            sliver: SliverToBoxAdapter(
-              child: list.when(
-                skipLoadingOnReload: true,
-                skipLoadingOnRefresh: !list.hasError,
-                loading: () => const _Skeleton(rows: 5),
-                error: (e, _) => StateMessage(
-                  icon: LucideIcons.wifiOff,
-                  error: true,
-                  title: e is! ApiError
-                      ? l.error_generic
-                      : e.isOffline
-                          ? l.err_network
-                          : apiErrorText(l, e.messageKey),
-                  action: SecondaryButton(
-                      label: l.retry,
-                      icon: LucideIcons.refreshCw,
-                      onPressed: () => ref.invalidate(clientsListProvider)),
-                ),
-                data: (d) {
-                  // A page that was on the way when a reload began is dropped.
-                  final loadingMore = d.loadingMore && !list.isLoading;
-                  if (d.items.isEmpty) {
-                    return query.isEmpty
-                        ? StateMessage(
-                            icon: LucideIcons.users,
-                            title: l.clients_empty_title,
-                            hint: l.clients_empty)
-                        : StateMessage(icon: LucideIcons.search, title: l.search_empty);
-                  }
-                  return Column(children: [
-                    Container(
-                      clipBehavior: Clip.antiAlias,
-                      decoration: BoxDecoration(
-                        color: t.bgSurface,
-                        borderRadius: BorderRadius.circular(AppRadius.lg),
-                        border: Border.all(color: t.borderDefault),
-                      ),
-                      child: Column(children: [
-                        for (var i = 0; i < d.items.length; i++)
-                          ClientListItem(
-                            client: d.items[i],
-                            last: i == d.items.length - 1 && !loadingMore,
-                            onTap: () => Navigator.of(context).push(
-                                MaterialPageRoute<void>(
-                                    builder: (_) =>
-                                        ClientDetailScreen(clientId: d.items[i].id))),
-                          ),
-                        if (loadingMore) const _SkeletonRow(last: true),
-                      ]),
-                    ),
-                    // A reload of the list starts the pages anew.
-                    if (d.moreError != null && !list.isLoading)
-                      loadError(
-                          context,
-                          d.moreError!,
-                          () => ref
-                              .read(clientsListProvider.notifier)
-                              .loadMore(retry: true)),
-                  ]);
-                },
+      child: RefreshIndicator(
+        // As when the tab opens; a failure is shown by the list itself.
+        onRefresh: () => ref
+            .refresh(clientsListProvider.future)
+            .then((_) {}, onError: (_) {}),
+        child: CustomScrollView(
+          controller: _scroll,
+          // A short list is pulled too.
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(
+                  AppSpace.screenX, AppSpace.s4, AppSpace.screenX, 0),
+              sliver: SliverToBoxAdapter(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(l.clients_title,
+                      style: AppTextStyles.titleXl().copyWith(color: t.textPrimary)),
+                  if (!noClientsAtAll) ...[
+                    const SizedBox(height: AppSpace.s4),
+                    _SearchField(
+                        controller: _search, onChanged: _onChanged, onClear: _clear),
+                  ],
+                  const SizedBox(height: AppSpace.s3),
+                ]),
               ),
             ),
-          ),
-        ],
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(
+                  AppSpace.screenX, 0, AppSpace.screenX, 88 + bottom),
+              sliver: SliverToBoxAdapter(
+                child: list.when(
+                  skipLoadingOnReload: true,
+                  skipLoadingOnRefresh: !list.hasError,
+                  loading: () => const _Skeleton(rows: 5),
+                  error: (e, _) => StateMessage(
+                    icon: LucideIcons.wifiOff,
+                    error: true,
+                    title: e is! ApiError
+                        ? l.error_generic
+                        : e.isOffline
+                            ? l.err_network
+                            : apiErrorText(l, e.messageKey),
+                    action: SecondaryButton(
+                        label: l.retry,
+                        icon: LucideIcons.refreshCw,
+                        onPressed: () => ref.invalidate(clientsListProvider)),
+                  ),
+                  data: (d) {
+                    // A page that was on the way when a reload began is dropped.
+                    final loadingMore = d.loadingMore && !list.isLoading;
+                    if (d.items.isEmpty) {
+                      return query.isEmpty
+                          ? StateMessage(
+                              icon: LucideIcons.users,
+                              title: l.clients_empty_title,
+                              hint: l.clients_empty)
+                          : StateMessage(icon: LucideIcons.search, title: l.search_empty);
+                    }
+                    return Column(children: [
+                      Container(
+                        clipBehavior: Clip.antiAlias,
+                        decoration: BoxDecoration(
+                          color: t.bgSurface,
+                          borderRadius: BorderRadius.circular(AppRadius.lg),
+                          border: Border.all(color: t.borderDefault),
+                        ),
+                        child: Column(children: [
+                          for (var i = 0; i < d.items.length; i++)
+                            ClientListItem(
+                              client: d.items[i],
+                              last: i == d.items.length - 1 && !loadingMore,
+                              onTap: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(
+                                      builder: (_) =>
+                                          ClientDetailScreen(clientId: d.items[i].id))),
+                            ),
+                          if (loadingMore) const _SkeletonRow(last: true),
+                        ]),
+                      ),
+                      // A reload of the list starts the pages anew.
+                      if (d.moreError != null && !list.isLoading)
+                        loadError(
+                            context,
+                            d.moreError!,
+                            () => ref
+                                .read(clientsListProvider.notifier)
+                                .loadMore(retry: true)),
+                    ]);
+                  },
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
