@@ -105,6 +105,98 @@ void main() {
     });
   });
 
+  group('TECH-140: the country code typed again', () {
+    late AzPhoneInputFormatter f;
+    late List<bool> said;
+    setUp(() {
+      said = [];
+      f = AzPhoneInputFormatter(
+          onInsert: ({required refused}) => said.add(refused));
+    });
+    TextEditingValue type(TextEditingValue v, String keys) {
+      for (final k in keys.split('')) {
+        final s = v.selection;
+        v = f.formatEditUpdate(
+            v,
+            TextEditingValue(
+                text: v.text.replaceRange(s.start, s.end, k),
+                selection: TextSelection.collapsed(offset: s.start + 1)));
+      }
+      return v;
+    }
+
+    TextEditingValue backspace(TextEditingValue v) {
+      final at = v.selection.start;
+      return f.formatEditUpdate(
+          v,
+          TextEditingValue(
+              text: v.text.replaceRange(at - 1, at, ''),
+              selection: TextSelection.collapsed(offset: at - 1)));
+    }
+
+    for (final (keys, shown) in [
+      ('+994501234567', '50 123-45-67|'),
+      ('+994 50 123 45 67', '50 123-45-67|'),
+      ('994501234567', '50 123-45-67|'),
+      ('00994501234567', '50 123-45-67|'),
+      ('+994 (0) 50 123-45-67', '50 123-45-67|'),
+      ('0501234567', '50 123-45-67|'),
+      ('501234567', '50 123-45-67|'),
+      ('994501234', '99 450-12-34|'), // operator code 99
+      ('0994501234', '99 450-12-34|'),
+      ('+994994501234', '99 450-12-34|'),
+      ('00994994501234', '99 450-12-34|'),
+      // No more digits after the full number.
+      ('9945012345678', '50 123-45-67|'),
+      ('9949945012345', '99 450-12-34|'),
+      ('09945012345', '99 450-12-34|'),
+    ]) {
+      test('typed «$keys»', () {
+        expect(type(value('|'), keys), value(shown));
+        expect(type(
+            const TextEditingValue(
+                text: '70 555-01-02',
+                selection: TextSelection(baseOffset: 0, extentOffset: 12)),
+            keys), value(shown), reason: 'over the selected number');
+        expect(said, isEmpty);
+      });
+    }
+
+    test('one or two digits after nine: not a full number', () {
+      for (final keys in ['9945012345', '99450123456', '0099450123456']) {
+        final v = type(value('|'), keys);
+        expect(phoneDigits(v.text), keys);
+        expect(isPhoneComplete(phoneDigits(v.text)), isFalse);
+      }
+    });
+
+    test('a mistake in the tenth digit is erased and typed again', () {
+      var v = type(value('|'), '9945012349');
+      v = backspace(v);
+      expect(v, value('99 450-12-34|'));
+      v = type(v, '567');
+      expect(v, value('50 123-45-67|'));
+      for (var i = 0; i < 9; i++) {
+        v = backspace(v);
+      }
+      expect(v.text, '');
+      expect(type(v, '994701234567'), value('70 123-45-67|'));
+    });
+
+    test('a 99 number that came whole takes no digits', () {
+      // Saved or from a contact; pasted.
+      expect(type(value('99 450-12-34|'), '567'), value('99 450-12-34|'));
+      final pasted = f.formatEditUpdate(value('|'), value('994501234|'));
+      expect(type(pasted, '567'), value('99 450-12-34|'));
+      expect(type(backspace(pasted), '4567'), value('99 450-12-34|'));
+    });
+
+    test('typed, a digit not at the end is refused', () {
+      type(value('|'), '994501234');
+      expect(type(value('99 4|50-12-34'), '7'), value('99 4|50-12-34'));
+    });
+  });
+
   group('TECH-75: one phone rule', () {
     const n = '501234567';
     for (final (raw, field, strict) in <(String, String?, String?)>[

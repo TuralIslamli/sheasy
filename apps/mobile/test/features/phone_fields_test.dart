@@ -405,6 +405,21 @@ void main() {
         await drain(t);
       });
 
+      testWidgets('TECH-140: «+994…» typed by one digit', (t) async {
+        await open(t, form.api());
+        for (final d in '+99450123456'.split('')) {
+          await insertAt(t, phone, d);
+        }
+        expectLine(t, hint994);
+        FocusManager.instance.primaryFocus?.unfocus();
+        await settle(t, 2);
+        expectLine(t, incomplete, error: true);
+        await insertAt(t, phone, '7');
+        expect(withCursor(t, phone), '50 123-45-67|');
+        expectLine(t, usual(name));
+        await drain(t);
+      });
+
       testWidgets('AC51: typed with «0»; 9 digits from 0 are unfinished', (t) async {
         final fake = form.api();
         await open(t, fake);
