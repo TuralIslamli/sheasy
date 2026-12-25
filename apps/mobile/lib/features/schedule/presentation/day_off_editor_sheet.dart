@@ -376,14 +376,21 @@ class _Segmented extends StatelessWidget {
             child: Container(
               height: AppSize.touchTargetMin - 8,
               alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: AppSpace.s1),
               decoration: BoxDecoration(
                 color: selected ? t.bgSurface : null,
                 borderRadius: BorderRadius.circular(AppRadius.md - 2),
-                border: selected ? Border.all(color: t.borderDefault) : null,
+                // The unseen border keeps both labels the same size when the
+                // height shrinks them.
+                border: Border.all(
+                    color: selected ? t.borderDefault : Colors.transparent),
               ),
-              child: Text(label,
-                  style: AppTextStyles.labelLg().copyWith(
-                      color: selected ? t.textPrimary : t.textSecondary)),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(label,
+                    style: AppTextStyles.labelLg().copyWith(
+                        color: selected ? t.textPrimary : t.textSecondary)),
+              ),
             ),
           ),
         ),

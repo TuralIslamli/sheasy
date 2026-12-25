@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
+import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
@@ -63,21 +64,41 @@ class _Segment extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
+    final style = AppTextStyles.tabLabel();
+    // The segment keeps one line of the current text scale, also when the
+    // label is shrunk (TECH-149).
+    final lineHeight =
+        MediaQuery.textScalerOf(context).scale(style.fontSize!) * style.height!;
+
+    return Semantics(
+      button: true,
+      selected: selected,
+      excludeSemantics: true,
+      label: label,
       onTap: onTap,
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        decoration: BoxDecoration(
-          color: selected ? AppColors.calendarSelectedBg : Colors.transparent,
-          borderRadius: BorderRadius.circular(8),
-        ),
-        alignment: Alignment.center,
-        child: Text(
-          label,
-          style: AppTextStyles.tabLabel().copyWith(
-            color: selected ? AppColors.white : context.textSecondary,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 160),
+          padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.s1, vertical: 8),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.calendarSelectedBg : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+          ),
+          alignment: Alignment.center,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: lineHeight),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                label,
+                style: style.copyWith(
+                  color: selected ? AppColors.white : context.textSecondary,
+                ),
+              ),
+            ),
           ),
         ),
       ),
