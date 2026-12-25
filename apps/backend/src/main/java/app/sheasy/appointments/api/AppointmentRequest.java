@@ -127,6 +127,11 @@ abstract class AppointmentRequest {
             required(errors, "priceAmount", sentAsNullIsError);
             return null;
         }
+        return money(priceAmount, errors);
+    }
+
+    /** Rule 4: {@link #MONEY}, at most 10000; scale 2. {@code null} after adding the {@code priceAmount} error. */
+    static BigDecimal money(String priceAmount, FieldErrors errors) {
         if (!PRICE.matcher(priceAmount).matches()) {
             errors.add("priceAmount", "pattern");
             return null;

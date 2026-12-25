@@ -2,11 +2,18 @@ package app.sheasy.common.text;
 
 import java.util.regex.Pattern;
 
-/** Name rules shared by the master's {@code displayName} (PROFILE-01 rule 1) and client names (CLIENT-01 rule 7). */
+/**
+ * Name rules: the strict {@link #violation} for the master's own {@code displayName} (PROFILE-01 rule 1) and the free
+ * {@link #clientViolation} for client names (Tural 22.12: a client name is the master's own note).
+ */
 public final class PersonName {
 
     private static final Pattern WHITESPACE = Pattern.compile("\\s+", Pattern.UNICODE_CHARACTER_CLASS);
     private static final Pattern LETTERS = Pattern.compile("^[\\p{L}][\\p{L} .'-]*$");
+    // Client names (Leyla, Idrak, PR #200): U+200D only between emoji parts; Zalgo or a lone surrogate; visible characters.
+    private static final Pattern EMOJI_ZWJ = Pattern.compile("[\\p{So}\\p{Sk}\\uFE0F]\\u200D(?=\\p{So})");
+    private static final Pattern NOT_TEXT = Pattern.compile("\\p{M}{5}|\\p{Cs}");
+    private static final Pattern VISIBLE = Pattern.compile("[\\p{L}\\p{N}\\p{P}\\p{S}&&[^\\u2800]]");
 
     private PersonName() {
     }
@@ -35,5 +42,26 @@ public final class PersonName {
             return "too_long";
         }
         return LETTERS.matcher(normalized).matches() ? null : "pattern";
+    }
+
+    /**
+     * Client names (Tural 22.12, AUD-02): any visible characters (letters, digits, brackets, punctuation, emoji).
+     * {@code format} (TECH-06, PR #200): an invisible character (U+200D only inside an emoji sequence), five combining
+     * marks in a row (Zalgo), a lone surrogate (stored as «?»), or no visible character in a non-empty name.
+     * {@code too_short}: fewer than 2 visible characters (U+2800 is not one); {@code too_long}: over 60 code points of any
+     * kind. Control characters never get here: {@code JsonInputConfig} rejects them in every request string.
+     *
+     * @return {@code null} when valid, else {@code format}, {@code too_short} or {@code too_long}
+     */
+    public static String clientViolation(String normalized) {
+        long visible = VISIBLE.matcher(normalized).results().count();
+        if (ControlCharacters.invisiblePresent(EMOJI_ZWJ.matcher(normalized).replaceAll("")) || NOT_TEXT.matcher(normalized).find()
+                || visible == 0 && !normalized.isEmpty()) {
+            return "format";
+        }
+        if (visible < 2) {
+            return "too_short";
+        }
+        return normalized.codePointCount(0, normalized.length()) > 60 ? "too_long" : null;
     }
 }

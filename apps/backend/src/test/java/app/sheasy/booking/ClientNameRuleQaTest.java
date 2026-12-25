@@ -1,0 +1,87 @@
+package app.sheasy.booking;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+
+import com.fasterxml.jackson.databind.JsonNode;
+import java.util.UUID;
+import java.util.stream.Stream;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.MethodSource;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+
+/** Idrak (QA) AUD-02, PR #200: one name through all three endpoints (inline client, PATCH client, public booking). */
+class ClientNameRuleQaTest extends BookingTestBase {
+
+    private static final String OK = "ok";
+
+    /** Name as the inside of a JSON string literal, expected code in the master's app, expected code on the public page. */
+    static Stream<Arguments> names() {
+        return Stream.of(
+                // passed before 0e28eed
+                same("\\u200D\\u200D", "format"), same("\\uFE0F\\uFE0F", "format"), same("\\u2800\\u2800", "format"),
+                same("Ay\\uD83Csel", "format"), same("A\\u200D", "format"), same("A\\u034F", "too_short"),
+                // Tural 22.12: free names
+                same("Aysel 2", OK), same("Leyla (salon)", OK), same("Nərmin 🌸", OK), same("👩\\u200D👧 Aysel", OK),
+                same("👍🏽 Aysel", OK), same("👩🏽\\u200D💻 Aysel", OK), same("O'Neil", OK), same("Əli", OK),
+                same("Şükürova-Əliyeva", OK), same("🌸🌸", OK), same("07", OK),
+                same("S\\u0327u\\u0308ku\\u0308rova G\\u0306 I\\u0307lkin", OK),
+                same("ə".repeat(60), OK), same("ə".repeat(61), "too_long"), same("🌸".repeat(60), OK), same("🌸".repeat(61), "too_long"),
+                // PO 22.12: links only on the public page
+                Arguments.of("http://x.az", OK, "format"), Arguments.of("WWW.x.az", OK, "format"), Arguments.of("a@b.az", OK, "format"),
+                Arguments.of("http：／／x.az", OK, "format"), Arguments.of("ｗｗｗ．x.az", OK, "format"), Arguments.of("a＠b.az", OK, "format"),
+                // D-140: a phone number (7 or more digits, only spaces or dashes between them) only in the master's app
+                same("Aysel 123456", OK), same("Aysel 12 34 56", OK), same("Leyla 15.30-16.00", OK), same("Leyla (3-cü mərtəbə) 2", OK),
+                Arguments.of("Aysel 1234567", OK, "format"),
+                Arguments.of("Aysel 0501234567", OK, "format"), Arguments.of("Aysel １２３４５６７", OK, "format"),
+                Arguments.of("Aysel 123 4567", OK, "format"), Arguments.of("Leyla 050 123 45 67", OK, "format"),
+                Arguments.of("Leyla 050-123-45-67", OK, "format"), Arguments.of("(050) 123-45-67", OK, "format"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("names")
+    void theSameNameThroughEveryEndpoint(String name, String inApp, String onPublicPage) throws Exception {
+        Master m = master();
+        String expected = JSON.readTree("\"" + name + "\"").asText();
+
+        check(send(m, post("/v1/appointments"), "{\"client\":{\"name\":\"" + name + "\"},\"serviceName\":\"X\",\"durationMinutes\":30,"
+                + "\"startsAt\":\"" + baku("2026-12-03T10:00") + "\"}"), 201, inApp, "client.name", "/client/name", expected);
+
+        UUID id = UUID.randomUUID();
+        jdbc.update("INSERT INTO clients (id, business_id, name) VALUES (?, ?, 'Leyla')", id, m.business());
+        check(send(m, patch("/v1/clients/" + id), "{\"name\":\"" + name + "\"}"), 200, inApp, "name", "/name", expected);
+
+        String booking = JSON.writeValueAsString(body(m, WEDNESDAY_10, "NAME", phone())).replace("NAME", name);
+        check(book(m.slug(), booking, uniqueKey(), uniqueKey(), randomIp()), 201, onPublicPage, "clientName", "/clientName", expected);
+    }
+
+    private MvcResult send(Master m, MockHttpServletRequestBuilder request, String body) throws Exception {
+        return mvc.perform(request.header(HttpHeaders.AUTHORIZATION, "Bearer " + token(m)).contentType(MediaType.APPLICATION_JSON)
+                .content(body)).andReturn();
+    }
+
+    private static void check(MvcResult result, int success, String code, String field, String pointer, String name) throws Exception {
+        String content = result.getResponse().getContentAsString();
+        JsonNode json = JSON.readTree(content);
+        if (OK.equals(code)) {
+            assertThat(result.getResponse().getStatus()).as(content).isEqualTo(success);
+            assertThat(json.at(pointer).asText()).isEqualTo(name);
+            return;
+        }
+        assertThat(result.getResponse().getStatus()).as(content).isEqualTo(400);
+        assertThat(json.path("code").asText()).isEqualTo("VALIDATION_ERROR");
+        JsonNode fields = json.path("details").path("fields");
+        assertThat(fields).hasSize(1);
+        assertThat(fields.get(0).path("field").asText()).isEqualTo(field);
+        assertThat(fields.get(0).path("code").asText()).isEqualTo(code);
+    }
+
+    private static Arguments same(String name, String code) {
+        return Arguments.of(name, code, code);
+    }
+}

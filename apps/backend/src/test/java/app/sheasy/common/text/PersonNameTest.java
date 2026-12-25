@@ -2,7 +2,9 @@ package app.sheasy.common.text;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import java.util.stream.Stream;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 
 /** D-81 (TECH-21): iOS Smart Punctuation apostrophes are stored as the ASCII one and pass the pattern check. */
@@ -15,6 +17,49 @@ class PersonNameTest {
 
         assertThat(normalized).isEqualTo("O'Neil");
         assertThat(PersonName.violation(normalized)).isNull();
+    }
+
+    /** Tural 22.12 (AUD-02): client names take any visible characters; ZWJ joins emoji. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Aysel 2", "Leyla (salon)", "Nərmin 🌸", "Ana 👩‍👧", "07", "a@b.az", "http://x.az", "🌸🌸"})
+    void clientNameTakesAnyVisibleCharacters(String name) {
+        assertThat(PersonName.clientViolation(PersonName.normalize(name))).isNull();
+        assertThat(PersonName.violation(PersonName.normalize(name))).isNotNull();
+    }
+
+    /** PR #200 (Leyla, Idrak): emoji sequences (ZWJ, skin tone, VS16, keycap) and decomposed letters stay valid. */
+    @ParameterizedTest
+    @ValueSource(strings = {"👩\u200D👧 Aysel", "👍🏽 Aysel", "👩🏽\u200D💻 Aysel", "❤\uFE0F\u200D🔥 Aysel", "1\uFE0F\u20E3 Ana",
+            "A\u0438\u0306", "Əli", "S\u0327u\u0308ku\u0308r", "Nguye\u0323\u0302n"})
+    void clientNameKeepsEmojiSequencesAndCombiningMarks(String name) {
+        assertThat(PersonName.clientViolation(PersonName.normalize(name))).isNull();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", "   ", "\u00A0\t ", "A", "🌸", "A\u034F", "A\u2800", "A\uFE0F"})
+    void clientNameNeedsTwoVisibleCharacters(String name) {
+        assertThat(PersonName.clientViolation(PersonName.normalize(name))).isEqualTo("too_short");
+    }
+
+    @ParameterizedTest
+    @MethodSource("invisibleOrBrokenNames")
+    void clientNameThatIsInvisibleOrBrokenIsFormat(String name) {
+        assertThat(PersonName.clientViolation(PersonName.normalize(name))).isEqualTo("format");
+    }
+
+    /** Leyla's samples (PR #200): invisible-only, ZWJ outside emoji, Zalgo, lone surrogates; plus TECH-06 characters. */
+    static Stream<String> invisibleOrBrokenNames() {
+        String vs17 = new String(Character.toChars(0xE0100));
+        return Stream.of("\u200D\u200D", "\uFE0F\uFE0F", "\u2800\u2800", "\u034F\u034F", vs17 + vs17, "A\u200DB", "A\u200D",
+                "\u200D🌸🌸", "A" + "\u0301".repeat(59), "Ze\u0301\u0302\u0303\u0304\u0305", "\uD83D", "\uD83D\uD83D", "Aysel\uD83D",
+                "Aysel\uDC69", "A\u200BB", "\u2060Aysel");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {60, 61})
+    void clientNameCountsEveryCodePointForTheMaximum(int length) {
+        String name = "🌸" + "\u0301".repeat(4) + "a".repeat(length - 5);
+        assertThat(PersonName.clientViolation(name)).isEqualTo(length == 60 ? null : "too_long");
     }
 
     /** TECH-06 (Leyla): one class of invisible characters, one code; Hangul fillers are letters by category. */

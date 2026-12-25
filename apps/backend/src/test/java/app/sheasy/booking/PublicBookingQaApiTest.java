@@ -126,6 +126,17 @@ class PublicBookingQaApiTest extends BookingTestBase {
         assertThat(jdbc.queryForObject("SELECT booked_name FROM appointments WHERE id = ?::uuid", String.class, id)).isNull();
     }
 
+    /** Audit row 21: AZ letters typed as Latin are the same name (TextFold), not a booked name. */
+    @Test
+    void latinTypedAzerbaijaniLettersAreNotABookedName() throws Exception {
+        Master m = master();
+        String phone = phone();
+        jdbc.update("INSERT INTO clients (id, business_id, name, phone_number) VALUES (?, ?, 'Aysəl Şükürova', ?)", UUID.randomUUID(),
+                m.business(), phone);
+        String id = created(book(m, body(m, WEDNESDAY_10, "Aysel Sukurova", phone))).path("bookingId").asText();
+        assertThat(jdbc.queryForObject("SELECT booked_name FROM appointments WHERE id = ?::uuid", String.class, id)).isNull();
+    }
+
     // ───────────── validation ─────────────
 
     @Test
@@ -470,11 +481,28 @@ class PublicBookingQaApiTest extends BookingTestBase {
     @Test
     void invisibleCharactersInClientNameAreFormat() throws Exception {
         Master m = master();
-        for (String name : List.of("Ay\u3164sel", "Ay\u200Bsel", "\u115FAysel", "Aysel\uFFA0", "Ay\u00ADsel", "Ay\u202Esel", "\u3164\u3164")) {
+        for (String name : List.of("Ay\u3164sel", "Ay\u200Bsel", "\u115FAysel", "Aysel\uFFA0", "Ay\u00ADsel", "Ay\u202Esel", "\u3164\u3164",
+                "\u200D\u200D", "\uFE0F\uFE0F", "\u2800\u2800", "\u034F\u034F", "A\u200DB", "A" + "\u0301".repeat(59))) {
             JsonNode json = error(book(m, body(m, "2026-12-02T10:00", name, phone())), 400, "VALIDATION_ERROR");
             assertThat(json.path("details").path("fields").findValuesAsText("field")).as(name).containsExactly("clientName");
             assertThat(json.path("details").path("fields").findValuesAsText("code")).as(name).containsExactly("format");
         }
         assertThat(count("SELECT count(*) FROM appointments WHERE business_id = ?", m.business())).isZero();
+    }
+
+    /** Idrak (QA) AUD-02: the free client-name rule on the public page, at its edges. */
+    @Test
+    void anyVisibleClientNameIsBookedAndBadOnesAreNot() throws Exception {
+        Master m = master();
+        int hour = 10;
+        for (String name : List.of("Aysel 2", "Leyla (salon)", "\uD83D\uDC69\u200D\uD83D\uDC67",
+                "a".repeat(59) + "\uD83C\uDF38", "\uD83C\uDF38".repeat(60))) {
+            assertThat(created(book(m, body(m, "2026-12-02T" + hour++ + ":00", name, phone()))).path("clientName").asText()).isEqualTo(name);
+        }
+        for (String name : List.of("", "   ", "A", "\uD83C\uDF38", "\uD83C\uDF38".repeat(61), "Ay\u0007sel", "Ay\u2066sel")) {
+            JsonNode json = error(book(m, body(m, "2026-12-03T10:00", name, phone())), 400, "VALIDATION_ERROR");
+            assertThat(json.path("details").path("fields").findValuesAsText("field")).as(name).containsExactly("clientName");
+        }
+        assertThat(count("SELECT count(*) FROM appointments WHERE business_id = ?", m.business())).isEqualTo(5);
     }
 }

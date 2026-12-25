@@ -8,6 +8,7 @@ import app.sheasy.common.error.ApiException;
 import app.sheasy.common.error.ErrorCode;
 import app.sheasy.common.text.PersonName;
 import io.swagger.v3.oas.annotations.media.Schema;
+import java.text.Normalizer;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -25,6 +26,11 @@ public record CreatePublicBookingRequest(
         @Schema(maxLength = 2048, description = "Cloudflare Turnstile response token. Never logged.") String captchaToken) {
 
     private static final Pattern PHONE = Pattern.compile("^\\+994[0-9]{9}$");
+    // PO 22.12: the name reaches the master's push and the WhatsApp reminder: no links, addresses or phone numbers (D-140; NFKC: ＠, ｗｗｗ．, ７).
+    // A phone is 7 or more digits with only spaces or dashes between them.
+    // shortcut: a number split by dots, brackets or letters is not caught, widen the separators if this is abused
+    private static final Pattern LINK_OR_PHONE = Pattern.compile("://|www\\.|@|\\p{Nd}(?:[\\s\\p{Pd}]*\\p{Nd}){6,}",
+            Pattern.CASE_INSENSITIVE);
 
     /**
      * @throws ApiException {@code 400 VALIDATION_ERROR} (all invalid fields), then {@code 400 PHONE_NOT_ALLOWED}, then
@@ -46,7 +52,10 @@ public record CreatePublicBookingRequest(
             errors.add("clientName", "required");
         } else {
             name = PersonName.normalize(clientName);
-            String violation = PersonName.violation(name);
+            String violation = PersonName.clientViolation(name);
+            if (violation == null && LINK_OR_PHONE.matcher(Normalizer.normalize(name, Normalizer.Form.NFKC)).find()) {
+                violation = "format";
+            }
             if (violation != null) {
                 errors.add("clientName", violation);
             }
