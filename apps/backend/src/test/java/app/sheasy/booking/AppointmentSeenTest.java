@@ -78,6 +78,25 @@ class AppointmentSeenTest extends BookingTestBase {
     }
 
     @Test
+    void sac1sac2_createEditAndStatusAnswersCarryTheFlag() throws Exception {
+        MvcResult manual = send(post("/v1/appointments").contentType(MediaType.APPLICATION_JSON)
+                .content(JSON.writeValueAsString(Map.of("client", Map.of("name", "Aysel"), "serviceId", master.service().toString(),
+                        "startsAt", baku("2026-12-02T14:00").toString()))));
+        assertThat(manual.getResponse().getStatus()).isEqualTo(201);
+        assertUnseen(JSON.readTree(manual.getResponse().getContentAsString()), false);
+
+        UUID online = row(master, "online", "scheduled", "2026-11-26T10:00");
+        assertUnseen(ok(edit(online, "{\"notes\":\"bir\"}")), true);
+        assertUnseen(ok(status(online, "completed")), true);
+        assertUnseen(ok(status(online, "scheduled")), true);
+
+        assertMarked(online);
+
+        assertUnseen(ok(edit(online, "{\"notes\":\"iki\"}")), false);
+        assertUnseen(ok(status(online, "completed")), false);
+    }
+
+    @Test
     void sac3_aRepeatKeepsTheFirstTime() throws Exception {
         UUID online = online(WEDNESDAY_10);
         assertMarked(online);
@@ -183,6 +202,21 @@ class AppointmentSeenTest extends BookingTestBase {
     }
 
     @Test
+    void sac7_aNewTimeKeepsTheMark() throws Exception {
+        UUID online = row(master, "online", "scheduled", "2026-12-02T10:00");
+        assertMarked(online);
+        Instant first = seenAt(online);
+
+        Instant moved = baku("2026-12-02T16:00");
+        JsonNode answer = ok(edit(online, "{\"startsAt\":\"" + moved + "\"}"));
+
+        assertThat(Instant.parse(answer.path("startsAt").asText())).isEqualTo(moved);
+        assertUnseen(answer, false);
+        assertThat(ids(list("unseen", "true"))).isEmpty();
+        assertThat(seenAt(online)).isEqualTo(first);
+    }
+
+    @Test
     void sac9sac10_badFilterAndBadIdAreValidationErrors() throws Exception {
         for (String value : List.of("abc", "", "TRUE", "1", "yes")) {
             assertField(list("unseen", value), "unseen");
@@ -230,6 +264,21 @@ class AppointmentSeenTest extends BookingTestBase {
 
         assertThat(output.getAll()).contains("/v1/appointments/" + online + "/seen")
                 .doesNotContain("Qzxnamemarker", "Qzxnotesmarker", "557779876");
+    }
+
+    /** The conforms check also refuses any field the contract does not declare. */
+    @Test
+    void sac13_publicReadsDoNotTellAboutTheMark() throws Exception {
+        UUID online = online(WEDNESDAY_10);
+        String profile = "/v1/public/masters/" + master.slug();
+        String slots = profile + "/slots?serviceId=" + master.service() + "&from=" + DAY + "&to=" + DAY;
+        String profileBefore = publicRead(profile, "PublicMaster");
+        String slotsBefore = publicRead(slots, "PublicSlotsResponse");
+
+        assertMarked(online);
+
+        assertThat(publicRead(profile, "PublicMaster")).isEqualTo(profileBefore);
+        assertThat(publicRead(slots, "PublicSlotsResponse")).isEqualTo(slotsBefore);
     }
 
     /** The SQL of «Как поймём, что функция работает», verbatim; rolled back because it reads the whole table. */
@@ -300,6 +349,22 @@ class AppointmentSeenTest extends BookingTestBase {
 
     private void assertMarked(UUID id) throws Exception {
         assertThat(seen(id).getResponse().getStatus()).isEqualTo(204);
+    }
+
+    private MvcResult edit(UUID id, String json) throws Exception {
+        return send(patch("/v1/appointments/" + id).contentType(MediaType.APPLICATION_JSON).content(json));
+    }
+
+    private static void assertUnseen(JsonNode appointment, boolean expected) {
+        SpecSchemaContract.assertConforms("Appointment", appointment.toString());
+        assertThat(appointment.path("unseen").asBoolean()).isEqualTo(expected);
+    }
+
+    private String publicRead(String url, String schema) throws Exception {
+        String content = ok(mvc.perform(get(url)).andReturn()).toString();
+        SpecSchemaContract.assertConforms(schema, content);
+        assertThat(content).doesNotContain("unseen", "seen_at", "seenAt");
+        return content;
     }
 
     private MvcResult status(UUID id, String status) throws Exception {
