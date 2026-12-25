@@ -362,6 +362,7 @@
   "appt_notes": "Note",
   "appt_save_anyway": "Save anyway",
   "appt_client_search": "Type a name or number",
+  "appt_client_more_hint": "Showing the first {count}. Refine the name or number",
   "appt_new_client_q": "New client: “{query}”",
   "appt_pick_existing": "Pick existing",
   "appt_new_client_check": "Will be added as a new client. Check the details and tap “Save” again",

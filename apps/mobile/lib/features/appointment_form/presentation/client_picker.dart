@@ -96,6 +96,7 @@ class ClientPickerState extends ConsumerState<ClientPicker>
   final _phone = PhoneController();
   Timer? _debounce;
   List<ClientRef> _results = const [];
+  int _total = 0;
   int _requestSeq = 0;
   bool _picking = false;
 
@@ -203,11 +204,14 @@ class ClientPickerState extends ConsumerState<ClientPicker>
 
   Future<void> _search(String query, int seq) async {
     List<ClientRef>? found;
+    var total = 0;
     Object? error;
     try {
-      found = await ref
+      final answer = await ref
           .read(appointmentsRepositoryProvider)
           .searchClients(cutSearchQuery(query));
+      found = answer.items;
+      total = answer.total;
     } catch (e) {
       // [found] stays null: failed.
       error = e;
@@ -216,6 +220,7 @@ class ClientPickerState extends ConsumerState<ClientPicker>
     _retrying = false;
     _searchError = error;
     _results = found ?? const [];
+    _total = total;
     widget.onChanged(ClientQuery(found == null
         ? ClientSearch.failed
         : found.isEmpty
@@ -531,6 +536,18 @@ class ClientPickerState extends ConsumerState<ClientPicker>
                 ),
               ),
             ],
+            // Not while the next search runs: the rows are of the one before.
+            if (v is ClientQuery &&
+                v.search == ClientSearch.found &&
+                _total > _results.length)
+              Semantics(
+                container: true,
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                      horizontal: AppSpace.s4, vertical: AppSpace.s2),
+                  child: InfoLine(l.appt_client_more_hint(_results.length)),
+                ),
+              ),
           ]),
         ],
       ]);

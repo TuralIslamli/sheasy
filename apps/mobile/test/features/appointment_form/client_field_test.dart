@@ -127,6 +127,114 @@ Finder notes() => find.descendant(
     matching: find.byType(TextField));
 
 void main() {
+  group('TECH-143 B: more matches than rows', () {
+    String hint(int n) =>
+        'İlk $n müştəri göstərilir. Adı və ya nömrəni dəqiqləşdirin';
+    final anyHint = find.textContaining('müştəri göstərilir');
+    (int, Object) page(int rows, int total) => (
+          200,
+          {
+            ...form.clientPage([
+              for (var i = 0; i < rows; i++) {'id': 'm$i', 'name': 'Ay $i'}
+            ]),
+            'totalItems': total,
+          }
+        );
+    Future<Api> pumpPicker(WidgetTester t,
+        FutureOr<(int, Object)?> Function(String q) search,
+        {Size size = const Size(390, 844), Locale locale = const Locale('az')}) async {
+      final a = Api(search: search);
+      ClientChoice? value;
+      await pumpAuth(t, a.fake,
+          size: size,
+          locale: locale,
+          home: Scaffold(
+              body: SingleChildScrollView(
+                  child: StatefulBuilder(
+                      builder: (_, set) => ClientPicker(
+                          value: value,
+                          onChanged: (v) => set(() => value = v))))));
+      return a;
+    }
+
+    testWidgets('B1, B4, B6: after the last row, not tappable, read after the '
+        'rows', (t) async {
+      final semantics = t.ensureSemantics();
+      await pumpPicker(t, (_) => page(2, 25));
+      await type(t, 'Ay');
+      expect(find.text(hint(2)), findsOneWidget);
+      expect(t.getTopLeft(find.text(hint(2))).dy,
+          greaterThan(t.getBottomLeft(find.text('Ay 1')).dy));
+      expect(
+          find.ancestor(of: find.text(hint(2)), matching: find.byType(InkWell)),
+          findsNothing);
+      final order = t.semantics
+          .simulatedAccessibilityTraversal()
+          .map((n) => n.label)
+          .toList();
+      expect(order.indexWhere((s) => s.contains(hint(2))),
+          greaterThan(order.indexWhere((s) => s.contains('Ay 1'))));
+      semantics.dispose();
+      await drain(t);
+    });
+
+    for (final (rows, total) in [(2, 2), (2, 1), (0, 0), (0, 5)]) {
+      testWidgets('B2: $rows rows of $total → no hint', (t) async {
+        await pumpPicker(t, (_) => page(rows, total));
+        await type(t, 'Ay');
+        expect(anyHint, findsNothing);
+        await drain(t);
+      });
+    }
+
+    testWidgets('B2, B3: gone while searching, on error and on an empty field; '
+        'a late answer brings none', (t) async {
+      final late = Completer<(int, Object)>();
+      await pumpPicker(
+          t,
+          (q) => switch (q) {
+                'bad' => (500, err('INTERNAL')),
+                'slow' => late.future,
+                _ => page(2, 25),
+              });
+      await type(t, 'Ay');
+      await t.enterText(search, 'slow');
+      await t.pump();
+      expect(anyHint, findsNothing);
+      await settle(t, 6);
+      expect(anyHint, findsNothing);
+      await type(t, 'bad');
+      expect(anyHint, findsNothing);
+      late.complete(page(2, 25));
+      await settle(t);
+      expect(anyHint, findsNothing);
+      await type(t, 'Ay');
+      expect(anyHint, findsOneWidget);
+      await type(t, '');
+      expect(anyHint, findsNothing);
+      await drain(t);
+    });
+
+    for (final (lang, text) in [
+      ('az', hint(2)),
+      ('ru', 'Показаны первые 2. Уточните имя или номер'),
+      ('en', 'Showing the first 2. Refine the name or number'),
+    ]) {
+      testWidgets('B4, B5: 320, ×2, $lang: wraps inside the screen', (t) async {
+        useTextScale(t, 2);
+        await pumpPicker(t, (_) => page(2, 25),
+            size: const Size(320, 568), locale: Locale(lang));
+        await type(t, 'Ay');
+        final r = t.getRect(find.text(text));
+        expect(r.left, greaterThanOrEqualTo(0));
+        expect(r.right, lessThanOrEqualTo(320));
+        expect(r.height, greaterThan(40));
+        expect(t.takeException(), isNull);
+        await drain(t);
+      });
+    }
+  });
+
   /// The form with «Manikür» chosen: only the client is left.
   Future<Api> open(WidgetTester t, [Api? api, List<Contact>? contacts]) async {
     final a = api ?? Api();
