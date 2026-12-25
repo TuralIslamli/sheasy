@@ -59,7 +59,9 @@ String formatPhoneDigits(String d) {
 }
 
 /// Input of the four phone fields (TECH-75 rules 35–38): a number goes in whole
-/// or not at all, and a full one does not change by adding digits.
+/// or not at all, and a full one does not change by adding digits, except when
+/// the country code is typed again by hand. A full number that comes at once
+/// replaces the whole field (TECH-140).
 class AzPhoneInputFormatter extends TextInputFormatter {
   AzPhoneInputFormatter({required this.onInsert});
 
@@ -70,28 +72,53 @@ class AzPhoneInputFormatter extends TextInputFormatter {
 
   static final _digit = RegExp(r'\d');
 
+  /// A country code and an unfinished number after it.
+  static final _code = RegExp(r'^(?:00)?994(?:0?[1-9]\d{0,7}|0)?$');
+
+  /// The digits of the field while all of them were typed one by one. Only then
+  /// `994501234` may be the start of `994501234567`; a number that came whole
+  /// (saved, pasted, a contact) is of the operator code 99.
+  String _typed = '';
+
   @override
   TextEditingValue formatEditUpdate(
       TextEditingValue oldValue, TextEditingValue newValue) {
     final (:removed, :inserted) = _edit(oldValue, newValue);
     var digits = newValue.text.replaceAll(RegExp(r'\D'), '');
     final rawLength = digits.length;
+    final old = phoneDigits(oldValue.text);
+    final many = inserted.runes.length > 1;
+    final byHand = !many && (rawLength <= 1 || old == _typed);
+    final pasted = many ? parseAzPhone(inserted, trunkZero: true) : null;
+    if (pasted != null && isPhoneComplete(pasted)) {
+      onInsert(refused: false);
+      _typed = '';
+      final text = formatPhoneDigits(pasted);
+      return TextEditingValue(
+          text: text, selection: TextSelection.collapsed(offset: text.length));
+    }
     if (inserted.isNotEmpty) {
-      final many = inserted.runes.length > 1;
-      final addsToFull = isPhoneComplete(phoneDigits(oldValue.text)) &&
-          !removed.contains(_digit);
+      final codeGoesOn = byHand &&
+          startsWithCountryCode(old) &&
+          newValue.text == oldValue.text + inserted;
+      final addsToFull = isPhoneComplete(old) &&
+          !removed.contains(_digit) &&
+          !codeGoesOn;
       final parsed = !inserted.contains(_digit) || addsToFull
           ? null
           : many
               ? parseAzPhone(newValue.text, trunkZero: true)
-              // Typed: any 9 digits, or a full number with its «0».
+              // Typed: any 9 digits, or a full number with its «0» or country
+              // code, which may be unfinished.
               : rawLength <= 9
                   ? digits
-                  : parseAzPhone(digits);
+                  : parseAzPhone(digits, trunkZero: true) ??
+                      (_code.hasMatch(digits) ? digits : null);
       if (many) onInsert(refused: parsed == null);
       if (parsed == null) return oldValue;
       digits = parsed;
     }
+    _typed = byHand && digits.length == rawLength ? digits : '';
     final text = formatPhoneDigits(digits);
     final end = newValue.selection.end;
     var offset = text.length;
