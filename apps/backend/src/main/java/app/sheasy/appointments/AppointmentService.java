@@ -57,12 +57,13 @@ public class AppointmentService {
 
     /**
      * Rule 9: {@code from} and {@code to} are local dates (Asia/Baku), both inclusive; an empty {@code statuses} means all.
+     * {@code unseen} is {@code null}, {@code "true"} or {@code "false"} (BOOK-04 S6).
      * More than {@link #LIST_LIMIT} rows → {@code {field: to, code: range_too_large}}.
      *
      * @throws ApiException {@code 400 VALIDATION_ERROR}
      */
     @Transactional(readOnly = true)
-    public List<AppointmentView> list(UUID businessId, LocalDate from, LocalDate to, String statuses) {
+    public List<AppointmentView> list(UUID businessId, LocalDate from, LocalDate to, String statuses, String unseen) {
         // Years outside 2000-2100 are not data; the bound keeps the instant arithmetic far from overflow.
         if (from.getYear() < 2000 || from.getYear() > 2100) {
             throw FieldErrors.invalid("from", from.getYear() < 2000 ? "min" : "max");
@@ -76,12 +77,28 @@ public class AppointmentService {
         if (ChronoUnit.DAYS.between(from, to) > 62) {
             throw FieldErrors.invalid("to", "max");
         }
+        if (unseen != null && !unseen.equals("true") && !unseen.equals("false")) {
+            throw FieldErrors.invalid("unseen", "format");
+        }
         List<AppointmentView> items = repository.list(businessId, from.atStartOfDay(TimeConfig.BUSINESS_ZONE).toInstant(),
-                to.plusDays(1).atStartOfDay(TimeConfig.BUSINESS_ZONE).toInstant(), statusFilter(statuses), LIST_LIMIT + 1);
+                to.plusDays(1).atStartOfDay(TimeConfig.BUSINESS_ZONE).toInstant(), statusFilter(statuses),
+                "true".equals(unseen), LIST_LIMIT + 1);
         if (items.size() > LIST_LIMIT) {
             throw FieldErrors.invalid("to", "range_too_large");
         }
         return items;
+    }
+
+    /**
+     * BOOK-04 S2–S4: the master has seen an online booking. No business lock and no domain event.
+     *
+     * @throws ApiException {@code 404 NOT_FOUND}
+     */
+    @Transactional
+    public void markSeen(UUID businessId, UUID id) {
+        if (!repository.markSeen(businessId, id, clock.instant()) && repository.find(businessId, id).isEmpty()) {
+            throw notFound();
+        }
     }
 
     /** Streams scheduled appointments with {@code startsAt} in {@code [from, to)}, sorted by {@code startsAt} (PROFILE-05 conflicts). */

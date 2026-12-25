@@ -26,7 +26,8 @@ class AppointmentRepository {
 
     private static final String SELECT = "SELECT a.id, a.client_id, c.name AS client_name, c.phone_number AS client_phone, "
             + "a.service_id, a.service_name, a.duration_minutes, a.price_amount, a.starts_at, a.ends_at, a.status, a.source, "
-            + "a.booked_name, a.notes, a.created_at, a.updated_at FROM appointments a "
+            + "a.booked_name, a.notes, a.created_at, a.updated_at, "
+            + "a.source = 'online' AND a.seen_at IS NULL AS unseen FROM appointments a "
             + "LEFT JOIN clients c ON c.id = a.client_id AND c.business_id = a.business_id ";
 
     private static final RowMapper<AppointmentView> VIEW = (rs, row) -> new AppointmentView(rs.getObject("id", UUID.class),
@@ -35,7 +36,7 @@ class AppointmentRepository {
             rs.getBigDecimal("price_amount"), rs.getObject("starts_at", OffsetDateTime.class).toInstant(),
             rs.getObject("ends_at", OffsetDateTime.class).toInstant(), rs.getString("status"), rs.getString("source"),
             rs.getString("booked_name"), rs.getString("notes"), rs.getObject("created_at", OffsetDateTime.class).toInstant(),
-            rs.getObject("updated_at", OffsetDateTime.class).toInstant());
+            rs.getObject("updated_at", OffsetDateTime.class).toInstant(), rs.getBoolean("unseen"));
 
     private final JdbcTemplate jdbc;
 
@@ -59,14 +60,18 @@ class AppointmentRepository {
 
     /**
      * Appointments with {@code startsAt} in {@code [from, to)}, sorted by {@code startsAt}, at most {@code limit} rows;
-     * {@code statuses} are valid enum names.
+     * {@code statuses} are valid enum names; {@code unseenOnly} keeps unseen online bookings (BOOK-04).
      */
-    List<AppointmentView> list(UUID businessId, Instant from, Instant to, Collection<AppointmentStatus> statuses, int limit) {
+    List<AppointmentView> list(UUID businessId, Instant from, Instant to, Collection<AppointmentStatus> statuses, boolean unseenOnly,
+                               int limit) {
         List<Object> args = new ArrayList<>(List.of(businessId, Timestamp.from(from), Timestamp.from(to)));
         StringBuilder sql = new StringBuilder(SELECT).append("WHERE a.business_id = ? AND a.starts_at >= ? AND a.starts_at < ?");
         if (!statuses.isEmpty()) {
             sql.append(" AND a.status IN (").append(String.join(",", statuses.stream().map(s -> "?").toList())).append(")");
             statuses.forEach(status -> args.add(status.name()));
+        }
+        if (unseenOnly) {
+            sql.append(" AND a.source = 'online' AND a.seen_at IS NULL");
         }
         args.add(limit);
         return jdbc.query(sql.append(" ORDER BY a.starts_at, a.id LIMIT ?").toString(), VIEW, args.toArray());
@@ -139,6 +144,16 @@ class AppointmentRepository {
         jdbc.update("UPDATE appointments SET status = ?, status_changed_at = ?, "
                         + "cancelled_at = CASE WHEN ?::boolean THEN ?::timestamptz ELSE cancelled_at END, updated_at = ? WHERE id = ? AND business_id = ?",
                 status.name(), timestamp, status == AppointmentStatus.cancelled, timestamp, timestamp, id, businessId);
+    }
+
+    /**
+     * BOOK-04 S2: one atomic statement, scoped by business; a repeat keeps the first time, {@code updated_at} stays.
+     *
+     * @return {@code false} when nothing changed (already seen, manual, another business's or unknown)
+     */
+    boolean markSeen(UUID businessId, UUID id, Instant now) {
+        return jdbc.update("UPDATE appointments SET seen_at = ? WHERE id = ? AND business_id = ? AND source = 'online' "
+                + "AND seen_at IS NULL", Timestamp.from(now), id, businessId) == 1;
     }
 
     /** One overlapping appointment of {@code details.conflicts}. */

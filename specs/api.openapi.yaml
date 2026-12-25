@@ -1,7 +1,7 @@
 openapi: 3.0.3
 info:
   title: Sheasy API
-  version: 0.9.2
+  version: 0.9.4
   description: |
     Source-of-truth API contract for Sheasy. Version 0.9.x = Release 1 (R1) scope, see `specs/release-1.md`.
 
@@ -1279,6 +1279,12 @@ paths:
           description: Comma-separated filter, e.g. `scheduled,completed`.
           schema:
             type: string
+        - name: unseen
+          in: query
+          required: false
+          description: "`true` → only appointments with `unseen: true` (BOOK-04). `false` or absent → no filter."
+          schema:
+            type: boolean
       responses:
         "200":
           description: OK
@@ -1445,6 +1451,25 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
+
+  /v1/appointments/{appointmentId}/seen:
+    parameters:
+      - $ref: "#/components/parameters/AppointmentId"
+    post:
+      tags: [Appointments]
+      summary: Mark an online booking as seen by the master. Idempotent, no body (BOOK-04)
+      operationId: markAppointmentSeen
+      responses:
+        "204":
+          description: Marked, already marked, or a manual appointment (nothing changes)
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/RateLimited"
 
   # ───────────────────────────── Clients ─────────────────────────────
   /v1/clients:
@@ -2674,7 +2699,7 @@ components:
           nullable: true
     Appointment:
       type: object
-      required: [id, client, serviceId, serviceName, durationMinutes, priceAmount, currency, startsAt, endsAt, status, source, bookedName, notes, createdAt, updatedAt]
+      required: [id, client, serviceId, serviceName, durationMinutes, priceAmount, currency, startsAt, endsAt, status, source, bookedName, notes, createdAt, updatedAt, unseen]
       properties:
         id:
           type: string
@@ -2724,6 +2749,9 @@ components:
         updatedAt:
           type: string
           format: date-time
+        unseen:
+          type: boolean
+          description: "`true` = online booking that the master has not seen yet, any status and time (BOOK-04). Always `false` for `source: manual`."
     NewClientInput:
       type: object
       required: [name]

@@ -8,7 +8,7 @@ import java.util.UUID;
 public record AppointmentView(UUID id, UUID clientId, String clientName, String clientPhone, UUID serviceId,
                               String serviceName, int durationMinutes, BigDecimal priceAmount, Instant startsAt,
                               Instant endsAt, String status, String source, String bookedName, String notes,
-                              Instant createdAt, Instant updatedAt) {
+                              Instant createdAt, Instant updatedAt, boolean unseen) {
 
     /** Names, phone and notes are PII (SECURITY.md): never printed. */
     @Override

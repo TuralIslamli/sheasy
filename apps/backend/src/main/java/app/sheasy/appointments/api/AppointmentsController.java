@@ -8,6 +8,7 @@ import app.sheasy.security.AuthenticatedUser;
 import app.sheasy.security.ListExportSignal;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.headers.Header;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.Schema;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
@@ -62,8 +63,11 @@ public class AppointmentsController {
             @Parameter(description = "Inclusive; `to - from` ≤ 62 days.")
             @RequestParam(name = "to") @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to,
             @Parameter(description = "Comma-separated filter, e.g. `scheduled,completed`.")
-            @RequestParam(name = "status", required = false) String status) {
-        List<AppointmentView> appointments = service.list(business.currentBusinessId(), from, to, status);
+            @RequestParam(name = "status", required = false) String status,
+            @Parameter(description = "`true` → only appointments with `unseen: true` (BOOK-04). `false` or absent → no filter.",
+                    schema = @Schema(type = "boolean"))
+            @RequestParam(name = "unseen", required = false) String unseen) {
+        List<AppointmentView> appointments = service.list(business.currentBusinessId(), from, to, status, unseen);
         exportSignal.record(user.userId(), appointments.size());
         return AppointmentListResponse.of(appointments);
     }
@@ -90,6 +94,21 @@ public class AppointmentsController {
     @GetMapping(path = "/v1/appointments/{appointmentId}", produces = JSON)
     public AppointmentResponse get(@PathVariable("appointmentId") UUID appointmentId) {
         return AppointmentResponse.of(service.get(business.currentBusinessId(), appointmentId));
+    }
+
+    @Operation(operationId = "markAppointmentSeen", summary = "Mark an online booking as seen by the master. Idempotent, no body (BOOK-04)")
+    @ApiResponse(responseCode = "204", description = "Marked, already marked, or a manual appointment (nothing changes)")
+    @ApiResponse(responseCode = "400", description = "VALIDATION_ERROR", content = @Content(mediaType = JSON, schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "401", description = "UNAUTHORIZED", content = @Content(mediaType = JSON, schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "404", description = "NOT_FOUND", content = @Content(mediaType = JSON, schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "429", description = "RATE_LIMITED",
+            headers = @Header(name = "Retry-After", description = "Seconds until the request may be retried",
+                    schema = @Schema(type = "integer", minimum = "1")),
+            content = @Content(mediaType = JSON, schema = @Schema(implementation = ErrorResponse.class)))
+    @PostMapping("/v1/appointments/{appointmentId}/seen")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void markSeen(@PathVariable("appointmentId") UUID appointmentId) {
+        service.markSeen(business.currentBusinessId(), appointmentId);
     }
 
     @Operation(operationId = "updateAppointment", summary = "Edit a scheduled appointment")

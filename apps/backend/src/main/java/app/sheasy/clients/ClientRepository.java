@@ -40,7 +40,7 @@ class ClientRepository {
             rs.getInt("duration_minutes"), rs.getBigDecimal("price_amount"),
             rs.getObject("starts_at", OffsetDateTime.class).toInstant(), rs.getObject("ends_at", OffsetDateTime.class).toInstant(),
             rs.getString("status"), rs.getString("source"), rs.getString("booked_name"), rs.getString("notes"),
-            rs.getObject("created_at", OffsetDateTime.class).toInstant(), rs.getObject("updated_at", OffsetDateTime.class).toInstant());
+            rs.getObject("created_at", OffsetDateTime.class).toInstant(), rs.getObject("updated_at", OffsetDateTime.class).toInstant(), rs.getBoolean("unseen"));
 
     private static final Pattern LETTER = Pattern.compile("\\p{L}");
     private static final Pattern NOT_NAME = Pattern.compile("[0-9+()]");
@@ -144,7 +144,8 @@ class ClientRepository {
                 Integer.class, businessId, clientId);
         List<AppointmentView> items = jdbc.query("SELECT a.id, a.client_id, c.name AS client_name, c.phone_number AS client_phone, "
                 + "a.service_id, a.service_name, a.duration_minutes, a.price_amount, a.starts_at, a.ends_at, a.status, a.source, "
-                + "a.booked_name, a.notes, a.created_at, a.updated_at FROM appointments a JOIN clients c ON c.id = a.client_id "
+                + "a.booked_name, a.notes, a.created_at, a.updated_at, a.source = 'online' AND a.seen_at IS NULL AS unseen "
+                + "FROM appointments a JOIN clients c ON c.id = a.client_id "
                 + "WHERE a.business_id = ? AND a.client_id = ? ORDER BY a.starts_at DESC, a.id LIMIT ? OFFSET ?", APPOINTMENT,
                 businessId, clientId, size, (long) page * size);
         return new Paged<>(items, page, size, total);
