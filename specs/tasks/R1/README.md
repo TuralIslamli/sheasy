@@ -171,14 +171,28 @@ Shared files (`apps/mobile/lib/`; ● = the task changes the file):
 - TECH-106 touches 14 files that call a message, so it goes last. If Ivan is free earlier, he can check assumption A1 of TECH-106 (test renders, no code to merge).
 - Files changed by one task only are in the «Files» section of each spec.
 
+## Added on 2026-12-24 (batch 10)
+
+Not counted in the 32 tasks above and not on the critical path. Status and the build of each task are in its file.
+
+| ID | Task | Owner | Size | Depends on | Leyla |
+|---|---|---|---|---|---|
+| [TECH-133](TECH-133-schedule-week-reload.md) | «İş qrafiki» never overwrites newer hours: the week is re-read before editing | Ivan | M | — | — |
+| [TECH-134](TECH-134-sheet-height.md) | The appointment card and the other bottom sheets fit the screen and can always be closed | Ivan (frames checked by Aleksandra) | M | — | — |
+| [TECH-135](TECH-135-audit2-app-small-fixes.md) | Small app fixes from the second scenario audit | Yuri (review Ivan) | — | — | yes |
+| [TECH-136](TECH-136-booking-page-audit2.md) | Booking page: phone field, own number on the confirmation, chosen day, nearest free day | Fidan | M | — | yes |
+| [TECH-137](TECH-137-booking-limits-config.md) | Limits of online booking become settings with new values | Rufat | S | — | yes |
+| [TECH-138](TECH-138-audit2-round2-app-small-fixes.md) | Small app fixes from the second round of the audit | Yuri (review Ivan) | — | — | yes |
+
 ## Added on 2026-12-25 (batch 11)
 
 Not counted in the 32 tasks above and not on the critical path. TECH-140 and TECH-130 of the same batch have no file of their own: their rules are in [TECH-75](TECH-75-client-phone-and-new-client.md) (rules 36–38), [TECH-102](TECH-102-online-booking-switched-off.md) (rules 17–18) and [TECH-96](TECH-96-client-gone-elsewhere.md) (rule 9).
 
 | ID | Task | Owner | Size | Depends on | Leyla |
 |---|---|---|---|---|---|
-| [TECH-143](TECH-143-clients-refresh-search-hint.md) | «Müştərilər»: pull to refresh and a silent re-read on return to the app; the client search of the appointment form says when only the first matches are shown (D-293, D-297) | Yuri (review Ivan) | S | — | — |
-| [TECH-149](TECH-149-status-filter-large-text.md) | Labels of the status filter in the Calendar and of «Gün / Tarix aralığı» stay on one line with large text (D-299) | Yuri (review Ivan) | S | TECH-143 (order only) | — |
+| [TECH-143](TECH-143-clients-refresh-search-hint.md) | «Müştərilər»: pull to refresh, a silent re-read on return to the app, a notice instead of an error screen when the reload fails; the client search of the appointment form says when only the first matches are shown (D-293, D-297, D-300) | Yuri (review Ivan) | S | — | — |
+| [TECH-149](TECH-149-status-filter-large-text.md) | Labels of the status filter in the Calendar and of «Gün / Tarix aralığı» stay on one line and share one size with large text (D-299, D-302) | Yuri (review Ivan) | S | TECH-143 (order only) | — |
+| [TECH-150](TECH-150-clients-search-clear.md) | «Müştərilər»: clearing a search that found nothing never shows «no clients yet» while the answer is on its way (D-301) | set by the PO | S | TECH-143 | — |
 
 ## Order and critical path
 

@@ -22,7 +22,7 @@ No warning for outside hours, a break or a day off (D-43).
 1. First row, always directly under the field: Lucide `plus` and `appt_new_client_q`, `text.accent`, min height 52, a long name wraps.
 2. Found clients: avatar sm, name, phone. Divider `border.default` between rows.
 3. Search failed: error line and `retry` right under the first row instead of found clients (TECH-89). «Failed» is never shown as «nobody found».
-4. More clients match than are shown (`totalItems` is greater than the number of client rows): after the last row the hint `appt_client_more_hint`, in the look of the other explanations of the list. Not tappable, read after the rows. Not shown while the search runs, after an error, with nobody found or with an empty field ([TECH-143](../tasks/R1/TECH-143-clients-refresh-search-hint.md), rules 8–13).
+4. More clients match than are shown (`totalItems` is greater than the number of client rows): after the last row the hint `appt_client_more_hint`, component `InfoLine`, like the other explanations. Not tappable, read after the rows. Not shown while the search runs, after an error, with nobody found or with an empty field ([TECH-143](../tasks/R1/TECH-143-clients-refresh-search-hint.md), rules 8–13).
 
 **Chosen client**: row with avatar, name, phone and ✕.
 
