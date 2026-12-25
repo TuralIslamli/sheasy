@@ -114,13 +114,19 @@ class AppointmentsRepository {
       });
 
   /// `GET /v1/clients?query=` for the client picker (1–60 chars).
-  Future<List<api.ClientRef>> searchClients(String query) => apiCall(() async {
+  /// [total] counts every match, [items] are the first page of them.
+  Future<({List<api.ClientRef> items, int total})> searchClients(String query) =>
+      apiCall(() async {
         final r = await _dio.get<Map<String, dynamic>>('/v1/clients',
             queryParameters: {'query': query});
-        return [
-          for (final j in (r.data!['items'] as List).cast<Map<String, dynamic>>())
-            api.ClientRef.fromJson(j)
-        ];
+        return (
+          items: [
+            for (final j
+                in (r.data!['items'] as List).cast<Map<String, dynamic>>())
+              api.ClientRef.fromJson(j)
+          ],
+          total: r.data!['totalItems'] as int,
+        );
       });
 
   /// The cached appointments of a range, or null unless every day of it is
