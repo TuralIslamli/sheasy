@@ -13,12 +13,17 @@ import type { Locale } from '@/i18n/config';
 import { ApiError, createBooking } from '@/lib/api-client';
 import { newIdempotencyKey } from '@/lib/device';
 import { toE164 } from '@/lib/phone';
+import { hasContactInName } from '@/lib/validation';
 import { initials } from '@/lib/initials';
 import { LocaleSwitch } from '@/components/LocaleSwitch';
 import { Footer } from '@/components/Footer';
 import { ServiceList } from './ServiceList';
 import { TimeStep } from './TimeStep';
-import { BookingForm, type SubmitBanner } from './BookingForm';
+import {
+  BookingForm,
+  type ServerFieldErrors,
+  type SubmitBanner,
+} from './BookingForm';
 import { Confirmation } from './Confirmation';
 
 type Step = 1 | 2 | 3;
@@ -37,6 +42,8 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
   const [slotTakenToast, setSlotTakenToast] = useState(false);
   const [refreshToken, setRefreshToken] = useState(0);
   const [captchaResetToken, setCaptchaResetToken] = useState(0);
+  const [serverFieldErrors, setServerFieldErrors] =
+    useState<ServerFieldErrors>({});
   const [confirmation, setConfirmation] =
     useState<PublicBookingConfirmation | null>(null);
 
@@ -68,6 +75,9 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
       const s = (e.state?.step as Step) ?? 1;
       setStep(s);
       setBanner(null);
+      // A server field error belongs to the form left behind: a reopened
+      // form starts clean.
+      setServerFieldErrors({});
       // The slot-taken toast is kept: when the user is sent back to step 2
       // after SLOT_UNAVAILABLE, the toast must stay visible.
     };
@@ -115,6 +125,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
 
     setSubmitting(true);
     setBanner(null);
+    setServerFieldErrors({});
     try {
       const data = await createBooking(
         master.slug,
@@ -134,13 +145,13 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
       // New top-level screen; a fresh key for any future attempt.
       idempotencyKey.current = null;
     } catch (err) {
-      handleError(err);
+      handleError(err, values.name);
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleError = (err: unknown) => {
+  const handleError = (err: unknown, clientName: string) => {
     if (err instanceof ApiError) {
       switch (err.code) {
         case 'SLOT_UNAVAILABLE':
@@ -159,9 +170,32 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
           setCaptchaResetToken((n) => n + 1);
           return;
         case 'BOOKING_UNAVAILABLE':
-        case 'BOOKING_REJECTED':
-        case 'VALIDATION_ERROR':
+          // Master turned online booking off: no retry.
+          setBanner('unavailable');
+          return;
         case 'PHONE_NOT_ALLOWED':
+          setServerFieldErrors({ phone: 'err_phone' });
+          idempotencyKey.current = newIdempotencyKey();
+          return;
+        case 'VALIDATION_ERROR': {
+          const fields: ServerFieldErrors = {};
+          for (const f of validationFields(err.details)) {
+            // PO 22.12: `format` for a link, @ or phone number in the name has
+            // its own text; other `format` reasons (an invisible character,
+            // Zalgo) keep the general one.
+            if (f.field === 'clientName')
+              fields.name =
+                f.code === 'format' && hasContactInName(clientName)
+                  ? 'err_name_format'
+                  : 'err_name';
+            if (f.field === 'clientPhone') fields.phone = 'err_phone';
+          }
+          if (fields.name || fields.phone) setServerFieldErrors(fields);
+          else setBanner('check_fields');
+          idempotencyKey.current = newIdempotencyKey();
+          return;
+        }
+        case 'BOOKING_REJECTED':
         default:
           setBanner('network');
           idempotencyKey.current = newIdempotencyKey();
@@ -256,6 +290,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
           submitting={submitting}
           banner={banner}
           captchaResetToken={captchaResetToken}
+          serverFieldErrors={serverFieldErrors}
           onChangeTime={handleChangeTime}
           onSubmit={handleSubmit}
         />
@@ -275,4 +310,13 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
       )}
     </main>
   );
+}
+
+/** `{field, code}` entries from `details.fields` of a VALIDATION_ERROR. */
+function validationFields(
+  details?: Record<string, unknown>,
+): { field: string; code?: unknown }[] {
+  const fields = details?.fields;
+  if (!Array.isArray(fields)) return [];
+  return fields.filter((f) => typeof f?.field === 'string');
 }

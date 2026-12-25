@@ -46,8 +46,35 @@ describe('BookingForm', () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it('enables CTA and submits when phone + consent are valid', async () => {
+  it('keeps CTA disabled without a name and shows the error on blur', async () => {
     const { onSubmit } = setup();
+    const nameInput = screen.getByLabelText('Adınız');
+    expect(nameInput).toBeRequired();
+    await userEvent.click(nameInput);
+    await userEvent.type(screen.getByLabelText('Telefon nömrəsi'), '501234567');
+    await userEvent.click(screen.getByRole('checkbox'));
+
+    expect(screen.getByText('Adınızı yazın')).toBeInTheDocument();
+    expect(nameInput).toHaveAttribute('aria-invalid', 'true');
+    expect(
+      screen.getByRole('button', { name: 'Qeydiyyatı təsdiqlə' }),
+    ).toBeDisabled();
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('accepts a name with digits and emoji', async () => {
+    setup();
+    await userEvent.type(screen.getByLabelText('Adınız'), 'Nərmin 2 🌸');
+    await userEvent.type(screen.getByLabelText('Telefon nömrəsi'), '501234567');
+    await userEvent.click(screen.getByRole('checkbox'));
+    expect(
+      screen.getByRole('button', { name: 'Qeydiyyatı təsdiqlə' }),
+    ).toBeEnabled();
+  });
+
+  it('enables CTA and submits when name, phone + consent are valid', async () => {
+    const { onSubmit } = setup();
+    await userEvent.type(screen.getByLabelText('Adınız'), 'Leyla');
     await userEvent.type(
       screen.getByLabelText('Telefon nömrəsi'),
       '501234567',
@@ -63,6 +90,13 @@ describe('BookingForm', () => {
       national: '501234567',
       consent: true,
     });
+  });
+
+  it('normalizes a typed +994 number to the national part', async () => {
+    setup();
+    const input = screen.getByLabelText('Telefon nömrəsi') as HTMLInputElement;
+    await userEvent.type(input, '+994500000001');
+    expect(input.value).toBe('50 000-00-01');
   });
 
   it('masks the phone as the user types', async () => {
