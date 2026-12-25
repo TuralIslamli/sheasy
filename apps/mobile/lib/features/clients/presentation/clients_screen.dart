@@ -123,7 +123,12 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen>
 
     final stale = _isStale(list);
     final data = list.valueOrNull;
-    final noClientsAtAll = data != null && data.items.isEmpty && query.isEmpty;
+    // Not by the text alone: until the answer the screen shows the one before
+    // (TECH-150).
+    final noClientsAtAll = data != null &&
+        data.items.isEmpty &&
+        data.query.isEmpty &&
+        query.isEmpty;
     final bottom = MediaQuery.of(context).padding.bottom;
 
     return Container(
@@ -190,7 +195,7 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen>
                       final reloads = list.isLoading || list.hasError;
                       final loadingMore = d.loadingMore && !reloads;
                       if (d.items.isEmpty) {
-                        return query.isEmpty
+                        return d.query.isEmpty
                             ? StateMessage(
                                 icon: LucideIcons.users,
                                 title: l.clients_empty_title,
