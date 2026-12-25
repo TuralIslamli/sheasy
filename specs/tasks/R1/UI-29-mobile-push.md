@@ -26,6 +26,7 @@ Pre-prompt sheet not drawn → prototype by Aleksandra (part of `docs/design/pro
 6. Android channel `bookings`, importance high, `lockscreenVisibility = VISIBILITY_PRIVATE`; name AZ «Online qeydlər» · RU «Онлайн-записи» · EN «Online bookings».
 7. Foreground notifications shown through `flutter_local_notifications` use `visibility: NotificationVisibility.private` (D-48).
 8. iOS: no change (system preview setting applies).
+9. Any sign-out (logout, session end, account deletion): the app removes its own delivered notifications from the notification centre before the sign-in screen is shown — they carry a client's name (PO decision D-294, BOOK-04 question 2; to be confirmed by Leyla's review).
 
 ### Data
 `POST /v1/devices`, `DELETE /v1/devices/{id}`, `POST /v1/auth/logout`, `GET /v1/appointments/{id}`.
@@ -45,6 +46,7 @@ Pre-prompt sheet not drawn → prototype by Aleksandra (part of `docs/design/pro
 - [ ] P-AC1…P-AC7 of `specs/tasks/BOOK-04-new-online-bookings.md` pass on an iPhone and an Android phone.
 - [ ] When a push arrives in foreground, then a banner is shown, the calendar and the new online bookings on Home refresh.
 - [ ] When the master logs out, then logout is called with `deviceId` and no further pushes arrive (manual check on device).
+- [ ] When the master logs out with booking notifications still in the notification centre, then they are gone when the sign-in screen is shown (manual check on an iPhone and an Android phone).
 - [ ] FCM token is never printed in logs (release build).
 - [ ] Android device with a PIN lock: on the locked screen the push does not show the client name or service; after unlock the full text is visible (manual check, result recorded by Idrak).
 - [ ] Unit test: the `bookings` channel is created with private lock-screen visibility.
