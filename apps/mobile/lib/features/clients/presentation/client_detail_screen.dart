@@ -48,6 +48,15 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
   bool _unsure = false;
   bool _left = false;
 
+  /// The session the card was opened in: its late answer is not for the next.
+  late final int _session;
+
+  @override
+  void initState() {
+    super.initState();
+    _session = ref.read(sessionStoreProvider).session;
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -91,7 +100,9 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
     _left = true;
     await _container.read(appointmentsRepositoryProvider).clearCache();
     _removeAndClose();
-    showMessage(_messenger, _l.client_already_deleted);
+    if (_container.read(sessionStoreProvider).session == _session) {
+      showMessage(_messenger, _l.client_already_deleted);
+    }
   }
 
   /// CLIENT-02 rule 23, after the cache.
