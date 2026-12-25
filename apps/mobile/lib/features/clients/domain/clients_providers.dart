@@ -13,11 +13,14 @@ final clientsRepositoryProvider = Provider<ClientsRepository>(
 final clientsQueryProvider = StateProvider<String>((ref) => '');
 
 class ClientsList {
-  const ClientsList(this.items, this.totalItems,
+  const ClientsList(this.items, this.totalItems, this.query,
       {this.loadingMore = false, this.moreError});
 
   final List<api.Client> items;
   final int totalItems;
+
+  /// The search text it answers. After a failed search it is not the current one.
+  final String query;
   final bool loadingMore;
 
   /// Why the next page did not load; only «retry» asks for it again.
@@ -50,7 +53,7 @@ class ClientsListNotifier extends AutoDisposeAsyncNotifier<ClientsList> {
         .read(clientsRepositoryProvider)
         .list(query: q.isEmpty ? null : q);
     return ClientsList(
-        page.items, page.items.isEmpty ? 0 : page.totalItems);
+        page.items, page.items.isEmpty ? 0 : page.totalItems, q);
   }
 
   /// A deleted client leaves at once, not when the reload arrives.
@@ -60,7 +63,7 @@ class ClientsListNotifier extends AutoDisposeAsyncNotifier<ClientsList> {
     _list++;
     final left = [for (final c in cur.items) if (c.id != id) c];
     state = AsyncData(ClientsList(
-        left, cur.totalItems - (cur.items.length - left.length)));
+        left, cur.totalItems - (cur.items.length - left.length), cur.query));
   }
 
   /// The first page again, unseen (TECH-143): no skeleton, no error. Not when
@@ -82,7 +85,7 @@ class ClientsListNotifier extends AutoDisposeAsyncNotifier<ClientsList> {
         return;
       }
       state = AsyncData(ClientsList(
-          page.items, page.items.isEmpty ? 0 : page.totalItems));
+          page.items, page.items.isEmpty ? 0 : page.totalItems, q));
     } catch (_) {
       // The list stays; the next return or pull asks again.
     } finally {
@@ -97,7 +100,8 @@ class ClientsListNotifier extends AutoDisposeAsyncNotifier<ClientsList> {
     // after that failed, the server pages may have shifted.
     if (cur.moreError != null && !retry) return;
     if (state.isLoading || state.hasError) return;
-    state = AsyncData(ClientsList(cur.items, cur.totalItems, loadingMore: true));
+    state = AsyncData(
+        ClientsList(cur.items, cur.totalItems, cur.query, loadingMore: true));
     final q = ref.read(clientsQueryProvider);
     final list = _list;
     // A late answer or error of a page of another list is dropped.
@@ -111,10 +115,11 @@ class ClientsListNotifier extends AutoDisposeAsyncNotifier<ClientsList> {
       final items = [...cur.items, ...page.items];
       // An empty page ends the paging, whatever `totalItems` says.
       state = AsyncData(ClientsList(
-          items, page.items.isEmpty ? items.length : page.totalItems));
+          items, page.items.isEmpty ? items.length : page.totalItems, q));
     } catch (e) {
       if (isOld()) return;
-      state = AsyncData(ClientsList(cur.items, cur.totalItems, moreError: e));
+      state = AsyncData(
+          ClientsList(cur.items, cur.totalItems, cur.query, moreError: e));
     }
   }
 }
