@@ -1,8 +1,8 @@
 ## 🎫 TASK: [AN-01] Internal product analytics: metric rules, four signals, reports
 
-Status: PO answers (D-295) and Leyla's review of 2026-12-25 (D-296) included; repeat look by Leyla; T1 waits for Tural (Q-95) · Author: Sergei · 2026-12-25
+Status: PO answers (D-295) and Leyla's review of 2026-12-25 (D-296) included; repeat look by Leyla; T1 answered by Tural on 2026-12-25: a booking the master later cancelled counts (D-298) · Author: Sergei · 2026-12-25
 Base: `chore/acceptance-all-22-12`, commit `12ee7c2` (migrations V1–V10, OpenAPI 0.9.2). «Observed» below describes this code.
-Decisions: D-245 (goal), D-246 (four signals), D-247, D-248 (package), D-46 (account deletion), D-219 (client deletion), D-59 (events), D-295 and D-296 (PO answers, review). Open: Q-95 (cancelled bookings in the goal), Q-91 (dashboard tool).
+Decisions: D-245 (goal), D-246 (four signals), D-247, D-248 (package), D-46 (account deletion), D-219 (client deletion), D-59 (events), D-295 and D-296 (PO answers, review), D-298 (Tural: a booking the master later cancelled counts for the goal; Q-95 closed). Open: Q-91 (dashboard tool).
 Plan: «Аналитика Sheasy: цели, метрики, дашборд», https://claude.ai/artifact/S3Umky73yFP3EMotgXBpKy
 Free and Pro: identical. Nothing here is gated or visible to masters, except the onboarding question (§4.4).
 
@@ -25,7 +25,7 @@ How we know it works: AN-07 shows the ten metrics of §2, and Idrak's hand count
 2. **Creation date.** «Booked in week W» uses `appointments.created_at`, «took place in week W» uses `appointments.starts_at`. Only no-shows use the second one.
 3. **Self-booking is not counted.** An appointment whose client phone equals the master's own contact phone is a test of the page. It is marked once, when the appointment is created (`appointments.self_booking`, §1.1), and excluded from every metric and step.
 4. **Team accounts are not counted.** `businesses.analytics_excluded = true` removes the account, its appointments and its page counters from every report; its deletion leaves no trace row. The flag is set by an engineer through SQL, like `blocked_at`; no API reads or returns it. Nigar keeps the list of team accounts, store-review accounts included. Reports are calculated live, so a flag set later also corrects the past. It must be set before such an account is deleted.
-5. **Any status counts** in «booked» metrics (`scheduled`, `completed`, `cancelled`, `no_show`). A client cannot cancel in Sheasy (D-44), so `cancelled` is always an action of the master and has its own metric. ⚠️ Waiting for Tural's answer, Q-95 (T1).
+5. **Any status counts** in «booked» metrics (`scheduled`, `completed`, `cancelled`, `no_show`). A client cannot cancel in Sheasy (D-44), so `cancelled` is always an action of the master and has its own metric. Confirmed by Tural on 2026-12-25 (D-298; Q-95, T1).
 6. **Deleted clients.** An appointment of a deleted client (`client_id IS NULL`) still counts: the booking happened. Rule 3 does not depend on the client row.
 7. **Percent** = 100 × numerator / denominator, one decimal, half up. Denominator 0 → no value (`NULL`, shown as «—»), never 0%.
 8. **Small numbers.** While fewer than 30 accounts are registered (deleted ones included, team accounts excluded), the dashboard shows «n of m» without percent.
@@ -104,7 +104,7 @@ Expected full rows:
 
 Checked 2026-12-25 by the author on PostgreSQL 16 with migrations V1–V10: the reference SQL of §9 gives these numbers; the daily job keeps the counters, also with parallel deletions; a broken trace table does not stop the deletion; the login reads only the five views. Not checked: real data (there is no production database) and Java code (not written).
 
-If T1 is answered «cancelled does not count», metric 1 for week −1 becomes **1** (A).
+T1 is answered «cancelled counts» (D-298), so metric 1 for week −1 is **2**. Had cancelled bookings been left out, it would be **1** (A).
 
 ## 4. Signals
 
@@ -372,7 +372,7 @@ One screen, data only from the five views through `sheasy_analytics_ro`:
 
 | # | Where | What | Chosen |
 |---|---|---|---|
-| 1 | D-245 and the plan vs the prototype | The text counts a master to whom a client booked; the prototype leaves out cancelled bookings in the main metric but counts them in «first booking» | Count everywhere, waiting for Q-95 (T1) |
+| 1 | D-245 and the plan vs the prototype | The text counts a master to whom a client booked; the prototype leaves out cancelled bookings in the main metric but counts them in «first booking» | Count everywhere: Tural's answer of 2026-12-25 (D-298; Q-95, T1) |
 | 2 | Plan vs plan | «Active: 3 bookings in 7 days» and the prototype's rolling 7 days vs «week starts on Monday» | Calendar week (P1) |
 | 3 | Plan, dashboard scheme | Filter by sector, but the trace of D-246 has no sector, so filtered cohorts would lose deleted accounts | No filter in release 1 (P6) |
 | 4 | Plan, dashboard scheme | Retention for weeks 1–8, metric and trace only week 4 | Week 4 (P6) |
@@ -385,9 +385,9 @@ One screen, data only from the five views through `sheasy_analytics_ro`:
 
 ### Questions
 
-**Open, for Tural**
+**Answered by Tural**
 
-- **T1 (Q-95, waiting for Tural's answer).** Does an online booking that the master later cancelled count for the goal «100 masters»? A: yes, the client did book (recommended, the specification is written this way: it is the wording of D-245, and a past week does not change when a booking is cancelled later). B: no, stricter; the number is lower and changes backwards. Control data: 2 or 1.
+- **T1 (Q-95) — answered on 2026-12-25: yes, it counts (D-298).** An online booking that the master later cancelled counts for the goal «100 masters»: the client did book, it is the wording of D-245, and a past week does not change when a booking is cancelled later. The option not chosen: do not count (stricter; the number is lower and changes backwards). Control data: 2 with the chosen option, 1 with the other.
 
 Open elsewhere: Q-91 (dashboard tool, at the start of AN-07); the look of the onboarding question (AN-05, after Aleksandra's variants); texts of §7.2 (lawyer, Tural).
 
