@@ -2,7 +2,7 @@
 
 Status: accepted by the PO (Nigar) on 25.12.2026 · Author: Aleksandra · 25.12.2026 · Task: BOOK-04b · Decisions: D-291 (Tural: B and К1), D-292, D-294 (PO)
 **Source: prototype `docs/design/prototypes/book04-new-online-bookings/index.html`, section «Выбрано».** Not in Figma. Where this file and the prototype differ, this file wins.
-Behaviour, data and texts: `specs/tasks/BOOK-04-new-online-bookings.md` (rules 1–40). This file only says how it looks; «rule N» below is a rule of that file.
+Behaviour, data and texts: `specs/tasks/BOOK-04-new-online-bookings.md` (rules 1–41). This file only says how it looks; «rule N» below is a rule of that file.
 «Measured» = in the prototype, Chromium, Inter, 25.12.2026. «Code» = read in `apps/mobile/lib` at `12ee7c2`. The app was not run.
 
 Sizes are pt; colours, type and spacing are names from `packages/design-tokens/tokens.json`. No new tokens.
