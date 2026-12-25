@@ -60,7 +60,7 @@ Lock screen (D-48): Android — `visibility = PRIVATE`; the exact rendering on a
 
 ## Rules
 
-1. Send to every row in `devices` for the master's `user_id` (max 10) with `last_seen_at` in the last 35 days; older rows get no push and are deleted once a day (TECH-148, D-296; `specs/tasks/R1/UI-29-mobile-push.md`; not in the code yet).
+1. Send to every row in `devices` for the master's `user_id` (max 10) with `last_seen_at` in the last 35 days; older rows get no push and are deleted once a day (planned, TECH-148, D-296; `specs/tasks/R1/UI-29-mobile-push.md`).
 2. Sending is asynchronous and after commit; booking response never waits for FCM. A failed push never rolls back a booking.
 3. Retry on FCM 5xx / timeout / `UNAVAILABLE` / `INTERNAL`: 3 retries with delays 2 s, 10 s, 60 s; then drop and log `push_failed` (without token).
 4. FCM `UNREGISTERED` or `INVALID_ARGUMENT` (token) → delete the device row, no retry.

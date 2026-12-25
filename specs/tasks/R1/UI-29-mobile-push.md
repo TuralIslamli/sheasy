@@ -29,7 +29,7 @@ Pre-prompt sheet not drawn → prototype by Aleksandra (part of `docs/design/pro
 8. iOS: no change; the system preview setting decides what the locked screen shows (`push-matrix.md`, «Lock screen»).
 9. **Any sign-out** — logout, log out on all devices, end of the session, account deletion (D-294, D-296):
    a. The app removes its own delivered notifications from the notification centre and deletes the FCM token on the phone, before the sign-in screen is shown.
-   b. A failure (no network) never blocks the sign-out. The cleaning runs alongside the logout request; the sign-out waits for both at most 4 s in total, as now.
+   b. A failure of the cleaning (no network) never blocks the sign-out. For logout the cleaning runs alongside the request; the sign-out waits for both at most 4 s in total, as now. When the session has ended, the cleaning starts at once. For log out on all devices and account deletion it starts only after the server's success; a failure of that request changes nothing: the master stays signed in, no flag, the token and the notifications stay.
    c. The flag «turn notifications off» is stored before the first attempt and cleared after a success, so a failure or a closed app leaves it set. It is a yes / no only: no account id, device id, token or name. It survives the clearing of the session and of the caches.
    d. While the flag is set, 9a is repeated on every app start, on return to the app and when the network is back, until it succeeds or the next account is registered (`POST /v1/devices` → `200`); then the flag is cleared.
    e. App start without a session → 9a again, with or without the flag. If the app was started by a tap on a push, its `data.appointmentId` is read first and kept in memory (BOOK-04 rule 38).
@@ -40,7 +40,7 @@ Pre-prompt sheet not drawn → prototype by Aleksandra (part of `docs/design/pro
 
 Owner: **Ilgar**, review **Rufat**, then **Leyla** and **Idrak** · Complexity: **S** · ships with UI-29 (D-296). The app part (rule 5) is done by Ivan in UI-29. No API change, no migration.
 
-Why: a sign-out without network cannot tell the server, so the phone has to stop being a recipient by itself. 35 days is longer than the 30 idle days after which a session ends (release-1 §6.4): a phone with a live session is not cut off.
+Why: a registration must not outlive its session. 35 days is longer than the 30 idle days after which a session ends (release-1 §6.4): a phone with a live session is not cut off.
 
 1. A push goes only to devices with `last_seen_at` ≥ now − **35 days** (checked when the recipients are read). Older → no push, also before the row is deleted.
 2. A daily job at 04:10 Asia/Baku deletes `devices` rows with `last_seen_at` < now − 35 days. A failed run is repeated the next day; rule 1 does not depend on it.
@@ -50,9 +50,8 @@ Why: a sign-out without network cannot tell the server, so the phone has to stop
 
 ### Known limitations
 
-- Signed out without network and the app never opened again: pushes may still come until the server stops using the registration, up to 35 days after the phone last contacted the server. For a lost phone there is «Bütün cihazlardan çıx».
-- The session ended by itself (30 idle days) and the app stays closed: the same, until day 35.
-- The session was ended from another phone while the app here is closed: new pushes stop, but the ones already shown stay until the next start of the app.
+- Cleaning on the phone (rule 9) needs the app and the network. The server limit of TECH-148 covers the rest. For a lost phone use «Bütün cihazlardan çıx»: the server stops all pushes at once.
+- Session ended from another phone: the server stops new pushes at once; notifications already shown are removed at the next start of the app.
 - Android notification history, if the owner turned it on, is not under the control of the app.
 
 ### Data
@@ -76,6 +75,7 @@ Why: a sign-out without network cannot tell the server, so the phone has to stop
 - [ ] When any sign-out of rule 9 happens with booking notifications in the notification centre, then they are gone when the sign-in screen is shown (manual check on an iPhone and an Android phone).
 - [ ] Given flight mode, when the master logs out, then the sign-in screen opens within 5 s; when the network is on and the app is opened, then a new online booking shows no notification on this phone (manual check, iPhone and Android).
 - [ ] The same after the end of the session: given the session has ended on the server, when the app is opened and shows sign-in, then a new online booking shows no notification.
+- [ ] Given no network, when the master taps «Bütün cihazlardan çıx» or deletes the account and the request fails, then the master stays signed in, the flag is not set, the token is kept and a new online booking still shows a notification (manual check, iPhone and Android).
 - [ ] When deleting the token fails, then the sign-out is complete, the flag stays set and holds no personal data, and the next start, return or network repeats the cleaning; when it succeeded, then no more repeats.
 - [ ] Given the flag is set, when another master signs in and registers, then the pushes of the new account arrive, those of the previous one do not, and the flag is cleared.
 - [ ] When the app starts without a session, then its notifications are removed and the token is deleted.
