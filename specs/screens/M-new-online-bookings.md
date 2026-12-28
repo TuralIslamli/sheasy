@@ -20,7 +20,7 @@ One card, all of it one button:
 | Card | `bg.surface`, border 1 `border.default`, `radius.lg` (16), no shadow: the same surface as `UnclosedCard` |
 | Padding | left 16, top, right and bottom 12 (`space.4`, `space.3`); parts centred by height |
 | Plate | 36 × 36, `radius.md` (12), `bg.accentSubtle`; Lucide `globe` `size.icon.md` (20) `text.accent`; then `space.3` (12) |
-| Line 1 | `home_new_online_title`, `titleSm`, `text.primary` |
+| Line 1 | `home_new_online_title`, `titleSm`, `text.primary`. For 2 and more: a no-break space (U+00A0) on both sides of «·», so the number never stands alone on a line and a line never starts with the dot (D-345); the same in the title of the screen with all new bookings |
 | Line 2 | the day and time; for 2 and more inside `home_new_online_next`; `labelSmStrong`, `text.accent` |
 | Line 3 | «{client} · {service}», `bodySm`, `text.secondary`; a deleted client → `client_deleted`. A no-break space (U+00A0) before «·», a usual one after it: a line never starts with the dot |
 | Chevron | Lucide `chevron-right`, 20, `text.secondary`; `space.2` (8) after the text |
