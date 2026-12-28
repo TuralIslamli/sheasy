@@ -59,7 +59,7 @@
   "home_tile_count": "Qeydlər",
   "home_tile_sum": "Məbləğ",
   "home_pending_title": "Gözləyən qeydlər",
-  "home_new_online_title": "{n, select, 1{Yeni online qeyd} other{Yeni online qeydlər · {n}}}",
+  "home_new_online_title": "{n, select, 1{Yeni online qeyd} other{Yeni online qeydlər\u00a0·\u00a0{n}}}",
   "@home_new_online_title": {"placeholders": {"n": {"type": "String"}}},
   "home_new_online_next": "Ən yaxını: {when}",
   "@home_new_online_next": {"placeholders": {"when": {"type": "String"}}},

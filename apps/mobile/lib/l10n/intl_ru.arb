@@ -58,7 +58,7 @@
   "home_tile_count": "Записи",
   "home_tile_sum": "Сумма",
   "home_pending_title": "Ожидающие записи",
-  "home_new_online_title": "{n, select, 1{Новая онлайн-запись} other{Новые онлайн-записи · {n}}}",
+  "home_new_online_title": "{n, select, 1{Новая онлайн-запись} other{Новые онлайн-записи\u00a0·\u00a0{n}}}",
   "@home_new_online_title": {"placeholders": {"n": {"type": "String"}}},
   "home_new_online_next": "Ближайшая: {when}",
   "@home_new_online_next": {"placeholders": {"when": {"type": "String"}}},

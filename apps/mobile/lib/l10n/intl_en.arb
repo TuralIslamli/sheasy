@@ -58,7 +58,7 @@
   "home_tile_count": "Appointments",
   "home_tile_sum": "Amount",
   "home_pending_title": "Upcoming appointments",
-  "home_new_online_title": "{n, select, 1{New online booking} other{New online bookings · {n}}}",
+  "home_new_online_title": "{n, select, 1{New online booking} other{New online bookings\u00a0·\u00a0{n}}}",
   "@home_new_online_title": {"placeholders": {"n": {"type": "String"}}},
   "home_new_online_next": "Next: {when}",
   "@home_new_online_next": {"placeholders": {"when": {"type": "String"}}},
