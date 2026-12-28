@@ -122,8 +122,9 @@ export function BookingForm({
       if (inserted.length > 1) setPhoneRefused(true);
     } else if (edit.digits !== national || inserted.length > 1) {
       setPhoneRefused(false);
-      setServerErr((s) => ({ ...s, phone: undefined }));
     }
+    // The server refused this number: its error goes only when the number changes.
+    if (edit.digits !== national) setServerErr((s) => ({ ...s, phone: undefined }));
     const text = maskNational(edit.digits);
     // A refused paste has not touched the field: the selection stays too.
     if (edit.refused && input.value === text) return;

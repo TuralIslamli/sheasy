@@ -340,6 +340,24 @@ describe('BookingForm', () => {
         expect(screen.getByRole('button', { name: 'Qeydiyyatı təsdiqlə' })).toBeDisabled();
       });
 
+      it('the same number put in again keeps the error of the server, another one clears it', async () => {
+        setup({ draft: full, serverFieldErrors: { phone: 'err_phone' } });
+        const cta = screen.getByRole('button', { name: 'Qeydiyyatı təsdiqlə' });
+        await refuse('+994 50 123 45 67');
+        expect(phone().value).toBe('50 123-45-67');
+        expect(screen.getByRole('alert')).toHaveTextContent(az.form.err_phone);
+        expect(cta).toBeDisabled();
+        // Autofill: an event without data.
+        fireEvent.change(phone(), { target: { value: '+994501234567' } });
+        expect(screen.getByRole('alert')).toHaveTextContent(az.form.err_phone);
+        expect(cta).toBeDisabled();
+
+        await refuse('+994 55 999 88 77');
+        expect(phone().value).toBe('55 999-88-77');
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(cta).toBeEnabled();
+      });
+
       it('the refused text is written nowhere', async () => {
         const logs = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) =>
           jest.spyOn(console, m).mockImplementation(() => {}),
