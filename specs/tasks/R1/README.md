@@ -201,6 +201,7 @@ Not counted in the 32 tasks above and not on the critical path.
 | ID | Task | Owner | Size | Depends on | Leyla |
 |---|---|---|---|---|---|
 | [TECH-142](TECH-142-booking-page-leftovers.md) | Booking page leftovers: the consent tap is never lost, «Dəyiş» and the consent are off while sending, every 404 page has a tab title and the language switch, a refused phone paste is explained, layout at 320–430 px with text at 100 % and 200 % | Fidan (day tiles: Aleksandra) | M | the choice of Aleksandra (item 6 only) | yes (phone, consent) |
+| [TECH-160](TECH-160-booking-page-after-qa.md) | Booking page, findings of the batch 12 check: the reason of a failed submit is visible without scrolling, no sideways scroll on step 2 with a non-Baku time zone and on the legal pages at 200 % text, a number pasted with dashes other than the hyphen is accepted (D-323) | Fidan | S | TECH-142 | — |
 
 ## Order and critical path
 
