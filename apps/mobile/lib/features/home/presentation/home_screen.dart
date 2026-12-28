@@ -106,9 +106,19 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final today = bakuToday(_now);
     if (today == _today || !mounted) return false;
     setState(() => _today = today);
-    _unclosed.value = unclosedRange(today);
-    _new.value = newBookingsRange(today);
+    _move(_unclosed, unclosedRange(today));
+    _move(_new, newBookingsRange(today));
     return true;
+  }
+
+  /// A period by days moves on with the list it shows (BOOK-04 rule 35).
+  void _move(ValueNotifier<DateRange> range, DateRange next) {
+    final last = ref.read(appointmentsProvider(range.value));
+    // Held until the next build watches it.
+    final hold = ref.listenManual(appointmentsProvider(next), (_, __) {});
+    ref.read(appointmentsProvider(next).notifier).continueFrom(last);
+    range.value = next;
+    WidgetsBinding.instance.addPostFrameCallback((_) => hold.close());
   }
 
   @override
