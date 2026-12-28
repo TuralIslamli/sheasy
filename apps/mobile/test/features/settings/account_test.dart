@@ -1929,8 +1929,9 @@ void resendTests() {
       await tester.enterText(field, 'aynur@gmail');
       await tester.pump();
       expect(find.text(_l.err_email_invalid), findsNothing);
+      // TECH-175 item 4: the hint names what is wrong, before and after a tap.
       await tapText(tester, 'Kodu göndər');
-      expect(find.text(_l.err_email_invalid), findsOneWidget);
+      expect(find.text(_l.email_need_domain), findsOneWidget);
       expect(api.fake.count(changePath), 0);
       semantics.dispose();
       await drain(tester);

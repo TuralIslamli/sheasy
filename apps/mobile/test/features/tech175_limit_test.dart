@@ -1,6 +1,5 @@
 // TECH-175 items 3 and 11: the limits of the emailed-code requests name the
 // real wait, on sign-in, e-mail change and account deletion.
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';

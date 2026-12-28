@@ -11,6 +11,7 @@ import 'package:sheasy/core/widgets/labeled_text_field.dart';
 import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/features/auth/domain/email_format.dart';
+import 'package:sheasy/features/auth/domain/email_reason.dart';
 import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
 import 'package:sheasy/features/auth/presentation/widgets/auth_banner.dart';
 import 'package:sheasy/features/auth/presentation/widgets/code_limit.dart';
@@ -37,6 +38,11 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
   final _email = TextEditingController();
   final _pin = TextEditingController();
   final _codeFocus = FocusNode();
+  final _emailFocus = FocusNode();
+
+  /// The master left the address field or tapped the inactive button: the
+  /// reason turns red (TECH-175 item 4).
+  bool _touched = false;
   _Step _step = _Step.newEmail;
   String _newEmail = '';
   String? _challengeId;
@@ -65,10 +71,21 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
   bool _maybeDone = false;
 
   @override
+  void initState() {
+    super.initState();
+    _emailFocus.addListener(() {
+      if (mounted && !_emailFocus.hasFocus && !_touched) {
+        setState(() => _touched = true);
+      }
+    });
+  }
+
+  @override
   void dispose() {
     _email.dispose();
     _pin.dispose();
     _codeFocus.dispose();
+    _emailFocus.dispose();
     super.dispose();
   }
 
@@ -190,8 +207,10 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
     });
   }
 
-  bool get _isExample =>
-      emailIssue(_email.text)?.kind == EmailIssueKind.example;
+  void _showReason() {
+    _emailFocus.requestFocus();
+    setState(() => _touched = true);
+  }
 
   /// Step 1, and «resend» of step 2 (the same call again).
   Future<void> _start() async {
@@ -201,11 +220,7 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
       return;
     }
     final email = normalizeEmail(_email.text);
-    if (!isEmailFormatValid(email)) {
-      setState(
-          () => _fieldError = AppLocalizations.of(context).err_email_invalid);
-      return;
-    }
+    if (!isEmailFormatValid(email)) return;
     setState(() {
       _busy = true;
       _resending = _step == _Step.currentCode;
@@ -370,6 +385,10 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
     final t = context.tokens;
     final current = ref.watch(currentMeProvider)?.email ?? '';
     final isCode = _step != _Step.newEmail;
+    final valid = isEmailFormatValid(_email.text);
+    final reason = emailReason(l, _email.text);
+    final fieldError = _fieldError ?? (_touched && !valid ? reason : null);
+    final waiting = _addressRetryAt != null || _limit != null;
 
     return PopScope(
       canPop: _step == _Step.newEmail,
@@ -406,24 +425,31 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
                   controller: _email,
                   hint: exampleEmail,
                   keyboardType: TextInputType.emailAddress,
+                  focusNode: _emailFocus,
                   autofocus: true,
                   readOnly: _busy,
-                  error: _isExample ? l.email_is_example : _fieldError,
+                  error: fieldError,
                   onChanged: (_) => setState(() {
                     _message = null;
                     _fieldError = null;
                   }),
                 ),
+                // Not `help`: the reason is announced when it changes.
+                if (fieldError == null)
+                  Semantics(
+                    liveRegion: true,
+                    child: Text(reason,
+                        style: AppTextStyles.labelSm()
+                            .copyWith(color: t.textSecondary)),
+                  ),
                 if (_maybeDone) const EmailMaybeChangedHint(),
                 const SizedBox(height: AppSpace.s6),
                 PrimaryButton(
                   label: l.email_send_code,
                   busy: _busy,
-                  onPressed: _email.text.trim().isEmpty ||
-                          _addressRetryAt != null ||
-                          _limit != null
-                      ? null
-                      : _start,
+                  onPressed: valid && !waiting ? _start : null,
+                  onBlocked: valid || waiting ? null : _showReason,
+                  blockedReason: reason,
                 ),
                 if (_addressRetryAt case final at?) ...[
                   const SizedBox(height: AppSpace.s3),
