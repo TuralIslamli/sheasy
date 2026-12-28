@@ -200,7 +200,17 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
     setServerFieldErrors({});
   }, [step]);
 
+  // TECH-166: a move forward shows the new screen from its top. Once that screen
+  // is rendered, so the place in the old one is kept for Back.
+  const movedForward = useRef(false);
+  useClientLayoutEffect(() => {
+    if (!movedForward.current) return;
+    movedForward.current = false;
+    document.documentElement.scrollTop = 0;
+  }, [step, confirmation]);
+
   const goTo = (next: Step) => {
+    movedForward.current = true;
     const params = new URLSearchParams(searchParams.toString());
     params.set('step', String(next));
     // A stale `?step=` (direct link / refresh) is replaced, so Back does not
@@ -349,6 +359,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
         },
         idempotencyKey.current,
       );
+      movedForward.current = true;
       setConfirmation({ data, clientPhone: phone });
       drafts.delete(master.slug);
       // New top-level screen; a fresh key for any future attempt.

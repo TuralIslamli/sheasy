@@ -6,12 +6,15 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sheasy/core/api/api_models.dart';
+import 'package:sheasy/features/online_booking/presentation/online_booking_screen.dart';
 import 'package:sheasy/features/online_booking/presentation/widgets/buffer_picker.dart';
 import 'package:sheasy/features/online_booking/presentation/widgets/readiness_checklist.dart';
 import 'package:sheasy/features/online_booking/presentation/widgets/share_link_card.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
 
 import '../../core/api/fake_backend.dart';
 import '../../core/widgets/unsaved_close.dart';
+import '../auth/auth_harness.dart';
 import 'online_booking_harness.dart';
 
 void main() {
@@ -158,6 +161,42 @@ void main() {
       expect(body['bufferMinutes'], equals(10));
     });
   });
+
+  for (final lang in ['az', 'ru', 'en']) {
+    testWidgets('TECH-151 AC9: only the chosen buffer chip is selected, $lang',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      MeResponse me(int m) =>
+          readyMe.copyWith(profile: readyMe.profile.copyWith(bufferMinutes: m));
+      await pumpAuth(
+        tester,
+        bookingBackend(meInitial: me(10), afterPatch: me(15)),
+        home: const OnlineBookingScreen(),
+        locale: Locale(lang),
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pump(const Duration(milliseconds: 500));
+      final l = lookupAppLocalizations(Locale(lang));
+      void expectSelected(int minutes) {
+        for (final v in BufferPicker.values) {
+          final label = v == 0 ? l.buffer_none : l.duration_min(v);
+          expect(
+              tester.getSemantics(find.text(label)),
+              containsSemantics(
+                  label: label, isButton: true, isSelected: v == minutes),
+              reason: label);
+        }
+      }
+
+      expectSelected(10);
+      await tester.ensureVisible(find.text(l.duration_min(15)));
+      await tester.tap(find.text(l.duration_min(15)));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 300));
+      expectSelected(15);
+      semantics.dispose();
+    });
+  }
 
   group('SlugEditSheet —', () {
     // -----------------------------------------------------------------------

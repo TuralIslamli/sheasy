@@ -8,7 +8,7 @@ void showRetrySnack(BuildContext context, ApiError e, VoidCallback retry) {
   final l = AppLocalizations.of(context);
   showMessage(
     ScaffoldMessenger.of(context),
-    e.isOffline ? l.err_network : apiErrorText(l, e.messageKey),
+    apiErrorCause(l, e, l.save_failed),
     action: SnackBarAction(label: l.retry, onPressed: retry),
   );
 }

@@ -853,10 +853,28 @@ void main() {
   });
 
   group('errors', () {
+    for (final (width, scale) in [(320.0, 2.0), (393.0, 1.0)]) {
+      _test('163-AC1 AC2: place 18, the icon of the row, $width, ${scale}x',
+          (t) async {
+        useTextScale(t, scale);
+        final s = UnclosedServer(many(1))..write = Write.broken;
+        await _open(t, s, size: Size(width, 2400), dark: false);
+        await loadInter(t);
+        await _tap(t, _close('m0'));
+        final icon = _in('m0', find.byIcon(LucideIcons.triangleAlert));
+        final row = find.ancestor(of: icon, matching: find.byType(Row)).first;
+        expectIconOnFirstLine(t, icon,
+            find.descendant(of: row, matching: find.byType(Text)).first,
+            size: 16 * scale);
+        expectNotCut(t, row);
+        expect(t.takeException(), isNull);
+      });
+    }
+
     for (final (write, text) in [
       (Write.offline, 'İnternet bağlantısı yoxdur'),
-      (Write.broken, 'Saxlanmadı. Yenidən cəhd edin'),
-      (Write.badBody, 'Saxlanmadı. Yenidən cəhd edin'),
+      (Write.broken, 'Saxlanmadı'),
+      (Write.badBody, 'Saxlanmadı'),
     ]) {
       _test('B15: $write: in the row, «Təkrar» sends the same', (t) async {
         final s = UnclosedServer(many(2))..write = write;

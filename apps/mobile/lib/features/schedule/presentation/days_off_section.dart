@@ -97,7 +97,7 @@ class _DaysOffSectionState extends ConsumerState<DaysOffSection> {
         error: (e, _) => StateMessage(
           icon: LucideIcons.wifiOff,
           error: true,
-          title: e is ApiError ? apiErrorText(l, e.messageKey) : l.error_generic,
+          title: apiErrorCause(l, e, l.cal_error_title),
           action: SecondaryButton(
             label: l.retry,
             icon: LucideIcons.refreshCw,

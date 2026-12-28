@@ -110,7 +110,7 @@ void main() {
     testWidgets('error: error_generic and retry reloads', (tester) async {
       final api = ScheduleApi()..daysOffStatus = 500;
       await pumpSchedule(tester, api);
-      expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsOneWidget);
+      expect(find.text('Yüklənmədi'), findsOneWidget);
       expect(find.text('İstirahət günü əlavə et'), findsNothing);
       api.daysOffStatus = 200;
       await tester.tap(find.text('Yenidən cəhd et'));

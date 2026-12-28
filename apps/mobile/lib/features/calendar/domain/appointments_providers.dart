@@ -80,6 +80,7 @@ Iterable<String> earnedAmounts(Iterable<Appointment> items) => items
 /// Pass `ref.invalidate` from a [Ref] or a [WidgetRef].
 void invalidateAppointmentData(void Function(ProviderOrFamily) invalidate) {
   invalidate(appointmentsProvider);
+  invalidate(cachedDaysProvider);
   invalidate(clientsListProvider);
   invalidate(clientProvider);
   invalidate(clientHistoryProvider);

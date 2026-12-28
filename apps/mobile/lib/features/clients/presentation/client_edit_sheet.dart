@@ -131,8 +131,12 @@ class _ClientEditSheetState extends ConsumerState<ClientEditSheet> {
       });
       return;
     }
+    final appointments = ref.read(appointmentsRepositoryProvider);
     try {
       await ref.read(clientsRepositoryProvider).update(c.id, changes);
+      if (changes.keys.any({'name', 'phoneNumber'}.contains)) {
+        await appointments.clearCache();
+      }
       // Appointments carry the client's name and phone too.
       invalidateAppointmentData(ref.invalidate);
       if (mounted) Navigator.of(context).pop();
@@ -259,9 +263,11 @@ class _ClientEditSheetState extends ConsumerState<ClientEditSheet> {
                   padding: const EdgeInsets.only(bottom: AppSpace.s3),
                   child: Semantics(
                     liveRegion: true,
-                    child: Row(children: [
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Icon(LucideIcons.circleAlert,
-                          size: AppSize.iconSm, color: t.statusError),
+                          size: AppSize.iconSm,
+                          applyTextScaling: true,
+                          color: t.statusError),
                       const SizedBox(width: AppSpace.s1),
                       Expanded(
                         child: Text(

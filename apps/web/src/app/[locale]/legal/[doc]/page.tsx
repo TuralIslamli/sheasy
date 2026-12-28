@@ -21,7 +21,7 @@ export async function generateMetadata({ params }: PageParams): Promise<Metadata
   if (!isLocale(locale) || !isLegalDoc(doc)) return notFoundMetadata();
   const t = await getTranslations({ locale, namespace: 'legal' });
   return {
-    title: `${t(doc)} — Sheasy`,
+    title: `${t.markup(doc, { w: (word) => word }).replace(/\u00AD/g, '')} — Sheasy`,
     alternates: {
       canonical: `https://${WEB_DOMAIN}/${locale}/legal/${doc}`,
       languages: {

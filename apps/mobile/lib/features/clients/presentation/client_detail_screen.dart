@@ -171,14 +171,18 @@ class _ClientDetailScreenState extends ConsumerState<ClientDetailScreen> {
             child: client.when(
               skipLoadingOnRefresh: !client.hasError,
               loading: () => loading,
-              error: (e, _) => _isGone(e) ? loading : Center(
-                child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Text(e is ApiError ? apiErrorText(l, e.messageKey) : l.error_generic,
-                      style: AppTextStyles.titleSm().copyWith(color: t.textPrimary)),
-                  TextButton(
-                      onPressed: () => ref.invalidate(clientProvider(clientId)),
-                      child: Text(l.retry)),
-                ]),
+              error: (e, _) => _isGone(e) ? loading : SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(
+                    AppSpace.screenX, AppSpace.s2, AppSpace.screenX, AppSpace.s6),
+                child: StateMessage(
+                  icon: LucideIcons.wifiOff,
+                  error: true,
+                  title: apiErrorCause(l, e, l.cal_error_title),
+                  action: SecondaryButton(
+                      label: l.retry,
+                      icon: LucideIcons.refreshCw,
+                      onPressed: () => ref.invalidate(clientProvider(clientId))),
+                ),
               ),
               data: (c) => _Body(
                   client: c, onEdit: edit, onDelete: _delete, onGone: _gone),
@@ -413,11 +417,7 @@ class _Body extends ConsumerWidget {
             StateMessage(
               icon: LucideIcons.wifiOff,
               error: true,
-              title: e is! ApiError
-                  ? l.error_generic
-                  : e.isOffline
-                      ? l.err_network
-                      : apiErrorText(l, e.messageKey),
+              title: apiErrorCause(l, e, l.cal_error_title),
               action: SecondaryButton(
                   label: l.retry,
                   icon: LucideIcons.refreshCw,

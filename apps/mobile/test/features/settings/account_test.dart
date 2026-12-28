@@ -298,6 +298,40 @@ void main() {
       expect(api.last('PATCH', '/v1/me').data, {'locale': 'ru'});
       await drain(tester);
     });
+
+    testWidgets('151-AC11: the list says which language is selected',
+        (tester) async {
+      final semantics = tester.ensureSemantics();
+      await pumpAccount(tester, AccountApi());
+      void expectSelected(String selected) {
+        final list = find.byType(BottomSheet);
+        for (final name in ['Azərbaycanca', 'Русский', 'English']) {
+          final node = find.descendant(of: list, matching: find.text(name));
+          expect(
+              tester.getSemantics(node),
+              containsSemantics(
+                  label: name,
+                  isButton: true,
+                  hasTapAction: true,
+                  hasSelectedState: true,
+                  isSelected: name == selected),
+              reason: name);
+          expect(
+              find.descendant(
+                  of: find.ancestor(of: node, matching: find.byType(ListTile)),
+                  matching: find.byIcon(LucideIcons.check)),
+              name == selected ? findsOneWidget : findsNothing);
+        }
+      }
+
+      await tapText(tester, _l.settings_language);
+      expectSelected('Azərbaycanca');
+      await tapText(tester, 'Русский');
+      await tapText(tester, _l.settings_language);
+      expectSelected('Русский');
+      semantics.dispose();
+      await drain(tester);
+    });
   });
 
   testWidgets('TECH-80: the new address field has the focus when its step opens',

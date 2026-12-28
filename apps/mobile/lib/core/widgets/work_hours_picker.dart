@@ -185,8 +185,8 @@ class _WorkHoursPickerState extends State<WorkHoursPicker> {
           padding: const EdgeInsets.only(top: AppSpace.s2),
           child: Semantics(
             liveRegion: true,
-            child: Row(children: [
-              Icon(LucideIcons.circleAlert, size: AppSize.iconSm, color: t.statusError),
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Icon(LucideIcons.circleAlert, size: AppSize.iconSm, applyTextScaling: true, color: t.statusError),
               const SizedBox(width: AppSpace.s1),
               Expanded(
                   child: Text(text,

@@ -139,7 +139,7 @@ void main() {
         ++calls == 1 ? (500, err('INTERNAL')) : (200, {'items': [svc('a', 'Manikür', 45, '30.00')]}));
     await pumpAuth(tester, fake,
         home: const ServicesScreen(), size: const Size(390, 1000));
-    expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsOneWidget);
+    expect(find.text('Yüklənmədi'), findsOneWidget);
     await tapText(tester, 'Yenidən cəhd et');
     expect(find.text('Manikür'), findsOneWidget);
     await drain(tester);

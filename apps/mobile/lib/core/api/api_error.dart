@@ -174,3 +174,15 @@ String apiErrorText(AppLocalizations l, String key) => switch (key) {
       'err_appt_not_started' => l.err_appt_not_started,
       _ => l.error_generic,
     };
+
+/// The text next to a retry button: the cause only, the button says the rest
+/// (TECH-153 rule 10). [place] says what did not load.
+String apiErrorCause(AppLocalizations l, Object error, String place) {
+  if (error is! ApiError) return place;
+  if (error.isOffline) return l.err_network;
+  return switch (error.messageKey) {
+    'err_rate_limited' => l.err_rate_limited_wait,
+    'error_generic' => place,
+    final key => apiErrorText(l, key),
+  };
+}

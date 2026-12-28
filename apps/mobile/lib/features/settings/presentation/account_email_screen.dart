@@ -49,12 +49,12 @@ class AccountEmailScreen extends ConsumerWidget {
         child: me.when(
           skipLoadingOnRefresh: !me.hasError,
           loading: () => const Center(child: CircularProgressIndicator()),
-          error: (e, _) => Padding(
+          error: (e, _) => SingleChildScrollView(
             padding: const EdgeInsets.all(AppSpace.screenX),
             child: StateMessage(
               icon: LucideIcons.wifiOff,
               error: true,
-              title: e is ApiError ? apiErrorText(l, e.messageKey) : l.error_generic,
+              title: apiErrorCause(l, e, l.cal_error_title),
               action: SecondaryButton(
                   label: l.retry,
                   icon: LucideIcons.refreshCw,
