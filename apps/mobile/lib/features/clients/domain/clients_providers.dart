@@ -44,22 +44,34 @@ class ClientsListNotifier extends AutoDisposeAsyncNotifier<ClientsList> {
 
   bool _quiet = false;
 
+  /// The error screen was shown and nothing was answered since. Riverpod keeps
+  /// the last value next to an error: these rows must not come back (TECH-155).
+  bool get isLost => _isLost;
+  bool _isLost = false;
+
   @override
   Future<ClientsList> build() async {
     final q = ref.watch(clientsQueryProvider);
     _next = 1;
-    _list++;
-    final page = await ref
-        .read(clientsRepositoryProvider)
-        .list(query: q.isEmpty ? null : q);
-    return ClientsList(
-        page.items, page.items.isEmpty ? 0 : page.totalItems, q);
+    final list = ++_list;
+    try {
+      final page = await ref
+          .read(clientsRepositoryProvider)
+          .list(query: q.isEmpty ? null : q);
+      if (list == _list) _isLost = false;
+      return ClientsList(
+          page.items, page.items.isEmpty ? 0 : page.totalItems, q);
+    } catch (_) {
+      // A failed reload of the same search keeps its rows (D-300).
+      if (list == _list && state.valueOrNull?.query != q) _isLost = true;
+      rethrow;
+    }
   }
 
   /// A deleted client leaves at once, not when the reload arrives.
   void remove(String id) {
     final cur = state.valueOrNull;
-    if (cur == null) return;
+    if (cur == null || _isLost) return;
     _list++;
     final left = [for (final c in cur.items) if (c.id != id) c];
     state = AsyncData(ClientsList(
