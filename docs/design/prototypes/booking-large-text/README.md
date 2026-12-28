@@ -1,6 +1,6 @@
 # Booking page at 320–430 px with large text (TECH-142, item 6)
 
-**Date:** 28.12.2026 · **Author:** Aleksandra · **Status:** one variant, awaiting OK (Nigar) · **Spec:** `specs/tasks/R1/TECH-142-booking-page-leftovers.md`, «Решает Aleksandra»; `specs/screens/W1-booking-page.md`
+**Date:** 28.12.2026 · **Author:** Aleksandra · **Status:** accepted by Nigar with three corrections, included here · **Spec:** `specs/tasks/R1/TECH-142-booking-page-leftovers.md`, «Решает Aleksandra»; `specs/screens/W1-booking-page.md`
 
 Open `index.html` with a window 320–430 px wide. The yellow line on top (not part of the design) switches step, language, text size and «variant / current». Markup and classes are those of `apps/web/src/components/booking/*`; every difference is written as `n(new, old)`. Data are fictional.
 

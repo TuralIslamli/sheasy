@@ -53,16 +53,16 @@ const header = () => `
 <header class="sticky top-0 z-30 -mx-5 bg-screen px-3 pb-2">
   <div class="flex min-h-[56px] ${n('flex-wrap', '')} items-center gap-1 min-[360px]:gap-2">
     <button aria-label="Geri" class="press grid min-h-touch min-w-touch place-items-center rounded-full text-primary">${icon(I.left, 'h-5 w-5')}</button>
-    ${n('<span class="flex h-9 max-w-10 flex-[9999_1_0px] flex-wrap overflow-hidden min-[360px]:max-w-11"><i class="h-9 w-0"></i><span class="h-9 w-10 shrink-0 min-[360px]:w-11">', '')}
+    ${n('<span class="flex h-9 max-w-10 flex-[999999_1_0px] flex-wrap overflow-hidden min-[360px]:max-w-11"><i class="h-9 w-0"></i><span class="h-9 w-10 shrink-0 min-[360px]:w-11">', '')}
     <span data-fixed class="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent-subtle text-[13px] font-semibold text-accent ${n('[-webkit-text-size-adjust:100%] [text-size-adjust:100%]', '')}">GM</span>
     ${n('</span></span>', '')}
-    <span class="flex ${n('-ml-1 flex-[1_0_auto] min-[360px]:-ml-2', 'min-w-0 flex-1')} flex-col">
+    <span class="flex ${n('-ml-1 flex-[999_0_auto] min-[360px]:-ml-2', 'min-w-0 flex-1')} flex-col">
       <span class="${n('w-0 min-w-full', '')} truncate text-sm font-semibold" data-ellipsis><bdi>${master}</bdi></span>
       <span class="${n('whitespace-nowrap', 'truncate')} text-xs text-secondary">${T.counter} ${step} / 3</span>
     </span>
-    <div class="${n('ml-auto', '')} flex rounded-md bg-surface-raised">${['az', 'ru', 'en'].map((l) => `<button class="min-h-touch min-w-touch rounded-md text-center text-xs font-semibold uppercase ${l === lang ? 'bg-accent-fill text-on-accent' : 'text-primary'}">${l}</button>`).join('')}</div>
+    ${n('<div class="flex-[1_0_132px] [container-type:inline-size]">', '')}<div class="${n('ml-auto w-max [@container(min-width:200px)]:mb-2', '')} flex rounded-md bg-surface-raised" data-switch>${['az', 'ru', 'en'].map((l) => `<button class="min-h-touch min-w-touch rounded-md text-center text-xs font-semibold uppercase ${l === lang ? 'bg-accent-fill text-on-accent' : 'text-primary'}">${l}</button>`).join('')}</div>${n('</div>', '')}
   </div>
-  <div aria-hidden="true" class="flex gap-1 px-2">${[1, 2, 3].map((i) => `<i class="block h-1 flex-1 rounded-full ${i <= +step ? 'bg-accent-fill' : 'bg-border-default'}"></i>`).join('')}</div>
+  <div aria-hidden="true" class="flex gap-1 px-2" data-progress>${[1, 2, 3].map((i) => `<i class="block h-1 flex-1 rounded-full ${i <= +step ? 'bg-accent-fill' : 'bg-border-default'}"></i>`).join('')}</div>
 </header>`;
 
 const chip = (l1, l2) => `
@@ -85,13 +85,14 @@ const bar = (summary, cta, hint, off) => `
   </div>
 </div>`;
 
+const dot = (c, sel) => `<span aria-hidden="true" class="${c} h-1.5 w-1.5 rounded-full ${sel ? 'bg-on-accent' : 'bg-success'}"></span>`;
 const tile = (i) => {
   const day = 21 + i > 30 ? i - 9 : 21 + i, off = i === 0 || i === 4 || i % 7 === 6, sel = i === 1;
   const label = i === 0 ? T.today : i === 1 ? T.tomorrow : T.wd[i % 7];
   return `<button role="option" aria-selected="${sel}" ${off ? 'disabled' : ''} data-tile class="press flex ${n('min-h-[76px] min-w-[60px] whitespace-nowrap px-0.5 py-1.5', 'h-[76px] w-[60px] shrink-0')} snap-start flex-col items-center justify-center gap-0.5 rounded-lg border-[1.5px] ${
     sel ? 'border-accent-fill bg-accent-fill text-on-accent shadow-card' : off ? 'border-dashed border-border-default bg-transparent text-tertiary' : 'border-border-strong bg-surface text-primary'}">
-    <span class="text-[11px]">${label}</span><span class="text-[17px] font-bold leading-tight">${day}</span>
-    ${off ? `<span class="text-[11px] text-secondary">${T.closed}</span>` : `<span aria-hidden="true" class="mt-0.5 h-1.5 w-1.5 rounded-full ${sel ? 'bg-on-accent' : 'bg-success'}"></span>`}
+    <span class="text-[11px]">${label}</span><span class="text-[17px] font-bold leading-tight" data-day>${day}</span>
+    ${off ? `<span class="text-[11px] text-secondary">${T.closed}</span>` : n(`<span aria-hidden="true" class="grid place-items-center text-[11px] before:invisible before:content-['0'] before:[grid-area:1/1]">${dot('[grid-area:1/1]', sel)}</span>`, dot('mt-0.5', sel))}
   </button>`;
 };
 const tiles = Array.from({ length: 31 }, (_, i) => tile(i)).join('');
@@ -120,7 +121,7 @@ ${bar(`${T.date}${SEP}09:00`, T.cont + icon(I.right, 'h-5 w-5'))}`;
 
 const phoneInput = `placeholder="50 123-45-67" value="${empty ? '' : '50 123-45-67'}" aria-label="${T.phone}"`;
 const step3 = () => header() + chip(
-  n(`<span class="grid grid-cols-[minmax(48px,max-content)_max-content] text-[15px] font-semibold"><span class="min-w-0 truncate" data-ellipsis><bdi>${service}</bdi></span><span class="whitespace-pre"> · ${price}</span></span>`,
+  n(`<span class="flex flex-wrap text-[15px] font-semibold"><span class="grid max-w-full grid-cols-[minmax(0,max-content)_max-content]"><span class="truncate" data-ellipsis><bdi>${service}</bdi></span><span class="whitespace-pre">${NB}· </span></span><span class="whitespace-nowrap">${price}</span></span>`,
     `<span class="truncate text-[15px] font-semibold"><bdi>${service}</bdi> · ${price}</span>`), `${T.date}${SEP}09:00${SEP}${dur}`) + `
 <h2 class="mt-5 text-lg font-bold">${T.details}</h2>
 <div class="mt-3">

@@ -24,6 +24,9 @@ const measure = () => {
   const tiles = [...document.querySelectorAll('[data-tile]')].map((e) => e.getBoundingClientRect());
   const size = [...new Set(tiles.map((r) => r.width.toFixed(1) + 'x' + r.height.toFixed(1)))].join(' ');
   const whole = tiles.filter((r) => r.left >= 0 && r.right <= W).length;
+  if (new Set([...document.querySelectorAll('[data-day]')].map((e) => Math.round(e.getBoundingClientRect().top))).size > 1) bad.push('day numbers not aligned');
+  const sw = document.querySelector('[data-switch]')?.getBoundingClientRect(), pr = document.querySelector('[data-progress]')?.getBoundingClientRect();
+  if (sw && pr.top - sw.bottom < (sw.top > 40 ? 8 : 6)) bad.push('switch near progress ' + (pr.top - sw.bottom));
   const h = (s) => Math.round(document.querySelector(s)?.getBoundingClientRect().height || 0);
   const V = innerHeight, seen = V - Math.max(0, document.querySelector('[data-bar]')?.getBoundingClientRect().top ?? V);
   if (seen > V * 0.4 + 1) bad.push('bar covers ' + Math.round(seen));
