@@ -209,7 +209,7 @@ class NewBookingRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyles.bodySm()
                           .copyWith(color: t.textSecondary)),
-                  if (large) Text(when.line, style: day),
+                  if (large) _WholeWords(when.line, style: day),
                 ],
               ),
             ),

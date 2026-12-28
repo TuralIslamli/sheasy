@@ -1835,7 +1835,22 @@ void main() {
               await _tap(t, _block);
               final screen = _lines(t,
                   find.descendant(of: _screen, matching: find.textContaining(title)));
-              for (final line in [...block.expand((l) => l), ...screen]) {
+              final rows = [
+                if (scale == 2)
+                  for (final e in find
+                      .descendant(
+                          of: find.byType(NewBookingRow),
+                          matching: find.textContaining('14:30'))
+                      .evaluate())
+                    _lines(t, find.byElementPredicate((x) => x == e))
+              ];
+              for (final lines in rows) {
+                expect(lines.last, endsWith(' 14:30'));
+              }
+              expect(rows, hasLength(scale == 2 ? n : 0));
+              for (final line in [
+                for (final lines in [...block, screen, ...rows]) ...lines
+              ]) {
                 expect(line, isNot(startsWith('·')));
                 expect(line, isNot(matches(r'^[\d:]+$')));
               }
