@@ -60,7 +60,7 @@ Frame 390 × 844, mobile-first; desktop: same column, max width 480, centred. Li
 
 ## Narrow screens and large text (TECH-142)
 
-Width 320–430 px, text at 100 % and 200 %, AZ / RU / EN, every screen of the page:
+Width 320–440 px, text at 100 % and 200 %, AZ / RU / EN, every screen of the page:
 
 1. The page never scrolls sideways; only the day ribbon and the rows of times scroll inside themselves.
 2. No text is cut, covered or outside the screen, its button, tile or card. «…» is allowed only for the master name in the compact header and the service name in the chip of steps 2–3; the price, duration, date and time are always whole.
@@ -72,8 +72,8 @@ Width 320–430 px, text at 100 % and 200 %, AZ / RU / EN, every screen of the p
 8. **Compact header**: when «Addım n / 3» does not fit, the initials avatar disappears; when that is not enough (320 px, AZ, 200 %), the language switch moves to a second line, on the right, at least 8 px above the progress bar, and the avatar stays. The initials do not grow with the text.
 9. **Chip of steps 2–3**: «Dəyiş» moves under the text, on the right. On step 3 the price stands beside the service name only when both fit whole; otherwise it goes to the next line and the name takes the full line. Only the name gets «…». The text column is never narrower than 55 % of the chip.
 10. **Phone field**: `+994` goes above the number, the field grows.
-11. **Confirmation**: values go under their labels (at 200 % in every row), still aligned right; a phone number wraps only after `+994`; the title keeps its size.
-12. **Step 1, «not accepting bookings», 404**: the wordmark is a logo and does not grow, at least 8 px from the language switch. The 64 px avatar stands beside the master name while the longest word of the name fits there, otherwise above the name, on the left; its initials do not grow. «Addım 1 / 3» is never split and goes under the title when there is no room beside. In a service card the price goes under the duration, on the right. A wrapped privacy link in the footer is centred.
+11. **Confirmation**: values stand either all beside their labels or all under them, aligned right: at 100 % all beside, at 200 % all under, on every width 320–440 px; sizes between may mix; a phone number wraps only after `+994`; the title keeps its size.
+12. **Wordmark**: «Sheasy» in a page header is a logo and does not grow with the text anywhere on the site, the legal pages included. **Step 1, «not accepting bookings», 404**: the wordmark stands at least 8 px from the language switch. The 64 px avatar stands beside the master name while the longest word of the name fits there, otherwise above the name, on the left, on any width and at 100 % too (one long word like «beauty_studio_baku_center»); its initials do not grow. «Addım 1 / 3» is never split and goes under the title when there is no room beside. In a service card the price goes under the duration, on the right. A wrapped privacy link in the footer is centred.
 13. Icons do not grow with the text.
 
 Source of the look: `prototype: docs/design/prototypes/booking-large-text/index.html`. Exact rules: `specs/tasks/R1/TECH-142-booking-page-leftovers.md`, «Решает Aleksandra».

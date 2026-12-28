@@ -172,13 +172,13 @@ ${bar(`${T.date}${SEP}09:00`, T.cta, empty && T.hint, empty)}`;
 
 const phone = (tail) => n(`+994 <span class="whitespace-nowrap">${tail}</span>`, `+994 ${tail}`);
 const done = () => {
-  const v = [`<bdi class="${n('break-words', '')}">${master}</bdi>`, `<bdi class="${n('break-words', '')}">${service}</bdi>${SEP}${dur}`, T.date, '09:00', price, `<span class="${n('', 'whitespace-nowrap')}">${phone('50 123-45-67')}</span>`];
+  const v = [`<bdi class="${n('[overflow-wrap:anywhere]', '')}">${master}</bdi>`, `<bdi class="${n('[overflow-wrap:anywhere]', '')}">${service}</bdi>${SEP}${dur}`, T.date, '09:00', price, `<span class="${n('', 'whitespace-nowrap')}">${phone('50 123-45-67')}</span>`];
   return `<div class="pt-6 text-center">
     <div class="mx-auto grid h-[72px] w-[72px] place-items-center rounded-full bg-success-subtle text-success">${icon(I.check, 'h-9 w-9')}</div>
     <h1 class="mt-4 text-2xl font-bold">${T.done}</h1><p class="mt-1 break-words text-sm text-secondary">${T.sub}</p></div>
   <dl class="mt-6 rounded-lg border border-border-default bg-surface p-4 shadow-card">${T.rows.map((k, i) => `
     <div class="flex min-h-9 ${n('flex-wrap', '')} items-center justify-between ${n('gap-x-3', 'gap-3')}">
-      <dt class="text-sm text-secondary">${k}</dt><dd class="min-w-0 ${n("flex-[1_1_min-content] before:invisible before:block before:h-0 before:overflow-hidden before:whitespace-nowrap before:content-['+994_500_123-45-67']", 'break-words')} text-right text-sm font-semibold">${v[i]}</dd></div>`).join('')}</dl>
+      <dt class="text-sm text-secondary">${k}</dt><dd class="min-w-0 ${n("flex-[1_1_min-content] before:invisible before:block before:h-0 before:overflow-hidden before:whitespace-nowrap before:content-['+994_500_000-00-00']", 'break-words')} text-right text-sm font-semibold">${v[i]}</dd></div>`).join('')}</dl>
   <div class="mt-3 rounded-lg border border-border-default bg-surface p-4 shadow-card">
     <span class="block text-xs text-secondary">${T.mphone}</span>
     <div class="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
