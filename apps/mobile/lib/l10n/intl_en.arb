@@ -57,7 +57,7 @@
   "home_tile_count": "Appointments",
   "home_tile_sum": "Amount",
   "home_pending_title": "Upcoming appointments",
-  "home_unclosed_title": "Unclosed appointments · {n}",
+  "home_unclosed_title": "Unclosed appointments\u00a0·\u00a0{n}",
   "@home_unclosed_title": {"placeholders": {"n": {"type": "int"}}},
   "home_unclosed_hint": "Mark the result — income counts only after “Completed”",
   "home_unclosed_all": "All ({n})",

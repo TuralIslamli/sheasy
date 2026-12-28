@@ -165,6 +165,16 @@ class AppointmentsNotifier
     }
   }
 
+  /// The period has moved at midnight: until its own answer comes it shows what
+  /// [last] did, also its error (BOOK-04 rule 35). In memory only.
+  void continueFrom(AsyncValue<List<Appointment>> last) {
+    if (last.valueOrNull case final shown?) state = AsyncData(shown);
+    // Second: an error set on its own drops the value it came with.
+    if (last.error case final error?) {
+      state = AsyncError(error, last.stackTrace ?? StackTrace.empty);
+    }
+  }
+
   /// Pull-to-refresh, app resume and push (business rule: always revalidate).
   Future<void> refresh() async {
     final next = await AsyncValue.guard(_load);

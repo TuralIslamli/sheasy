@@ -57,7 +57,7 @@
   "home_tile_count": "Записи",
   "home_tile_sum": "Сумма",
   "home_pending_title": "Ожидающие записи",
-  "home_unclosed_title": "Незакрытые записи · {n}",
+  "home_unclosed_title": "Незакрытые записи\u00a0·\u00a0{n}",
   "@home_unclosed_title": {"placeholders": {"n": {"type": "int"}}},
   "home_unclosed_hint": "Отметьте результат — доход считается только после «Завершено»",
   "home_unclosed_all": "Все ({n})",

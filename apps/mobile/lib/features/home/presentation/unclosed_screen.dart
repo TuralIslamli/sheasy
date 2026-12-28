@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/state_message.dart';
+import 'package:sheasy/core/widgets/whole_words.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/home/presentation/widgets/unclosed_block.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
@@ -55,7 +56,7 @@ class UnclosedScreen extends ConsumerWidget {
                 onPressed: () => Navigator.of(context).maybePop(),
               ),
               Expanded(
-                child: Text(l.home_unclosed_title(items.length),
+                child: WholeWords(l.home_unclosed_title(items.length),
                     style:
                         AppTextStyles.titleLg().copyWith(color: t.textPrimary)),
               ),

@@ -2,6 +2,7 @@
 // session lasts. All names, numbers and addresses are made up.
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -31,6 +32,7 @@ import 'package:sheasy/features/clients/domain/clients_providers.dart';
 import 'package:sheasy/features/clients/presentation/client_detail_screen.dart';
 import 'package:sheasy/features/clients/presentation/client_edit_sheet.dart';
 import 'package:sheasy/features/clients/presentation/clients_screen.dart';
+import 'package:sheasy/features/home/presentation/unclosed_screen.dart';
 import 'package:sheasy/features/home/presentation/widgets/unclosed_block.dart';
 import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
 import 'package:sheasy/features/online_booking/presentation/online_booking_screen.dart';
@@ -68,6 +70,32 @@ class _NoCache extends SecureCache {
   Future<Box<T>> open<T>(String name) async => throw HiveError('no cache');
   @override
   Future<void> wipe() async {}
+}
+
+/// The saved days, in memory: the test looks at what the end of the session
+/// leaves of them.
+class _DaysCache extends SecureCache {
+  final days = <dynamic, Object?>{};
+  @override
+  Future<Box<T>> open<T>(String name) async => _DaysBox<T>(days);
+  @override
+  Future<void> wipe() async => days.clear();
+}
+
+class _DaysBox<T> implements Box<T> {
+  _DaysBox(this._days);
+  final Map<dynamic, Object?> _days;
+  @override
+  Iterable<dynamic> get keys => _days.keys;
+  @override
+  T? get(dynamic key, {T? defaultValue}) => _days[key] as T? ?? defaultValue;
+  @override
+  Future<void> putAll(Map<dynamic, T> entries) async => _days.addAll(entries);
+  @override
+  Future<void> deleteAll(Iterable<dynamic> keys) async =>
+      keys.toList().forEach(_days.remove);
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 /// What may stay in memory without a session: no data of the account.
@@ -116,6 +144,9 @@ class _Server {
   /// [hold].
   Completer<void>? hold;
   (int, Object)? answer;
+
+  /// How many each master has in «Bağlanmamış qeydlər».
+  int unclosed = 1;
 
   Future<(int, Object)?> _held(RequestOptions o) async {
     final own = answer;
@@ -185,8 +216,12 @@ class _Server {
           200,
           {
             'items': [
-              _appt(b ? 'Client of B' : 'Client of A',
-                  addDays(bakuToday(), unclosed ? -1 : 0))
+              for (var i = 0; i < (unclosed ? this.unclosed : 1); i++)
+                {
+                  ..._appt(b ? 'Client of B' : 'Client of A',
+                      addDays(bakuToday(), unclosed ? -1 - i : 0)),
+                  if (i > 0) 'id': 'x$i',
+                },
             ]
           }
         );
@@ -228,7 +263,8 @@ void main() {
     }
   }
 
-  Future<ProviderContainer> start(WidgetTester t, _Server s) async {
+  Future<ProviderContainer> start(WidgetTester t, _Server s,
+      [SecureCache? cache]) async {
     t.view
       ..physicalSize = const Size(390, 1800)
       ..devicePixelRatio = 1;
@@ -241,7 +277,7 @@ void main() {
     });
     await t.pumpWidget(ProviderScope(
       overrides: [
-        secureCacheProvider.overrideWithValue(_NoCache()),
+        secureCacheProvider.overrideWithValue(cache ?? _NoCache()),
         apiClientProvider.overrideWith((ref) => buildApiDio(
               store: ref.watch(sessionStoreProvider),
               onSessionExpired: () => ref.read(sessionProvider.notifier).expire(),
@@ -589,6 +625,93 @@ void main() {
     await t.pump();
     await t.tap(find.text(_l.save));
     await t.pump(const Duration(milliseconds: 100));
+  }
+
+  // Midnight keeps the list of the day before in memory (TECH-175 item 8).
+  for (final (how, where) in [
+    ('logout', 'Home'),
+    ('logout offline', 'Home'),
+    ('logout all', 'Home'),
+    ('deleted', 'Home'),
+    ('expired', 'Home'),
+    ('expired', '«Hamısı»'),
+    ('expired at midnight', 'Home'),
+  ]) {
+    testWidgets('175-AC52: midnight has carried the list over, $where is open, '
+        'then $how: nothing of it is left for the next master', (t) {
+      final from = t.binding.clock.now();
+      // 23:50 in Baku.
+      final evening = DateTime.utc(2026, 12, 23, 19, 50);
+      return withClock(
+          Clock(() => evening.add(t.binding.clock.now().difference(from))),
+          () async {
+        final block = find.byType(UnclosedBlock);
+        final hamisi = find.byType(UnclosedScreen);
+        final s = _Server()..unclosed = 4;
+        final cache = _DaysCache();
+        final c = await start(t, s, cache);
+        expect('${cache.days}', contains('Client of A'));
+        if (where == '«Hamısı»') {
+          await t.tap(find.text(_l.home_unclosed_all(4)));
+          await settle(t);
+          expect(hamisi, findsOneWidget);
+        }
+
+        await t.pump(untilBakuMidnight() - const Duration(milliseconds: 100));
+        // The answers for the new day do not come before the end.
+        how == 'logout offline'
+            ? s.offline = true
+            : s.slowPaths = {'/v1/appointments'};
+        if (how == 'expired at midnight') {
+          // Home is still there, under the coming Sign-in.
+          await c.read(sessionProvider.notifier).expire();
+          for (var i = 0; i < 15; i++) {
+            await t.pump(const Duration(milliseconds: 10));
+          }
+          expect(find.byType(MainShell, skipOffstage: false), findsOneWidget);
+        } else {
+          await settle(t);
+          expect(
+              find.descendant(
+                  of: where == 'Home' ? block : hamisi,
+                  matching: find.textContaining('of A')),
+              findsWidgets,
+              reason: 'carried over');
+          if (how != 'expired') await tab(t, 'settings');
+          await leave(t, s, how);
+        }
+        expect(bakuToday(), DateTime(2026, 12, 24));
+        await settle(t, 80); // also the message of the expiry
+        expect(hamisi, findsNothing);
+        expectNothingLeft(c);
+        expect(cache.days, isEmpty);
+        expect(find.textContaining('of A', skipOffstage: false), findsNothing);
+
+        s
+          ..offline = false
+          ..slowPaths = {'/v1/appointments'};
+        await signInAsB(t);
+        // Before his own lists come there is nothing in their place.
+        expect(find.textContaining('of A', skipOffstage: false), findsNothing);
+        expect(block, findsNothing);
+        // With them come the late answers to the first master.
+        s.slow.complete();
+        for (var i = 0; i < 24; i++) {
+          await t.pump(const Duration(milliseconds: 50));
+          expect(find.textContaining('of A', skipOffstage: false), findsNothing);
+        }
+        await t.tap(find.text(_l.home_unclosed_all(4)));
+        await settle(t);
+        expect(
+            find.descendant(
+                of: hamisi, matching: find.textContaining('of B')),
+            findsNWidgets(4));
+        expect(find.textContaining('of A', skipOffstage: false), findsNothing);
+        expect('${cache.days}', isNot(contains('of A')));
+        expect(t.takeException(), isNull);
+        await drain(t);
+      });
+    });
   }
 
   group('the save of the profile', () {
