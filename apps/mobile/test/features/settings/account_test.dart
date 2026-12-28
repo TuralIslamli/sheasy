@@ -1607,7 +1607,13 @@ void resendTests() {
         expect(find.text(text), findsOneWidget);
         expect(_pin(tester).controller!.text, '123456');
         expect(_spinner, findsNothing);
-        expect(_enabled<TextButton>(tester, _resendBtn), isTrue);
+        // TECH-175 item 11 replaces AC7 for the two limits: no resend until
+        // the wait ends.
+        if (name == 'OTP_SEND_LIMIT' || name == 'RATE_LIMITED') {
+          expect(find.text(_resendBtn), findsNothing);
+        } else {
+          expect(_enabled<TextButton>(tester, _resendBtn), isTrue);
+        }
         expect(_enabled<FilledButton>(tester, _deleteBtn), isTrue);
         await drain(tester);
       });

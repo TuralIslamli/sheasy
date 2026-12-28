@@ -13,6 +13,7 @@ import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
 import 'package:sheasy/features/auth/presentation/email_code_screen.dart';
 import 'package:sheasy/features/auth/presentation/widgets/auth_app_bar.dart';
 import 'package:sheasy/features/auth/presentation/widgets/auth_banner.dart';
+import 'package:sheasy/features/auth/presentation/widgets/code_limit.dart';
 import 'package:sheasy/features/auth/presentation/widgets/countdown.dart';
 import 'package:sheasy/features/auth/presentation/widgets/email_maybe_changed_hint.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
@@ -137,15 +138,10 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
   _Banner? _bannerFor(AppLocalizations l, ApiError e, String email) {
     DateTime until(Duration fallback) => retryDeadline(e.retryAfter, fallback);
     switch (e.code) {
-      case 'OTP_SEND_LIMIT':
-        return _Banner(LucideIcons.clock, l.err_otp_send_limit,
-            until: until(const Duration(hours: 1)));
-      case 'RATE_LIMITED':
-        return _Banner(LucideIcons.clock, l.err_rate_limited,
-            until: until(const Duration(minutes: 1)), perDevice: true);
-      case 'OTP_ATTEMPTS_EXCEEDED':
-        return _Banner(LucideIcons.lock, l.err_otp_attempts,
-            until: until(const Duration(minutes: 10)));
+      case 'OTP_SEND_LIMIT' || 'RATE_LIMITED' || 'OTP_ATTEMPTS_EXCEEDED':
+        final limit = codeLimit(l, e)!;
+        return _Banner(limit.icon, limit.text,
+            until: limit.until, perDevice: e.code == 'RATE_LIMITED');
       case 'OTP_RESEND_TOO_EARLY':
         // A code for this address was just sent: go to the Code screen of
         // that challenge if we have it (A2 open question 2).
@@ -209,15 +205,9 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
                         text: banner.text,
                         extra: banner.until == null
                             ? null
-                            : Countdown(
-                                deadline: banner.until!,
-                                onDone: () => setState(() => _banner = null),
-                                builder: (_, left) => Text(
-                                  l.retry_in(formatRetryTime(l, left)),
-                                  style: AppTextStyles.labelSmStrong()
-                                      .copyWith(color: t.textPrimary),
-                                ),
-                              ),
+                            : RetryIn(
+                                until: banner.until!,
+                                onDone: () => setState(() => _banner = null)),
                       ),
                       const SizedBox(height: AppSpace.s4),
                     ],

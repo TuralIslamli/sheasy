@@ -830,11 +830,13 @@ void main() {
       await drain(t);
     });
 
-    testWidgets('9.4 RATE_LIMITED: the text, no countdown', (t) async {
+    // TECH-175 item 3 replaces 9.4: the limit now has its own countdown.
+    testWidgets('9.4 RATE_LIMITED: the text and the wait', (t) async {
       await pump(t);
       replies = [reply(429, err('RATE_LIMITED'))];
       await send(t, 'yeni@salon.az');
       expect(find.text(_az.err_rate_limited), findsOneWidget);
+      expect(find.text(_az.retry_in('1:00')), findsOneWidget);
       expect(countdown, findsNothing);
       await drain(t);
     });
