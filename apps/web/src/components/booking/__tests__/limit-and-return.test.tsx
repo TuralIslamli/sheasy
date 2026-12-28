@@ -75,6 +75,7 @@ interface Call {
   from: string;
   init: RequestInit;
   answer: () => void;
+  refuse: (status: number, code: string) => void;
 }
 let calls: Call[];
 /** Requests of these kinds get no answer until `answer()`. */
@@ -118,7 +119,9 @@ beforeEach(() => {
           status: ok ? 200 : 404,
           json: async () => (ok ? body() : { code: 'SERVICE_NOT_FOUND' }),
         });
-      calls.push({ kind, from, init, answer });
+      const refuse = (status: number, code: string) =>
+        resolve({ ok: false, status, json: async () => ({ code }) });
+      calls.push({ kind, from, init, answer, refuse });
       init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
       if (offline) reject(new TypeError('Failed to fetch'));
       else if (!held.has(kind)) answer();
@@ -457,17 +460,26 @@ describe('a return to any other step asks for nothing (179-AC9)', () => {
   });
 });
 
+/** Runs what goes back. jsdom goes back on its own timer. */
+const goBack = async (how: () => void) => {
+  const gone = new Promise((r) => window.addEventListener('popstate', r, { once: true }));
+  await act(async () => {
+    how();
+    jest.advanceTimersByTime(100);
+    await gone;
+  });
+  await pass(0);
+};
+/** «Dəyiş» or the arrow on the form. */
+const back = (name: string) => goBack(() => fireEvent.click(button(name)));
+const warned = (l: Lang = 'az') => {
+  expect(screen.getByRole('alert')).toHaveTextContent(texts[l].errors.maybe_booked);
+  expect(screen.queryByText(texts[l].time.slot_taken)).not.toBeInTheDocument();
+  expect(screen.queryByRole('option', { name: '14:00' })).not.toBeInTheDocument();
+  expect(button(texts[l].steps.continue)).toBeDisabled();
+};
+
 describe('an unanswered submit, then the time step (179-AC12)', () => {
-  /** «Dəyiş» or the arrow on the form. jsdom goes back on its own timer. */
-  const back = async (name: string) => {
-    const gone = new Promise((r) => window.addEventListener('popstate', r, { once: true }));
-    await act(async () => {
-      fireEvent.click(button(name));
-      jest.advanceTimersByTime(100);
-      await gone;
-    });
-    await pass(0);
-  };
   /** The time of the submit is gone from now on, unless `left`. */
   const unanswered = async (l: Lang = 'az', left = ['15:00']) => {
     await toForm(l);
@@ -477,13 +489,6 @@ describe('an unanswered submit, then the time step (179-AC12)', () => {
     held.clear();
     free = { '2026-12-28': left };
   };
-  const warned = (l: Lang = 'az') => {
-    expect(screen.getByRole('alert')).toHaveTextContent(texts[l].errors.maybe_booked);
-    expect(screen.queryByText(texts[l].time.slot_taken)).not.toBeInTheDocument();
-    expect(screen.queryByRole('option', { name: '14:00' })).not.toBeInTheDocument();
-    expect(button(texts[l].steps.continue)).toBeDisabled();
-  };
-
   it.each(['az', 'ru', 'en'] as const)('%s: «Change» warns until a new choice', async (l) => {
     await unanswered(l);
     await back(texts[l].steps.change);
@@ -588,5 +593,169 @@ describe('an unanswered submit, then the time step (179-AC12)', () => {
     expect(chosenDay()).toHaveTextContent('Bu gün29');
     expect(time('10:00')).toBeInTheDocument();
     expect(next()).toBeDisabled();
+  });
+});
+
+describe('the form left by the browser Back while the submit runs (179-AC13)', () => {
+  const sysBack = () => goBack(() => window.history.back());
+  /** The submit of 14:00 runs, the client is on the time step; then its time is gone unless `left`. */
+  const leave = async (left = ['15:00']) => {
+    await toForm();
+    held.add('bookings');
+    await send();
+    free = { '2026-12-28': left };
+    await sysBack();
+  };
+  const noError = () => {
+    for (const text of [az.errors.error_generic, az.errors.limit_generic, az.errors.maybe_booked]) {
+      expect(screen.queryByText(text)).not.toBeInTheDocument();
+    }
+  };
+  const step = () => new URLSearchParams(window.location.search).get('step');
+
+  it('its time is gone: the warning at once, after the limit and after a reload', async () => {
+    await leave();
+    warned();
+    await pass(20_000);
+    warned();
+    expect(screen.queryByText(az.errors.error_generic)).not.toBeInTheDocument();
+    cleanup();
+    view();
+    await pass(0);
+    warned();
+  });
+
+  it('a reload before the answer keeps the warning too', async () => {
+    await leave();
+    cleanup();
+    view();
+    await pass(0);
+    warned();
+  });
+
+  it('the form of another time waits, then is free without an error and has its own key', async () => {
+    await leave();
+    await tap(time('15:00'));
+    await tap(next());
+    expect(document.querySelector('[aria-busy="true"]')).toBeDisabled();
+    expect(nameField('az')).toBeDisabled();
+    fireEvent.submit(document.querySelector('form')!);
+    expect(of('bookings')).toHaveLength(1);
+
+    await pass(20_000);
+    noError();
+    expect(screen.queryByRole('button', { name: az.form.retry })).not.toBeInTheDocument();
+    expect(nameField('az')).toBeEnabled();
+    held.clear();
+    await tap(button(az.form.cta));
+    expect(of('bookings')).toHaveLength(2);
+    expect(key(of('bookings')[1])).not.toBe(key(of('bookings')[0]));
+    expect(JSON.parse(of('bookings')[1].init.body as string).startsAt).toBe('2026-12-28T15:00');
+  });
+
+  it('a refusal of the second time is not mistaken for the first booking', async () => {
+    await leave(['15:00', '16:00']);
+    await tap(time('15:00'));
+    await tap(next());
+    await pass(20_000);
+    await tap(button(az.form.cta));
+    of('bookings')[1].refuse(409, 'SLOT_UNAVAILABLE');
+    await pass(200);
+    expect(step()).toBe('2');
+    expect(screen.getByRole('status')).toHaveTextContent(az.time.slot_taken);
+    noError();
+  });
+
+  it.each(['the time step', 'the form of another time'])('success on %s: the confirmation of 14:00', async (where) => {
+    await leave();
+    if (where !== 'the time step') {
+      await tap(time('15:00'));
+      await tap(next());
+    }
+    of('bookings')[0].answer();
+    await pass(0);
+    expect(screen.getByRole('heading', { name: /təsdiqləndi/ })).toBeInTheDocument();
+    expect(screen.getByText(/14:00/)).toBeInTheDocument();
+  });
+
+  it('«taken» on the time step: stays there, new times, the message instead of the warning', async () => {
+    await leave();
+    warned();
+    const before = of('slots').length;
+    of('bookings')[0].refuse(409, 'SLOT_UNAVAILABLE');
+    await pass(200);
+    expect(step()).toBe('2');
+    expect(screen.getByText(az.steps.choose_time)).toBeInTheDocument();
+    expect(screen.getByRole('status')).toHaveTextContent(az.time.slot_taken);
+    noError();
+    expect(of('slots').length).toBe(before + 1);
+    expect(next()).toBeDisabled();
+  });
+
+  it('«taken» on the time step does not drop another time already chosen', async () => {
+    await leave();
+    await tap(time('15:00'));
+    of('bookings')[0].refuse(409, 'SLOT_UNAVAILABLE');
+    await pass(200);
+    expect(time('15:00')).toHaveAttribute('aria-selected', 'true');
+    expect(next()).toBeEnabled();
+  });
+
+  it.each([
+    [409, 'SLOT_UNAVAILABLE'],
+    [404, 'SERVICE_NOT_FOUND'],
+    [429, 'BOOKING_LIMIT_REACHED'],
+    [503, 'INTERNAL_ERROR'],
+  ])('%s %s on the form of another time: no error, no move', async (status, code) => {
+    await leave();
+    await tap(time('15:00'));
+    await tap(next());
+    of('bookings')[0].refuse(status, code);
+    await pass(200);
+    expect(step()).toBe('3');
+    expect(screen.getAllByText(/15:00/).length).toBeGreaterThan(0);
+    noError();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    expect(nameField('az')).toBeEnabled();
+  });
+
+  it('another definite refusal on the time step: the warning goes, there is no booking', async () => {
+    await leave();
+    of('bookings')[0].refuse(429, 'BOOKING_LIMIT_REACHED');
+    await pass(200);
+    expect(step()).toBe('2');
+    noError();
+  });
+
+  it('two steps back, on the services: the refusal is silent', async () => {
+    await leave();
+    await sysBack();
+    of('bookings')[0].refuse(409, 'SLOT_UNAVAILABLE');
+    await pass(200);
+    expect(button(/Pedikür/)).toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+    noError();
+  });
+
+  it('its time is still free: kept, no message, the same key after the limit', async () => {
+    await leave(['14:00', '15:00']);
+    expect(time('14:00')).toHaveAttribute('aria-selected', 'true');
+    noError();
+    await pass(20_000);
+    noError();
+    held.clear();
+    await tap(next());
+    await tap(button(az.form.cta));
+    expect(key(of('bookings')[1])).toBe(key(of('bookings')[0]));
+  });
+
+  it('back on its own form before the limit: its error and the same key', async () => {
+    await leave(['14:00', '15:00']);
+    await tap(next());
+    await pass(20_000);
+    expect(screen.getByText(az.errors.error_generic)).toBeInTheDocument();
+    held.clear();
+    await tap(button(az.form.retry));
+    expect(key(of('bookings')[1])).toBe(key(of('bookings')[0]));
   });
 });
