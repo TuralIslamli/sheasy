@@ -16,12 +16,12 @@ No warning for outside hours, a break or a day off (D-43).
 
 ## Client block
 
-**Search field.** Hint `appt_client_search`. Permanent screen-reader label: `appt_client`, comma, `appt_client_search`. Below it «Kontaktlardan seç» (not on web). Search starts 300 ms after the last edit.
+**Search field.** Hint `appt_client_search`; it wraps up to 3 lines and the empty field grows with it, with text in it the field is one line high ([TECH-153](../tasks/R1/TECH-151-app-fixes-batch13.md#tech-153)). Permanent screen-reader label: `appt_client`, comma, `appt_client_search`. Below it «Kontaktlardan seç» (not on web). Search starts 300 ms after the last edit.
 
 **List card**, shown while the field has text:
 1. First row, always directly under the field: Lucide `plus` and `appt_new_client_q`, `text.accent`, min height 52, a long name wraps.
 2. Found clients: avatar sm, name, phone. Divider `border.default` between rows.
-3. Search failed: error line and `retry` right under the first row instead of found clients (TECH-89). «Failed» is never shown as «nobody found».
+3. Search failed: error line and `retry` right under the first row instead of found clients (TECH-89). The text is only the cause: `err_network`, `err_rate_limited_wait`, otherwise `client_search_failed` (TECH-153). A new text after the error shows neither the line nor earlier clients until the answer (TECH-155). «Failed» is never shown as «nobody found».
 4. More clients match than are shown (`totalItems` is greater than the number of client rows): after the last row the hint `appt_client_more_hint`, component `InfoLine`, like the other explanations. Not tappable, read after the rows. Not shown while the search runs, after an error, with nobody found or with an empty field ([TECH-143](../tasks/R1/TECH-143-clients-refresh-search-hint.md), rules 8–13).
 
 **Chosen client**: row with avatar, name, phone and ✕.
@@ -59,7 +59,7 @@ Chips of active services, then «Başqa xidmət», always last. Order as in the 
 - Service: `bg.surfaceRaised`, border `border.strong`, `labelLg` `text.primary`. Chosen: `accent.fill`, `text.onAccent`.
 - «Başqa xidmət»: no fill, border `border.strong`, Lucide `plus` 16 and text `text.accent`, gap 6; chosen looks like a chosen service. The plus is an icon and is not read aloud. It opens the name field.
 - Picking a service fills duration and price; both stay editable.
-- No services: only «Başqa xidmət». Loading: spinner 20 before it. Failed: error line and `retry` above it; «Başqa xidmət» still works (TECH-89).
+- No services: only «Başqa xidmət». Loading: spinner 20 before it. Failed: error line (`err_network`, `err_rate_limited_wait`, otherwise `services_load_failed`; TECH-153) and `retry` above it; «Başqa xidmət» still works (TECH-89).
 
 ## Form states
 
