@@ -54,6 +54,8 @@ class ClientsListNotifier extends AutoDisposeAsyncNotifier<ClientsList> {
     final q = ref.watch(clientsQueryProvider);
     _next = 1;
     final list = ++_list;
+    // Read before the wait: the list may be disposed by the answer.
+    final sameSearch = state.valueOrNull?.query == q;
     try {
       final page = await ref
           .read(clientsRepositoryProvider)
@@ -63,7 +65,7 @@ class ClientsListNotifier extends AutoDisposeAsyncNotifier<ClientsList> {
           page.items, page.items.isEmpty ? 0 : page.totalItems, q);
     } catch (_) {
       // A failed reload of the same search keeps its rows (D-300).
-      if (list == _list && state.valueOrNull?.query != q) _isLost = true;
+      if (list == _list && !sameSearch) _isLost = true;
       rethrow;
     }
   }
