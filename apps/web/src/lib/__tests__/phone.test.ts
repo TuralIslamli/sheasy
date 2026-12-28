@@ -122,6 +122,17 @@ describe('editNational', () => {
     expect(edit(before, typed)).toBe(after);
   });
 
+  // TECH-160, rule 5: any dash is a separator, like the hyphen.
+  it.each(['\u2012', '\u2013', '\u2014', '\u2015', '\u2212'])('a number with the dash %p replaces the field', (dash) => {
+    for (const text of [`+994 50 123${dash}45${dash}67`, `050 123${dash}45${dash}67`]) {
+      const value = maskNational('559998877') + text;
+      expect(editNational('559998877', value, value.length, false, text)).toMatchObject({
+        digits: '501234567',
+        refused: false,
+      });
+    }
+  });
+
   // TECH-142, rule 14: what comes in one piece goes in whole or not at all.
   it.each([
     ['', '+49 30 12345', true],
@@ -133,6 +144,7 @@ describe('editNational', () => {
     ['', '+994 55 999 88 77', false],
     ['50', '123', false],
     ['', '+', false],
+    ['501234567', '+7 916 123–45–67', true],
   ])('%p, then %p at once: refused %p', (old, inserted, refused) => {
     const value = maskNational(old) + inserted;
     expect(editNational(old, value, value.length, false, inserted)).toMatchObject(

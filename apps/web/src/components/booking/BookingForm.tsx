@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { AlertTriangle, Check, WifiOff } from 'lucide-react';
 import type { PublicService, PublicSlot } from '@/lib/types';
@@ -12,6 +12,7 @@ import {
   isBookingFormValid,
   type BookingFormValues,
 } from '@/lib/validation';
+import { longWord } from '@/components/longWord';
 import { TurnstileWidget } from './TurnstileWidget';
 import { ActionBar, ctaClass } from './ActionBar';
 
@@ -90,6 +91,25 @@ export function BookingForm({
   );
   useEffect(() => setServerErr(serverFieldErrors ?? {}), [serverFieldErrors]);
 
+  const form = useRef<HTMLFormElement>(null);
+  const awaitingAnswer = useRef(false);
+  // TECH-160: once per submit, the first message of its answer (`data-answer`) is
+  // brought between the header and the bar. No deps: a field error is rendered
+  // one render later than `submitting` ends.
+  useEffect(() => {
+    const message = form.current?.querySelector('[data-answer]');
+    if (!awaitingAnswer.current || submitting || !message) return;
+    awaitingAnswer.current = false;
+    const { top, bottom } = message.getBoundingClientRect();
+    const from = document.querySelector('header')?.getBoundingClientRect().bottom ?? 0;
+    const to = form.current!.lastElementChild!.getBoundingClientRect().top; // ActionBar
+    if (top >= from && bottom <= to) return;
+    // 24 px above the bar, as at the end of the page; a message that does not fit
+    // starts at its first line
+    const toFirstLine = top - from;
+    window.scrollBy(0, top < from ? toFirstLine : Math.min(toFirstLine, bottom - to + 24));
+  });
+
   const values: BookingFormValues = { name, national, consent };
   const errors = validateBookingForm(values);
   const formValid = isBookingFormValid(values);
@@ -137,6 +157,7 @@ export function BookingForm({
   const handleSubmit = () => {
     setTouched(true);
     if (!formValid) return;
+    awaitingAnswer.current = true;
     onSubmit({ name, national, consent, captchaToken, website });
   };
 
@@ -192,6 +213,7 @@ export function BookingForm({
       <h2 className="mt-5 text-lg font-bold">{t('steps.step_details')}</h2>
 
       <form
+        ref={form}
         className="contents"
         onSubmit={(e) => {
           e.preventDefault();
@@ -226,6 +248,7 @@ export function BookingForm({
           {nameError && (
             <span
               role="alert"
+              data-answer={serverErr.name}
               className="mt-1.5 flex items-start gap-1.5 text-xs text-error"
             >
               <AlertTriangle className="mt-px h-4 w-4 shrink-0" aria-hidden />
@@ -300,6 +323,7 @@ export function BookingForm({
           {phoneMessage && (
             <span
               role="alert"
+              data-answer={serverErr.phone}
               className="mt-1.5 flex items-start gap-1.5 text-xs text-error"
             >
               <AlertTriangle className="mt-px h-4 w-4 shrink-0" aria-hidden />
@@ -448,16 +472,11 @@ export function BookingForm({
   );
 }
 
-/** A long word of our own: moves to the next line whole, splits at its soft
- *  hyphen only when it is wider than the line (TECH-142). */
-export const longWord = (chunks: ReactNode) => (
-  <span className="inline-block max-w-full [text-decoration:inherit]">{chunks}</span>
-);
-
 export function Banner({ icon, text }: { icon: 'alert' | 'wifi'; text: string }) {
   return (
     <div
       role="alert"
+      data-answer
       className="mt-3 flex items-start gap-3 rounded-lg border border-error bg-error-subtle p-4"
     >
       {icon === 'wifi' ? (

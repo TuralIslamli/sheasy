@@ -233,8 +233,8 @@ export function TimeStep({
         <h2 className="text-lg font-bold">{t('steps.choose_time')}</h2>
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           {showTz && (
-            <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-surface-raised px-2 py-0.5 text-xs">
-              <Globe aria-hidden="true" className="h-3 w-3" />
+            <span className="inline-flex items-center gap-1 rounded-full bg-surface-raised px-2 py-0.5 text-xs">
+              <Globe aria-hidden="true" className="h-3 w-3 shrink-0" />
               {t('common.baku_time')}
             </span>
           )}
