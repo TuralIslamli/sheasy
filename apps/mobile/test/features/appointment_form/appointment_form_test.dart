@@ -580,6 +580,18 @@ void main() {
       await drain(tester);
     });
 
+    testWidgets('TECH-161: a contact number with dashes finds the client',
+        (tester) async {
+      final fake = api(clients: [c1]);
+      await pumpForm(tester, fake, overrides: [
+        picker(() => contact('Leyla', '+994 55 111\u201322\u201333')),
+      ]);
+      await tap(tester, find.text(pickBtn));
+      expect(clientRequests(fake).single.queryParameters['query'], '551112233');
+      expect(find.text('Leyla M.'), findsOneWidget);
+      await drain(tester);
+    });
+
     testWidgets('AC-C3/V4: no exact phone match → prefilled new client, '
         'name trimmed', (tester) async {
       final fake = api(clients: [

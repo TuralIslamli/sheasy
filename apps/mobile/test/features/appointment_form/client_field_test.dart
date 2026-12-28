@@ -925,6 +925,19 @@ void main() {
       });
     }
 
+    testWidgets('TECH-161: a searched number with dashes → the phone field, '
+        'saved as +994', (t) async {
+      final a = await fromSearch(t, '050 123\u201345\u201367');
+      expect((text(t, nameField), text(t, phoneField)), ('', '50 123-45-67'));
+      expect(find.text(notAz), findsNothing);
+      await t.enterText(nameField, 'Leyla K.');
+      await settle(t, 6);
+      await save(t);
+      expect(a.saves.single['client'],
+          {'name': 'Leyla K.', 'phoneNumber': '+994501234567'});
+      await drain(t);
+    });
+
     for (final (q, name, phone) in [
       ('50 123', '', '50 123'),
       ('Kamran 2', 'Kamran 2', ''),
