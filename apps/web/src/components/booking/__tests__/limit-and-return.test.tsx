@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { NextIntlClientProvider } from 'next-intl';
 import { BookingFlow, drafts } from '../BookingFlow';
 import { addDays } from '../dates';
@@ -15,8 +15,12 @@ type Lang = keyof typeof texts;
 jest.mock('next/navigation', () => {
   const { useSyncExternalStore } = require('react');
   const subscribe = (cb: () => void) => {
+    window.addEventListener('popstate', cb);
     window.addEventListener('test:urlchange', cb);
-    return () => window.removeEventListener('test:urlchange', cb);
+    return () => {
+      window.removeEventListener('popstate', cb);
+      window.removeEventListener('test:urlchange', cb);
+    };
   };
   return {
     usePathname: () => '/az/aynur-nails',
@@ -450,5 +454,139 @@ describe('a return to any other step asks for nothing (179-AC9)', () => {
     await send();
     expect(screen.getByRole('heading', { name: /təsdiqləndi/ })).toBeInTheDocument();
     await quiet();
+  });
+});
+
+describe('an unanswered submit, then the time step (179-AC12)', () => {
+  /** «Dəyiş» or the arrow on the form. jsdom goes back on its own timer. */
+  const back = async (name: string) => {
+    const gone = new Promise((r) => window.addEventListener('popstate', r, { once: true }));
+    await act(async () => {
+      fireEvent.click(button(name));
+      jest.advanceTimersByTime(100);
+      await gone;
+    });
+    await pass(0);
+  };
+  /** The time of the submit is gone from now on, unless `left`. */
+  const unanswered = async (l: Lang = 'az', left = ['15:00']) => {
+    await toForm(l);
+    held.add('bookings');
+    await send(l);
+    await pass(20_000);
+    held.clear();
+    free = { '2026-12-28': left };
+  };
+  const warned = (l: Lang = 'az') => {
+    expect(screen.getByRole('alert')).toHaveTextContent(texts[l].errors.maybe_booked);
+    expect(screen.queryByText(texts[l].time.slot_taken)).not.toBeInTheDocument();
+    expect(screen.queryByRole('option', { name: '14:00' })).not.toBeInTheDocument();
+    expect(button(texts[l].steps.continue)).toBeDisabled();
+  };
+
+  it.each(['az', 'ru', 'en'] as const)('%s: «Change» warns until a new choice', async (l) => {
+    await unanswered(l);
+    await back(texts[l].steps.change);
+    warned(l);
+    await pass(10_000);
+    warned(l);
+    await tap(time('15:00'));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(button(texts[l].steps.continue)).toBeEnabled();
+  });
+
+  it('the back arrow warns too; a return to the page keeps the warning', async () => {
+    await unanswered();
+    await back(az.common.back);
+    warned();
+    await away(5 * MIN);
+    warned();
+  });
+
+  it('gone after a return to the page: the warning, not «taken»', async () => {
+    await unanswered('az', ['14:00', '15:00']);
+    await back(az.steps.change);
+    expect(time('14:00')).toHaveAttribute('aria-selected', 'true');
+    free = { '2026-12-28': ['15:00'] };
+    await away(5 * MIN);
+    warned();
+  });
+
+  it('a reload and a language switch: before and after the warning', async () => {
+    await unanswered();
+    cleanup();
+    window.history.replaceState({}, '', '/az/aynur-nails?step=2');
+    view();
+    await pass(0);
+    warned();
+    cleanup();
+    view('ru');
+    await pass(0);
+    warned('ru');
+  });
+
+  it('the warning is brought into view once, under the header', async () => {
+    const scrollBy = jest.spyOn(window, 'scrollBy').mockImplementation(() => {});
+    const rect = jest
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        // the page is scrolled: the warning is above the window, the header ends at 68
+        const [top, bottom] = 'answer' in this.dataset ? [-300, -200] : this.tagName === 'HEADER' ? [0, 68] : [500, 600];
+        return { top, bottom, left: 0, right: 0, width: 0 } as DOMRect;
+      });
+    try {
+      await unanswered();
+      scrollBy.mockClear();
+      await back(az.steps.change);
+      await away(5 * MIN);
+      warned();
+      expect(scrollBy.mock.calls).toEqual([[0, -368]]);
+    } finally {
+      rect.mockRestore();
+      scrollBy.mockRestore();
+    }
+  });
+
+  it('the time is still free: kept, no message, the retry has the same key', async () => {
+    await unanswered('az', ['14:00', '15:00']);
+    await back(az.steps.change);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(time('14:00')).toHaveAttribute('aria-selected', 'true');
+    await tap(next());
+    await tap(button(az.form.cta));
+    expect(of('bookings')).toHaveLength(2);
+    expect(key(of('bookings')[1])).toBe(key(of('bookings')[0]));
+  });
+
+  it('no such submit: silent after «Change»', async () => {
+    await toForm();
+    free = { '2026-12-28': ['15:00'] };
+    await back(az.steps.change);
+    expect(time('15:00')).toBeInTheDocument();
+    expect(next()).toBeDisabled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('another time that vanished after the warning: «taken»', async () => {
+    await unanswered('az', ['15:00', '16:00']);
+    await back(az.steps.change);
+    await tap(time('15:00'));
+    free = { '2026-12-28': ['16:00'] };
+    await away(5 * MIN);
+    expect(screen.getByRole('status')).toHaveTextContent(az.time.slot_taken);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('the day passed while the client was on the form: Back shows the new today', async () => {
+    free = { '2026-12-28': ['23:55'], '2026-12-29': ['10:00'] };
+    await openTime('2026-12-28T23:50');
+    await tap(time('23:55'));
+    await tap(next());
+    await away(20 * MIN);
+    await back(az.steps.change);
+    expect(chosenDay()).toHaveTextContent('Bu gün29');
+    expect(time('10:00')).toBeInTheDocument();
+    expect(next()).toBeDisabled();
   });
 });

@@ -70,6 +70,9 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
   const [slotDate, setSlotDate] = useState<string | null>(null);
   // The day the client picked; outlives the time when that is taken (TECH-136).
   const [day, setDay] = useState<string | null>(null);
+  // TECH-179: the time that vanished from the time step is the one of an
+  // unanswered attempt, so it may be the client's own booking.
+  const [maybeBooked, setMaybeBooked] = useState(false);
 
   // TECH-39: a language switch changes the [locale] segment, which remounts
   // this component. The selection (no PII) is kept in sessionStorage per slug
@@ -129,6 +132,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
         }
         if (isBookableDate(saved.day)) setDay(saved.day);
         else if (slotOk) setDay(saved.slotDate);
+        setMaybeBooked(saved.maybeBooked === true);
       }
     } catch {
       // storage unavailable or corrupt: start from step 1
@@ -151,12 +155,12 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
     try {
       sessionStorage.setItem(
         storageKey,
-        JSON.stringify({ serviceId: service?.id, slot, slotDate, day }),
+        JSON.stringify({ serviceId: service?.id, slot, slotDate, day, maybeBooked }),
       );
     } catch {
       // private mode / quota: progress is just not kept across a language switch
     }
-  }, [restored, storageKey, service, slot, slotDate, day]);
+  }, [restored, storageKey, service, slot, slotDate, day, maybeBooked]);
 
   const [submitting, setSubmitting] = useState(false);
   const [banner, setBanner] = useState<SubmitBanner>(null);
@@ -246,6 +250,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
 
   const handleSelectService = (s: PublicService) => {
     setServiceGone(false);
+    setMaybeBooked(false);
     setService(s);
     setSlot(null);
     setSlotDate(null);
@@ -259,16 +264,22 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
 
   // FB-08: a tap only highlights the slot; the bottom «Davam et» advances.
   const handleSelectSlot = (s: PublicSlot, date: string) => {
+    setMaybeBooked(false);
     setSlot(s);
     setSlotDate(date);
     setDay(date);
   };
 
-  const handleSlotGone = useCallback((returned: boolean) => {
-    setSlot(null);
-    setSlotDate(null);
-    if (returned) setSlotTakenToast(true);
-  }, []);
+  const goneAttempt = `${service?.id}|${slot?.startsAt}`;
+  const handleSlotGone = useCallback(
+    (returned: boolean) => {
+      setSlot(null);
+      setSlotDate(null);
+      if (unansweredAttempt.current && attemptFor.current === goneAttempt) setMaybeBooked(true);
+      else if (returned) setSlotTakenToast(true);
+    },
+    [goneAttempt],
+  );
 
   // The service was deleted or hidden meanwhile: step 1 with a fresh list.
   const dropService = useCallback(
@@ -601,6 +612,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
           onSelectDay={setDay}
           onSelectSlot={handleSelectSlot}
           onSlotGone={handleSlotGone}
+          maybeBooked={maybeBooked}
           onServiceGone={handleServiceGone}
           onContinue={handleContinue}
           refreshToken={refreshToken}

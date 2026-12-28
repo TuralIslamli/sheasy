@@ -25,7 +25,7 @@ import {
   todayInBaku,
 } from './dates';
 import { ActionBar, ctaClass } from './ActionBar';
-import { Banner } from './BookingForm';
+import { Banner, bringIntoView } from './BookingForm';
 
 const WINDOW = 7;
 /** A return to the page sooner than this after a load asks for nothing. */
@@ -45,6 +45,8 @@ interface Props {
   /** Called when the selected slot is not in the loaded list for its day;
    *  `returned`: found out after the client came back to the page. */
   onSlotGone: (returned: boolean) => void;
+  /** The time that is gone may be the client's own booking: warn until a new choice. */
+  maybeBooked: boolean;
   /** Called when the API no longer knows the service. Must be stable (reload dependency). */
   onServiceGone: (serviceId: string) => void;
   onSelectSlot: (slot: PublicSlot, date: string) => void;
@@ -62,6 +64,7 @@ export function TimeStep({
   day,
   onSelectDay,
   onSlotGone,
+  maybeBooked,
   onServiceGone,
   onSelectSlot,
   onContinue,
@@ -231,6 +234,18 @@ export function TimeStep({
     }
   }, [selectedSlot, selectedSlotDate, slotsByDate, today, returns, onSlotGone]);
 
+  // The warning is brought into view once, when it appears: after Back the page
+  // is where the client left it, often below the warning.
+  const root = useRef<HTMLDivElement>(null);
+  const warned = useRef(maybeBooked);
+  useEffect(() => {
+    const message = root.current?.querySelector('[data-answer]');
+    if (maybeBooked && !warned.current && message) {
+      bringIntoView(message, root.current!.lastElementChild!);
+    }
+    warned.current = maybeBooked;
+  }, [maybeBooked]);
+
   const emptyHorizon = !unloaded.length && !freeDates.length;
 
   // When a date is tapped: ensure its window is loaded.
@@ -244,7 +259,7 @@ export function TimeStep({
   const canContinue = !!selectedSlot && error !== 'unavailable';
 
   return (
-    <div className="contents">
+    <div ref={root} className="contents">
       {/* selected service summary with Change */}
       <div className="mt-2 flex flex-wrap items-center gap-3 rounded-lg bg-surface-raised py-2 pl-4 pr-2">
         <span className="flex min-w-[55%] flex-[1_1_min-content] flex-col">
@@ -289,6 +304,8 @@ export function TimeStep({
       {error === 'unavailable' && (
         <Banner icon="alert" text={t('errors.unavailable')} />
       )}
+
+      {maybeBooked && <Banner icon="alert" text={t('errors.maybe_booked')} />}
 
       {error === 'generic' && (
         <div
