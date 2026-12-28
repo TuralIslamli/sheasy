@@ -131,8 +131,12 @@ class _ClientEditSheetState extends ConsumerState<ClientEditSheet> {
       });
       return;
     }
+    final appointments = ref.read(appointmentsRepositoryProvider);
     try {
       await ref.read(clientsRepositoryProvider).update(c.id, changes);
+      if (changes.keys.any({'name', 'phoneNumber'}.contains)) {
+        await appointments.clearCache();
+      }
       // Appointments carry the client's name and phone too.
       invalidateAppointmentData(ref.invalidate);
       if (mounted) Navigator.of(context).pop();
