@@ -180,11 +180,7 @@ void main() {
           expect(find.text(expected), findsOneWidget);
           expect(find.text(name == '11 Home' ? l.cal_retry : l.retry),
               findsOneWidget);
-          // In the sheet the row that failed to open keeps its own line: it
-          // has no button (spec, edge cases of Б-7).
-          if (name != '7 conflicts sheet') {
-            expect(find.text(l.error_generic), findsNothing);
-          }
+          expect(find.text(l.error_generic), findsNothing);
           await drain(t);
         });
       }

@@ -121,6 +121,32 @@ void main() {
     });
   }
 
+  testWidgets('163-AC9: the appointment did not open: one error on the screen',
+      (tester) async {
+    final l = lookupAppLocalizations(const Locale('az'));
+    final api = ScheduleApi(conflicts: conflictsBody([conflict('a1')]));
+    await pumpSchedule(tester, api);
+    await saveDayOff31(tester);
+    // It is not in its day any more, and the list cannot be read again.
+    api.conflictsFn = () => {'total': 'x'};
+    await tapText(tester, '12:00 – 12:45 · Səbinə Quliyeva');
+    await settle(tester, 6);
+    expect(find.text(l.cal_error_title), findsOneWidget);
+    expect(find.text(l.retry), findsOneWidget);
+    expect(find.text(l.error_generic), findsNothing);
+    // With the list on the screen the line says why nothing opened.
+    api.conflictsFn = null;
+    await tapText(tester, l.retry);
+    await settle(tester, 6);
+    expect(find.byType(ConflictListItem), findsOneWidget);
+    await tapText(tester, '12:00 – 12:45 · Səbinə Quliyeva');
+    await settle(tester, 6);
+    expect(find.byType(ConflictListItem), findsOneWidget);
+    expect(find.text(l.error_generic), findsOneWidget);
+    expect(find.text(l.retry), findsNothing);
+    await drain(tester);
+  });
+
   testWidgets('AC7: tap opens the appointment; after cancelling, 1 item less',
       (tester) async {
     final appts = [

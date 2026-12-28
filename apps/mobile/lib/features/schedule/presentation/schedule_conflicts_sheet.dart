@@ -236,7 +236,8 @@ class _ScheduleConflictsSheetState
           ]),
         ),
       ),
-      if (_openError != null)
+      // Not next to the error of the list: its button already says «retry».
+      if (_openError != null && _failure == null)
         Padding(
           padding: const EdgeInsets.fromLTRB(
               AppSpace.screenX, 0, AppSpace.screenX, AppSpace.s3),
