@@ -202,6 +202,21 @@ Not counted in the 32 tasks above and not on the critical path.
 |---|---|---|---|---|---|
 | [TECH-142](TECH-142-booking-page-leftovers.md) | Booking page leftovers: the consent tap is never lost, «Dəyiş» and the consent are off while sending, every 404 page has a tab title and the language switch, a refused phone paste is explained, layout at 320–430 px with text at 100 % and 200 % | Fidan (day tiles: Aleksandra) | M | the choice of Aleksandra (item 6 only) | yes (phone, consent) |
 
+## Added on 2026-12-28 (batch 13)
+
+Not counted in the 32 tasks above and not on the critical path. All eight tasks are in one file, [TECH-151](TECH-151-app-fixes-batch13.md) (D-325, D-326).
+
+| ID | Task | Owner | Size | Depends on | Leyla |
+|---|---|---|---|---|---|
+| TECH-151 | Switches: the status filter of the Calendar and «Gün / Tarix aralığı» get readable labels and a tap zone of at least 44 pt; the buffer chips tell the screen reader which one is selected | Yuri (review Ivan) | S | — | — |
+| TECH-153 | «Müştərilər» and shared lines with large text: the name wraps, the search hint is shown in full, the icon grows with the text, the text next to a retry button names only the cause | Yuri (review Ivan) | S | TECH-155 (same file) | — |
+| TECH-154 | Session data: nothing of an account is left on the screens or in the app's memory after sign-out, session expiry and account deletion | Ivan | S | — | yes |
+| TECH-155 | A search after an error never shows the rows of an earlier search | Ivan | S | — | — |
+| TECH-159 | A saved day never shows the old version of a changed appointment, nor the old name or phone of an edited client | Ivan | S | — | yes (data kept on the phone) |
+| TECH-161 | A phone number pasted with dashes other than the hyphen is accepted in the app | Yuri (review Ivan) | S | — | — |
+| TECH-163 | The two fixes of TECH-153 on the other screens: 23 error and hint lines, 13 texts next to a retry button | Yuri (review Ivan) | M | TECH-153 | — |
+| TECH-164 | Tap zones of the calendar card («Ayı göstər / Yığ», month arrows) are at least 44 pt; done on the BOOK-04 feature branch | Ivan | S | BOOK-04b | — |
+
 ## Order and critical path
 
 ```mermaid
