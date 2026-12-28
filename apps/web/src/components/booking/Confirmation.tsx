@@ -7,7 +7,7 @@ import type { PublicBookingConfirmation } from '@/lib/types';
 import type { Locale } from '@/i18n/config';
 import { formatPhone, isValidE164 } from '@/lib/phone';
 import { AddressCard } from './MasterAddress';
-import { longWord } from './BookingForm';
+import { longWord } from '@/components/longWord';
 import { DOT, formatDuration, formatLongDate, formatMoney } from '@/lib/format';
 
 /** Confirmation screen. No cancel/reschedule control (D-44); shows the

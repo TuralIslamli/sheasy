@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { LocaleSwitch } from '@/components/LocaleSwitch';
 import { Footer } from '@/components/Footer';
+import { longWord } from '@/components/longWord';
 import {
   formatLegalVersion,
   type LegalBlock,
@@ -65,8 +66,8 @@ export function LegalDocumentView({
         </span>
         <LocaleSwitch />
       </div>
-      <article className="mt-6 rounded-lg border border-border-default bg-surface p-5 text-sm leading-relaxed shadow-card">
-        <h1 className="text-xl font-semibold">{t(`legal.${doc}`)}</h1>
+      <article className="mt-6 break-words rounded-lg border border-border-default bg-surface p-5 text-sm leading-relaxed shadow-card">
+        <h1 className="text-xl font-semibold">{t.rich(`legal.${doc}`, { w: longWord })}</h1>
         <p className="mt-2 flex flex-wrap items-center gap-2 text-xs text-secondary">
           {document.draft && (
             <span className="rounded-full bg-warning-subtle px-2 py-0.5 font-semibold text-warning">

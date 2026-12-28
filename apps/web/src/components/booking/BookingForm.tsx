@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { AlertTriangle, Check, WifiOff } from 'lucide-react';
 import type { PublicService, PublicSlot } from '@/lib/types';
@@ -12,6 +12,7 @@ import {
   isBookingFormValid,
   type BookingFormValues,
 } from '@/lib/validation';
+import { longWord } from '@/components/longWord';
 import { TurnstileWidget } from './TurnstileWidget';
 import { ActionBar, ctaClass } from './ActionBar';
 
@@ -447,12 +448,6 @@ export function BookingForm({
     </div>
   );
 }
-
-/** A long word of our own: moves to the next line whole, splits at its soft
- *  hyphen only when it is wider than the line (TECH-142). */
-export const longWord = (chunks: ReactNode) => (
-  <span className="inline-block max-w-full [text-decoration:inherit]">{chunks}</span>
-);
 
 export function Banner({ icon, text }: { icon: 'alert' | 'wifi'; text: string }) {
   return (

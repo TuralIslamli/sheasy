@@ -61,7 +61,7 @@ describe.each(locales)('legal pages in %s', (locale) => {
     renderIn(locale, <LegalDocumentView doc={doc} document={document} />);
 
     expect(
-      screen.getByRole('heading', { level: 1, name: messages[locale].legal[doc] }),
+      screen.getByRole('heading', { level: 1, name: messages[locale].legal[doc].replace(/<\/?w>/g, '') }),
     ).toBeInTheDocument();
     expect(screen.getByText(/01\.12\.2026/)).toBeInTheDocument();
     expect(screen.getByText(messages[locale].legal.draft)).toBeInTheDocument();
