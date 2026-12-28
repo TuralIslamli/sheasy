@@ -25,9 +25,10 @@ class AppointmentsRepository {
   /// The day of the last clean-up of past days, yyyy-MM-dd.
   String? _cleanedOn;
 
-  /// Bumped by every accepted write and by [clearCache]: a list asked for
-  /// before it is old, and goes neither to the cache nor to the screen.
-  int get cacheRun => _cacheRun;
+  /// Bumped by every accepted write, by [clearCache] and by the end of the
+  /// session (TECH-159): a list asked for before it is old, and goes neither to
+  /// the cache nor to the screen.
+  int get cacheRun => _cacheRun + _cache.wipeRun;
   int _cacheRun = 0;
 
   /// Lists are numbered as they are asked for. Ranges share days, so each day
@@ -51,7 +52,7 @@ class AppointmentsRepository {
   Future<List<Appointment>> list(DateTime from, DateTime to,
           {AppointmentStatus? status}) =>
       apiCall(() async {
-        final run = _cacheRun;
+        final run = cacheRun;
         final number = ++_lists;
         final r = await _dio.get<Map<String, dynamic>>(
           '/v1/appointments',
@@ -85,38 +86,35 @@ class AppointmentsRepository {
   /// it with `scheduled` (undo, FB-13b).
   Future<Appointment> changeStatus(String id, AppointmentStatus status,
           {String? priceAmount}) =>
-      apiCall(() async {
-        final r = await _dio.post<Map<String, dynamic>>(
+      _write(() => _dio.post<Map<String, dynamic>>(
           '/v1/appointments/$id/status',
           data: {
             'status': status.api,
             if (priceAmount != null) 'priceAmount': priceAmount,
           },
-        );
-        return _written(r.data!);
-      });
+        ));
 
   /// `POST /v1/appointments` (UI-26 rule 1).
-  Future<Appointment> create(Map<String, Object?> body) => apiCall(() async {
-        final r = await _dio.post<Map<String, dynamic>>('/v1/appointments', data: body);
-        return _written(r.data!);
-      });
+  Future<Appointment> create(Map<String, Object?> body) => _write(() =>
+      _dio.post<Map<String, dynamic>>('/v1/appointments', data: body));
 
   /// `PATCH /v1/appointments/{id}`: changed fields only (UI-26 rule 3).
   Future<Appointment> update(String id, Map<String, Object?> body) =>
-      apiCall(() async {
-        final r = await _dio.patch<Map<String, dynamic>>('/v1/appointments/$id',
-            data: body);
-        return _written(r.data!);
-      });
+      _write(() => _dio.patch<Map<String, dynamic>>('/v1/appointments/$id',
+          data: body));
 
-  /// The server accepted a write and answered [json].
-  Future<Appointment> _written(Map<String, dynamic> json) async {
-    _cacheRun++;
-    final saved = Appointment.fromApi(api.Appointment.fromJson(json));
-    await _replaceInCache(saved, json);
-    return saved;
-  }
+  /// Sends a write; the server's answer goes to the cached days too.
+  Future<Appointment> _write(
+          Future<Response<Map<String, dynamic>>> Function() send) =>
+      apiCall(() async {
+        final run = cacheRun;
+        final lists = _lists;
+        final json = (await send()).data!;
+        _cacheRun++;
+        final saved = Appointment.fromApi(api.Appointment.fromJson(json));
+        await _replaceInCache(saved, json, run, lists);
+        return saved;
+      });
 
   /// `GET /v1/clients?query=` for the client picker (1–60 chars).
   /// [total] counts every match, [items] are the first page of them.
@@ -166,8 +164,12 @@ class AppointmentsRepository {
   /// day it was on and joins its day (TECH-159). A day that is not cached is not
   /// made: with one appointment it would look whole. After a sign-out no day is
   /// left, so nothing is written.
-  Future<void> _replaceInCache(
-      Appointment saved, Map<String, dynamic> json) async {
+  ///
+  /// [run] and [lists]: before the write was sent. If another write, a client or
+  /// a later list has changed the days since, the answer may be older than they
+  /// are: the days it would change go instead (rule 13).
+  Future<void> _replaceInCache(Appointment saved, Map<String, dynamic> json,
+      int run, int lists) async {
     try {
       final box = await _cache.open<String>(boxName);
       final changed = <String, String>{};
@@ -184,7 +186,9 @@ class AppointmentsRepository {
         }
         changed[day] = jsonEncode(after);
       }
-      await box.putAll(changed);
+      final old = cacheRun != run + 1 || // + this write
+          changed.keys.any((day) => (_writtenBy[day] ?? 0) > lists);
+      await (old ? box.deleteAll(changed.keys) : box.putAll(changed));
     } catch (_) {
       // The change is saved on the server anyway.
     }
@@ -205,7 +209,7 @@ class AppointmentsRepository {
       Map<DateTime, List<Map<String, dynamic>>> byDay, int run, int number) async {
     try {
       final box = await _cache.open<String>(boxName);
-      if (run != _cacheRun) return;
+      if (run != cacheRun) return;
       final entries = {
         for (final e in byDay.entries)
           if ((_writtenBy[dayKey(e.key)] ?? 0) < number)

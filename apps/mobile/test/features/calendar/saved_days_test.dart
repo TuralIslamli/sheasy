@@ -163,6 +163,18 @@ class _BrokenCache extends SecureCache {
   Future<Box<T>> open<T>(String name) async => throw HiveError('x');
 }
 
+/// The real storage; the next [open] waits for [slow].
+class _SlowCache extends SecureCache {
+  Completer<void>? slow;
+  @override
+  Future<Box<T>> open<T>(String name) async {
+    final wait = slow;
+    slow = null;
+    await wait?.future;
+    return super.open<T>(name);
+  }
+}
+
 void main() {
   setUpAll(initBakuTime);
 
@@ -324,6 +336,131 @@ void main() {
         }
         late.complete();
         await expectLater(change, throwsA(anything));
+        expect((await cache.open<String>(AppointmentsRepository.boxName)).keys,
+            isEmpty);
+      });
+    }
+
+    /// Everything the phone has.
+    Future<String> disk() async =>
+        '${(await cache.open<String>(AppointmentsRepository.boxName)).toMap()}';
+
+    /// Starts [send]; its answer is ready but waits for the completer.
+    Future<(Completer<void>, Future<Appointment>)> held(
+        _Server s, Future<Appointment> Function() send) async {
+      final late = s.hold = Completer<void>();
+      final change = send();
+      while (s.hold != null) {
+        await Future<void>.delayed(Duration.zero);
+      }
+      return (late, change);
+    }
+
+    for (final (how, now) in <(String, Map<String, Object?>?)>[
+      ('a new name', {'id': 'c-a', 'name': 'Nigar', 'phoneNumber': '+994502221409'}),
+      ('a new phone', {'id': 'c-a', 'name': 'Aysel', 'phoneNumber': '+994501112233'}),
+      ('deleted', null),
+    ]) {
+      check('159-AC16: the client changed while the write was on its way: $how',
+          () async {
+        final (repo, s) = await saved();
+        final (late, change) = await held(
+            s, () => repo.changeStatus('a', AppointmentStatus.completed));
+        for (final a in s.items) {
+          a['client'] = now;
+        }
+        await repo.clearCache();
+        await repo.list(weekStart, weekEnd);
+        late.complete();
+        expect((await change).status, AppointmentStatus.completed);
+        if (now?['name'] != 'Aysel') expect(await disk(), isNot(contains('Aysel')));
+        if (now?['phoneNumber'] != '+994502221409') {
+          expect(await disk(), isNot(contains('+994502221409')));
+        }
+        expect(await day(repo, saturday), isNull);
+        expect((await day(repo, friday))!.single.id, 'f');
+        await repo.list(weekStart, weekEnd); // the screens reload
+        expect((await a(repo)).status, AppointmentStatus.completed);
+      });
+    }
+
+    check('159-AC17: the answers of two changes in the other order', () async {
+      final (repo, s) = await saved();
+      final (late, first) = await held(
+          s, () => repo.changeStatus('a', AppointmentStatus.completed));
+      await repo.changeStatus('a', AppointmentStatus.cancelled);
+      expect((await a(repo)).status, AppointmentStatus.cancelled);
+      late.complete();
+      await first;
+      expect(await day(repo, saturday), isNull);
+      expect((await day(repo, friday))!.single.id, 'f');
+    });
+
+    check('159-AC17: the later change moved it to another day', () async {
+      final (repo, s) = await saved();
+      final (late, first) = await held(
+          s, () => repo.changeStatus('a', AppointmentStatus.completed));
+      await repo.update('a', {'startsAt': bakuToUtcIso(friday, 660)});
+      expect((await day(repo, friday))!.length, 2);
+      late.complete();
+      await first;
+      expect(await day(repo, saturday), isNull);
+      expect(await day(repo, friday), isNull);
+      expect(await day(repo, weekStart), isEmpty);
+    });
+
+    check('rule 13: a list asked for after the change has arrived before its '
+        'answer', () async {
+      final (repo, s) = await saved();
+      final (late, change) = await held(
+          s, () => repo.changeStatus('a', AppointmentStatus.completed));
+      s.items[1]['priceAmount'] = '99.00'; // on another phone
+      await repo.list(weekStart, weekEnd);
+      late.complete();
+      await change;
+      expect(await day(repo, saturday), isNull);
+      expect((await day(repo, friday))!.single.id, 'f');
+    });
+
+    check('rule 13: the client changes while the answer waits for the storage',
+        () async {
+      final slow = cache = _SlowCache();
+      final (repo, s) = await saved();
+      final late = slow.slow = Completer();
+      final change = repo.changeStatus('a', AppointmentStatus.completed);
+      await pumpEventQueue();
+      expect(slow.slow, isNull); // the answer is here
+      for (final a in s.items) {
+        a['client'] = null;
+      }
+      await repo.clearCache();
+      await repo.list(weekStart, weekEnd);
+      late.complete();
+      await change;
+      expect(await disk(), isNot(contains('Aysel')));
+    });
+
+    for (final next in [false, true]) {
+      check('159-AC18: the session ended before the loaded days were written '
+          '(another signed in: $next)', () async {
+        final slow = cache = _SlowCache();
+        final (repo, _) = await saved();
+        final late = slow.slow = Completer();
+        final list = repo.list(weekStart, weekEnd);
+        await pumpEventQueue();
+        expect(slow.slow, isNull); // the answer is here, the storage is not open
+        await SessionNotifier(store, cache).signOutLocally();
+        if (next) {
+          await cache.wipe(); // as the sign-in does
+          await store.startSession(const AuthTokensResponse(
+              accessToken: 'b',
+              refreshToken: 'b',
+              tokenType: 'Bearer',
+              expiresInSeconds: 900,
+              refreshExpiresInSeconds: 9000));
+        }
+        late.complete();
+        expect(await list, hasLength(3)); // it was the answer of that session
         expect((await cache.open<String>(AppointmentsRepository.boxName)).keys,
             isEmpty);
       });
