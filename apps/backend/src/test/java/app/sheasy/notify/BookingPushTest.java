@@ -203,6 +203,23 @@ class BookingPushTest extends IntegrationTest {
         assertThat(output.getAll()).doesNotContain("push_error").doesNotContain("push_failed");
     }
 
+    /** TECH-148 T-AC1: a silent device gets nothing even while its row is still there. */
+    @Test
+    void deviceSilentFor35DaysGetsNoPushBeforeItIsDeleted() throws Exception {
+        Master m = master("az");
+        String silent = device(m.owner());
+        String seen = device(m.owner());
+        lastSeen(silent, clock.instant().minus(Duration.ofDays(35).plusMinutes(1)));
+        lastSeen(seen, clock.instant().minus(Duration.ofDays(34).plusHours(23)));
+
+        assertThat(book(m, "2026-12-01T14:30", "Aysel").getResponse().getStatus()).isEqualTo(201);
+
+        await(1, seen);
+        Thread.sleep(500);
+        assertThat(calls(silent)).isEmpty();
+        assertThat(count("SELECT count(*) FROM devices WHERE user_id = ?", m.owner())).isEqualTo(2);
+    }
+
     // ───────────── error handling ─────────────
 
     @Test
@@ -524,6 +541,10 @@ class BookingPushTest extends IntegrationTest {
         String token = "tok-" + UUID.randomUUID();
         jdbc.update("INSERT INTO devices (id, user_id, fcm_token, platform) VALUES (?, ?, ?, 'android')", UUID.randomUUID(), owner, token);
         return token;
+    }
+
+    private void lastSeen(String token, Instant at) {
+        jdbc.update("UPDATE devices SET last_seen_at = ? WHERE fcm_token = ?", Timestamp.from(at), token);
     }
 
     /** An online appointment with a client phone, notes and a price, none of which may reach the push. */

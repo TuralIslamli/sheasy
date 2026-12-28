@@ -61,7 +61,7 @@ public class DeviceService {
 
     /** NOTIFY-02: recipients of a push about the business, with tokens (internal; {@link DeviceView} has no token). */
     public List<PushTarget> pushTargets(UUID businessId) {
-        return repository.pushTargets(businessId);
+        return repository.pushTargets(businessId, clock.instant().minus(DeviceRetention.KEEP));
     }
 
     /** NOTIFY-02 rule 8: FCM answered {@code UNREGISTERED} / {@code INVALID_ARGUMENT} for this device's token. */

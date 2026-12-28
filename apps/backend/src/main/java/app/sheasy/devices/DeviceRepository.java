@@ -61,13 +61,18 @@ class DeviceRepository {
     record Upserted(DeviceView view, UUID previousUserId) {
     }
 
-    /** NOTIFY-02 rule 2 (D-59): devices of every owner of the business. */
-    List<PushTarget> pushTargets(UUID businessId) {
+    /** NOTIFY-02 rule 2 (D-59): devices of every owner of the business, seen at {@code seenSince} or later (TECH-148). */
+    List<PushTarget> pushTargets(UUID businessId, Instant seenSince) {
         return jdbc.query("SELECT d.id, d.fcm_token, u.locale FROM devices d "
                         + "JOIN business_members m ON m.user_id = d.user_id AND m.role = 'owner' JOIN users u ON u.id = d.user_id "
-                        + "WHERE m.business_id = ?",
+                        + "WHERE m.business_id = ? AND d.last_seen_at >= ?",
                 (rs, row) -> new PushTarget(rs.getObject("id", UUID.class), rs.getString("fcm_token"),
-                        AppLocale.valueOf(rs.getString("locale"))), businessId);
+                        AppLocale.valueOf(rs.getString("locale"))), businessId, Timestamp.from(seenSince));
+    }
+
+    /** TECH-148 rule 2: the complement of the filter in {@link #pushTargets}. */
+    int deleteSeenBefore(Instant cutoff) {
+        return jdbc.update("DELETE FROM devices WHERE last_seen_at < ?", Timestamp.from(cutoff));
     }
 
     void deleteById(UUID deviceId) {
