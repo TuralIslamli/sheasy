@@ -778,17 +778,27 @@ void main() {
       expect(s.seen, isEmpty);
     });
 
-    testWidgets('M-AC28: a mark that failed leaves no name and no service in '
-        'the log', (t) async {
+    testWidgets('M-AC28: a mark that failed leaves no name, phone, service or '
+        'note in the log', (t) async {
       final log = <String>[];
       final print = debugPrint;
       debugPrint = (m, {wrapWidth}) => log.add('$m');
       try {
         for (final status in [404, 503, 200]) {
-          final s = _Server([_new('a', 1, '14:30', name: 'Leyla Məmmədova')])
+          final s = _Server([
+            {
+              ..._new('a', 1, '14:30', name: 'Leyla Məmmədova'),
+              'notes': 'Qeyd üçün mətn'
+            }
+          ])
             ..seenStatus = status;
           await _open(t, s, debug: true);
           await _tap(t, _block);
+          // They were there; the phone is behind «Zəng et».
+          for (final text in ['Leyla', 'Manikür', 'Qeyd üçün']) {
+            expect(find.descendant(of: _detail, matching: find.textContaining(text)),
+                findsWidgets, reason: text);
+          }
           await _back(t);
           await _minute(t);
           await t.pumpWidget(const SizedBox());
@@ -797,8 +807,9 @@ void main() {
         debugPrint = print;
       }
       expect(log.where((m) => m.contains('/seen')), isNotEmpty);
-      expect(log.join('\n'), isNot(contains('Leyla')));
-      expect(log.join('\n'), isNot(contains('Manikür')));
+      for (final text in ['Leyla', 'Manikür', '2221409', '222 14 09', 'Qeyd']) {
+        expect(log.join('\n'), isNot(contains(text)));
+      }
       expect(t.takeException(), isNull);
     });
   });
