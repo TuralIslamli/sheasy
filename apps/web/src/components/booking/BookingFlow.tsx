@@ -264,9 +264,10 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
     setDay(date);
   };
 
-  const handleSlotGone = useCallback(() => {
+  const handleSlotGone = useCallback((returned: boolean) => {
     setSlot(null);
     setSlotDate(null);
+    if (returned) setSlotTakenToast(true);
   }, []);
 
   // The service was deleted or hidden meanwhile: step 1 with a fresh list.
