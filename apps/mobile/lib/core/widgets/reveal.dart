@@ -5,9 +5,12 @@ import 'package:flutter/rendering.dart';
 /// opacity (BOOK-04). At once with reduced motion and while the screen is
 /// covered. What is going takes no taps and is not read.
 class Reveal extends StatefulWidget {
-  const Reveal({super.key, required this.child});
+  const Reveal({super.key, required this.child, this.onGone});
 
   final Widget? child;
+
+  /// After the frame without the child, when its motion is over.
+  final VoidCallback? onGone;
 
   @override
   State<Reveal> createState() => _RevealState();
@@ -17,7 +20,13 @@ class _RevealState extends State<Reveal> with SingleTickerProviderStateMixin {
   late final _shown = AnimationController(
       vsync: this,
       value: widget.child == null ? 0 : 1,
-      duration: const Duration(milliseconds: 200));
+      duration: const Duration(milliseconds: 200))
+    ..addStatusListener((status) {
+      if (status != AnimationStatus.dismissed) return;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && widget.child == null) widget.onGone?.call();
+      });
+    });
   late final _size = CurvedAnimation(
       parent: _shown,
       curve: Curves.easeOut,

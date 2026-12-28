@@ -11,6 +11,7 @@ import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/navigation/main_tab.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/message.dart';
+import 'package:sheasy/core/widgets/reader_focus.dart';
 import 'package:sheasy/core/widgets/reveal.dart';
 import 'package:sheasy/core/widgets/state_message.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
@@ -55,9 +56,23 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   /// New online bookings (BOOK-04), also shown by their own screen.
   late final ValueNotifier<DateRange> _new;
 
-  /// What the block shows while the card opened from it is on top: the change
-  /// starts when the card closes, so the master sees it.
-  List<Appointment>? _held;
+  /// What the block shows. It waits until the card of an appointment is gone,
+  /// so the master sees the change (BOOK-04 rule 14).
+  List<Appointment> _newItems = const [];
+
+  /// The screen reader is on the block, or its card has just closed.
+  bool _readerOnBlock = false;
+  final _blockKey = GlobalKey();
+  final _cardKey = GlobalKey();
+  final _contentKey = GlobalKey();
+
+  /// The first element under the greeting.
+  void _focusFirst() => focusReader((_newItems.isNotEmpty
+          ? _blockKey
+          : _cardKey.currentContext != null
+              ? _cardKey
+              : _contentKey)
+      .currentContext);
 
   DateTime get _now => widget.clock ?? c.clock.now();
 
@@ -106,6 +121,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
 
   // The card follows /v1/me: bookings (BOOK-03) and readiness (TECH-135).
   void _refreshMe() => ref.invalidate(meProvider);
+
+  /// Once in a session: the profile learns of the first online booking
+  /// (BOOK-04 rule 15).
+  void _onFirstNew() {
+    if (!mounted || ref.read(hadNewBookingProvider)) return;
+    ref.read(hadNewBookingProvider.notifier).state = true;
+    if (ref.read(currentMeProvider)?.profile.onlineBookingCount == 0) {
+      _refreshMe();
+    }
+  }
 
   Future<void> _refresh() => Future.wait([
         for (final range in [_range, _unclosed.value, _new.value])
@@ -160,13 +185,16 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   /// One → its card; more → the screen with all of them (BOOK-04 rule 11).
   Future<void> _openNew(List<Appointment> items) async {
     if (items.length > 1) {
-      await Navigator.of(context).push(MaterialPageRoute<void>(
-          builder: (_) => NewBookingsScreen(range: _new, now: () => _now)));
+      _readerOnBlock = false;
+      final screen = MaterialPageRoute<void>(
+          builder: (_) => NewBookingsScreen(range: _new, now: () => _now));
+      unawaited(Navigator.of(context).push(screen));
+      await screen.completed;
+      if (mounted) _focusFirst();
       return;
     }
-    setState(() => _held = items);
     await openNewBooking(context, items.single);
-    if (mounted) setState(() => _held = null);
+    _readerOnBlock = true;
   }
 
   @override
@@ -177,8 +205,15 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     final newList = appointmentsProvider(_new.value);
     final newAsync = ref.watch(newList);
     final seen = ref.watch(seenBookingsProvider);
-    final newItems =
-        _held ?? newBookingsOf(newAsync.valueOrNull ?? const [], now, seen);
+    final unclosed = ref.watch(unclosedList);
+    if (ref.watch(openDetailsProvider) == 0) {
+      _newItems = newBookingsOf(newAsync.valueOrNull ?? const [], now, seen);
+    }
+    final newItems = _newItems;
+    final hadNew = newItems.isNotEmpty || seen.isNotEmpty;
+    if (!ref.watch(hadNewBookingProvider) && hadNew) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _onFirstNew());
+    }
     ref.listen(unclosedActionsProvider.select((s) => s.outcome),
         (_, o) => _onOutcome(o));
     // TECH-138 rule 5: a row that left the block takes its error with it.
@@ -219,20 +254,41 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       final noBookings = me.profile.onlineBookingCount == 0;
       if (accepting && steps) {
         card = (blocked: true, ready: false);
-      } else if (noBookings && newItems.isEmpty && (accepting || steps)) {
+      } else if (noBookings &&
+          !hadNew &&
+          !ref.watch(hadNewBookingProvider) &&
+          (accepting || steps)) {
         card = (blocked: false, ready: accepting);
       }
     }
     if (_dismissed.contains(card)) card = null;
 
+    // One notice at most (BOOK-04 rule 34): a list that is missing alone has
+    // its own, in its place; else one speaks for all.
+    final l = AppLocalizations.of(context);
+    final lists = [async, unclosed, newAsync];
+    final missing = lists.where((x) => x.hasError && !x.hasValue).length;
+    final stale = lists.any((x) => x.hasError && x.hasValue);
+    final alone = missing == 1 && !stale;
+    final notice = alone
+        ? null
+        : missing > 0
+            ? l.home_data_incomplete
+            : stale
+                ? l.home_data_stale
+                : null;
+
     Widget? newBlock;
     if (newItems.isNotEmpty) {
       newBlock = NewBookingsBlock(
-          items: newItems, now: now, onTap: () => _openNew(newItems));
-    } else if (newAsync.hasError && !newAsync.hasValue && async.hasValue) {
+          items: newItems,
+          now: now,
+          onTap: () => _openNew(newItems),
+          onReaderFocus: (on) => _readerOnBlock = on);
+    } else if (alone && newAsync.hasError && async.hasValue) {
       // Silence would look like «nothing is new».
       newBlock = StaleNotice(
-          text: AppLocalizations.of(context).home_new_online_load_failed,
+          text: l.home_new_online_load_failed,
           onRetry: _retrying ? null : _retry);
     }
     if (newBlock != null) {
@@ -252,12 +308,22 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
         child: CustomScrollView(
           slivers: [
             SliverToBoxAdapter(child: HomeHeader(now: now)),
-            SliverKeepsPlace(child: Reveal(child: newBlock)),
+            SliverKeepsPlace(
+              child: Reveal(
+                key: _blockKey,
+                onGone: () {
+                  if (_readerOnBlock) _focusFirst();
+                  _readerOnBlock = false;
+                },
+                child: newBlock,
+              ),
+            ),
             // It gives way to the block, so it keeps the place too.
             SliverKeepsPlace(
               child: card == null
                   ? const SizedBox()
                   : Padding(
+                      key: _cardKey,
                       padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
                       child: ShareBookingBanner(
                         ready: card.ready,
@@ -280,10 +346,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                   20, 0, 20, MediaQuery.paddingOf(context).bottom + 40),
               sliver: SliverToBoxAdapter(
                 child: _Content(
+                  key: _contentKey,
                   async: async,
-                  unclosed: ref.watch(unclosedList),
+                  unclosed: unclosed,
                   unclosedRange: _unclosed.value,
-                  newStale: newAsync.hasError && newAsync.hasValue,
+                  notice: notice,
+                  unclosedMissing:
+                      alone && unclosed.hasError && !unclosed.hasValue,
                   isNew: (a) => isNewBooking(a, now, seen),
                   onAll: () => Navigator.of(context).push(
                       MaterialPageRoute<void>(
@@ -309,8 +378,11 @@ class _Content extends StatelessWidget {
   final AsyncValue<List<Appointment>> unclosed;
   final DateRange unclosedRange;
 
-  /// The new online bookings are shown, but could not be read again.
-  final bool newStale;
+  /// The one notice for all the lists of Home; null: none.
+  final String? notice;
+
+  /// «Bağlanmamış qeydlər» did not load, the other lists are fresh.
+  final bool unclosedMissing;
   final bool Function(Appointment) isNew;
   final Future<void> Function() onAll;
   final DateTime today;
@@ -320,10 +392,12 @@ class _Content extends StatelessWidget {
   final VoidCallback onRetry;
 
   const _Content({
+    super.key,
     required this.async,
     required this.unclosed,
     required this.unclosedRange,
-    required this.newStale,
+    required this.notice,
+    required this.unclosedMissing,
     required this.isNew,
     required this.onAll,
     required this.today,
@@ -358,15 +432,13 @@ class _Content extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (async.hasError ||
-            unclosed.hasError && unclosed.hasValue ||
-            newStale) ...[
+        if (notice != null) ...[
           // The global strip already says why; this says what it means.
-          StaleNotice(onRetry: retrying ? null : onRetry),
-          const SizedBox(height: AppSpace.s4),
+          StaleNotice(text: notice, onRetry: retrying ? null : onRetry),
+          const SizedBox(height: AppSpace.s6),
         ],
         // Silence would look like «nothing is unclosed».
-        if (unclosed.hasError && !unclosed.hasValue) ...[
+        if (unclosedMissing) ...[
           StaleNotice(
               text: l10n.home_unclosed_load_failed,
               onRetry: retrying ? null : onRetry),

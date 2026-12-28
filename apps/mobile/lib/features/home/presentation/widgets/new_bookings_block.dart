@@ -52,6 +52,7 @@ class NewBookingsBlock extends StatelessWidget {
     required this.items,
     required this.now,
     required this.onTap,
+    required this.onReaderFocus,
   });
 
   final List<Appointment> items;
@@ -59,6 +60,9 @@ class NewBookingsBlock extends StatelessWidget {
 
   /// Completes when what it has opened is closed.
   final Future<void> Function() onTap;
+
+  /// The screen reader came to the block or left it.
+  final ValueChanged<bool> onReaderFocus;
 
   @override
   Widget build(BuildContext context) {
@@ -75,6 +79,7 @@ class NewBookingsBlock extends StatelessWidget {
         // «Yeni online qeydlər · 3» is read as «Yeni online qeydlər, 3».
         label: '${title.replaceFirst(' ·', ',')}. $next, $client, ${a.serviceName}',
         onTap: onTap,
+        onReaderFocus: onReaderFocus,
         child: Row(children: [
           Container(
             width: 36,
@@ -97,7 +102,7 @@ class NewBookingsBlock extends StatelessWidget {
                 Text(next,
                     style: AppTextStyles.labelSmStrong()
                         .copyWith(color: t.textAccent)),
-                Text('$client · ${a.serviceName}',
+                Text('$client\u00a0· ${a.serviceName}', // no line starts with «·»
                     maxLines: _largeText(context) ? 2 : 1,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.bodySm()
@@ -119,13 +124,19 @@ class NewBookingRow extends StatelessWidget {
       {super.key,
       required this.appointment,
       required this.now,
-      required this.line});
+      required this.line,
+      required this.onTap,
+      required this.onReaderFocus});
 
   final Appointment appointment;
   final DateTime now;
 
   /// Above the row: it is not the first one.
   final bool line;
+  final Future<void> Function() onTap;
+
+  /// The screen reader came to the row or left it.
+  final ValueChanged<bool> onReaderFocus;
 
   @override
   Widget build(BuildContext context) {
@@ -147,7 +158,8 @@ class NewBookingRow extends StatelessWidget {
         _Tappable(
           label: '$client, ${a.serviceName}, '
               '${newBookingWhen(l, a, now, inside: true).line}',
-          onTap: () => openNewBooking(context, a),
+          onTap: onTap,
+          onReaderFocus: onReaderFocus,
           child: Row(children: [
             Expanded(
               child: Column(
@@ -209,21 +221,29 @@ class NewBookingsCard extends StatelessWidget {
 
 class _Tappable extends StatelessWidget {
   const _Tappable(
-      {required this.label, required this.onTap, required this.child});
+      {required this.label,
+      required this.onTap,
+      required this.onReaderFocus,
+      required this.child});
 
   final String label;
   final Future<void> Function() onTap;
+  final ValueChanged<bool> onReaderFocus;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => OneTap(
         onTap: onTap,
         builder: (onTap) => Semantics(
+          // Its own node also as the only row: `focusReader` needs it.
+          container: true,
           button: true,
           // The no-break space is for the eye only.
           label: label.replaceAll('\u00a0', ' '),
           excludeSemantics: true,
           onTap: onTap,
+          onDidGainAccessibilityFocus: () => onReaderFocus(true),
+          onDidLoseAccessibilityFocus: () => onReaderFocus(false),
           child: InkWell(
             onTap: onTap,
             child: Padding(

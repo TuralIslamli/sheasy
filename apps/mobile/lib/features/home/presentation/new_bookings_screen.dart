@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/reader_focus.dart';
 import 'package:sheasy/core/widgets/reveal.dart';
 import 'package:sheasy/core/widgets/state_message.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
@@ -30,6 +31,31 @@ class _NewBookingsScreenState extends ConsumerState<NewBookingsScreen> {
   List<Appointment> _rows = const [];
   List<Appointment> _items = const [];
 
+  final _keys = <String, GlobalKey>{};
+
+  /// The row the screen reader is on, or the one whose card has just closed.
+  String? _readerOn;
+
+  /// That row, while it goes: the reader leaves it by itself.
+  String? _readerLost;
+
+  Future<void> _open(Appointment a) async {
+    await openNewBooking(context, a);
+    _readerOn = a.id;
+  }
+
+  /// The next row, else the one before (rule 45).
+  void _onGone(String id) {
+    if (id != _readerLost) return;
+    _readerLost = null;
+    final shown = {for (final a in _items) a.id};
+    final ids = [for (final a in _rows) a.id];
+    final at = ids.indexOf(id);
+    final next = ids.skip(at).where(shown.contains).firstOrNull ??
+        ids.take(at).where(shown.contains).lastOrNull;
+    focusReader(_keys[next]?.currentContext);
+  }
+
   @override
   Widget build(BuildContext context) => ValueListenableBuilder(
       valueListenable: widget.range,
@@ -42,9 +68,14 @@ class _NewBookingsScreenState extends ConsumerState<NewBookingsScreen> {
     final async = ref.watch(appointmentsProvider(range));
     final fresh = newBookingsOf(async.valueOrNull ?? const [], now,
         ref.watch(seenBookingsProvider));
-    // Under the card the rows wait, so the master sees which one goes.
-    if (ModalRoute.isCurrentOf(context) != false) {
+    // Until the card is gone the rows wait, so the master sees which one goes.
+    if (ref.watch(openDetailsProvider) == 0 &&
+        ModalRoute.isCurrentOf(context) != false) {
       final ids = {for (final a in fresh) a.id};
+      if (_readerOn != null && !ids.contains(_readerOn)) {
+        _readerLost = _readerOn;
+        _readerOn = null;
+      }
       _rows = [
         ...fresh,
         // The last one goes with the screen, without a motion of its own.
@@ -108,12 +139,21 @@ class _NewBookingsScreenState extends ConsumerState<NewBookingsScreen> {
                       child: Column(children: [
                         for (final a in _rows)
                           Reveal(
-                            key: ValueKey(a.id),
+                            key: _keys.putIfAbsent(a.id, GlobalKey.new),
+                            onGone: () => _onGone(a.id),
                             child: shown.contains(a.id)
                                 ? NewBookingRow(
                                     appointment: a,
                                     now: now,
-                                    line: a.id != _items.first.id)
+                                    line: a.id != _items.first.id,
+                                    onTap: () => _open(a),
+                                    onReaderFocus: (on) {
+                                      if (on) {
+                                        _readerOn = a.id;
+                                      } else if (_readerOn == a.id) {
+                                        _readerOn = null;
+                                      }
+                                    })
                                 : null,
                           ),
                       ]),

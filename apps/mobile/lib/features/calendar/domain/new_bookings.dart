@@ -32,6 +32,20 @@ List<Appointment> newBookingsOf(
   return list;
 }
 
+/// How many appointment details are on the screen, also while one closes. The
+/// block on Home and the rows of its screen wait for 0 (BOOK-04 rule 14).
+final openDetailsProvider = StateProvider<int>((ref) {
+  ref.watch(accountEpochProvider); // every sign-in starts with none
+  return 0;
+});
+
+/// A new online booking was shown on Home or marked on this phone: until the
+/// end of the session Home does not say «no bookings yet» (BOOK-04 rule 15).
+final hadNewBookingProvider = StateProvider.autoDispose<bool>((ref) {
+  ref.watch(accountEpochProvider); // every sign-in starts over
+  return false;
+});
+
 /// The bookings opened, called or written to on this phone since the sign-in.
 /// Stronger than a list that still says `unseen` (BOOK-04 rule 25).
 ///

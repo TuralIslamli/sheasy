@@ -84,6 +84,7 @@
   "date_tomorrow": "Завтра",
   "date_yesterday": "Вчера",
   "home_data_stale": "Данные могли устареть",
+  "home_data_incomplete": "Данные могут быть устаревшими или неполными",
   "home_empty_title": "Сегодня записей нет",
   "home_pending_empty": "Ожидающих записей нет",
   "home_empty_hint": "Добавьте запись кнопкой «+».",

@@ -37,6 +37,10 @@ Future<void> showAppointmentDetail(
   required DateRange range,
   DateTime? clock,
 }) {
+  final open = ProviderScope.containerOf(context, listen: false)
+      .read(openDetailsProvider.notifier);
+  open.state++;
+  Future<void>? gone;
   return showModalBottomSheet<void>(
     context: context,
     barrierLabel: AppLocalizations.of(context).close,
@@ -47,11 +51,17 @@ Future<void> showAppointmentDetail(
     shape: const RoundedRectangleBorder(
       borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
     ),
-    builder: (_) => AppointmentDetailSheet(
-      appointment: appointment,
-      range: range,
-      clock: clock,
-    ),
+    builder: (context) {
+      // After its own motion, unlike the future of the sheet.
+      gone ??= ModalRoute.of(context)!.completed.whenComplete(() {
+        if (open.mounted) open.state--;
+      });
+      return AppointmentDetailSheet(
+        appointment: appointment,
+        range: range,
+        clock: clock,
+      );
+    },
   );
 }
 

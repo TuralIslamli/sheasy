@@ -84,6 +84,7 @@
   "date_tomorrow": "Tomorrow",
   "date_yesterday": "Yesterday",
   "home_data_stale": "Data may be out of date",
+  "home_data_incomplete": "Data may be out of date or incomplete",
   "home_empty_title": "No appointments today",
   "home_pending_empty": "No upcoming appointments",
   "home_empty_hint": "Add one with the “+” button.",
