@@ -218,7 +218,7 @@ Not counted in the 32 tasks above and not on the critical path. The nine tasks o
 | TECH-161 | A phone number pasted with dashes other than the hyphen is accepted in the app | Yuri (review Ivan) | S | — | — |
 | TECH-163 | The two fixes of TECH-153 on the other screens: 23 error and hint lines, 13 texts next to a retry button | Yuri (review Ivan) | M | TECH-153 | — |
 | TECH-164 | Tap zones of the calendar card («Ayı göstər / Yığ», month arrows) are at least 44 pt, the look does not change; built together with TECH-172 on the BOOK-04 feature branch | Sergei → Aleksandra → Ivan → Idrak | S | BOOK-04b | — |
-| [TECH-172](TECH-172-calendar-day-cells.md) | «Təqvim»: the tap zone of a day is at least 44 pt, the load error is the shared card of TECH-168, the number of a day off is readable over the hatching (D-341); built together with TECH-164 on the BOOK-04 feature branch | Sergei → Aleksandra → Ivan → Idrak | S | BOOK-04b | — |
+| [TECH-172](TECH-172-calendar-day-cells.md) | «Təqvim»: the tap zone of a day is at least 44 pt high (the width has a known exception on screens under 382 pt), the load error is the shared card of TECH-168, the number and the dots of a day off are readable over the hatching (D-341, D-344); built together with TECH-164 on the BOOK-04 feature branch | Sergei → Aleksandra → Ivan → Idrak | S | BOOK-04b | — |
 | TECH-168 | A screen that failed to load shows the same error card everywhere: «Profil», «E-poçt», the client card and «Onlayn qeyd»; the header keeps its colour on scroll | Ivan | S | TECH-163 | — |
 
 ## Order and critical path
