@@ -31,7 +31,8 @@ import 'online_booking/online_booking_harness.dart' show meJson;
 import 'schedule/schedule_harness.dart';
 
 (int, Object) _fail(String how, RequestOptions o) => switch (how) {
-      'unreadable' => (200, 'not json'),
+      // HTML, not a JSON string: the save of the week refuses only this.
+      'unreadable' => (200, const RawBody('<html></html>', 'text/html')),
       '429' => (429, err('RATE_LIMITED')),
       'offline' =>
         throw DioException.connectionError(requestOptions: o, reason: 'x'),
@@ -147,8 +148,6 @@ void main() {
       in _places.entries) {
     for (final lang in ['az', 'ru', 'en']) {
       for (final how in ['500', 'unreadable', '429', 'offline']) {
-        // The save of the week does not read the body of a 200.
-        if (name == '12 hours' && how == 'unreadable') continue;
         testWidgets('163-AC3 AC4: $name, $how, $lang', (t) async {
           final l = lookupAppLocalizations(Locale(lang));
           await pumpAuth(t, _api(how, method, path),

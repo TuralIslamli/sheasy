@@ -198,6 +198,17 @@ void main() {
     }
   }
 
+  testWidgets('153-AC2: the chevron stays at exactly 130 %', (t) async {
+    useTextScale(t, 1.3);
+    await pumpAuth(t, _clients(), home: const Scaffold(body: ClientsScreen()));
+    expect(
+        find.descendant(
+            of: find.byType(ClientListItem),
+            matching: find.byIcon(LucideIcons.chevronRight)),
+        findsNWidgets(_names.length));
+    await drain(t);
+  });
+
   for (final large in [false, true]) {
     for (final scale in [1.5, 2.0]) {
       testWidgets('153-AC7: initials stop at 130 %, large: $large, ${scale}x',
