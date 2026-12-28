@@ -410,6 +410,34 @@ void main() {
       await drain(t);
     });
 
+    testWidgets('155-AC8: a new text after a failed search: neither the clients '
+        'found before nor the error', (t) async {
+      final answer = Completer<(int, Object)?>();
+      await open(
+          t,
+          Api(
+              search: (q) => switch (q) {
+                    'ays' => (500, err('INTERNAL')),
+                    'kam' => answer.future,
+                    _ => null,
+                  }));
+      await type(t, 'ley');
+      expect(find.text('Leyla Məmmədova'), findsOneWidget);
+      await type(t, 'ays');
+      expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsOneWidget);
+      await t.enterText(search, 'kam');
+      for (var i = 0; i < 8; i++) {
+        await t.pump(const Duration(milliseconds: 100));
+        expect(find.text('Leyla Məmmədova'), findsNothing);
+        expect(find.text('Aysel'), findsNothing);
+        expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsNothing);
+        expect(row('kam'), findsOneWidget);
+      }
+      answer.complete(null);
+      await settle(t);
+      await drain(t);
+    });
+
     testWidgets('a late answer to the text before is not the answer to this one',
         (t) async {
       final first = Completer<(int, Object)>();

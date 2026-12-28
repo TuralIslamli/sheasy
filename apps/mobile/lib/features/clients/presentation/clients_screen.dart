@@ -59,7 +59,9 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen>
   /// The reload failed, but what is on the screen answers the current search:
   /// it stays, with a notice (D-300).
   bool _isStale(AsyncValue<ClientsList> v) =>
-      v.hasError && v.valueOrNull?.query == ref.read(clientsQueryProvider);
+      v.hasError &&
+      !ref.read(clientsListProvider.notifier).isLost &&
+      v.valueOrNull?.query == ref.read(clientsQueryProvider);
 
   void _loadMoreAtEnd() {
     if (_scroll.hasClients && _scroll.position.extentAfter < 400) {
@@ -122,7 +124,8 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen>
     });
 
     final stale = _isStale(list);
-    final data = list.valueOrNull;
+    final lost = ref.read(clientsListProvider.notifier).isLost;
+    final data = lost ? null : list.valueOrNull;
     // Not by the text alone: until the answer the screen shows the one before
     // (TECH-150).
     final noClientsAtAll = data != null &&
@@ -172,7 +175,7 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen>
                     const SizedBox(height: AppSpace.s4),
                   ],
                   list.when(
-                    skipLoadingOnReload: true,
+                    skipLoadingOnReload: !lost,
                     skipLoadingOnRefresh: !list.hasError || stale,
                     // A new search: the rows before it stay until the answer.
                     skipError: stale || list.isReloading,

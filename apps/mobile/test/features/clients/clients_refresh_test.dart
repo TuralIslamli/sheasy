@@ -620,4 +620,198 @@ void main() {
       await drain(t);
     });
   });
+
+  group('TECH-155: after the error screen no rows without an answer', () {
+    final error = find.byType(StateMessage);
+    final notice = find.byType(StaleNotice);
+    final field = find.byType(TextField);
+    final leyla = find.text('Leyla Məmmədova');
+    final kamran = find.text('Kamran');
+
+    Future<_Api> open(WidgetTester t) async {
+      final api = _Api(0)
+        ..all = [client('l', 'Leyla Məmmədova'), client('k', 'Kamran')];
+      await _open(t, api);
+      return api;
+    }
+
+    /// [frames] of the wait for an answer: the skeleton in each of them once
+    /// the 300 ms pause is over, the rows of an earlier answer in none.
+    Future<void> expectSkeleton(WidgetTester t, [int frames = 8]) async {
+      for (var i = 0; i < frames; i++) {
+        await t.pump(const Duration(milliseconds: 100));
+        expect(leyla, findsNothing);
+        expect(kamran, findsNothing);
+        expect(notice, findsNothing);
+        expect(field, findsOneWidget);
+        if (i > 3) {
+          expect(_skeleton, findsNWidgets(5));
+          expect(find.bySemanticsLabel('Yüklənir'), findsOneWidget);
+          expect(error, findsNothing);
+        }
+      }
+    }
+
+    void fail(_Api api, bool offline) =>
+        offline ? api.offline = true : api.broken = true;
+    void heal(_Api api) => api
+      ..offline = false
+      ..broken = false;
+
+    /// «Ley» answered, «Ays» failed.
+    Future<_Api> openFailed(WidgetTester t, bool offline) async {
+      final api = await open(t);
+      await t.enterText(field, 'Ley');
+      await settle(t, 6);
+      expect(leyla, findsOneWidget);
+      fail(api, offline);
+      await t.enterText(field, 'Ays');
+      await settle(t, 6);
+      expect(error, findsOneWidget);
+      heal(api);
+      return api;
+    }
+
+    for (final offline in [false, true]) {
+      testWidgets('155-AC1: a new text (offline: $offline)', (t) async {
+        final api = await openFailed(t, offline);
+        api.gate = Completer<void>();
+        await t.enterText(field, 'Kam');
+        await expectSkeleton(t);
+        expect(t.widget<TextField>(field).controller!.text, 'Kam');
+        api.gate!.complete();
+        await settle(t);
+        expect(kamran, findsOneWidget);
+        expect(leyla, findsNothing);
+        await drain(t);
+      });
+
+      testWidgets('155-AC2: back to the text that had rows (offline: $offline)',
+          (t) async {
+        final api = await openFailed(t, offline);
+        api
+          ..broken = true
+          ..gate = Completer<void>();
+        await t.enterText(field, 'Ley');
+        await expectSkeleton(t);
+        api.gate!.complete();
+        await settle(t);
+        expect(error, findsOneWidget);
+        expect(leyla, findsNothing);
+        expect(notice, findsNothing);
+        await drain(t);
+      });
+    }
+
+    testWidgets('155-AC3: the field is cleared', (t) async {
+      final api = await open(t);
+      expect(leyla, findsOneWidget);
+      api.broken = true;
+      await t.enterText(field, 'Ays');
+      await settle(t, 6);
+      expect(error, findsOneWidget);
+      api
+        ..broken = false
+        ..gate = Completer<void>();
+      await t.enterText(field, '');
+      await expectSkeleton(t);
+      expect(find.text('Hələ müştəri yoxdur'), findsNothing);
+      api.gate!.complete();
+      await settle(t);
+      expect(leyla, findsOneWidget);
+      await drain(t);
+    });
+
+    for (final lateFails in [false, true]) {
+      testWidgets('155-AC4: two texts, the first answers last '
+          '(fails: $lateFails)', (t) async {
+        final api = await openFailed(t, false);
+        final first = api.gate = Completer<void>();
+        api.broken = lateFails;
+        await t.enterText(field, 'Ley');
+        await expectSkeleton(t);
+        final second = api.gate = Completer<void>();
+        api.broken = false;
+        await t.enterText(field, 'Kam');
+        await expectSkeleton(t);
+        if (lateFails) {
+          first.complete();
+          await expectSkeleton(t);
+        }
+        second.complete();
+        await settle(t);
+        expect(kamran, findsOneWidget);
+        if (!lateFails) first.complete();
+        await settle(t);
+        expect(kamran, findsOneWidget);
+        expect(leyla, findsNothing);
+        await drain(t);
+      });
+    }
+
+    testWidgets('155-AC5: no error before → the rows stay until the answer',
+        (t) async {
+      final api = await open(t);
+      await t.enterText(field, 'Ley');
+      await settle(t, 6);
+      api.gate = Completer<void>();
+      await t.enterText(field, 'Kam');
+      await settle(t, 6);
+      expect(leyla, findsOneWidget);
+      expect(_skeleton, findsNothing);
+      api.gate!.complete();
+      await settle(t);
+      expect(kamran, findsOneWidget);
+      expect(leyla, findsNothing);
+      await drain(t);
+    });
+
+    testWidgets('155-AC6: rows with the notice stay until the answer; it fails '
+        '→ the error screen', (t) async {
+      final api = await open(t);
+      api.broken = true;
+      await _pull(t);
+      expect(notice, findsOneWidget);
+      api.gate = Completer<void>();
+      await t.enterText(field, 'Kam');
+      await settle(t, 6);
+      expect(leyla, findsOneWidget);
+      expect(notice, findsNothing);
+      expect(_skeleton, findsNothing);
+      api.gate!.complete();
+      await settle(t);
+      expect(error, findsOneWidget);
+      expect(leyla, findsNothing);
+      await drain(t);
+    });
+
+    for (final by in ['retry', 'pull', 'network']) {
+      testWidgets('155-AC7: $by → one request, no rows before the answer',
+          (t) async {
+        final api = await openFailed(t, false);
+        final c = ProviderScope.containerOf(t.element(find.byType(ClientsScreen)));
+        c.read(offlineProvider.notifier).state = by == 'network';
+        await t.pump();
+        api
+          ..asked.clear()
+          ..gate = Completer<void>();
+        switch (by) {
+          case 'retry':
+            await t.tap(find.text('Yenidən cəhd et'));
+          case 'pull':
+            await _pull(t);
+          case 'network':
+            c.read(offlineProvider.notifier).state = false;
+        }
+        await settle(t, 3);
+        expect(leyla, findsNothing);
+        expect(_skeleton, findsNWidgets(5));
+        api.gate!.complete();
+        await settle(t);
+        expect(api.asked, [(0, 'Ays')]);
+        expect(leyla, findsNothing);
+        await drain(t);
+      });
+    }
+  });
 }
