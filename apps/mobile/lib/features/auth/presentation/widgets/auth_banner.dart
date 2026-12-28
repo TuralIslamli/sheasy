@@ -47,6 +47,8 @@ class AuthBanner extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Semantics(
+                  // Its own node: in a list it would merge with [extra].
+                  container: true,
                   liveRegion: true,
                   child: Text(text,
                       style:
