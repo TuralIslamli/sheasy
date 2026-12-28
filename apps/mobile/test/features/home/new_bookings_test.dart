@@ -1295,6 +1295,21 @@ void main() {
       expect(_block, findsNothing);
     });
 
+    testWidgets('the session ends with a card open: the block of the next one '
+        'does not wait for it', (t) async {
+      final s = _Server([_new('a', 1, '14:30')]);
+      final c = await _open(t, s);
+      await _tap(t, _block);
+      expect(c.read(openDetailsProvider), 1);
+      unawaited(t
+          .state<NavigatorState>(find.byType(Navigator).first)
+          .pushAndRemoveUntil(
+              MaterialPageRoute<void>(builder: (_) => const SizedBox()),
+              (_) => false));
+      await _settle(t, 20);
+      expect(c.read(openDetailsProvider), 0);
+    });
+
     for (final deleted in [false, true]) {
       testWidgets('M-AC38: no line of the block starts with «·», client '
           'deleted: $deleted', (t) async {

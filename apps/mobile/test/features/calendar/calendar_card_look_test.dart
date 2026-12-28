@@ -96,8 +96,11 @@ void main() {
                 legend: legend,
                 news: {day: 2});
             final what = 'month: $month, legend: $legend, $day';
-            debugPrint('H $width $scale $month $legend '
-                '${t.getSize(_card).height}');
+            // 2 more than before: 158 for the week, 384 for the month. With
+            // large text the smaller weekday names (M-AC36) take more away.
+            if (scale == 1 && legend && !dark) {
+              expect(t.getSize(_card).height, month ? 386 : 160, reason: what);
+            }
             final fade = t.getRect(_fade);
             final cell = t.getRect(_cell(day));
             final mark = t.getRect(find.descendant(
@@ -219,7 +222,7 @@ void main() {
             _size(t, find.descendant(
                 of: _cell(day(i)), matching: find.text('${21 + i}')))
         ];
-        debugPrint('S $width $scale $sizes');
+        if (scale < 2) expect(sizes.first, moreOrLessEquals(14 * scale));
         for (final s in sizes) {
           expect(s, moreOrLessEquals(sizes.first, epsilon: 0.01));
           expect(s, lessThanOrEqualTo(22.01));
