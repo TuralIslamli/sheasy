@@ -15,6 +15,15 @@ it.each([
   expect(m.confirmation.confirmed_sub).toContain('<bdi>{name}</bdi>');
 });
 
+// TECH-142: word for word the text of the app (TECH-75).
+it.each([
+  ['az', az, 'Azərbaycan nömrəsi lazımdır: +994 və 9 rəqəm'],
+  ['ru', ru, 'Нужен номер Азербайджана: +994 и 9 цифр'],
+  ['en', en, 'Azerbaijani number needed: +994 and 9 digits'],
+])('%s text for a refused paste', (_l, m, text) => {
+  expect(m.form.err_phone_not_az).toBe(text);
+});
+
 // D-129: the form-step banners show no master phone, so they must not ask to call.
 it.each([
   ['az', az, /zəng/i],

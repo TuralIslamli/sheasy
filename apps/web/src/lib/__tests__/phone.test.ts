@@ -121,4 +121,22 @@ describe('editNational', () => {
   ])('%s, then %s → %s', (before, typed, after) => {
     expect(edit(before, typed)).toBe(after);
   });
+
+  // TECH-142, rule 14: what comes in one piece goes in whole or not at all.
+  it.each([
+    ['', '+49 30 12345', true],
+    ['', '0049 30 12345', true],
+    ['', '(+49) 30 12345', true],
+    ['', 'Leyla', true],
+    ['', '5599988771', true],
+    ['994501234', '5-', true],
+    ['', '+994 55 999 88 77', false],
+    ['50', '123', false],
+    ['', '+', false],
+  ])('%p, then %p at once: refused %p', (old, inserted, refused) => {
+    const value = maskNational(old) + inserted;
+    expect(editNational(old, value, value.length, false, inserted)).toMatchObject(
+      refused ? { digits: old, refused } : { refused },
+    );
+  });
 });

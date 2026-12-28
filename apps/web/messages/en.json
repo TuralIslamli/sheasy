@@ -42,6 +42,7 @@
     "err_name_required": "Enter your name",
     "err_name_format": "The name can't contain a link, @ or a phone number",
     "err_phone": "Enter a valid mobile number",
+    "err_phone_not_az": "Azerbaijani number needed: +994 and 9 digits",
     "err_consent": "Confirm consent to continue",
     "hint_phone_consent": "Enter your phone number and tick the consent",
     "hint_phone": "Enter your phone number",
