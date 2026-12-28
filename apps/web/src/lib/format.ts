@@ -24,14 +24,15 @@ const DURATION_UNITS: Record<Locale, { h: string; m: string }> = {
 
 /**
  * Format a duration in minutes, e.g. 45 → "45 dəq", 90 → "1 saat 30 dəq".
+ * A number and its unit stay on one line; the hours and the minutes may part.
  */
 export function formatDuration(minutes: number, locale: Locale): string {
   const units = DURATION_UNITS[locale];
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
-  if (h === 0) return `${m} ${units.m}`;
-  if (m === 0) return `${h} ${units.h}`;
-  return `${h} ${units.h} ${m} ${units.m}`;
+  if (h === 0) return `${m}${NBSP}${units.m}`;
+  if (m === 0) return `${h}${NBSP}${units.h}`;
+  return `${h}${NBSP}${units.h} ${m}${NBSP}${units.m}`;
 }
 
 // Chrome/Android ship ICU without `az` data (Intl gives "M12 22, Tue"), and
@@ -57,20 +58,23 @@ const INTL_LOCALE: Record<Locale, string> = {
  * Format a local date (YYYY-MM-DD) as "1 dekabr, çərşənbə axşamı" style.
  * The date is interpreted as a calendar day; no timezone conversion is applied
  * (the backend already returns Asia/Baku local dates).
+ * The day number and the month stay on one line.
  */
 export function formatLongDate(date: string, locale: Locale): string {
   if (locale === 'az') {
     const [month, weekday] = azParts(date);
-    return `${dayOfMonth(date)} ${AZ_MONTHS[month]}, ${AZ_WEEKDAYS[weekday]}`;
+    return `${dayOfMonth(date)}${NBSP}${AZ_MONTHS[month]}, ${AZ_WEEKDAYS[weekday]}`;
   }
   const [y, m, d] = date.split('-').map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d));
-  return new Intl.DateTimeFormat(INTL_LOCALE[locale], {
+  const text = new Intl.DateTimeFormat(INTL_LOCALE[locale], {
     day: 'numeric',
     month: 'long',
     weekday: 'long',
     timeZone: 'UTC',
   }).format(dt);
+  // «суббота, 26 декабря», «Saturday, December 26»: the space not after the comma.
+  return text.replace(/([^,]) /, `$1${NBSP}`);
 }
 
 /** Short date for the date strip, e.g. "1 dek" / "1 Dec". */

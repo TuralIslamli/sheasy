@@ -292,7 +292,7 @@ describe('a day without free time', () => {
     free = { 11: ['12:00'] };
     openDay(10, l);
     const button = await screen.findByRole('button', { name: text + label(11, l) });
-    const day = within(button).getByText(label(11, l));
+    const day = within(button).getByText(label(11, l), { collapseWhitespace: false });
     expect(day).toHaveClass('block');
     expect(button.firstChild).toHaveTextContent(text.trim());
     expect(button.lastChild).toBe(day);
