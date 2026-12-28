@@ -18,16 +18,20 @@ class OnlineBadge extends StatelessWidget {
         color: t.statusInfoSubtle,
         borderRadius: BorderRadius.circular(999),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(LucideIcons.globe, size: 10, color: t.textAccent),
-          const SizedBox(width: 4),
-          Text(
-            l10n.badge_online,
-            style: AppTextStyles.pillBadge().copyWith(color: t.textAccent),
-          ),
-        ],
+      // Shrinks like the other pills of a card on a narrow screen.
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(LucideIcons.globe, size: 10, color: t.textAccent),
+            const SizedBox(width: 4),
+            Text(
+              l10n.badge_online,
+              style: AppTextStyles.pillBadge().copyWith(color: t.textAccent),
+            ),
+          ],
+        ),
       ),
     );
   }
