@@ -458,6 +458,6 @@ describe('BookingForm', () => {
 
   it('summary line uses text-primary (AA on surfaceRaised)', () => {
     setup();
-    expect(screen.getByText(/12:00 · 45 dəq/)).toHaveClass('text-primary');
+    expect(screen.getByText('45 dəq').parentElement).toHaveClass('text-primary');
   });
 });

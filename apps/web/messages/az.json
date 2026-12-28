@@ -61,7 +61,7 @@
     "check_fields": "Məlumatları yoxlayın və yenidən göndərin"
   },
   "confirmation": {
-    "confirmed": "Qeydiyyatınız təsdiqləndi",
+    "confirmed": "<w>Qeydiyya\u00ADtınız</w> təsdiqləndi",
     "confirmed_sub": "Sizi gözləyirik, <bdi>{name}</bdi>!",
     "conf_master": "Usta",
     "conf_service": "Xidmət",

@@ -27,7 +27,7 @@ it('wraps a 60-character name and service without spaces', () => {
     />,
   );
   expect(screen.getByText(clientName).parentElement).toHaveClass('break-words');
-  expect(screen.getByText(serviceName).parentElement).toHaveClass('min-w-0', 'break-words');
+  expect(screen.getByText(serviceName)).toHaveClass('break-words');
 });
 
 it('shows the master phone in groups, the call link keeps the plain number (TECH-69)', () => {
@@ -50,7 +50,10 @@ it('shows the master phone in groups, the call link keeps the plain number (TECH
       }}
     />,
   );
-  expect(screen.getByText('+994 50 123-45-67')).toHaveClass('whitespace-nowrap');
+  // With large text the number wraps, only after «+994» (TECH-142).
+  const tail = screen.getByText('50 123-45-67');
+  expect(tail).toHaveClass('whitespace-nowrap');
+  expect(tail.parentElement).toHaveTextContent('+994 50 123-45-67');
   expect(screen.getByRole('link', { name: 'Zəng et' })).toHaveAttribute(
     'href',
     'tel:+994501234567',

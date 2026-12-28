@@ -3,6 +3,7 @@
 import { AlertTriangle, CalendarOff } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 import type { Sector } from '@/lib/types';
+import { DOT } from '@/lib/format';
 import { initials } from '@/lib/initials';
 import { LocaleSwitch } from '@/components/LocaleSwitch';
 import { Footer } from '@/components/Footer';
@@ -40,16 +41,16 @@ export function UnavailablePage({
 
       {name && (
         <div className="mt-3 flex items-center gap-4">
-          <span className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-accent-subtle text-[22px] font-semibold text-accent">
+          <span className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-accent-subtle text-[22px] font-semibold text-accent [-webkit-text-size-adjust:100%] [text-size-adjust:100%]">
             {initials(name)}
           </span>
           <span className="flex min-w-0 flex-col">
-            <h1 className="text-2xl font-bold">
+            <h1 className="break-words text-2xl font-bold">
               <bdi>{name}</bdi>
             </h1>
             {sectors && sectors.length > 0 && (
               <span className="text-sm text-secondary">
-                {sectors.map((s) => t(`sectors.${s}`)).join(' · ')}
+                {sectors.map((s) => t(`sectors.${s}`)).join(DOT)}
               </span>
             )}
           </span>

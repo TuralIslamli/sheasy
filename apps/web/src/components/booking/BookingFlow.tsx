@@ -13,6 +13,7 @@ import type {
 import type { Locale } from '@/i18n/config';
 import { ApiError, createBooking, fetchMaster } from '@/lib/api-client';
 import { newIdempotencyKey } from '@/lib/device';
+import { DOT } from '@/lib/format';
 import { toE164 } from '@/lib/phone';
 import { hasContactInName, type BookingFormValues } from '@/lib/validation';
 import { initials } from '@/lib/initials';
@@ -488,7 +489,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
   return (
     <main
       className={`mx-auto max-w-[480px] px-5 ${
-        step === 1 ? 'pb-10 pt-8' : 'pb-48'
+        step === 1 ? 'pb-10 pt-8' : 'flex min-h-dvh flex-col'
       }`}
     >
       {step === 1 ? (
@@ -503,17 +504,17 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
             <LocaleSwitch disabled={submitting} />
           </div>
           <div className="mt-3 flex items-center gap-4">
-            <span className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-accent-subtle text-[22px] font-semibold text-accent">
+            <span className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-accent-subtle text-[22px] font-semibold text-accent [-webkit-text-size-adjust:100%] [text-size-adjust:100%]">
               {initials(name)}
             </span>
             <span className="flex min-w-0 flex-col">
-              <h1 className="text-2xl font-bold">
+              <h1 className="break-words text-2xl font-bold">
                 <bdi>{name}</bdi>
               </h1>
               <span className="text-sm text-secondary">
                 {master.sectors
                   .map((s) => t(`sectors.${s}`))
-                  .join(' · ')}
+                  .join(DOT)}
               </span>
             </span>
           </div>
@@ -522,8 +523,9 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
         </>
       ) : (
         <header className="sticky top-0 z-30 -mx-5 bg-screen px-3 pb-2">
-          {/* gap-1 below 360 px: «Addım 2 / 3» needs the room (TECH-69) */}
-          <div className="flex min-h-[56px] items-center gap-1 min-[360px]:gap-2">
+          {/* gap-1 below 360 px: «Addım 2 / 3» needs the room (TECH-69). When there
+              is none the avatar goes, then the switch takes a second line (TECH-142). */}
+          <div className="flex min-h-[56px] flex-wrap items-center gap-1 min-[360px]:gap-2">
             <button
               type="button"
               aria-label={t('common.back')}
@@ -533,18 +535,29 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
             >
               <ChevronLeft className="h-5 w-5" aria-hidden="true" />
             </button>
-            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-accent-subtle text-[13px] font-semibold text-accent">
-              {initials(name)}
+            {/* 0–40 px wide (44 from 360): an avatar without room wraps to a second, clipped line */}
+            <span className="flex h-9 max-w-10 flex-[999999_1_0px] flex-wrap overflow-hidden min-[360px]:max-w-11">
+              <i className="h-9 w-0" />
+              <span className="h-9 w-10 shrink-0 min-[360px]:w-11">
+                <span className="grid h-9 w-9 place-items-center rounded-full bg-accent-subtle text-[13px] font-semibold text-accent [-webkit-text-size-adjust:100%] [text-size-adjust:100%]">
+                  {initials(name)}
+                </span>
+              </span>
             </span>
-            <span className="flex min-w-0 flex-1 flex-col">
-              <span className="truncate text-sm font-semibold">
+            <span className="-ml-1 flex flex-[999_0_auto] flex-col min-[360px]:-ml-2">
+              <span className="w-0 min-w-full truncate text-sm font-semibold">
                 <bdi>{name}</bdi>
               </span>
-              <span className="truncate text-xs text-secondary">
+              <span className="whitespace-nowrap text-xs text-secondary">
                 {t('steps.counter', { step })}
               </span>
             </span>
-            <LocaleSwitch disabled={submitting} />
+            <div className="flex-[1_0_132px] [container-type:inline-size]">
+              {/* as wide as this only on its own line */}
+              <div className="ml-auto w-max [@container(min-width:200px)]:mb-2">
+                <LocaleSwitch disabled={submitting} />
+              </div>
+            </div>
           </div>
           <Progress step={step} className="px-2" />
         </header>

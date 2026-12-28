@@ -3,6 +3,9 @@ import type { Locale } from '@/i18n/config';
 const NBSP = ' ';
 const MANAT = '₼';
 
+/** Between two facts on a line; when the line breaks, the dot stays at its end. */
+export const DOT = `${NBSP}· `;
+
 /**
  * Format an AZN money string ("30.00", "30.50") as "30 ₼" / "30,50 ₼".
  * No decimals when the fraction is .00; comma as decimal separator;

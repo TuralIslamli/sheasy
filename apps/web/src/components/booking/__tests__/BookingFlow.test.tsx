@@ -252,7 +252,7 @@ describe('BookingFlow', () => {
 
     await userEvent.click(screen.getByRole('checkbox'));
     await userEvent.click(screen.getByRole('button', { name: 'Qeydiyyatı təsdiqlə' }));
-    await screen.findByText('Qeydiyyatınız təsdiqləndi');
+    await screen.findByRole('heading', { name: /təsdiqləndi/ });
     expect(sessionStorage.getItem('sheasy:booking:aynur-nails')).toBeNull();
   });
 
@@ -278,7 +278,7 @@ describe('BookingFlow', () => {
     fetchSlots.mockImplementation(slotsImpl);
     renderWithIntl(<BookingFlow master={master} />);
     await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
-    expect(await screen.findByText('Addım 2 / 3')).toHaveClass('truncate');
+    expect(await screen.findByText('Addım 2 / 3')).toHaveClass('whitespace-nowrap');
     expect(screen.getByRole('button', { name: 'Geri' })).toHaveClass(
       'min-h-touch',
       'min-w-touch',
@@ -609,7 +609,7 @@ describe('BookingFlow', () => {
     await userEvent.type(screen.getByLabelText('Telefon nömrəsi'), '501234567');
     await userEvent.click(screen.getByRole('checkbox'));
     await userEvent.click(screen.getByRole('button', { name: 'Qeydiyyatı təsdiqlə' }));
-    await screen.findByText('Qeydiyyatınız təsdiqləndi');
+    await screen.findByRole('heading', { name: /təsdiqləndi/ });
     allIsolated('سارا 2');
     allIsolated('مانیکور 3');
     allIsolated('דנה');
@@ -807,7 +807,7 @@ describe('BookingFlow', () => {
 
     await waitFor(() =>
       expect(
-        screen.getByText('Qeydiyyatınız təsdiqləndi'),
+        screen.getByRole('heading', { name: /təsdiqləndi/ }),
       ).toBeInTheDocument(),
     );
     // Master phone shown as a tel: link; no cancel/reschedule control.
@@ -912,7 +912,7 @@ describe('BookingFlow', () => {
       await firstAttempt();
       expect(sessionStorage.getItem('sheasy:booking:aynur-nails:attempt')).not.toBeNull();
       await userEvent.click(screen.getByRole('button', { name: 'Yenidən cəhd et' }));
-      await screen.findByText('Qeydiyyatınız təsdiqləndi');
+      await screen.findByRole('heading', { name: /təsdiqləndi/ });
       expect(sessionStorage.getItem('sheasy:booking:aynur-nails:attempt')).toBeNull();
     });
 
@@ -932,7 +932,7 @@ describe('BookingFlow', () => {
       // The form is kept after «slot taken».
       await userEvent.click(await screen.findByRole('button', { name: 'Qeydiyyatı təsdiqlə' }));
 
-      await screen.findByText('Qeydiyyatınız təsdiqləndi');
+      await screen.findByRole('heading', { name: /təsdiqləndi/ });
       expect(new Set(keys()).size).toBe(1);
       expect(sessionStorage.getItem('sheasy:booking:aynur-nails:attempt')).toBeNull();
     });
@@ -970,7 +970,7 @@ describe('BookingFlow', () => {
       await fillAndSubmit();
       await userEvent.click(await screen.findByRole('button', { name: 'Yenidən cəhd et' }));
 
-      await screen.findByText('Qeydiyyatınız təsdiqləndi');
+      await screen.findByRole('heading', { name: /təsdiqləndi/ });
       expect(keys()).toHaveLength(3);
       expect(new Set(keys()).size).toBe(1);
       expect(sessionStorage.getItem('sheasy:booking:aynur-nails:attempt')).toBeNull();
@@ -1498,7 +1498,7 @@ describe('BookingFlow', () => {
           clientName: 'Aysel',
         });
         await userEvent.click(screen.getByRole('button', { name: CTA }));
-        await screen.findByText('Qeydiyyatınız təsdiqləndi');
+        await screen.findByRole('heading', { name: /təsdiqləndi/ });
         back.unmount();
         await again('aynur-nails');
         expectForm('', '', false);

@@ -42,3 +42,12 @@ it.each([
 ])('%s limit text does not speak of a limit or another booking', (_l, m, words) => {
   expect(m.errors.limit_generic).not.toMatch(words);
 });
+
+// TECH-142: the words are the same, only a soft hyphen (U+00AD) and <w> are added.
+it.each([
+  [az.confirmation.confirmed, '<w>Qeydiyya\u00ADtınız</w> təsdiqləndi'],
+  [ru.confirmation.confirmed, 'Ваша запись <w>подтверж\u00ADдена</w>'],
+  [ru.form.consent_link, 'Политика <w>конфиденци\u00ADальности</w>'],
+])('a long word may split in one place: %s', (text, expected) => {
+  expect(text).toBe(expected);
+});

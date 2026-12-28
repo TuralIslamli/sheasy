@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { AlertTriangle, Check, WifiOff } from 'lucide-react';
 import type { PublicService, PublicSlot } from '@/lib/types';
 import type { Locale } from '@/i18n/config';
-import { formatDuration, formatLongDate, formatMoney } from '@/lib/format';
+import { DOT, formatDuration, formatLongDate, formatMoney } from '@/lib/format';
 import { editNational, maskNational } from '@/lib/phone';
 import {
   validateBookingForm,
@@ -156,24 +156,33 @@ export function BookingForm({
     submitting || blocked || !missing ? undefined : t(`form.${missing}`);
 
   return (
-    <div>
+    <div className="contents">
       {/* summary */}
-      <div className="mt-2 flex items-center gap-3 rounded-lg bg-surface-raised py-2 pl-4 pr-2">
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-[15px] font-semibold">
-            <bdi>{service.name}</bdi> · {formatMoney(service.priceAmount)}
+      <div className="mt-2 flex flex-wrap items-center gap-3 rounded-lg bg-surface-raised py-2 pl-4 pr-2">
+        <span className="flex flex-[1_1_min-content] flex-col">
+          {/* The price goes to the next line; only a name longer than the whole line gets «…». */}
+          <span className="flex flex-wrap text-[15px] font-semibold">
+            <span className="grid max-w-full grid-cols-[minmax(0,max-content)_max-content]">
+              <span className="truncate">
+                <bdi>{service.name}</bdi>
+              </span>
+              <span className="whitespace-pre">{DOT}</span>
+            </span>
+            <span className="whitespace-nowrap">{formatMoney(service.priceAmount)}</span>
           </span>
           {/* text-primary: secondary on surfaceRaised is 4.39:1 in light theme (below AA) */}
           <span className="text-[13px] text-primary">
-            {formatLongDate(date, locale)} · {slot.localTime} ·{' '}
-            {formatDuration(service.durationMinutes, locale)}
+            {`${formatLongDate(date, locale)}${DOT}${slot.localTime}${DOT}`}
+            <span className="whitespace-nowrap">
+              {formatDuration(service.durationMinutes, locale)}
+            </span>
           </span>
         </span>
         <button
           type="button"
           disabled={submitting}
           onClick={onChangeTime}
-          className="press inline-flex min-h-touch items-center rounded-md px-3 text-sm font-semibold text-accent disabled:opacity-50"
+          className="press ml-auto inline-flex min-h-touch items-center rounded-md px-3 text-sm font-semibold text-accent disabled:opacity-50"
         >
           {t('steps.change')}
         </button>
@@ -182,7 +191,7 @@ export function BookingForm({
       <h2 className="mt-5 text-lg font-bold">{t('steps.step_details')}</h2>
 
       <form
-        className="mt-3"
+        className="contents"
         onSubmit={(e) => {
           e.preventDefault();
           handleSubmit();
@@ -190,7 +199,7 @@ export function BookingForm({
         noValidate
       >
         {/* name (required) */}
-        <label className="block">
+        <label className="mt-3 block">
           <span className="mb-2 block text-xs uppercase tracking-wide text-secondary">
             {t('form.name')}
           </span>
@@ -209,7 +218,7 @@ export function BookingForm({
             onBlur={() => setBlurred((b) => ({ ...b, name: true }))}
             aria-label={t('form.name')}
             aria-invalid={!!nameError}
-            className={`h-14 w-full rounded-lg border bg-surface-raised px-4 text-primary outline-none ${
+            className={`min-h-14 w-full rounded-lg border bg-surface-raised px-4 text-primary outline-none ${
               nameError ? 'border-error' : 'border-border-strong'
             }`}
           />
@@ -230,7 +239,7 @@ export function BookingForm({
             {t('form.phone')}
           </span>
           <div
-            className={`flex h-14 w-full items-center gap-2 rounded-lg border bg-surface-raised px-4 ${
+            className={`flex min-h-14 w-full flex-wrap items-center gap-2 rounded-lg border bg-surface-raised px-4 ${
               phoneMessage
                 ? 'border-error'
                 : 'border-border-strong'
@@ -239,47 +248,53 @@ export function BookingForm({
             <span className="border-r border-border-strong pr-2 text-primary">
               +994
             </span>
-            <input
-              type="tel"
-              inputMode="tel"
-              autoComplete="tel-national"
-              placeholder={t('form.phone_placeholder')}
-              value={maskNational(national)}
-              disabled={submitting}
-              required
-              aria-required="true"
-              onPaste={(e) => {
-                const text = e.clipboardData.getData('text');
-                if (text.length < 2) return; // the same as typed
-                e.preventDefault();
-                const input = e.currentTarget;
-                const from = input.selectionStart ?? input.value.length;
-                const to = input.selectionEnd ?? from;
-                editPhone(
-                  input,
-                  input.value.slice(0, from) + text + input.value.slice(to),
-                  from + text.length,
-                  text,
-                );
-              }}
-              onChange={(e) => {
-                const input = e.target;
-                const { data, inputType } = e.nativeEvent as InputEvent;
-                editPhone(
-                  input,
-                  input.value,
-                  input.selectionStart ?? input.value.length,
-                  // A keyboard's clipboard chip inserts without a paste event;
-                  // autofill sets the whole value, its event has no type.
-                  data ?? (inputType ? '' : input.value),
-                  inputType === 'deleteContentForward',
-                );
-              }}
-              onBlur={() => setBlurred((b) => ({ ...b, phone: true }))}
-              aria-label={t('form.phone')}
-              aria-invalid={!!phoneError}
-              className="h-full min-w-0 flex-1 bg-transparent text-primary outline-none"
-            />
+            <span className="grid flex-auto">
+              {/* as wide as a whole number: without the room for it «+994» goes above */}
+              <span aria-hidden="true" className="invisible whitespace-nowrap pr-1 [grid-area:1/1]">
+                00 000-00-00
+              </span>
+              <input
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel-national"
+                placeholder={t('form.phone_placeholder')}
+                value={maskNational(national)}
+                disabled={submitting}
+                required
+                aria-required="true"
+                onPaste={(e) => {
+                  const text = e.clipboardData.getData('text');
+                  if (text.length < 2) return; // the same as typed
+                  e.preventDefault();
+                  const input = e.currentTarget;
+                  const from = input.selectionStart ?? input.value.length;
+                  const to = input.selectionEnd ?? from;
+                  editPhone(
+                    input,
+                    input.value.slice(0, from) + text + input.value.slice(to),
+                    from + text.length,
+                    text,
+                  );
+                }}
+                onChange={(e) => {
+                  const input = e.target;
+                  const { data, inputType } = e.nativeEvent as InputEvent;
+                  editPhone(
+                    input,
+                    input.value,
+                    input.selectionStart ?? input.value.length,
+                    // A keyboard's clipboard chip inserts without a paste event;
+                    // autofill sets the whole value, its event has no type.
+                    data ?? (inputType ? '' : input.value),
+                    inputType === 'deleteContentForward',
+                  );
+                }}
+                onBlur={() => setBlurred((b) => ({ ...b, phone: true }))}
+                aria-label={t('form.phone')}
+                aria-invalid={!!phoneError}
+                className="min-h-[54px] w-0 min-w-full bg-transparent text-primary outline-none [grid-area:1/1]"
+              />
+            </span>
           </div>
           {phoneMessage && (
             <span
@@ -346,7 +361,7 @@ export function BookingForm({
           >
             {consent && <Check className="h-4 w-4" strokeWidth={3} aria-hidden />}
           </span>
-          <span className="text-[13px]">
+          <span className="min-w-0 text-[13px]">
             {t('form.consent')}{' '}
             <a
               // A link has no `disabled`; without an address it does not open.
@@ -359,7 +374,7 @@ export function BookingForm({
                 e.currentTarget.focus();
               }}
             >
-              {t('form.consent_link')}
+              {t.rich('form.consent_link', { w: longWord })}
             </a>
           </span>
         </button>
@@ -407,7 +422,7 @@ export function BookingForm({
         )}
 
         <ActionBar
-          summary={`${formatLongDate(date, locale)} · ${slot.localTime}`}
+          summary={`${formatLongDate(date, locale)}${DOT}${slot.localTime}`}
           price={formatMoney(service.priceAmount)}
           hint={hint}
         >
@@ -431,6 +446,12 @@ export function BookingForm({
     </div>
   );
 }
+
+/** A long word of our own: moves to the next line whole, splits at its soft
+ *  hyphen only when it is wider than the line (TECH-142). */
+export const longWord = (chunks: ReactNode) => (
+  <span className="inline-block max-w-full [text-decoration:inherit]">{chunks}</span>
+);
 
 export function Banner({ icon, text }: { icon: 'alert' | 'wifi'; text: string }) {
   return (
