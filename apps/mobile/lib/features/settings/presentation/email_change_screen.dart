@@ -12,6 +12,8 @@ import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/features/auth/domain/email_format.dart';
 import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
+import 'package:sheasy/features/auth/presentation/widgets/auth_banner.dart';
+import 'package:sheasy/features/auth/presentation/widgets/code_limit.dart';
 import 'package:sheasy/features/auth/presentation/widgets/countdown.dart';
 import 'package:sheasy/features/auth/presentation/widgets/email_maybe_changed_hint.dart';
 import 'package:sheasy/features/auth/presentation/widgets/resend_code.dart';
@@ -42,10 +44,21 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
 
   /// Address step only: the server refused an early request (TECH-135 item 9).
   DateTime? _addressRetryAt;
+
+  /// A `429` with its countdown: a banner on the address step, a line under
+  /// the field on a code step (TECH-175 item 3).
+  CodeLimit? _limit;
+
+  /// The limit closed the code field too.
+  bool _locked = false;
   bool _busy = false;
   bool _resending = false;
   bool _pinError = false;
   String? _message;
+
+  /// Address step: the server's reason about the address, under the field.
+  /// Every other failure there is [_message], a banner above it.
+  String? _fieldError;
 
   /// A `confirm` ended without a clear answer: the change may be done. Kept
   /// until the screen closes, whatever happens next (D-187).
@@ -90,6 +103,16 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
     final tooEarly = _resending && e.code == 'OTP_RESEND_TOO_EARLY';
     final addressTooEarly =
         _step == _Step.newEmail && e.code == 'OTP_RESEND_TOO_EARLY';
+    final limit = tooEarly || addressTooEarly ? null : codeLimit(l, e);
+    // After a refused resend the previous code may still work (not after the
+    // block for wrong codes).
+    final locks = limit != null &&
+        _step != _Step.newEmail &&
+        (!_resending || limit.attempts);
+    if (locks) {
+      _pin.clear();
+      _codeFocus.unfocus();
+    }
     setState(() {
       _busy = false;
       _resending = false;
@@ -97,6 +120,16 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
       _message = wrongCode && left is int
           ? l.err_otp_attempts_left(left)
           : _errorText(l, e);
+      if (_step == _Step.newEmail &&
+          (e.code == 'VALIDATION_ERROR' || e.code == 'EMAIL_TAKEN')) {
+        _fieldError = _message;
+        _message = null;
+      }
+      if (limit != null) {
+        _limit = limit;
+        _locked = locks;
+        _message = null;
+      }
       if (tooEarly) {
         _message = null;
         _resendAt = retryDeadline(e.retryAfter, const Duration(seconds: 60));
@@ -109,8 +142,26 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
       if (expired) {
         _resendAt = clock.now();
         // `resend-new` takes only a live code: start over from the address.
-        if (_step == _Step.newCode) _step = _Step.newEmail;
+        if (_step == _Step.newCode) {
+          _step = _Step.newEmail;
+          _limit = null;
+        }
       }
+    });
+  }
+
+  void _limitDone() {
+    final l = AppLocalizations.of(context);
+    final dead = _step != _Step.newEmail && (_limit?.attempts ?? false);
+    if (dead) _pin.clear();
+    setState(() {
+      _limit = null;
+      _locked = false;
+      if (!dead) return;
+      // The code died with the block.
+      _message = l.err_otp_expired;
+      _resendAt = clock.now();
+      if (_step == _Step.newCode) _step = _Step.newEmail;
     });
   }
 
@@ -130,6 +181,9 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
       _resending = false;
       _pinError = false;
       _message = null;
+      _fieldError = null;
+      _limit = null;
+      _locked = false;
       _step = step;
       _challengeId = challengeId;
       _resendAt = clock.now().add(Duration(seconds: resendIn));
@@ -142,16 +196,21 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
   /// Step 1, and «resend» of step 2 (the same call again).
   Future<void> _start() async {
     if (_busy) return; // two taps in one frame: one request
-    if (_step == _Step.newEmail && _addressRetryAt != null) return;
+    if (_step == _Step.newEmail &&
+        (_addressRetryAt != null || _limit != null)) {
+      return;
+    }
     final email = normalizeEmail(_email.text);
     if (!isEmailFormatValid(email)) {
-      setState(() => _message = AppLocalizations.of(context).err_email_invalid);
+      setState(
+          () => _fieldError = AppLocalizations.of(context).err_email_invalid);
       return;
     }
     setState(() {
       _busy = true;
       _resending = _step == _Step.currentCode;
       _message = null;
+      _fieldError = null;
     });
     try {
       final c = await ref
@@ -272,11 +331,37 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
       // A new step-1 code is needed to come back to the code screens.
       _pin.clear();
       setState(() {
+        // Only the block of the current address follows to the address step.
+        if (_step != _Step.currentCode || !(_limit?.attempts ?? false)) {
+          _limit = null;
+        }
+        _locked = false;
         _step = _Step.newEmail;
         _message = null;
         _pinError = false;
       });
     }
+  }
+
+  /// Address step only: the limit, or a failure that is not about the address.
+  Widget _banner(AppLocalizations l) {
+    final limit = _limit;
+    final text = limit?.text ?? _message;
+    if (text == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpace.s4),
+      child: AuthBanner(
+        kind: AuthBannerKind.error,
+        icon: limit?.icon ??
+            (text == l.err_network
+                ? LucideIcons.wifiOff
+                : LucideIcons.circleAlert),
+        text: text,
+        extra: limit == null
+            ? null
+            : RetryIn(until: limit.until, onDone: _limitDone),
+      ),
+    );
   }
 
   @override
@@ -314,6 +399,8 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
             padding: const EdgeInsets.all(AppSpace.screenX),
             children: [
               if (!isCode) ...[
+                // Always a child: the field below keeps its state.
+                _banner(l),
                 LabeledTextField(
                   label: l.email_label,
                   controller: _email,
@@ -321,15 +408,20 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
                   keyboardType: TextInputType.emailAddress,
                   autofocus: true,
                   readOnly: _busy,
-                  error: _isExample ? l.email_is_example : _message,
-                  onChanged: (_) => setState(() => _message = null),
+                  error: _isExample ? l.email_is_example : _fieldError,
+                  onChanged: (_) => setState(() {
+                    _message = null;
+                    _fieldError = null;
+                  }),
                 ),
                 if (_maybeDone) const EmailMaybeChangedHint(),
                 const SizedBox(height: AppSpace.s6),
                 PrimaryButton(
                   label: l.email_send_code,
                   busy: _busy,
-                  onPressed: _email.text.trim().isEmpty || _addressRetryAt != null
+                  onPressed: _email.text.trim().isEmpty ||
+                          _addressRetryAt != null ||
+                          _limit != null
                       ? null
                       : _start,
                 ),
@@ -351,6 +443,7 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
                   child: CodeField(
                     controller: _pin,
                     focusNode: _codeFocus,
+                    enabled: !_locked,
                     busy: _busy,
                     error: _pinError,
                     onChanged: (_) => setState(() {
@@ -382,15 +475,19 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
                           ]),
                     ),
                   ),
+                if (_limit case final limit?)
+                  CodeLimitNote(limit: limit, onDone: _limitDone),
                 if (_maybeDone) const EmailMaybeChangedHint(),
-                const SizedBox(height: AppSpace.s4),
-                ResendCode(
-                  resendAt: _resendAt,
-                  sending: _resending,
-                  onResend: _busy
-                      ? null
-                      : (_step == _Step.currentCode ? _start : _resendNew),
-                ),
+                if (_limit == null) ...[
+                  const SizedBox(height: AppSpace.s4),
+                  ResendCode(
+                    resendAt: _resendAt,
+                    sending: _resending,
+                    onResend: _busy
+                        ? null
+                        : (_step == _Step.currentCode ? _start : _resendNew),
+                  ),
+                ],
                 if (_step == _Step.currentCode) ...[
                   const SizedBox(height: AppSpace.s4),
                   InkWell(
