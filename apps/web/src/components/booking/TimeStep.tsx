@@ -207,7 +207,7 @@ export function TimeStep({
     <div className="contents">
       {/* selected service summary with Change */}
       <div className="mt-2 flex flex-wrap items-center gap-3 rounded-lg bg-surface-raised py-2 pl-4 pr-2">
-        <span className="flex flex-[1_1_min-content] flex-col">
+        <span className="flex min-w-[55%] flex-[1_1_min-content] flex-col">
           <span className="w-0 min-w-full truncate text-[15px] font-semibold">
             <bdi>{service.name}</bdi>
           </span>

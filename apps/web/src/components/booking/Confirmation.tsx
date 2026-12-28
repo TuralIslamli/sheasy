@@ -68,9 +68,9 @@ export function Confirmation({
             className="flex min-h-9 flex-wrap items-center justify-between gap-x-3"
           >
             <dt className="text-sm text-secondary">{k}</dt>
-            {/* A hidden line as wide as a phone number: with less room beside the
+            {/* A hidden line one digit longer than a phone number (a wide 0, not 1: «Vaxt» at 430 px): with less room beside the
                 label the value goes under it, in every row alike. */}
-            <dd className="min-w-0 flex-[1_1_min-content] text-right text-sm font-semibold before:invisible before:block before:h-0 before:overflow-hidden before:whitespace-nowrap before:content-['+994_50_123-45-67']">
+            <dd className="min-w-0 flex-[1_1_min-content] text-right text-sm font-semibold before:invisible before:block before:h-0 before:overflow-hidden before:whitespace-nowrap before:content-['+994_500_023-45-67']">
               {v}
             </dd>
           </div>

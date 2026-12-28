@@ -496,18 +496,18 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
         <>
           <div className="flex min-h-[56px] items-center justify-between">
             <span
-              className="font-wordmark text-xl text-accent"
+              className="font-wordmark text-xl text-accent [-webkit-text-size-adjust:100%] [text-size-adjust:100%]"
               aria-label={t('common.wordmark')}
             >
               {t('common.wordmark')}
             </span>
             <LocaleSwitch disabled={submitting} />
           </div>
-          <div className="mt-3 flex items-center gap-4">
+          <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2">
             <span className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-accent-subtle text-[22px] font-semibold text-accent [-webkit-text-size-adjust:100%] [text-size-adjust:100%]">
               {initials(name)}
             </span>
-            <span className="flex min-w-0 flex-col">
+            <span className="flex min-w-0 flex-[1_1_min-content] flex-col">
               <h1 className="break-words text-2xl font-bold">
                 <bdi>{name}</bdi>
               </h1>

@@ -18,9 +18,11 @@ export function ServiceList({
 
   return (
     <section className="mt-4">
-      <div className="mb-3 flex items-center justify-between">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3">
         <h2 className="text-lg font-bold">{t('choose_service')}</h2>
-        <span className="text-xs text-secondary">{t('counter', { step: 1 })}</span>
+        <span className="whitespace-nowrap text-xs text-secondary">
+          {t('counter', { step: 1 })}
+        </span>
       </div>
       <ul className="flex flex-col gap-2.5">
         {services.map((service) => (

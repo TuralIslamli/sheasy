@@ -159,7 +159,7 @@ export function BookingForm({
     <div className="contents">
       {/* summary */}
       <div className="mt-2 flex flex-wrap items-center gap-3 rounded-lg bg-surface-raised py-2 pl-4 pr-2">
-        <span className="flex flex-[1_1_min-content] flex-col">
+        <span className="flex min-w-[55%] flex-[1_1_min-content] flex-col">
           {/* The price goes to the next line; only a name longer than the whole line gets «…». */}
           <span className="flex flex-wrap text-[15px] font-semibold">
             <span className="grid max-w-full grid-cols-[minmax(0,max-content)_max-content]">

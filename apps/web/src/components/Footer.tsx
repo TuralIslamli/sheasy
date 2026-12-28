@@ -8,7 +8,7 @@ export function Footer() {
       <span className="text-xs text-secondary">{t('powered_by')}</span>
       <a
         href={`/${locale}/legal/privacy`}
-        className="inline-flex min-h-touch items-center text-xs text-accent underline underline-offset-2"
+        className="inline-flex min-h-touch items-center text-center text-xs text-accent underline underline-offset-2"
       >
         {t('privacy_policy')}
       </a>
