@@ -205,11 +205,12 @@ void main() {
       await drain(t);
     });
 
-    // D-354: every limit of the current address's step follows, the early
-    // resend and the limits of the new address do not.
+    // D-354: the limits of the current address and of the phone's network
+    // follow; those of the new address and the early resend do not. The check
+    // of the current code answers OTP_SEND_LIMIT about the NEW address.
     for (final (step, path, code, text) in [
       (1, _verifyCurrent, 'OTP_ATTEMPTS_EXCEEDED', _l.err_otp_attempts),
-      (1, _verifyCurrent, 'OTP_SEND_LIMIT', _l.err_otp_send_limit),
+      (1, _verifyCurrent, 'OTP_SEND_LIMIT', null),
       (1, _verifyCurrent, 'RATE_LIMITED', _l.err_rate_limited),
       (1, _verifyCurrent, 'OTP_RESEND_TOO_EARLY', null),
       (1, _start, 'OTP_SEND_LIMIT', _l.err_otp_send_limit),
