@@ -26,7 +26,10 @@ class AuthInterceptor extends Interceptor {
 
   static const refreshPath = '/v1/auth/refresh';
   static const _retried = 'auth_retried';
-  static const _session = 'auth_session';
+
+  /// `extra`: the session of the request, [SessionStore.session]. Set by the
+  /// caller for a write that must not go out in a later one (BOOK-04 rule 29).
+  static const sessionOfRequest = 'auth_session';
 
   /// `extra` flag: the JSON body carries `refreshToken` (logout, email
   /// confirm). It is filled with the stored token when the request is sent,
@@ -49,7 +52,7 @@ class AuthInterceptor extends Interceptor {
   Future<void> onRequest(
       RequestOptions options, RequestInterceptorHandler handler) async {
     // `??=`: the retry after a refresh keeps the session of the first try.
-    final int session = options.extra[_session] ??= store.session;
+    final int session = options.extra[sessionOfRequest] ??= store.session;
     // A refresh in flight rotates the pair: wait for it, so this request
     // goes out with the new tokens.
     await _refreshing[session];
@@ -75,7 +78,7 @@ class AuthInterceptor extends Interceptor {
     final req = response.requestOptions;
     // Requests without a token (sign-in, legal versions) hold nobody's data.
     if (req.headers['Authorization'] != null &&
-        req.extra[_session] != store.session) {
+        req.extra[sessionOfRequest] != store.session) {
       return handler.reject(_sessionOver(req));
     }
     handler.next(response);
@@ -95,7 +98,7 @@ class AuthInterceptor extends Interceptor {
     if (res?.statusCode != 401) return handler.next(err);
 
     final req = err.requestOptions;
-    final session = req.extra[_session] as int?;
+    final session = req.extra[sessionOfRequest] as int?;
     if (session == null || session != store.session) return handler.next(err);
     final silent = req.extra[silentExpiry] == true;
     Future<void> expire() async {

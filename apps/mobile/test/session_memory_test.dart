@@ -2,6 +2,7 @@
 // session lasts. All names, numbers and addresses are made up.
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -25,12 +26,16 @@ import 'package:sheasy/features/appointment_form/presentation/appointment_form_s
 import 'package:sheasy/features/auth/presentation/email_entry_screen.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
+import 'package:sheasy/features/calendar/domain/new_bookings.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_card.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
 import 'package:sheasy/features/clients/domain/clients_providers.dart';
 import 'package:sheasy/features/clients/presentation/client_detail_screen.dart';
 import 'package:sheasy/features/clients/presentation/client_edit_sheet.dart';
 import 'package:sheasy/features/clients/presentation/clients_screen.dart';
+import 'package:sheasy/features/home/presentation/new_bookings_screen.dart';
+import 'package:sheasy/features/home/presentation/unclosed_screen.dart';
+import 'package:sheasy/features/home/presentation/widgets/new_bookings_block.dart';
 import 'package:sheasy/features/home/presentation/widgets/unclosed_block.dart';
 import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
 import 'package:sheasy/features/online_booking/presentation/online_booking_screen.dart';
@@ -68,6 +73,32 @@ class _NoCache extends SecureCache {
   Future<Box<T>> open<T>(String name) async => throw HiveError('no cache');
   @override
   Future<void> wipe() async {}
+}
+
+/// The saved days, in memory: the test looks at what the end of the session
+/// leaves of them.
+class _DaysCache extends SecureCache {
+  final days = <dynamic, Object?>{};
+  @override
+  Future<Box<T>> open<T>(String name) async => _DaysBox<T>(days);
+  @override
+  Future<void> wipe() async => days.clear();
+}
+
+class _DaysBox<T> implements Box<T> {
+  _DaysBox(this._days);
+  final Map<dynamic, Object?> _days;
+  @override
+  Iterable<dynamic> get keys => _days.keys;
+  @override
+  T? get(dynamic key, {T? defaultValue}) => _days[key] as T? ?? defaultValue;
+  @override
+  Future<void> putAll(Map<dynamic, T> entries) async => _days.addAll(entries);
+  @override
+  Future<void> deleteAll(Iterable<dynamic> keys) async =>
+      keys.toList().forEach(_days.remove);
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 /// What may stay in memory without a session: no data of the account.
@@ -117,6 +148,28 @@ class _Server {
   Completer<void>? hold;
   (int, Object)? answer;
 
+  /// New online bookings of each master (BOOK-04): how many days from today by
+  /// id. The ids may be the same: what the phone keeps of one master would then
+  /// hide the bookings of the next.
+  Map<String, int> newA = const {}, newB = const {};
+
+  /// How many each master has in «Bağlanmamış qeydlər».
+  int unclosed = 1;
+
+  /// The status of the answer to `POST …/seen`, after [holdSeen].
+  int seenStatus = 204;
+  Completer<void>? holdSeen;
+
+  /// Set → the refresh of the token waits for it and succeeds.
+  Completer<void>? holdRefresh;
+
+  /// Every `POST …/seen` that went out: the token and the path.
+  List<String> get marks => [
+        for (final r in fake.requests)
+          if (r.uri.path.endsWith('/seen'))
+            '${r.headers['Authorization']} ${r.uri.path}'
+      ];
+
   Future<(int, Object)?> _held(RequestOptions o) async {
     final own = answer;
     await hold?.future;
@@ -140,7 +193,13 @@ class _Server {
     if (path == '/v1/auth/email/verify') {
       return (200, {...tokens('acc-b', 'ref-b'), 'isNewUser': false});
     }
-    if (path == '/v1/auth/refresh') return (401, err('INVALID_REFRESH_TOKEN'));
+    if (path == '/v1/auth/refresh') {
+      if (holdRefresh case final hold?) {
+        await hold.future;
+        return (200, tokens('acc-a2', 'ref-a2'));
+      }
+      return (401, err('INVALID_REFRESH_TOKEN'));
+    }
     final token = o.headers['Authorization'];
     if (token == null || dead && token == 'Bearer acc-a') {
       return (401, err('UNAUTHORIZED'));
@@ -153,6 +212,13 @@ class _Server {
         profile: onboardedMe.profile.copyWith(displayName: name)));
     (me['profile']! as Map)['onboardingCompletedAt'] = '2026-12-01T00:00:00Z';
     if (slowPaths.contains(path)) await slow.future;
+    if (path.endsWith('/seen')) {
+      final status = seenStatus;
+      await holdSeen?.future;
+      return status == 204
+          ? (204, <String, Object>{})
+          : (status, err(status == 401 ? 'UNAUTHORIZED' : 'INTERNAL'));
+    }
     switch ('${o.method} $path') {
       case 'GET /v1/me':
         return (200, me);
@@ -180,13 +246,30 @@ class _Server {
         return (200, {'items': items, 'page': 0, 'size': 100, 'totalItems': 1});
       case 'GET /v1/appointments':
         // «Bağlanmamış qeydlər» has one of yesterday.
-        final unclosed = o.uri.queryParameters['status'] != null;
+        final q = o.uri.queryParameters;
+        final unclosed = q['status'] != null;
         return (
           200,
           {
             'items': [
-              _appt(b ? 'Client of B' : 'Client of A',
-                  addDays(bakuToday(), unclosed ? -1 : 0))
+              if (q['unseen'] != 'true')
+                for (var i = 0; i < (unclosed ? this.unclosed : 1); i++)
+                  {
+                    ..._appt(b ? 'Client of B' : 'Client of A',
+                        addDays(bakuToday(), unclosed ? -1 - i : 0)),
+                    if (i > 0) 'id': 'x$i',
+                  },
+              for (final MapEntry(key: id, value: days)
+                  in (b ? newB : newA).entries)
+                if (addDays(bakuToday(), days) case final day
+                    when formatYmd(day).compareTo(q['from']!) >= 0 &&
+                        formatYmd(day).compareTo(q['to']!) <= 0)
+                  {
+                    ..._appt('New of ${b ? 'B' : 'A'}', day),
+                    'id': id,
+                    'source': 'online',
+                    'unseen': true,
+                  }
             ]
           }
         );
@@ -228,7 +311,8 @@ void main() {
     }
   }
 
-  Future<ProviderContainer> start(WidgetTester t, _Server s) async {
+  Future<ProviderContainer> start(WidgetTester t, _Server s,
+      [SecureCache? cache]) async {
     t.view
       ..physicalSize = const Size(390, 1800)
       ..devicePixelRatio = 1;
@@ -241,7 +325,7 @@ void main() {
     });
     await t.pumpWidget(ProviderScope(
       overrides: [
-        secureCacheProvider.overrideWithValue(_NoCache()),
+        secureCacheProvider.overrideWithValue(cache ?? _NoCache()),
         apiClientProvider.overrideWith((ref) => buildApiDio(
               store: ref.watch(sessionStoreProvider),
               onSessionExpired: () => ref.read(sessionProvider.notifier).expire(),
@@ -580,6 +664,289 @@ void main() {
       }
     }
   }
+
+  group('new online bookings (BOOK-04 rule 29)', () {
+    final block = find.byType(NewBookingsBlock);
+    final screen = find.byType(NewBookingsScreen);
+    final detail = find.byType(AppointmentDetailSheet);
+
+    /// «A» on Home with new bookings, and his days saved on the phone.
+    Future<(ProviderContainer, _DaysCache)> startWithNew(
+        WidgetTester t, _Server s, Map<String, int> bookings) async {
+      s.newA = bookings;
+      final cache = _DaysCache();
+      final c = await start(t, s, cache);
+      expect(block, findsOneWidget);
+      expect('${cache.days}', contains('Client of A'));
+      return (c, cache);
+    }
+
+    void expectNothingKept(ProviderContainer c, _DaysCache cache) {
+      expectNothingLeft(c);
+      expect(c.exists(seenBookingsProvider), isFalse);
+      expect(c.exists(hadNewBookingProvider), isFalse);
+      expect(c.exists(openDetailsProvider), isFalse);
+      expect(cache.days, isEmpty);
+      expect(find.textContaining('of A', skipOffstage: false), findsNothing);
+    }
+
+    /// The next master, with a new booking of the same id, starts clean: it is
+    /// new, and only his own tap marks it.
+    Future<void> expectCleanStart(
+        WidgetTester t, _Server s, ProviderContainer c, _DaysCache cache,
+        {void Function()? signedIn}) async {
+      s
+        ..newB = {'n': 1}
+        ..seenStatus = 204
+        ..holdSeen = null;
+      final marks = s.marks.length;
+      await signInAsB(t);
+      signedIn?.call();
+      // Every occasion to send a mark that waits (rule 27).
+      await settle(t);
+      c.read(backOnlineProvider.notifier).state++;
+      t.binding
+        ..handleAppLifecycleStateChanged(AppLifecycleState.inactive)
+        ..handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await t.pump(const Duration(minutes: 1));
+      await settle(t);
+      expect(s.marks.skip(marks), isEmpty);
+      expect(c.read(seenBookingsProvider), isEmpty);
+      expect(c.read(openDetailsProvider), 0);
+      expect(find.byType(MainShell), findsOneWidget);
+      expect(c.read(sessionOverProvider), isFalse);
+      expect(await c.read(sessionStoreProvider).accessToken(), 'acc-b');
+      expect(screen, findsNothing);
+      expect(find.descendant(of: block, matching: find.textContaining('New of B')),
+          findsOneWidget);
+      expect(find.textContaining('of A', skipOffstage: false), findsNothing);
+      expect('${cache.days}', isNot(contains('of A')));
+
+      await t.tap(block);
+      await settle(t);
+      expect(detail, findsOneWidget);
+      expect(s.marks.skip(marks), ['Bearer acc-b /v1/appointments/n/seen']);
+      expect(t.takeException(), isNull);
+    }
+
+    for (final how in [
+      'logout',
+      'logout offline',
+      'logout all',
+      'expired',
+      'deleted'
+    ]) {
+      testWidgets('$how while a mark waits to be sent: it is dropped, the next '
+          'master starts clean', (t) async {
+        final s = _Server()..seenStatus = 503;
+        final (c, cache) = await startWithNew(t, s, {'n': 1, 'm': 2});
+        await t.tap(block);
+        await settle(t);
+        await t.tap(find.byType(NewBookingRow).first);
+        await settle(t);
+        expect(detail, findsOneWidget);
+        nav(t).pop();
+        await settle(t);
+        nav(t).pop();
+        await settle(t);
+        expect(block, findsOneWidget, reason: 'the other one');
+        await t.pump(const Duration(minutes: 1));
+        await settle(t);
+        expect(s.marks, List.filled(2, 'Bearer acc-a /v1/appointments/n/seen'),
+            reason: 'it waits and is tried again');
+
+        if (how != 'expired') await tab(t, 'settings');
+        await leave(t, s, how);
+        final asked = s.asked.length;
+        await settle(t, 80); // also the message of the expiry
+        await t.pump(const Duration(minutes: 3));
+        expect(s.asked.skip(asked), isEmpty);
+        expectNothingKept(c, cache);
+        s.offline = false;
+        await expectCleanStart(t, s, c, cache);
+        await drain(t);
+      });
+    }
+
+    // Only the server can end the session under this screen.
+    for (final card in [false, true]) {
+      testWidgets('the session ends with the screen of all new bookings open'
+          '${card ? ' and a card over it' : ''}: both leave, the next master '
+          'starts clean', (t) async {
+        final s = _Server();
+        final (c, cache) = await startWithNew(t, s, {'n': 1, 'm': 2});
+        await t.tap(block);
+        await settle(t);
+        expect(find.byType(NewBookingRow), findsNWidgets(2));
+
+        if (card) {
+          await t.tap(find.byType(NewBookingRow).first);
+          await settle(t);
+          expect(detail, findsOneWidget);
+          await leave(t, s, 'expired');
+        } else {
+          s.dead = true;
+          await t.drag(find.descendant(of: screen, matching: find.byType(ListView)),
+              const Offset(0, 600));
+          await settle(t, 20);
+        }
+        expect(c.read(sessionOverProvider), isTrue);
+        await settle(t, 80);
+        final asked = s.asked.length;
+        await t.pump(const Duration(minutes: 3));
+        expect(s.asked.skip(asked), isEmpty);
+        expect(find.byType(SignInScreen), findsOneWidget);
+        expect(screen, findsNothing);
+        expect(detail, findsNothing);
+        expect(s.marks, hasLength(card ? 1 : 0));
+        expectNothingKept(c, cache);
+        await expectCleanStart(t, s, c, cache);
+        await drain(t);
+      });
+    }
+
+    // Midnight keeps the lists of the day before in memory (rule 35).
+    for (final (how, where) in [
+      ('logout', 'Home'),
+      ('logout offline', 'Home'),
+      ('expired', 'Home'),
+      ('expired', 'the screen of all new bookings'),
+      ('expired', '«Hamısı»'),
+      ('expired at midnight', 'Home'),
+    ]) {
+      testWidgets('midnight has carried the lists over, $where is open, then '
+          '$how: nothing of them is left for the next master', (t) {
+        final from = t.binding.clock.now();
+        // 23:50 in Baku.
+        final evening = DateTime.utc(2026, 12, 23, 19, 50);
+        return withClock(
+            Clock(() => evening.add(t.binding.clock.now().difference(from))),
+            () async {
+          final hamisi = find.byType(UnclosedScreen);
+          final s = _Server()..unclosed = 4;
+          final (c, cache) = await startWithNew(t, s, {'n': 1, 'm': 2});
+          if (where.contains('new')) await t.tap(block);
+          if (where == '«Hamısı»') {
+            await t.tap(find.text(_l.home_unclosed_all(4)));
+          }
+          await settle(t);
+          expect(screen, findsNWidgets(where.contains('new') ? 1 : 0));
+          expect(hamisi, findsNWidgets(where == '«Hamısı»' ? 1 : 0));
+
+          await t.pump(untilBakuMidnight() - const Duration(milliseconds: 100));
+          // The answers for the new day do not come before the end.
+          how == 'logout offline'
+              ? s.offline = true
+              : s.slowPaths = {'/v1/appointments'};
+          if (how == 'expired at midnight') {
+            // Home is still there, under the coming Sign-in.
+            await c.read(sessionProvider.notifier).expire();
+            for (var i = 0; i < 15; i++) {
+              await t.pump(const Duration(milliseconds: 10));
+            }
+            expect(find.byType(MainShell, skipOffstage: false), findsOneWidget);
+          } else {
+            await settle(t);
+            expect(
+                find.descendant(
+                    of: where.contains('new')
+                        ? screen
+                        : where == 'Home' ? block : hamisi,
+                    matching: find.textContaining('of A')),
+                findsWidgets,
+                reason: 'carried over');
+            if (how != 'expired') await tab(t, 'settings');
+            await leave(t, s, how);
+          }
+          expect(bakuToday(), DateTime(2026, 12, 24));
+          await settle(t, 80); // also the message of the expiry
+          expect(screen, findsNothing);
+          expect(hamisi, findsNothing);
+          expectNothingKept(c, cache);
+
+          s
+            ..offline = false
+            ..slowPaths = {'/v1/appointments'};
+          await expectCleanStart(t, s, c, cache, signedIn: () {
+            // Before his own lists come there is nothing in their place.
+            expect(find.byType(MainShell), findsOneWidget);
+            expect(find.textContaining('of A', skipOffstage: false), findsNothing);
+            expect(block, findsNothing);
+            // With them come the late answers to the first master.
+            s.slow.complete();
+          });
+          nav(t).pop();
+          s.newB = {'k': 2, 'm': 3};
+          await settle(t);
+          await t.pump(const Duration(minutes: 1));
+          await settle(t);
+          for (final (open, all, rows) in [
+            (block, screen, 2),
+            (find.text(_l.home_unclosed_all(4)), hamisi, 4),
+          ]) {
+            await t.tap(open);
+            await settle(t);
+            Finder of(String who) => find.descendant(
+                of: all, matching: find.textContaining('of $who'));
+            expect(of('B'), findsNWidgets(rows));
+            expect(of('A'), findsNothing);
+            nav(t).pop();
+            await settle(t);
+          }
+          expect(find.textContaining('of A', skipOffstage: false), findsNothing);
+          expect('${cache.days}', isNot(contains('of A')));
+          expect(t.takeException(), isNull);
+          await drain(t);
+        });
+      });
+    }
+
+    for (final refreshing in [false, true]) {
+      testWidgets('401 to a mark, another master signs in before '
+          '${refreshing ? 'the token is refreshed' : 'the answer'}: his session '
+          'and his token stay, the mark is not sent again', (t) async {
+        final hold = Completer<void>();
+        final s = _Server()..seenStatus = 401;
+        refreshing ? s.holdRefresh = hold : s.holdSeen = hold;
+        final (c, cache) = await startWithNew(t, s, {'n': 1});
+        await t.tap(block);
+        await settle(t);
+        expect(detail, findsOneWidget);
+        nav(t).pop();
+        await settle(t);
+        const refresh = 'POST /v1/auth/refresh';
+        expect(s.marks, ['Bearer acc-a /v1/appointments/n/seen']);
+        expect(s.asked.where((r) => r == refresh), hasLength(refreshing ? 1 : 0));
+        // Not «Çıxış»: its request waits for the refresh too.
+        await c.read(sessionProvider.notifier).expire();
+        await settle(t, 80);
+        expectNothingKept(c, cache);
+
+        await expectCleanStart(t, s, c, cache, signedIn: hold.complete);
+        expect(s.asked.where((r) => r == refresh), hasLength(refreshing ? 1 : 0));
+        expect(await c.read(sessionStoreProvider).refreshToken(), 'ref-b');
+        expect(find.text(_l.session_expired), findsNothing);
+        await drain(t);
+      });
+    }
+
+    testWidgets('a mark made after the end of the session, while Home is still '
+        'under the coming Sign-in: not sent, not kept', (t) async {
+      final s = _Server();
+      final (c, cache) = await startWithNew(t, s, {'n': 1});
+      final a = t.widget<NewBookingsBlock>(block).items.single;
+      await c.read(sessionProvider.notifier).expire();
+      await t.pump();
+      c.read(seenBookingsProvider.notifier).mark(a);
+      expect(c.read(seenBookingsProvider), {'n'}, reason: 'it was made');
+      await settle(t, 80);
+      await t.pump(const Duration(minutes: 3));
+      expect(s.marks, isEmpty);
+      expectNothingKept(c, cache);
+      await expectCleanStart(t, s, c, cache);
+      await drain(t);
+    });
+  });
 
   /// «Profil» with a changed name, «Saxla» pressed.
   Future<void> save(WidgetTester t) async {

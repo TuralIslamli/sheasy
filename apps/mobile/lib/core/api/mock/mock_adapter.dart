@@ -306,11 +306,13 @@ class MockAdapter implements HttpClientAdapter {
       final from = o.uri.queryParameters['from'];
       final to = o.uri.queryParameters['to'];
       final status = o.uri.queryParameters['status'];
+      final unseen = o.uri.queryParameters['unseen'] == 'true';
       final items = _appointments.where((a) {
         final d = (a['startsAt'] as String).substring(0, 10);
         return (from == null || d.compareTo(from) >= 0) &&
             (to == null || d.compareTo(to) <= 0) &&
-            (status == null || a['status'] == status);
+            (status == null || a['status'] == status) &&
+            (!unseen || a['unseen'] == true);
       }).toList()
         ..sort((a, b) =>
             (a['startsAt'] as String).compareTo(b['startsAt'] as String));
@@ -434,6 +436,7 @@ class MockAdapter implements HttpClientAdapter {
         'notes': b['notes'],
         'createdAt': now,
         'updatedAt': now,
+        'unseen': false,
       };
       _appointments.add(a);
       return (201, a, null);
@@ -487,6 +490,14 @@ class MockAdapter implements HttpClientAdapter {
         ..['endsAt'] = end.toIso8601String()
         ..['updatedAt'] = clock.now().toUtc().toIso8601String();
       return (200, a, null);
+    },
+    // BOOK-04: idempotent, a manual one stays as it is.
+    'POST /v1/appointments/{id}/seen': (o) {
+      final id = o.uri.pathSegments[o.uri.pathSegments.length - 2];
+      final a = _appointments.where((x) => x['id'] == id).firstOrNull;
+      if (a == null) return (404, _error('NOT_FOUND'), null);
+      a['unseen'] = false;
+      return (204, <String, Object>{}, null);
     },
     'POST /v1/appointments/{id}/status': (o) {
       final id = o.uri.pathSegments[o.uri.pathSegments.length - 2];
@@ -843,6 +854,7 @@ class MockAdapter implements HttpClientAdapter {
         'notes': notes,
         'createdAt': start,
         'updatedAt': start,
+        'unseen': source == 'online',
       };
     }
 
@@ -1008,6 +1020,8 @@ class MockAdapter implements HttpClientAdapter {
         .replaceFirst(
             RegExp(r'^/v1/appointments/[^/]+/status$'),
             '/v1/appointments/{id}/status')
+        .replaceFirst(RegExp(r'^/v1/appointments/[^/]+/seen$'),
+            '/v1/appointments/{id}/seen')
         .replaceFirst(
             RegExp(r'^/v1/appointments/[^/]+$'), '/v1/appointments/{id}')
         .replaceFirst(RegExp(r'^/v1/clients/[^/]+/appointments$'),

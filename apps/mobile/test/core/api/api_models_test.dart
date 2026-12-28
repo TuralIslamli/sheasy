@@ -149,6 +149,7 @@ void main() {
       'notes': 'SecretNote',
       'createdAt': at,
       'updatedAt': at,
+      'unseen': true,
     };
     final page = <String, dynamic>{
       'items': [client],

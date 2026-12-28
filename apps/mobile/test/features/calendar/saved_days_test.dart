@@ -104,6 +104,9 @@ class _Server {
     } else if (path == '/v1/appointments') {
       items.add(_a('new', saturday, 660));
       reply = (201, items.last);
+    } else if (path.endsWith('/seen')) {
+      items.firstWhere((a) => a['id'] == id)['unseen'] = false;
+      reply = (204, <String, Object>{});
     } else if (path.startsWith('/v1/appointments/')) {
       final a = items.firstWhere((a) => a['id'] == id);
       if (body != null) a.addAll(body);
@@ -440,6 +443,101 @@ void main() {
       expect(await disk(), isNot(contains('Aysel')));
     });
 
+    /// The saved week with «a» new (BOOK-04).
+    Future<(AppointmentsRepository, _Server)> savedNew([SecureCache? own]) async {
+      final (repo, s) = await saved(own);
+      s.items[1].addAll({'source': 'online', 'unseen': true});
+      await repo.list(weekStart, weekEnd);
+      return (repo, s);
+    }
+
+    check('M-AC40: an accepted mark changes only the flag of its booking',
+        () async {
+      final (repo, _) = await savedNew();
+      final was = await disk();
+      expect(was, contains('"unseen":true'));
+      await repo.markSeen('a', session: store.session);
+      expect(await disk(), was.replaceFirst('"unseen":true', '"unseen":false'));
+      expect(await day(repo, DateTime(2027, 1, 20)), isNull);
+    });
+
+    check('M-AC40: the day is not saved: it is not made', () async {
+      final (repo, _) = await savedNew();
+      await (await cache.open<String>(AppointmentsRepository.boxName))
+          .delete(AppointmentsRepository.dayKey(saturday));
+      await repo.markSeen('a', session: store.session);
+      expect(await day(repo, saturday), isNull);
+      expect((await day(repo, friday))!.single.id, 'f');
+    });
+
+    check('M-AC40: a list asked for before the mark arrives after it', () async {
+      final (repo, s) = await savedNew();
+      final late = s.hold = Completer<void>();
+      final list = repo.list(weekStart, weekEnd);
+      await pumpEventQueue();
+      expect(s.hold, isNull); // answered, on its way
+      await repo.markSeen('a', session: store.session);
+      late.complete();
+      expect((await list)[1].unseen, isTrue);
+      expect((await a(repo)).unseen, isFalse);
+    });
+
+    check('M-AC40: the storage does not open: no error', () async {
+      final (repo, _) = await savedNew(_BrokenCache());
+      await repo.markSeen('a', session: store.session);
+    });
+
+    for (final slow in [false, true]) {
+      check('M-AC40: signed out while the mark is on its way '
+          '${slow ? 'to the storage' : 'from the server'}', () async {
+        final storage = cache = _SlowCache();
+        final (repo, s) = await savedNew();
+        final late = Completer<void>();
+        slow ? storage.slow = late : s.hold = late;
+        final mark = repo.markSeen('a', session: store.session);
+        final done = expectLater(mark, slow ? completes : throwsA(anything));
+        await pumpEventQueue();
+        expect(slow ? storage.slow : s.hold, isNull);
+        await SessionNotifier(store, cache).signOutLocally();
+        late.complete();
+        await done;
+        expect((await cache.open<String>(AppointmentsRepository.boxName)).keys,
+            isEmpty);
+      });
+    }
+
+    for (final first in ['status', 'mark']) {
+      for (final answered in ['status', 'mark']) {
+        check('M-AC41: the mark and a new status on their way together: the '
+            'server took the $first first, the answer of the $answered came '
+            'first', () async {
+          final (repo, s) = await savedNew();
+          final late = {'status': Completer<void>(), 'mark': Completer<void>()};
+          final sent = <String, Future<void>>{};
+          for (final what in [first, first == 'mark' ? 'status' : 'mark']) {
+            s.hold = late[what];
+            sent[what] = what == 'mark'
+                ? repo.markSeen('a', session: store.session)
+                : repo.changeStatus('a', AppointmentStatus.completed);
+            await pumpEventQueue();
+            expect(s.hold, isNull);
+          }
+          for (final what in [answered, answered == 'mark' ? 'status' : 'mark']) {
+            late[what]!.complete();
+            await sent[what];
+          }
+          final now = await day(repo, saturday);
+          for (final x in now ?? const <Appointment>[]) {
+            if (x.id != 'a') continue;
+            expect(x.unseen, isFalse);
+            expect(x.status, AppointmentStatus.completed);
+          }
+          expect(await disk(), isNot(contains('"unseen":true')));
+          expect((await day(repo, friday))!.single.id, 'f');
+        });
+      }
+    }
+
     for (final next in [false, true]) {
       check('159-AC18: the session ended before the loaded days were written '
           '(another signed in: $next)', () async {
@@ -526,13 +624,13 @@ void main() {
       await t.tap(find.descendant(
           of: find.byType(UnclosedCard), matching: find.byType(FilledButton)));
       await settle(t);
-      // 159-AC10: the write, both lists of Home, the week of the Calendar and
-      // the clients.
+      // 159-AC10: the write, the three lists of Home (BOOK-04), the week of the
+      // Calendar and the clients.
       expect(
           [for (final r in s.fake.requests.skip(asked)) '${r.method} ${r.path}'],
           [
             'POST /v1/appointments/a/status',
-            for (var i = 0; i < 3; i++) 'GET /v1/appointments',
+            for (var i = 0; i < 4; i++) 'GET /v1/appointments',
             'GET /v1/clients',
           ]);
 

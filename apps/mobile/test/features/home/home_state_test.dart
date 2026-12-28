@@ -82,7 +82,8 @@ void main() {
         ),
       ];
 
-  testWidgets('Home loads today, and the scheduled ones of 30 days apart',
+  testWidgets('Home loads today, the scheduled ones of 30 days and the new online ones '
+      'of the next 30',
       (tester) async {
     final api = AppointmentsApi([]);
     await pumpScreen(tester,
@@ -93,6 +94,7 @@ void main() {
     expect([for (final r in api.fake.requests) if (r.uri.path == '/v1/appointments') r.uri.query], unorderedEquals([
       'from=2026-06-05&to=2026-06-05',
       'from=2026-05-06&to=2026-06-05&status=scheduled',
+      'from=2026-06-05&to=2026-07-05&status=scheduled&unseen=true',
     ]));
   });
 
@@ -497,7 +499,7 @@ void main() {
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    expect(api.getCount, sent + 3); // Home asks twice
+    expect(api.getCount, sent + 4); // Home asks three times
 
     // A logs out: Sign-in replaces the signed-in screens, the cache is wiped.
     final aCache = Map.of(cache.data);

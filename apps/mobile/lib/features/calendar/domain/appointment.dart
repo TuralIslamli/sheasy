@@ -58,6 +58,9 @@ class Appointment {
   final String? bookedName;
   final String? notes;
 
+  /// Online and not seen by the master yet, any status and time (BOOK-04).
+  final bool unseen;
+
   const Appointment({
     required this.id,
     required this.clientId,
@@ -74,6 +77,7 @@ class Appointment {
     required this.source,
     required this.bookedName,
     required this.notes,
+    this.unseen = false,
   });
 
   factory Appointment.fromApi(api.Appointment a) => Appointment(
@@ -92,6 +96,7 @@ class Appointment {
         source: AppointmentSource.fromApi(a.source),
         bookedName: a.bookedName,
         notes: a.notes,
+        unseen: a.unseen,
       );
 
   bool get isOnline => source == AppointmentSource.online;

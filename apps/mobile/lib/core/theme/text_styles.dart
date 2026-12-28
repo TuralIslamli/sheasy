@@ -170,6 +170,13 @@ class AppTextStyles {
         letterSpacing: 0.0645,
       );
 
+  /// The number of new bookings on a day (BOOK-04).
+  static TextStyle microStrong() => GoogleFonts.inter(
+        fontSize: 11,
+        fontWeight: FontWeight.w600,
+        height: 16 / 11,
+      );
+
   static TextStyle pillBadgeRegular() => GoogleFonts.inter(
         fontSize: 11,
         fontWeight: FontWeight.w400,

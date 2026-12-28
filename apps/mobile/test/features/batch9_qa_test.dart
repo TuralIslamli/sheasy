@@ -237,7 +237,7 @@ void main() {
   });
 
   group('TECH-111 with the block of Home', () {
-    _test('after the pause Home asks once for the day and once for the block',
+    _test('after the pause Home asks once for each of its two blocks',
         (t) async {
       final s = _Server();
       final c = await _screen(t, s, Scaffold(body: HomeScreen(clock: _now)));
@@ -251,7 +251,7 @@ void main() {
       await net(false);
       await net(true); // the first return: at once
       expect(s.asked('/v1/appointments').where((u) => u.contains('status')),
-          hasLength(1));
+          hasLength(2));
       s.fake.requests.clear();
       for (var i = 0; i < 4; i++) {
         await net(false);
@@ -260,7 +260,7 @@ void main() {
       expect(s.asked('/v1/appointments'), isEmpty);
       await settle(t, 110);
       expect(s.asked('/v1/appointments').where((u) => u.contains('status')),
-          hasLength(1));
+          hasLength(2));
       expect(s.asked('/v1/appointments').where((u) => !u.contains('status')),
           isEmpty); // the day has not failed
       await drain(t);
@@ -279,9 +279,9 @@ void main() {
       await net(false);
       await net(true); // in the pause now
       s.fake.requests.clear();
-      await t.fling(find.byType(ListView).first, const Offset(0, 400), 1200);
+      await t.fling(find.byType(CustomScrollView).first, const Offset(0, 400), 1200);
       await settle(t, 12);
-      expect(s.asked('/v1/appointments'), hasLength(2));
+      expect(s.asked('/v1/appointments'), hasLength(3));
       expect(find.text('Aysel'), findsOneWidget);
       await drain(t);
     });
@@ -334,7 +334,10 @@ void main() {
         final s = _Server();
         final day = s.fake.handler;
         final fake = FakeBackend((o) async =>
-            o.uri.queryParameters['status'] != null && s.bad.isNotEmpty
+            o.uri.queryParameters['status'] != null &&
+                    // The new online bookings load: only one list is missing.
+                    o.uri.queryParameters['unseen'] == null &&
+                    s.bad.isNotEmpty
                 ? s.bad.values.first
                 : await day(o));
         s.bad['x'] = (200, offContract[body]!);

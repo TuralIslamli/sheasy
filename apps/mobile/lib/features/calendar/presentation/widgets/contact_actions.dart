@@ -9,6 +9,7 @@ import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/domain/contact_links.dart';
+import 'package:sheasy/features/calendar/domain/new_bookings.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -58,9 +59,14 @@ class ContactActions extends ConsumerWidget {
     final master = ref.watch(
         currentMeProvider.select((me) => me?.profile.displayName));
 
-    void call() => _run(context,
-        () => ref.read(telLauncherProvider)(Uri(scheme: 'tel', path: phone)));
+    // The press counts, whether or not the other app opens (BOOK-04 rule 2).
+    void seen() => ref.read(seenBookingsProvider.notifier).mark(appointment);
+    void call() => _run(context, () {
+          seen();
+          return ref.read(telLauncherProvider)(Uri(scheme: 'tel', path: phone));
+        });
     void message() => _run(context, () {
+          seen();
           // At tap time: once started, a reminder is out of date (TECH-135).
           final text = appointment.status != AppointmentStatus.scheduled
               ? null

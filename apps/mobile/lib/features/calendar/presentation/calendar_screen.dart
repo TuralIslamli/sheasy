@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart' as c;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -11,6 +12,7 @@ import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/core/widgets/state_message.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
+import 'package:sheasy/features/calendar/domain/new_bookings.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_card.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/calendar_card.dart';
@@ -163,10 +165,12 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
     _selectDay(isCurrent ? _today : first);
   }
 
-  Map<DateTime, int> _dots(List<Appointment> all) {
+  Map<DateTime, int> _dots(List<Appointment> all) =>
+      _countByDay(all.where((a) => a.status != AppointmentStatus.cancelled));
+
+  Map<DateTime, int> _countByDay(Iterable<Appointment> items) {
     final counts = <DateTime, int>{};
-    for (final a in all) {
-      if (a.status == AppointmentStatus.cancelled) continue;
+    for (final a in items) {
       counts[a.day] = (counts[a.day] ?? 0) + 1;
     }
     return counts;
@@ -190,6 +194,9 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
         : async.valueOrNull ?? [...?cached?.values.expand((day) => day)];
     bool isLoaded(DateTime d) =>
         !tooLarge && (async.hasValue || (cached?.containsKey(d) ?? false));
+    final now = widget.clock ?? c.clock.now();
+    final seen = ref.watch(seenBookingsProvider);
+    bool isNew(Appointment a) => isNewBooking(a, now, seen);
     // Days off are cached for the session. A failed load keeps the marks it
     // has and says they may be old (TECH-89 rule 13).
     final daysOff = ref.watch(daysOffProvider).valueOrNull ?? const <DayOff>[];
@@ -228,6 +235,8 @@ class _CalendarScreenState extends ConsumerState<CalendarScreen>
           retrying: _retrying.contains(range),
           onRetry: () => _retry(range),
           dots: _dots(all ?? const []),
+          newCounts: _countByDay((all ?? const []).where(isNew)),
+          isNew: isNew,
           selectedDay: _selectedDay,
           today: _today,
           visibleMonth: _visibleMonth,
@@ -275,6 +284,8 @@ class _CalendarBody extends StatelessWidget {
   final bool retrying;
   final VoidCallback onRetry;
   final Map<DateTime, int> dots;
+  final Map<DateTime, int> newCounts;
+  final bool Function(Appointment) isNew;
   final DateTime selectedDay;
   final DateTime today;
   final DateTime visibleMonth;
@@ -302,6 +313,8 @@ class _CalendarBody extends StatelessWidget {
     required this.retrying,
     required this.onRetry,
     required this.dots,
+    required this.newCounts,
+    required this.isNew,
     required this.selectedDay,
     required this.today,
     required this.visibleMonth,
@@ -348,6 +361,7 @@ class _CalendarBody extends StatelessWidget {
           today: today,
           visibleMonth: visibleMonth,
           dotCounts: dots,
+          newCounts: newCounts,
           onSelectDay: onSelectDay,
           onToggleView: onToggleView,
           onPrevMonth: onPrevMonth,
@@ -392,6 +406,7 @@ class _CalendarBody extends StatelessWidget {
                 // A new one above does not move the screen reader's focus.
                 key: ValueKey(a.id),
                 appointment: a,
+                isNew: isNew(a),
                 onTap: () => onOpen(a),
               ),
               if (a != dayAppointments.last) const SizedBox(height: 12),

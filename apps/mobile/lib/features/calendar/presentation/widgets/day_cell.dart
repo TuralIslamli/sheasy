@@ -13,6 +13,9 @@ class DayCell extends StatelessWidget {
   final bool isToday;
   final bool isWeekend;
   final int dotCount;
+
+  /// New online bookings of the day (BOOK-04); 0 = no number.
+  final int newCount;
   final VoidCallback onTap;
 
   /// Inside a day off (UI-31, M-schedule): hatched pill, muted number. The
@@ -35,6 +38,7 @@ class DayCell extends StatelessWidget {
     required this.isWeekend,
     required this.dotCount,
     required this.onTap,
+    this.newCount = 0,
     this.isDayOff = false,
     this.isSpecial = false,
     this.isFailed = false,
@@ -70,8 +74,12 @@ class DayCell extends StatelessWidget {
       if (isDayOff) l10n.calendar_day_off,
       if (isFailed) l10n.cal_error_title,
       if (dotCount > 0) l10n.cal_count_unit(dotCount),
+      if (newCount > 0) l10n.home_new_online_day_a11y(newCount),
     ];
     final hatched = isDayOff && !isSelected;
+    // Under the number a large date is lower, or they would meet.
+    final scaler = MediaQuery.textScalerOf(context);
+    final lowered = newCount > 0 && scaler.scale(14) > 14;
     return Semantics(
       button: true,
       selected: isSelected,
@@ -81,7 +89,8 @@ class DayCell extends StatelessWidget {
       child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: Center(
+      child: Stack(clipBehavior: Clip.none, children: [
+      Center(
         child: CustomPaint(
           painter: hatched ? DayOffHatchPainter(context.tokens.borderStrong) : null,
           foregroundPainter: isSpecial
@@ -91,6 +100,7 @@ class DayCell extends StatelessWidget {
           child: Container(
             width: 40,
             height: 40,
+            padding: EdgeInsets.only(top: lowered ? 5 : 0),
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: isSelected ? AppColors.calendarSelectedBg : null,
@@ -115,13 +125,15 @@ class DayCell extends StatelessWidget {
                     fit: BoxFit.scaleDown,
                     child: Text(
                       '$dayNumber',
+                      // One size for all the days of a row, at most 22.
+                      textScaler: scaler.clamp(maxScaleFactor: 22 / 14),
                       style: AppTextStyles.calendarDay()
                           .copyWith(color: numberColor),
                     ),
                   ),
                 ),
                 if (dots > 0) ...[
-                  const SizedBox(height: 2),
+                  SizedBox(height: lowered ? 0 : 2),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: List.generate(
@@ -145,6 +157,60 @@ class DayCell extends StatelessWidget {
           ),
         ),
       ),
+      if (newCount > 0)
+        Positioned(
+          top: -NewBookingsMark.above,
+          right: 0,
+          child: NewBookingsMark(
+            count: newCount,
+            onSelected: isSelected,
+            ring: isSelected
+                ? AppColors.calendarSelectedBg
+                : context.tokens.bgSurface,
+          ),
+        ),
+      ]),
+      ),
+    );
+  }
+}
+
+/// How many new online bookings a day has (BOOK-04): «1»…«9», «9+». Does not
+/// grow with the text: larger, it would cover the date.
+class NewBookingsMark extends StatelessWidget {
+  const NewBookingsMark(
+      {super.key, required this.count, this.onSelected = false, this.ring});
+
+  /// How far it stands above the cell.
+  static const above = 6.0;
+
+  final int count;
+
+  /// On the filled circle of the selected day: the colours are reversed.
+  final bool onSelected;
+
+  /// 2 pt around the mark, outside its size.
+  final Color? ring;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    return Container(
+      height: 16,
+      constraints: const BoxConstraints(minWidth: 16),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.s1),
+      decoration: BoxDecoration(
+        color: onSelected ? AppColors.white : t.accentFill,
+        borderRadius: BorderRadius.circular(AppRadius.full),
+        boxShadow: [if (ring != null) BoxShadow(color: ring!, spreadRadius: 2)],
+      ),
+      child: Text(
+        count > 9 ? '9+' : '$count',
+        textAlign: TextAlign.center,
+        textScaler: TextScaler.noScaling,
+        style: AppTextStyles.microStrong()
+            // `brand.blue600`, the same in both themes, as `accentFill` is.
+            .copyWith(color: onSelected ? t.accentFill : t.textOnAccent),
       ),
     );
   }

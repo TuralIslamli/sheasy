@@ -91,7 +91,7 @@ class UnclosedServer {
     }
     if (path == '/v1/me/working-hours') return (200, {'days': closedWeek});
     if (path == '/v1/appointments') {
-      if (failAll || failUnclosed && q['status'] != null) {
+      if (failAll || failUnclosed && q['status'] != null && q['unseen'] == null) {
         return (500, err('INTERNAL'));
       }
       String day(Map a) => toBaku(DateTime.parse(a['startsAt'] as String))
@@ -145,7 +145,9 @@ class UnclosedServer {
       [for (final r in fake.requests) if (r.method != 'GET') r.data];
   List<String> get unclosedLists => [
         for (final r in fake.requests)
-          if (r.uri.queryParameters['status'] != null) '${r.uri}'
+          if (r.uri.queryParameters['status'] != null &&
+              r.uri.queryParameters['unseen'] == null)
+            '${r.uri}'
       ];
 }
 
@@ -952,7 +954,7 @@ void main() {
       expect(_rows(t), ['m0', 'm1']);
       // With rows on the screen they stay, with the notice of old data.
       s.failUnclosed = true;
-      await t.drag(find.byType(ListView).first, const Offset(0, 400));
+      await t.drag(find.byType(CustomScrollView).first, const Offset(0, 400));
       await _settle(t, 30);
       expect(_rows(t), ['m0', 'm1']);
       expect(find.text('Məlumatlar köhnə ola bilər'), findsOneWidget);

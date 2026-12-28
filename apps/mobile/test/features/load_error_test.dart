@@ -1024,7 +1024,7 @@ void main() {
         loading: () => find.bySemanticsLabel('Yüklənir'));
     screen('Home, full error', _appts, () => _tab(HomeScreen(clock: _clock)),
         () => find.textContaining('Könül'),
-        lists: 2); // the day and the unclosed ones (FB-13)
+        lists: 3); // the day, the unclosed (FB-13) and the new ones (BOOK-04)
     screen(
         'Calendar, full error',
         _appts,
@@ -1035,9 +1035,10 @@ void main() {
       final a = _Api();
       await _pump(t, a, _tab(HomeScreen(clock: _clock)));
       a.down.add(_appts);
-      await t.fling(find.byType(ListView).first, const Offset(0, 500), 1000);
+      await t.fling(
+          find.byType(CustomScrollView).first, const Offset(0, 500), 1000);
       await settle(t, 20);
-      await _oneRetry(t, a, _appts, _noticeButton(), lists: 2, running: () {
+      await _oneRetry(t, a, _appts, _noticeButton(), lists: 3, running: () {
         expect(_noticeTap(t), isNull);
       }, done: () {
         expect(find.byType(StaleNotice), findsNothing);
