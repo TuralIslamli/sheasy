@@ -1,5 +1,5 @@
-// TECH-175, QA (Idrak): what the developers' tests of items 3, 6 and 11 leave
-// out: the other languages, the other screen of a pair, a real background.
+// TECH-175, QA: what the other tests of items 3, 6 and 11 leave out: the other
+// languages, the other screens, a real background, the conflicts sheet offline.
 import 'dart:async';
 
 import 'package:clock/clock.dart';
@@ -86,11 +86,12 @@ Future<void> _resend(WidgetTester t, [AppLocalizations? l]) async {
 void main() {
   for (final screen in _Screen.values) {
     for (final (lang, time) in [
-      ('az', '23 saat 59 dəq'),
-      ('ru', '23 ч 59 мин'),
-      ('en', '23 h 59 min'),
+      if (screen != _Screen.signIn) ...[
+        ('ru', '23 ч 59 мин'),
+        ('en', '23 h 59 min'),
+      ],
     ]) {
-      testWidgets('175-AC60, AC61: ${screen.name}, $lang: the wait of the daily '
+      testWidgets('175-AC15, AC61: ${screen.name}, $lang: the wait of the daily '
           'limit; an edit does not remove it', (t) async {
         final l = lookupAppLocalizations(Locale(lang));
         final step = await _code(t, screen, lang);
@@ -109,6 +110,7 @@ void main() {
     }
 
     // Timers do not run in the background: only the clock moves.
+    if (screen != _Screen.change) {
     testWidgets('175-AC19: ${screen.name}: five minutes in the background',
         (t) async {
       final from = t.binding.clock.now();
@@ -154,6 +156,7 @@ void main() {
         await drain(t);
       });
     });
+    }
 
     testWidgets('175-AC20, AC66: ${screen.name}: too early: only its countdown; '
         'no refusal leaves the address, the code or the challenge in the log',

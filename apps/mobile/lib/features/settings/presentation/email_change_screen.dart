@@ -55,6 +55,10 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
   /// the field on a code step (TECH-175 item 3).
   CodeLimit? _limit;
 
+  /// The limit also holds for another new address, so it follows Back to the
+  /// address step (D-354).
+  bool _limitFollows = false;
+
   /// The limit closed the code field too.
   bool _locked = false;
   bool _busy = false;
@@ -126,6 +130,13 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
     final locks = limit != null &&
         _step != _Step.newEmail &&
         (!_resending || limit.attempts);
+    // The check of the current code first tests the letter to the NEW address:
+    // its OTP_SEND_LIMIT is about that address.
+    final follows = _step == _Step.currentCode &&
+        limit != null &&
+        (limit.attempts ||
+            e.code == 'RATE_LIMITED' ||
+            (e.code == 'OTP_SEND_LIMIT' && _resending));
     if (locks) {
       _pin.clear();
       _codeFocus.unfocus();
@@ -145,6 +156,7 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
       if (limit != null) {
         _limit = limit;
         _locked = locks;
+        _limitFollows = follows;
         _message = null;
       }
       if (tooEarly) {
@@ -346,10 +358,7 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
       // A new step-1 code is needed to come back to the code screens.
       _pin.clear();
       setState(() {
-        // Only the block of the current address follows to the address step.
-        if (_step != _Step.currentCode || !(_limit?.attempts ?? false)) {
-          _limit = null;
-        }
+        if (!_limitFollows) _limit = null;
         _locked = false;
         _step = _Step.newEmail;
         _message = null;
@@ -428,20 +437,14 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
                   focusNode: _emailFocus,
                   autofocus: true,
                   readOnly: _busy,
+                  help: reason,
+                  helpLive: true,
                   error: fieldError,
                   onChanged: (_) => setState(() {
                     _message = null;
                     _fieldError = null;
                   }),
                 ),
-                // Not `help`: the reason is announced when it changes.
-                if (fieldError == null)
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(reason,
-                        style: AppTextStyles.labelSm()
-                            .copyWith(color: t.textSecondary)),
-                  ),
                 if (_maybeDone) const EmailMaybeChangedHint(),
                 const SizedBox(height: AppSpace.s6),
                 PrimaryButton(

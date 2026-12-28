@@ -15,7 +15,6 @@ import 'package:sheasy/features/auth/presentation/email_code_screen.dart';
 import 'package:sheasy/features/auth/presentation/widgets/auth_app_bar.dart';
 import 'package:sheasy/features/auth/presentation/widgets/auth_banner.dart';
 import 'package:sheasy/features/auth/presentation/widgets/code_limit.dart';
-import 'package:sheasy/features/auth/presentation/widgets/countdown.dart';
 import 'package:sheasy/features/auth/presentation/widgets/email_maybe_changed_hint.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
@@ -117,23 +116,21 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
   }
 
   _Banner? _bannerFor(AppLocalizations l, ApiError e, String email) {
-    DateTime until(Duration fallback) => retryDeadline(e.retryAfter, fallback);
+    if (e.code == 'OTP_RESEND_TOO_EARLY') {
+      // A code for this address was just sent: go to the Code screen of
+      // that challenge if we have it (A2 open question 2).
+      final pending = ref.read(pendingChallengeProvider);
+      if (pending != null && pending.email == email && !pending.isExpired) {
+        Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => EmailCodeScreen(email: email)));
+        return null;
+      }
+    }
+    if (codeLimit(l, e) case final limit?) {
+      return _Banner(limit.icon, limit.text,
+          until: limit.until, perDevice: e.code == 'RATE_LIMITED');
+    }
     switch (e.code) {
-      case 'OTP_SEND_LIMIT' || 'RATE_LIMITED' || 'OTP_ATTEMPTS_EXCEEDED':
-        final limit = codeLimit(l, e)!;
-        return _Banner(limit.icon, limit.text,
-            until: limit.until, perDevice: e.code == 'RATE_LIMITED');
-      case 'OTP_RESEND_TOO_EARLY':
-        // A code for this address was just sent: go to the Code screen of
-        // that challenge if we have it (A2 open question 2).
-        final pending = ref.read(pendingChallengeProvider);
-        if (pending != null && pending.email == email && !pending.isExpired) {
-          Navigator.of(context).push(MaterialPageRoute<void>(
-              builder: (_) => EmailCodeScreen(email: email)));
-          return null;
-        }
-        return _Banner(LucideIcons.clock, l.err_rate_limited,
-            until: until(const Duration(minutes: 1)));
       case 'VALIDATION_ERROR':
         return _Banner(LucideIcons.circleAlert, l.err_email_invalid);
       case ApiError.network:

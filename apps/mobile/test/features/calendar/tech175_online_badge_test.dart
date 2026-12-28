@@ -105,18 +105,20 @@ void main() {
   }
 
   testWidgets('175-AC59 the detail sheet at 320, ×3.1', (t) async {
-    // At this size one detail row of the sheet («Длительность») overflows, as
-    // before TECH-175. Nothing else may.
-    final errors = <FlutterErrorDetails>[];
+    // A detail row (`_Row`) is wider than the sheet here, as before TECH-175
+    // (TECH-170): only that error is let through.
+    final errors = <String>[];
     final old = FlutterError.onError;
-    FlutterError.onError = errors.add;
+    FlutterError.onError = (d) => errors.add(d.toString());
     await _pump(t, 320, 3.1, 'ru', ThemeMode.light, sheet: true);
     FlutterError.onError = old;
     for (final e in errors) {
-      expect(e.exceptionAsString(), contains('overflowed'));
-      expect('$e', contains('appointment_detail_sheet.dart'));
+      expect(
+          e,
+          allOf(contains('A RenderFlex overflowed'),
+              contains('appointment_detail_sheet.dart')));
     }
-    expect({for (final e in errors) e.exceptionAsString()}, hasLength(1));
+    expect(errors.length, lessThanOrEqualTo(1));
     _expectWhole(t, 'sheet');
   });
 

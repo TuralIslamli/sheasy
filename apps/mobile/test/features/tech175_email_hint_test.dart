@@ -78,24 +78,24 @@ void main() {
 
   testWidgets('175-AC23 red only after a tap on the inactive button',
       (t) async {
-    final api = await _open(t);
+    Color border() => _field(t).decoration!.enabledBorder!.borderSide.color;
+    await _open(t);
     await _enter(t, 'yeni');
     expect(_color(t, l.email_need_at), AppTokens.light.textSecondary);
-    final plain = _field(t).decoration!.enabledBorder;
     _field(t).focusNode!.unfocus();
     await settle(t, 2);
     // Leaving the field turns it red too; start over for the tap.
     expect(_color(t, l.email_need_at), AppTokens.light.statusError);
     await drain(t);
 
-    await _open(t);
+    final api = await _open(t);
     await _enter(t, 'yeni');
-    expect(_field(t).decoration!.enabledBorder, plain);
+    expect(_color(t, l.email_need_at), AppTokens.light.textSecondary);
+    expect(border(), AppTokens.light.borderStrong);
     await t.tap(find.text(l.email_send_code));
     await settle(t, 3);
     expect(_color(t, l.email_need_at), AppTokens.light.statusError);
-    expect(_field(t).decoration!.enabledBorder!.borderSide.color,
-        AppTokens.light.statusError);
+    expect(border(), AppTokens.light.statusError);
     expect(_field(t).focusNode!.hasFocus, isTrue);
     expect(api.fake.count(_start), 0);
     await drain(t);

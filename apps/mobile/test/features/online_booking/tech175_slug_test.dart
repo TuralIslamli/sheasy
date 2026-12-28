@@ -92,6 +92,20 @@ void main() {
     await drain(t);
   });
 
+  testWidgets('175 item 2: a link pasted into the middle keeps what is after '
+      'the cursor', (t) async {
+    await _open(t);
+    await _type(t, 'gunel');
+    const before = 'guhttps://sheasy.az/aynur';
+    t.testTextInput.updateEditingValue(const TextEditingValue(
+        text: '${before}nel',
+        selection: TextSelection.collapsed(offset: before.length)));
+    await t.pump(const Duration(seconds: 1));
+    expect(_ctrl(t).text, 'aynurnel');
+    expect(_ctrl(t).selection, const TextSelection.collapsed(offset: 5));
+    await drain(t);
+  });
+
   for (final link in [
     'https://sheasy.az/aynur',
     'http://172.20.10.3:3000/aynur',

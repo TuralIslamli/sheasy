@@ -80,6 +80,19 @@ void main() {
     await drain(t);
   });
 
+  // Opened on the 28th, saved on the 29th: the new day counts.
+  testWidgets('175 item 1: midnight in Baku with the sheet open', (t) async {
+    var now = DateTime.parse('2026-12-28T23:59+04:00').toLocal();
+    await withClock(Clock(() => now), () async {
+      await openDate(t, ScheduleApi(), plus31);
+      await moveHour(t, az.wh_end, -2);
+      now = now.add(const Duration(minutes: 2));
+      await tapText(t, az.save);
+      expect(find.text(az.special_saved), findsOneWidget);
+      await drain(t);
+    });
+  });
+
   // 20:30 UTC is already the 29th in Baku.
   for (final (date, later) in [(plus31, false), (DateTime(2027, 1, 29), true)]) {
     _on('175-AC4 $date', DateTime.parse('2026-12-28T20:30Z').toLocal(),
