@@ -1,0 +1,1106 @@
+// BOOK-04b: new online bookings on Home, on their own screen and in the
+// Calendar, and the mark «seen» (M-AC1…M-AC29).
+import 'dart:async';
+
+import 'package:clock/clock.dart';
+import 'package:dio/dio.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter/semantics.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:hive/hive.dart';
+import 'package:sheasy/core/api/api_client.dart';
+import 'package:sheasy/core/api/api_models.dart' show AuthTokensResponse;
+import 'package:sheasy/core/navigation/main_shell.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
+import 'package:sheasy/core/providers/launcher_provider.dart';
+import 'package:sheasy/core/storage/secure_cache.dart';
+import 'package:sheasy/core/time/baku_time.dart';
+import 'package:sheasy/core/widgets/state_message.dart';
+import 'package:sheasy/features/calendar/data/appointments_repository.dart';
+import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
+import 'package:sheasy/features/calendar/domain/new_bookings.dart';
+import 'package:sheasy/features/calendar/presentation/calendar_screen.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/appointment_card.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/calendar_card.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/day_cell.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/online_badge.dart';
+import 'package:sheasy/features/clients/presentation/client_detail_screen.dart';
+import 'package:sheasy/features/home/presentation/home_screen.dart';
+import 'package:sheasy/features/home/presentation/new_bookings_screen.dart';
+import 'package:sheasy/features/home/presentation/widgets/home_header.dart';
+import 'package:sheasy/features/home/presentation/widgets/new_bookings_block.dart';
+import 'package:sheasy/features/home/presentation/widgets/share_booking_banner.dart';
+import 'package:sheasy/features/home/presentation/widgets/today_summary_card.dart';
+import 'package:sheasy/features/home/presentation/widgets/unclosed_block.dart';
+import 'package:sheasy/features/schedule/domain/days_off_models.dart';
+import 'package:sheasy/features/schedule/presentation/schedule_conflicts_sheet.dart';
+import 'package:sheasy/l10n/app_localizations.dart';
+
+import '../../awkward_days.dart';
+import '../../core/api/fake_backend.dart';
+import '../../core/widgets/visual_check.dart';
+import '../../test_me.dart';
+import '../calendar/appointments_harness.dart';
+import '../clients/clients_test.dart' show client;
+import '../schedule/schedule_harness.dart' show conflict, conflictsBody;
+
+class _MemoryCache extends SecureCache {
+  final data = <dynamic, Object?>{};
+  @override
+  Future<Box<T>> open<T>(String name) async => _MapBox<T>(data);
+  @override
+  Future<void> wipe() async => data.clear();
+}
+
+class _MapBox<T> implements Box<T> {
+  _MapBox(this._data);
+  final Map<dynamic, Object?> _data;
+  @override
+  Iterable<dynamic> get keys => _data.keys;
+  @override
+  T? get(dynamic key, {T? defaultValue}) => _data[key] as T? ?? defaultValue;
+  @override
+  Future<void> putAll(Map<dynamic, T> entries) async => _data.addAll(entries);
+  @override
+  Future<void> deleteAll(Iterable<dynamic> keys) async =>
+      keys.toList().forEach(_data.remove);
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+/// Filters the lists as the server does.
+class _Server {
+  _Server(this.items);
+
+  List<Map<String, Object?>> items;
+  final cache = _MemoryCache();
+  bool offline = false;
+
+  /// The status of the answers of the list of new ones and of `/seen`.
+  int newStatus = 200;
+  int seenStatus = 204;
+
+  /// Set → `/seen` waits for it.
+  Completer<void>? holdSeen;
+
+  late final fake = FakeBackend((o) async {
+    if (offline) {
+      throw DioException.connectionError(requestOptions: o, reason: 'offline');
+    }
+    final path = o.uri.path;
+    final q = o.uri.queryParameters;
+    if (path == '/v1/me/days-off' || path == '/v1/me/special-days') {
+      return (200, {'items': <Object>[]});
+    }
+    if (path == '/v1/me/working-hours') return (200, {'days': closedWeek});
+    if (path == '/v1/appointments') {
+      if (q['unseen'] == 'true' && newStatus != 200) {
+        return (newStatus, err('INTERNAL'));
+      }
+      return (
+        200,
+        {
+          'items': [
+            for (final a in items)
+              if (_day(a).compareTo(q['from']!) >= 0 &&
+                  _day(a).compareTo(q['to']!) <= 0 &&
+                  (q['status'] == null || a['status'] == q['status']) &&
+                  (q['unseen'] != 'true' || a['unseen'] == true))
+                {...a}
+          ]
+        }
+      );
+    }
+    if (path.endsWith('/seen')) {
+      final status = seenStatus;
+      await holdSeen?.future;
+      if (offline) {
+        throw DioException.connectionError(requestOptions: o, reason: 'offline');
+      }
+      if (status != 204) return (status, err(status == 404 ? 'NOT_FOUND' : 'X'));
+      items = [
+        for (final a in items)
+          if (a['id'] == o.uri.pathSegments[2]) {...a, 'unseen': false} else a
+      ];
+      return (204, <String, Object>{});
+    }
+    if (path.endsWith('/status')) {
+      final id = o.uri.pathSegments[2];
+      items = [
+        for (final a in items)
+          if (a['id'] == id) {...a, ...(o.data as Map).cast()} else a
+      ];
+      return (200, items.firstWhere((a) => a['id'] == id));
+    }
+    if (path.startsWith('/v1/clients/')) {
+      return path.endsWith('/appointments')
+          ? (
+              200,
+              {'items': items, 'page': 0, 'size': 100, 'totalItems': items.length}
+            )
+          : (200, client('c', 'Leyla'));
+    }
+    if (path == '/v1/clients') {
+      return (200, {'items': <Object>[], 'page': 0, 'size': 20, 'totalItems': 0});
+    }
+    return (404, err('NOT_FOUND'));
+  });
+
+  static String _day(Map a) => AppointmentsRepository.dayKey(
+      toBaku(DateTime.parse(a['startsAt'] as String)));
+
+  List<String> get seen => [
+        for (final r in fake.requests)
+          if (r.uri.path.endsWith('/seen')) '${r.method} ${r.uri.path}'
+      ];
+  List<String> get newLists => [
+        for (final r in fake.requests)
+          if (r.uri.queryParameters['unseen'] != null) r.uri.query
+      ];
+}
+
+DateTime get _today => bakuToday();
+DateTime _in(int days) =>
+    DateTime(_today.year, _today.month, _today.day + days);
+
+/// An online booking nobody has opened: [days] from today, at [time] in Baku.
+Map<String, Object?> _new(String id, int days, String time,
+    {String? name,
+    bool deleted = false,
+    String service = 'Manikür',
+    bool unseen = true,
+    String source = 'online',
+    String status = 'scheduled',
+    int minutes = 45}) {
+  final [h, m] = [for (final p in time.split(':')) int.parse(p)];
+  return {
+    ...appt(
+        id: id,
+        startsAt: bakuToUtcIso(_in(days), h * 60 + m),
+        endsAt: bakuToUtcIso(_in(days), h * 60 + m + minutes),
+        clientName: deleted ? null : name ?? 'Client $id',
+        serviceName: service,
+        source: source,
+        status: status),
+    'unseen': unseen,
+  };
+}
+
+Future<void> _settle(WidgetTester t, [int n = 12]) async {
+  for (var i = 0; i < n; i++) {
+    await t.pump(const Duration(milliseconds: 50));
+  }
+}
+
+Future<ProviderContainer> _open(WidgetTester t, _Server s,
+    {Size size = const Size(390, 1600),
+    Locale locale = const Locale('az'),
+    bool dark = false,
+    bool debug = false,
+    int tab = 0,
+    List<Override>? overrides}) async {
+  await pumpScreen(t,
+      api: AppointmentsApi([]),
+      size: size,
+      dark: dark,
+      locale: locale,
+      scaffold: false,
+      home: const MainShell(),
+      overrides: [
+        secureCacheProvider.overrideWithValue(s.cache),
+        telLauncherProvider.overrideWithValue((_) async => false),
+        externalLauncherProvider.overrideWithValue((_, __) async => true),
+        apiClientProvider.overrideWith((ref) => buildApiDio(
+              store: ref.watch(sessionStoreProvider),
+              onSessionExpired: () async {},
+              onOffline: (v) => ref.read(offlineProvider.notifier).state = v,
+              adapter: s.fake,
+              debug: debug,
+            )),
+        ...overrides ?? [bookedMe],
+      ]);
+  final c = ProviderScope.containerOf(t.element(find.byType(MainShell)));
+  c.read(mainTabIndexProvider.notifier).state = tab;
+  await _settle(t);
+  s.fake.requests.clear();
+  return c;
+}
+
+Future<void> _minute(WidgetTester t) async {
+  await t.pump(const Duration(seconds: 60));
+  await _settle(t);
+}
+
+Future<void> _tap(WidgetTester t, Finder f) async {
+  await t.ensureVisible(f);
+  await t.pump();
+  await t.tap(f);
+  await _settle(t);
+}
+
+Future<void> _back(WidgetTester t) async {
+  t.state<NavigatorState>(find.byType(Navigator).first).pop();
+  await _settle(t);
+}
+
+final _block = find.byType(NewBookingsBlock);
+final _detail = find.byType(AppointmentDetailSheet);
+final _screen = find.byType(NewBookingsScreen);
+Finder _inBlock(String s) => find.descendant(of: _block, matching: find.text(s));
+final _az = lookupAppLocalizations(const Locale('az'));
+Finder _title(int n) => find.text(_az.home_new_online_title('$n'));
+
+/// The rows of the screen that are still there, from the top.
+List<String> _rows(WidgetTester t) => [
+      for (final r in t.widgetList<NewBookingRow>(find.byType(NewBookingRow)))
+        r.appointment.id
+    ];
+
+Map<DateTime, int> _numbers(WidgetTester t) => t
+    .widget<CalendarCard>(find.byType(CalendarCard, skipOffstage: false))
+    .newCounts;
+
+Finder _cell(DateTime day) => find
+    .byWidgetPredicate((w) => w is DayCell && w.day == day)
+    .hitTestable();
+
+Finder _card(String id) => find.descendant(
+    of: find.byWidgetPredicate(
+        (w) => w is AppointmentCard && w.appointment.id == id),
+    matching: find.text('Client $id'));
+
+void main() {
+  setUpAll(initBakuTime);
+
+  group('the block', () {
+    testWidgets('M-AC1: one booking: first under the greeting; a tap opens its '
+        'card', (t) async {
+      final s = _Server([_new('a', 1, '14:30', name: 'Leyla Məmmədova')]);
+      await _open(t, s);
+      expect(_inBlock('Yeni online qeyd'), findsOneWidget);
+      expect(_inBlock('Sabah,\u00a014:30'), findsOneWidget);
+      expect(_inBlock('Leyla Məmmədova · Manikür'), findsOneWidget);
+      expect(t.getTopLeft(_block).dy,
+          t.getBottomLeft(find.byType(HomeHeader)).dy);
+      expect(t.getTopLeft(find.text(_az.today_section_title)).dy,
+          t.getBottomLeft(_block).dy + 24);
+      await t.tap(_block);
+      await t.tap(_block, warnIfMissed: false); // a quick second one
+      await _settle(t);
+      expect(_detail, findsOneWidget);
+      expect(_screen, findsNothing);
+      await _back(t);
+      expect(_detail, findsNothing);
+    });
+
+    testWidgets('M-AC2: three: the nearest, not the last made; the screen in '
+        'the order of the start', (t) async {
+      final s = _Server(
+          [_new('c', 9, '16:00'), _new('a', 1, '14:30'), _new('b', 4, '12:00')]);
+      await _open(t, s);
+      expect(_inBlock('Yeni online qeydlər · 3'), findsOneWidget);
+      expect(_inBlock('Ən yaxını: sabah,\u00a014:30'), findsOneWidget);
+      await _tap(t, _block);
+      expect(_screen, findsOneWidget);
+      expect(_detail, findsNothing);
+      expect(_rows(t), ['a', 'b', 'c']);
+      expect(find.descendant(of: _screen, matching: find.text('Sabah')),
+          findsOneWidget);
+      expect(find.text('27 dekabr'), findsOneWidget);
+      expect(find.text('Ba,\u00a012:00'), findsOneWidget);
+    });
+
+    for (final width in [375.0, 393.0, 430.0]) {
+      testWidgets('M-AC3: the same height for 1, 2 and 12 at ${width.toInt()}; '
+          '12 rows', (t) async {
+        for (final locale in ['az', 'ru', 'en']) {
+          final heights = <double>{};
+          for (final n in [1, 2, 12]) {
+            final s = _Server([
+              for (var i = 0; i < n; i++)
+                _new('$i', 5 + i, '12:00', name: 'Şəhrəbanu Məmmədquluzadə-Rüstəmova')
+            ]);
+            await _open(t, s, size: Size(width, 1600), locale: Locale(locale));
+            await loadInter(t);
+            heights.add(t.getSize(_block).height);
+            if (n == 12) {
+              await _tap(t, _block);
+              expect(_rows(t), hasLength(12));
+            }
+            await t.pumpWidget(const SizedBox());
+          }
+          expect(heights, hasLength(1), reason: '$locale $heights');
+          expect(heights.single, closeTo(83, 1));
+        }
+      });
+    }
+
+    testWidgets('M-AC6: none, or the first load: nothing in its place',
+        (t) async {
+      final s = _Server([_new('a', 1, '14:30', unseen: false)]);
+      await _open(t, s);
+      expect(_block, findsNothing);
+      expect(t.getTopLeft(find.text(_az.today_section_title)).dy,
+          t.getBottomLeft(find.byType(HomeHeader)).dy);
+      await t.pumpWidget(const SizedBox());
+
+      s.items = [_new('a', 1, '14:30')];
+      await pumpScreen(t, api: AppointmentsApi([]), home: const HomeScreen(),
+          overrides: [
+            bookedMe,
+            appointmentsProvider.overrideWith(_NewNeverComes.new)
+          ]);
+      expect(find.byType(TodaySummaryCard), findsOneWidget);
+      expect(_block, findsNothing);
+      expect(find.byType(StaleNotice), findsNothing);
+    });
+
+    testWidgets('M-AC7: at its end it moves to «Bağlanmamış qeydlər», never in '
+        'both', (t) async {
+      // Runs now, 10:15 – 11:03; the tests start at 11:00.
+      final s = _Server([_new('a', 0, '10:15', minutes: 48)]);
+      await _open(t, s);
+      for (var i = 0; i < 5; i++) {
+        final isNew = _block.evaluate().length;
+        final unclosed = find.byType(UnclosedBlock).evaluate().length;
+        expect(isNew + unclosed, 1, reason: 'minute $i');
+        final over = !clock
+            .now()
+            .isBefore(DateTime.parse(s.items.single['endsAt']! as String));
+        if (!over) expect(isNew, 1);
+        if (i == 4) expect(unclosed, 1);
+        await _minute(t);
+      }
+    });
+
+    testWidgets('M-AC8: the first booking of the master: the block, not «share '
+        'your link»', (t) async {
+      final s = _Server([]);
+      await _open(t, s, overrides: const []);
+      expect(find.byType(ShareBookingBanner), findsOneWidget);
+      s.items = [_new('a', 1, '14:30')];
+      await _minute(t);
+      expect(_block, findsOneWidget);
+      expect(find.byType(ShareBookingBanner), findsNothing);
+    });
+
+    testWidgets('M-AC8: «clients cannot book» is under the block', (t) async {
+      final s = _Server([_new('a', 1, '14:30')]);
+      await _open(t, s, overrides: [
+        meProvider.overrideWith((ref) async => onboardedMe.copyWith(
+            bookingReadiness: onboardedMe.bookingReadiness
+                .copyWith(ready: false, missing: ['no_services'])))
+      ]);
+      expect(find.text(_az.home_blocked_title), findsOneWidget);
+      expect(t.getTopLeft(find.byType(ShareBookingBanner)).dy,
+          t.getBottomLeft(_block).dy + 24);
+    });
+
+    for (final now in awkwardDays) {
+      testWidgets('today, tomorrow and a date, $now',
+          (t) => withClock(Clock.fixed(now), () async {
+                final s = _Server([
+                  _new('a', 0, '23:00'),
+                  _new('b', 1, '09:00'),
+                  _new('c', 2, '09:00'),
+                  _new('d', 30, '09:00'),
+                  _new('e', 31, '09:00'),
+                ]);
+                await _open(t, s);
+                expect(_inBlock('Ən yaxını: bu gün,\u00a023:00'), findsOneWidget);
+                expect(_numbers(t).values.every((n) => n == 1), isTrue);
+                await _tap(t, _block);
+                expect(_rows(t), ['a', 'b', 'c', 'd']);
+                expect(find.text('Bu gün'), findsWidgets);
+                expect(find.text('Sabah'), findsOneWidget);
+                await _back(t);
+              }));
+    }
+  });
+
+  group('the card and the mark', () {
+    testWidgets('M-AC4, M-AC5: the card stays after the answer; closed, its row '
+        'goes; after the last one the screen closes', (t) async {
+      final s = _Server([_new('a', 1, '14:30'), _new('b', 2, '12:00')]);
+      await _open(t, s);
+      await _tap(t, _block);
+      await _tap(t, find.text('Client a'));
+      expect(s.seen, ['POST /v1/appointments/a/seen']);
+      expect(s.items.first['unseen'], isFalse, reason: 'answered');
+      await _settle(t, 30);
+      expect(_detail, findsOneWidget);
+      expect(_rows(t), ['a', 'b'], reason: 'goes when the card closes');
+      await _back(t);
+      expect(_detail, findsNothing);
+      expect(_rows(t), ['b']);
+      expect(_title(1), findsOneWidget);
+
+      await _tap(t, find.text('Client b'));
+      expect(_detail, findsOneWidget);
+      expect(_screen, findsOneWidget, reason: 'not under the card');
+      t.state<NavigatorState>(find.byType(Navigator).first).pop();
+      for (var i = 0; i < 12; i++) {
+        await t.pump(const Duration(milliseconds: 50));
+        expect(find.textContaining('· 0'), findsNothing);
+      }
+      expect(_screen, findsNothing);
+      expect(_block, findsNothing);
+      expect(find.byType(HomeScreen).hitTestable(), findsOneWidget);
+    });
+
+    testWidgets('M-AC4: from the block: the block goes after the card, with '
+        'its motion', (t) async {
+      final s = _Server([_new('a', 1, '14:30')]);
+      await _open(t, s);
+      final full = t.getSize(_block).height + 24;
+      final before = t.getTopLeft(find.byType(TodaySummaryCard)).dy;
+      await _tap(t, _block);
+      await _settle(t, 30);
+      expect(_detail, findsOneWidget);
+      expect(_block, findsOneWidget);
+      t.state<NavigatorState>(find.byType(Navigator).first).pop();
+      await t.pump();
+      await t.pump(const Duration(milliseconds: 100));
+      final half = t.getTopLeft(find.byType(TodaySummaryCard)).dy;
+      expect(half, allOf(lessThan(before), greaterThan(before - full)));
+      await _settle(t);
+      expect(_block, findsNothing);
+      expect(t.getTopLeft(find.byType(TodaySummaryCard)).dy, before - full);
+    });
+
+    testWidgets('reduced motion: at once', (t) async {
+      t.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(t.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      final s = _Server([]);
+      final c = await _open(t, s);
+      s.items = [_new('a', 1, '14:30')];
+      c.read(appointmentsTickProvider.notifier).state++;
+      while (_block.evaluate().isEmpty) {
+        await t.pump(const Duration(milliseconds: 1));
+      }
+      expect(t.getTopLeft(find.text(_az.today_section_title)).dy,
+          t.getBottomLeft(_block).dy + 24);
+    });
+
+    testWidgets('M-AC13: exactly one request from every place that opens the '
+        'card', (t) async {
+      Future<void> nav(WidgetTester t, void Function(BuildContext) go) async {
+        go(t.element(find.byType(HomeScreen, skipOffstage: false)));
+        await _settle(t);
+      }
+
+      final places = <String, (int, Future<void> Function())>{
+        'the block': (1, () => _tap(t, _block)),
+        'the pending ones': (0, () => _tap(t, _card('a').first)),
+        'the unclosed ones': (-1, () => _tap(t, find.text('Client a').first)),
+        'the calendar': (
+          0,
+          () async {
+            await _tap(t, find.byKey(const ValueKey('nav_tab_calendar')));
+            await _tap(t, _card('a').hitTestable());
+          }
+        ),
+        'the client': (
+          0,
+          () async {
+            await nav(
+                t,
+                (c) => Navigator.of(c).push(MaterialPageRoute<void>(
+                    builder: (_) => const ClientDetailScreen(clientId: 'c'))));
+            await _tap(
+                t,
+                find
+                    .descendant(
+                        of: find.byType(ClientDetailScreen),
+                        matching: find.textContaining('Manikür'))
+                    .first);
+          }
+        ),
+        'the conflicts': (
+          0,
+          () async {
+            await nav(
+                t,
+                (c) => showScheduleConflictsSheet(c,
+                    initial: ScheduleConflicts.fromJson(conflictsBody([
+                      conflict('a', date: AppointmentsRepository.dayKey(_today))
+                    ]))));
+            await _tap(t, find.textContaining('Səbinə Quliyeva').first);
+          }
+        ),
+      };
+      for (final MapEntry(key: place, value: (day, open)) in places.entries) {
+        for (final (unseen, source) in [
+          (true, 'online'),
+          (false, 'online'),
+          (false, 'manual')
+        ]) {
+          if (place == 'the block' && !unseen) continue;
+          final s = _Server(
+              [_new('a', day, '20:00', unseen: unseen, source: source)]);
+          await _open(t, s);
+          await open();
+          final what = '$place, $source, $unseen';
+          expect(_detail, findsOneWidget, reason: what);
+          await _settle(t, 30);
+          expect(s.seen, unseen ? ['POST /v1/appointments/a/seen'] : isEmpty,
+              reason: what);
+          await t.pumpWidget(const SizedBox());
+        }
+      }
+    });
+
+    testWidgets('M-AC14: «Zəng et» and «Mesaj» of a card in a list mark it; no '
+        'card opens, also when the phone app does not', (t) async {
+      for (final tab in [0, 1]) {
+        for (final key in ['contact_call', 'contact_message']) {
+          final s = _Server([_new('a', 0, '20:00')]);
+          await _open(t, s, tab: tab);
+          await _tap(t, find.byKey(ValueKey(key)).hitTestable());
+          expect(s.seen, hasLength(1), reason: '$tab $key');
+          expect(_detail, findsNothing);
+          expect(find.text(_az.badge_new), findsNothing);
+          expect(find.text(_az.badge_online), findsOneWidget);
+          expect(_block, findsNothing);
+          expect(_numbers(t), isEmpty);
+          await t.pumpWidget(const SizedBox());
+        }
+      }
+    });
+
+    testWidgets('M-AC15: «Tamamlandı» in «Bağlanmamış qeydlər» does not mark',
+        (t) async {
+      final s = _Server([_new('a', -1, '12:00')]);
+      await _open(t, s);
+      await _tap(t, find.text(_az.appt_complete));
+      expect(s.items.single['status'], 'completed');
+      expect(s.seen, isEmpty);
+    });
+
+    testWidgets('M-AC16: without network: gone at once, no message; sent when '
+        'the network is back, and it does not return', (t) async {
+      final s = _Server([_new('a', 1, '14:30')]);
+      final c = await _open(t, s);
+      s.offline = true;
+      await _tap(t, _block);
+      expect(_detail, findsOneWidget);
+      await _back(t);
+      expect(_block, findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(s.items.single['unseen'], isTrue);
+      expect(c.read(offlineProvider), isTrue);
+      final tried = s.seen.length;
+      s.offline = false;
+      await t.pump(const Duration(seconds: 11)); // the check of MainShell
+      await _settle(t);
+      expect(s.seen.length, tried + 1);
+      expect(s.items.single['unseen'], isFalse);
+      await _minute(t);
+      expect(_block, findsNothing);
+      expect(s.seen.length, tried + 1);
+    });
+
+    testWidgets('M-AC17: 404: no more tries, the lists are read again',
+        (t) async {
+      final s = _Server([_new('a', 1, '14:30')])..seenStatus = 404;
+      await _open(t, s);
+      await _tap(t, _block);
+      expect(s.seen, hasLength(1));
+      expect(s.newLists, hasLength(1));
+      await _back(t);
+      await _minute(t);
+      expect(s.seen, hasLength(1));
+    });
+
+    for (final status in [503, 429]) {
+      testWidgets('M-AC17: $status: again every minute and on the return to the '
+          'app, until it is accepted', (t) async {
+        final s = _Server([_new('a', 1, '14:30')])..seenStatus = status;
+        await _open(t, s);
+        await _tap(t, _block);
+        await _back(t);
+        expect(_block, findsNothing);
+        expect(s.seen, hasLength(1));
+        await _minute(t);
+        expect(s.seen, hasLength(2));
+        expect(_block, findsNothing, reason: 'the list still says unseen');
+        s.seenStatus = 204;
+        for (final state in [
+          AppLifecycleState.inactive,
+          AppLifecycleState.resumed
+        ]) {
+          t.binding.handleAppLifecycleStateChanged(state);
+        }
+        await _settle(t);
+        expect(s.seen, hasLength(3));
+        await _minute(t);
+        expect(s.seen, hasLength(3));
+      });
+    }
+
+    testWidgets('M-AC18: opened on another phone: gone within a minute',
+        (t) async {
+      final s = _Server([_new('a', 1, '14:30')]);
+      await _open(t, s);
+      s.items = [_new('a', 1, '14:30', unseen: false)];
+      await _minute(t);
+      expect(_block, findsNothing);
+      expect(_numbers(t), isEmpty);
+    });
+
+    for (final inFlight in [false, true]) {
+      testWidgets('M-AC19: another master signs in: the mark is dropped, '
+          '${inFlight ? 'also one on its way' : 'waiting'}', (t) async {
+        final s = _Server([_new('a', 1, '14:30')])..seenStatus = 503;
+        final hold = Completer<void>();
+        if (inFlight) s.holdSeen = hold;
+        final c = await _open(t, s);
+        await _tap(t, _block);
+        await _back(t);
+        expect(s.seen, hasLength(1));
+
+        // What logout and `completeSignInProvider` do.
+        final store = c.read(sessionStoreProvider);
+        await store.clearTokens();
+        c.read(appointmentsTickProvider.notifier).state++;
+        await _settle(t);
+        expect(s.seen, hasLength(1), reason: 'not between the sessions');
+        s.items = [];
+        await store.startSession(const AuthTokensResponse(
+            accessToken: 'B',
+            refreshToken: 'rB',
+            tokenType: 'Bearer',
+            expiresInSeconds: 900,
+            refreshExpiresInSeconds: 900));
+        c.read(accountEpochProvider.notifier).state++;
+        c.invalidate(appointmentsProvider);
+        hold.complete();
+        await _settle(t);
+        expect(c.read(seenBookingsProvider), isEmpty);
+        await _minute(t);
+        await _minute(t);
+        expect(s.seen, hasLength(1));
+        expect(_block, findsNothing);
+        expect(_numbers(t), isEmpty);
+      });
+    }
+
+    testWidgets('M-AC19: a mark of a session that is over is not sent, even '
+        'when it is already on its way to the network', (t) async {
+      final s = _Server([]);
+      final c = await _open(t, s);
+      final store = c.read(sessionStoreProvider);
+      final old = store.session;
+      final sent = c.read(appointmentsRepositoryProvider).markSeen('a', session: old);
+      unawaited(store.clearTokens());
+      await Future.wait([expectLater(sent, throwsA(anything)), _settle(t)]);
+      expect(s.seen, isEmpty);
+    });
+
+    testWidgets('M-AC28: a mark that failed leaves no name and no service in '
+        'the log', (t) async {
+      final log = <String>[];
+      final print = debugPrint;
+      debugPrint = (m, {wrapWidth}) => log.add('$m');
+      try {
+        for (final status in [404, 503, 200]) {
+          final s = _Server([_new('a', 1, '14:30', name: 'Leyla Məmmədova')])
+            ..seenStatus = status;
+          await _open(t, s, debug: true);
+          await _tap(t, _block);
+          await _back(t);
+          await _minute(t);
+          await t.pumpWidget(const SizedBox());
+        }
+      } finally {
+        debugPrint = print;
+      }
+      expect(log.where((m) => m.contains('/seen')), isNotEmpty);
+      expect(log.join('\n'), isNot(contains('Leyla')));
+      expect(log.join('\n'), isNot(contains('Manikür')));
+      expect(t.takeException(), isNull);
+    });
+  });
+
+  group('the Calendar', () {
+    List<Map<String, Object?>> three() => [
+          _new('a', 1, '10:00'),
+          _new('b', 1, '12:00'),
+          _new('c', 1, '14:00', unseen: false),
+          _new('x', 1, '16:00', status: 'cancelled'),
+        ];
+
+    testWidgets('M-AC9, M-AC10, M-AC11: the number of the day in the week and '
+        'the month, on every tab; «Yeni» or «Online», never both', (t) async {
+      final s = _Server(three());
+      await _open(t, s, tab: 1);
+      final day = _in(1);
+      expect(_numbers(t), {day: 2});
+      await _tap(t, _cell(day));
+      List<bool> badges() => [
+            for (final b in t.widgetList<OnlineBadge>(find.descendant(
+                of: find.byType(CalendarScreen),
+                matching: find.byType(OnlineBadge))))
+              b.isNew
+          ];
+      expect(badges(), [true, true, false, false]);
+      for (final tab in [_az.cal_status_completed, _az.cal_status_scheduled]) {
+        await _tap(t, find.text(tab).first);
+        expect(_numbers(t), {day: 2}, reason: tab);
+      }
+      await _tap(t, find.text(_az.cal_show_month));
+      final mark = find.descendant(
+          of: _cell(day), matching: find.byType(NewBookingsMark));
+      expect(find.descendant(of: mark, matching: find.text('2')), findsOneWidget);
+      // M-AC10: looking at the day is not opening a booking.
+      await _tap(t, _cell(_today));
+      await _tap(t, _cell(day));
+      expect(s.seen, isEmpty);
+      expect(badges(), [true, true, false]);
+
+      await _tap(t, _card('a').hitTestable());
+      expect(find.descendant(of: _detail, matching: find.text('Online')),
+          findsOneWidget);
+      expect(find.descendant(of: _detail, matching: find.text('Yeni')),
+          findsNothing);
+      await _back(t);
+      expect(_numbers(t), {day: 1});
+      expect(badges(), [false, true, false]);
+      await _tap(t, _card('b').hitTestable());
+      await _back(t);
+      expect(_numbers(t), isEmpty);
+      expect(mark, findsNothing);
+    });
+
+    testWidgets('the legend has the new bookings, also without any', (t) async {
+      await _open(t, _Server([]), tab: 1);
+      await _tap(t, find.text(_az.cal_show_month));
+      expect(_title(1), findsOneWidget);
+    });
+
+    testWidgets('M-AC12: ten: «9+», read as 10; a day that did not load has no '
+        'number', (t) async {
+      final semantics = t.ensureSemantics();
+      final s = _Server([
+        for (var i = 0; i < 10; i++) _new('$i', 1, '${10 + i}:00'),
+      ]);
+      await _open(t, s, tab: 1);
+      expect(find.text('9+').hitTestable(), findsOneWidget);
+      expect(t.getSemantics(_cell(_in(1))).label, endsWith(', 10 yeni online qeyd'));
+      await t.pumpWidget(const SizedBox());
+      s
+        ..cache.data.clear()
+        ..offline = true;
+      await _open(t, s, tab: 1);
+      expect(_numbers(t), isEmpty);
+      expect(
+          find.descendant(
+              of: find.byType(DayCell), matching: find.byType(NewBookingsMark)),
+          findsNothing);
+      semantics.dispose();
+    });
+
+    testWidgets('M-AC20: a cache of the version before: nothing is new',
+        (t) async {
+      final s = _Server(three());
+      await _open(t, s);
+      await t.pumpWidget(const SizedBox());
+      expect('${s.cache.data}', contains('"unseen":true'));
+      s.cache.data.updateAll((_, v) =>
+          '$v'.replaceAll(RegExp(',"unseen":(true|false)'), ''));
+      s.offline = true;
+      await _open(t, s, tab: 1);
+      await _tap(t, _cell(_in(1)));
+      expect(find.text('Online'), findsWidgets);
+      expect(find.text('Yeni'), findsNothing);
+      expect(_numbers(t), isEmpty);
+    });
+
+    for (final (width, scale) in [(320.0, 1.0), (320.0, 2.0), (393.0, 2.0)]) {
+      testWidgets('the number does not cover the date and is not clipped, '
+          '${width.toInt()} × $scale', (t) async {
+        useTextScale(t, scale);
+        final s = _Server([
+          for (var d = -2; d < 5; d++)
+            for (var i = 0; i < 10; i++) _new('$d-$i', d, '${12 + i}:00')
+        ]);
+        await _open(t, s, size: Size(width, 2400), tab: 1);
+        await loadInter(t);
+        final fade = t.getRect(find.byType(AnimatedCrossFade));
+        for (var d = 0; d < 5; d++) {
+          final cell = _cell(_in(d));
+          final mark = t.getRect(
+              find.descendant(of: cell, matching: find.byType(NewBookingsMark)));
+          final date = t.getRect(find.descendant(
+              of: cell, matching: find.text('${_in(d).day}')));
+          expect(mark.height, 16);
+          expect(mark.right, moreOrLessEquals(t.getRect(cell).right));
+          expect(mark.top, greaterThanOrEqualTo(fade.top));
+          expect(mark.left, greaterThanOrEqualTo(t.getRect(cell).left));
+          // The box of the text has some air above the digits.
+          expect(date.top, greaterThan(mark.center.dy), reason: '$d');
+          expect(date.height, lessThanOrEqualTo(22.1));
+        }
+        expect(t.takeException(), isNull);
+      });
+    }
+  });
+
+  group('errors and reading again', () {
+    testWidgets('M-AC21: never loaded: its own error with a retry; not over the '
+        'skeleton or the error of all Home', (t) async {
+      final s = _Server([_new('a', 1, '14:30')])..newStatus = 500;
+      await _open(t, s);
+      final notice = find.byType(StaleNotice);
+      expect(
+          find.descendant(
+              of: notice, matching: find.text(_az.home_new_online_load_failed)),
+          findsOneWidget);
+      expect(find.text(_az.home_data_stale), findsNothing);
+      s.newStatus = 200;
+      await _tap(t, find.text(_az.cal_retry));
+      expect(notice, findsNothing);
+      expect(_block, findsOneWidget);
+      await t.pumpWidget(const SizedBox());
+
+      final none = _Server([])..newStatus = 500;
+      await _open(t, none);
+      expect(notice, findsOneWidget);
+      none.newStatus = 200;
+      await _tap(t, find.text(_az.cal_retry));
+      expect(notice, findsNothing);
+      expect(_block, findsNothing);
+      await t.pumpWidget(const SizedBox());
+
+      await _open(t, _Server([])..offline = true);
+      expect(
+          find.descendant(of: find.byType(HomeScreen), matching: notice),
+          findsNothing);
+      expect(find.byType(StateMessage), findsWidgets);
+    });
+
+    testWidgets('M-AC22: a failed pull: the block stays, one notice',
+        (t) async {
+      final s = _Server([_new('a', 1, '14:30')]);
+      await _open(t, s);
+      s.offline = true;
+      await t.drag(find.byType(CustomScrollView).first, const Offset(0, 400));
+      await _settle(t, 30);
+      expect(_block, findsOneWidget);
+      expect(find.text(_az.home_data_stale).hitTestable(), findsOneWidget);
+      expect(find.text(_az.home_new_online_load_failed), findsNothing);
+    });
+
+    testWidgets('rule 19: a failed pull on the screen keeps its list',
+        (t) async {
+      final s = _Server([_new('a', 1, '14:30'), _new('b', 2, '14:30')]);
+      await _open(t, s);
+      await _tap(t, _block);
+      s.newStatus = 500;
+      await t.drag(find.descendant(of: _screen, matching: find.byType(ListView)),
+          const Offset(0, 400));
+      await _settle(t, 30);
+      expect(_rows(t), ['a', 'b']);
+      expect(find.text(_az.home_data_stale), findsOneWidget);
+      s.newStatus = 200;
+      await _tap(t, find.text(_az.cal_retry));
+      expect(find.text(_az.home_data_stale), findsNothing);
+    });
+
+    testWidgets('M-AC23: one request a minute; none under a window or without '
+        'network', (t) async {
+      final s = _Server([_new('a', 1, '14:30'), _new('b', 2, '14:30')]);
+      final c = await _open(t, s);
+      await _minute(t);
+      expect(s.newLists,
+          ['from=2026-12-23&to=2027-01-22&status=scheduled&unseen=true']);
+      await _tap(t, _block);
+      s.fake.requests.clear();
+      await _minute(t);
+      expect(s.newLists, isEmpty);
+      await _back(t);
+      s.fake.requests.clear();
+      s.offline = true;
+      final keep = c.listen(offlineProvider, (_, __) {});
+      c.read(offlineProvider.notifier).state = true;
+      await _minute(t);
+      expect(s.newLists, isEmpty);
+      keep.close();
+    });
+
+    for (final banner in [false, true]) {
+      testWidgets('M-AC29: scrolled past the block, nothing on the screen moves '
+          'when it comes or goes${banner ? ', nor when it replaces the banner' : ''}',
+          (t) async {
+        final base = [
+          for (var i = 0; i < 9; i++)
+            _new('m$i', 0, '${12 + i}:00', source: 'manual', unseen: false)
+        ];
+        final s = _Server(base);
+        final c = await _open(t, s,
+            size: const Size(390, 700), overrides: banner ? const [] : null);
+        final list = find.byType(CustomScrollView).first;
+        await t.drag(list, const Offset(0, -700));
+        await _settle(t);
+        final position = t.state<ScrollableState>(
+            find.descendant(of: list, matching: find.byType(Scrollable)).first).position;
+        final seen = _card('m4').hitTestable();
+        final at = t.getTopLeft(seen).dy;
+        final offset = position.pixels;
+
+        Future<void> reload() async {
+          c.read(appointmentsTickProvider.notifier).state++;
+          for (var i = 0; i < 400; i++) {
+            await t.pump(const Duration(milliseconds: 1));
+            expect(t.getTopLeft(_card('m4')).dy, moreOrLessEquals(at),
+                reason: 'frame $i');
+          }
+        }
+
+        s.items = [...base, _new('a', 1, '14:30')];
+        await reload();
+        expect(position.pixels, isNot(moreOrLessEquals(offset)));
+        s.items = base;
+        await reload();
+        expect(position.pixels, moreOrLessEquals(offset));
+        // At the top it pushes what is below.
+        position.jumpTo(0);
+        await _settle(t);
+        s.items = [...base, _new('a', 1, '14:30')];
+        await _minute(t);
+        expect(position.pixels, 0);
+        expect(_block.hitTestable(), findsOneWidget);
+      });
+    }
+  });
+
+  group('texts', () {
+    test('M-AC24: the texts of the task', () {
+      final expected = {
+        'az': [
+          'Yeni online qeyd', 'Yeni online qeydlər · 2', 'Yeni online qeydlər · 21',
+          'Ən yaxını: x', 'Sabah', 'Yeni', 'Yeni online qeydləri yükləmək alınmadı',
+          '1 yeni online qeyd', '2 yeni online qeyd', '5 yeni online qeyd',
+        ],
+        'ru': [
+          'Новая онлайн-запись', 'Новые онлайн-записи · 2', 'Новые онлайн-записи · 21',
+          'Ближайшая: x', 'Завтра', 'Новая', 'Не удалось загрузить новые онлайн-записи',
+          '1 новая онлайн-запись', '2 новые онлайн-записи', '5 новых онлайн-записей',
+        ],
+        'en': [
+          'New online booking', 'New online bookings · 2', 'New online bookings · 21',
+          'Next: x', 'Tomorrow', 'New', "Couldn't load new online bookings",
+          '1 new online booking', '2 new online bookings', '5 new online bookings',
+        ],
+      };
+      for (final MapEntry(key: lang, value: texts) in expected.entries) {
+        final l = lookupAppLocalizations(Locale(lang));
+        expect([
+          for (final n in ['1', '2', '21']) l.home_new_online_title(n),
+          l.home_new_online_next('x'), l.date_tomorrow, l.badge_new,
+          l.home_new_online_load_failed,
+          for (final n in [1, 2, 5]) l.home_new_online_day_a11y(n),
+        ], texts);
+      }
+    });
+
+    const service = 'Manikür və pedikür, gel-lak örtüyü ilə birlikdə';
+    const name = 'Şəhrəbanu Məmmədquluzadə-Rüstəmova';
+    for (final (lang, one, two, row, card, tomorrow) in [
+      ('az', 'Yeni online qeyd. Sabah, 14:30, ',
+          'Yeni online qeydlər, 2. Ən yaxını: sabah, 14:30, ', 'sabah, 14:30',
+          'Yeni online qeyd', 'Sabah'),
+      ('ru', 'Новая онлайн-запись. Завтра, 14:30, ',
+          'Новые онлайн-записи, 2. Ближайшая: завтра, 14:30, ', 'завтра, 14:30',
+          'Новая онлайн-запись', 'Завтра'),
+      ('en', 'New online booking. Tomorrow, 14:30, ',
+          'New online bookings, 2. Next: tomorrow, 14:30, ', 'tomorrow, 14:30',
+          'New online booking', 'Tomorrow'),
+    ]) {
+      testWidgets('M-AC25, M-AC26: what the screen reader gets, $lang',
+          (t) async {
+        final semantics = t.ensureSemantics();
+        final l = lookupAppLocalizations(Locale(lang));
+        final a = _new('a', 1, '14:30', name: name, service: service);
+        final s = _Server([a]);
+        await _open(t, s, locale: Locale(lang));
+        SemanticsNode node(String label) =>
+            t.getSemantics(find.bySemanticsLabel(label));
+        expect(node('$one$name, $service'),
+            containsSemantics(isButton: true, hasTapAction: true));
+        expect(t.getSize(_block).height, greaterThanOrEqualTo(44));
+
+        s.items = [
+          _new('a', 1, '14:30', deleted: true, service: service),
+          _new('b', 4, '12:00', name: name, service: service),
+        ];
+        await _minute(t);
+        expect(_inBlock('${l.client_deleted} · $service'), findsOneWidget);
+        expect(node('$two${l.client_deleted}, $service'),
+            containsSemantics(isButton: true, hasTapAction: true));
+        await _tap(t, _block);
+        expect(find.text(tomorrow), findsOneWidget);
+        expect(node('${l.client_deleted}, $service, $row'),
+            containsSemantics(isButton: true, hasTapAction: true));
+        for (final r in find.byType(NewBookingRow).evaluate()) {
+          expect(r.size!.height, greaterThanOrEqualTo(44));
+        }
+        await _back(t);
+
+        // The card in the list of the day: first what it is, «Yeni» not again.
+        s.items = [_new('a', 0, '20:00', name: name)];
+        await _minute(t);
+        final label = t.getSemantics(find.descendant(
+            of: find.byType(AppointmentCard), matching: find.text(name))).label;
+        expect(label, startsWith('$card\n'));
+        expect(label.split('\n'), isNot(contains(l.badge_new)));
+        expect(label.split('\n').where((x) => x == card), hasLength(1));
+        semantics.dispose();
+      });
+    }
+
+    for (final lang in ['az', 'ru', 'en']) {
+      for (final (width, scale) in [(320.0, 2.0), (320.0, 1.0), (393.0, 2.0)]) {
+        testWidgets('M-AC27: nothing is cut or sticks out, $lang, '
+            '${width.toInt()} × $scale', (t) async {
+          final l = lookupAppLocalizations(Locale(lang));
+          useTextScale(t, scale);
+          final s = _Server([
+            _new('a', 0, '20:00', name: 'Leyla'),
+            _new('b', 0, '21:00', name: 'Nigar', unseen: false),
+            _new('c', 14, '12:00', name: 'Könül'),
+          ]);
+          await _open(t, s, size: Size(width, 2600), locale: Locale(lang));
+          await loadInter(t);
+          await _settle(t);
+          expect(t.takeException(), isNull);
+          expectNotCut(t, _block);
+          for (final (id, text) in [('a', l.badge_new), ('b', l.badge_online)]) {
+            final card = find.byWidgetPredicate((w) =>
+                w is AppointmentCard && w.appointment.id == id);
+            final pill = find.descendant(
+                of: card, matching: find.byType(OnlineBadge));
+            expectOneLineInside(
+                t, find.descendant(of: pill, matching: find.text(text)), pill);
+            expect(t.getRect(pill).right,
+                lessThanOrEqualTo(t.getRect(find.byKey(const ValueKey('contact_call')).first).left));
+          }
+          await _tap(t, _block);
+          expect(t.takeException(), isNull);
+          expectNotCut(t, _screen);
+          await _back(t);
+        });
+      }
+    }
+  });
+}
+
+/// The list of new ones is still on its way.
+class _NewNeverComes extends AppointmentsNotifier {
+  @override
+  Future<List<Never>> build(DateRange arg) =>
+      arg.unseen ? Completer<List<Never>>().future : Future.value(const []);
+}

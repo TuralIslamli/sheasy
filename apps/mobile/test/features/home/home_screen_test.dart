@@ -331,7 +331,7 @@ void main() {
 
       count = 1;
       await tester.fling(
-          find.byType(ListView).first, const Offset(0, 400), 1000);
+          find.byType(CustomScrollView).first, const Offset(0, 400), 1000);
       await tester.pumpAndSettle();
       expect(find.byType(ShareBookingBanner), findsNothing);
     });

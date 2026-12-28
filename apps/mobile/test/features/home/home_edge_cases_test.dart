@@ -150,9 +150,9 @@ void main() {
           ref.watch(apiClientProvider), ref.watch(secureCacheProvider), [seed])),
     ]);
     expect(inSummary('40,50'), findsOneWidget);
-    // One for the old data, one in place of the unclosed ones: they are not
-    // kept on the phone.
-    expect(find.text('Yenidən cəhd et'), findsNWidgets(2));
+    // One for the old data, one in place of the unclosed ones and one of the
+    // new online ones: they are not kept on the phone.
+    expect(find.text('Yenidən cəhd et'), findsNWidgets(3));
   });
 
   testWidgets('closing on Home reloads the client list, card and history',

@@ -22,6 +22,7 @@ import 'package:sheasy/features/appointment_form/presentation/appointment_form_s
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
+import 'package:sheasy/features/calendar/domain/new_bookings.dart';
 import 'package:sheasy/features/calendar/presentation/calendar_screen.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_card.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
@@ -274,11 +275,17 @@ void main() {
       final home = _homeRange();
       String ymd(DateTime d) => d.toIso8601String().substring(0, 10);
       expect([for (final r in server.fake.requests) (r.path, '${r.queryParameters}')], [
-        for (final range in [home, unclosedRange(today), week])
+        for (final range in [
+          home,
+          unclosedRange(today),
+          newBookingsRange(today),
+          week
+        ])
           (
             '/v1/appointments',
             '{from: ${ymd(range.from)}, to: ${ymd(range.to)}'
-                '${range.status == null ? '' : ', status: scheduled'}}'
+                '${range.status == null ? '' : ', status: scheduled'}'
+                '${range.unseen ? ', unseen: true' : ''}}'
           )
       ]);
       expect(server.disk, contains(_name));
@@ -295,7 +302,7 @@ void main() {
     }
     server.fake.requests.clear();
     await _minute(tester, 3);
-    expect(server.lists, hasLength(9));
+    expect(server.lists, hasLength(12));
   });
 
   testWidgets('AC3: cancelled and moved elsewhere → list, sum and dots',
@@ -433,7 +440,7 @@ void main() {
       await _settle(tester);
       server.fake.requests.clear();
       await _minute(tester);
-      expect(server.lists, hasLength(3), reason: what);
+      expect(server.lists, hasLength(4), reason: what);
     }
   });
 
@@ -462,12 +469,12 @@ void main() {
       tester.binding.handleAppLifecycleStateChanged(s);
     }
     await tester.pump(const Duration(seconds: 1));
-    expect(server.lists, hasLength(3)); // Home (two lists) and the Calendar
+    expect(server.lists, hasLength(4)); // Home (three lists) and the Calendar
     await tester.pump(const Duration(seconds: 58));
-    expect(server.lists, hasLength(3));
+    expect(server.lists, hasLength(4));
     await tester.pump(const Duration(seconds: 1));
     await tester.pump();
-    expect(server.lists, hasLength(6));
+    expect(server.lists, hasLength(8));
   });
 
   testWidgets('AC9: nothing without network; goes on when it is back',
@@ -483,14 +490,15 @@ void main() {
       c.read(offlineProvider.notifier).state = true;
     }
     await tester.pump(const Duration(seconds: 3));
-    // The check that got through: only the unclosed ones (FB-13b rule 29).
+    // The check that got through: only the unclosed (FB-13b rule 29) and the
+    // new ones (BOOK-04 rule 32).
     expect(server.lists.where((r) => r.queryParameters['status'] == null), isEmpty);
     server.fake.requests.clear();
 
     server.status = 200;
     c.read(offlineProvider.notifier).state = false;
     await _minute(tester);
-    expect(server.lists, hasLength(4));
+    expect(server.lists, hasLength(6));
     keep.close();
   });
 
@@ -499,16 +507,16 @@ void main() {
     final server = _Server([]);
     await _shell(tester, server);
     server.hold = Completer();
-    await tester.drag(_in(HomeScreen, find.byType(ListView)), const Offset(0, 400));
+    await tester.drag(_in(HomeScreen, find.byType(CustomScrollView)), const Offset(0, 400));
     await _settle(tester);
-    expect(server.lists, hasLength(2));
+    expect(server.lists, hasLength(3));
     await _minute(tester);
-    expect(server.lists, hasLength(3)); // the Calendar's only
+    expect(server.lists, hasLength(4)); // the Calendar's only
     server.hold!.complete();
     server.hold = null;
     await _settle(tester);
     await _minute(tester);
-    expect(server.lists, hasLength(6));
+    expect(server.lists, hasLength(8));
   });
 
   testWidgets('AC10: the first load is not asked for again', (tester) async {
@@ -596,7 +604,7 @@ void main() {
       await _shell(tester, server);
       final old = server.hold = Completer();
       await _minute(tester);
-      expect(server.lists, hasLength(3));
+      expect(server.lists, hasLength(4));
       server.hold = null;
       await tester.tap(find.text(_l.appt_complete));
       await _settle(tester);
@@ -705,6 +713,7 @@ void main() {
       '{from: 2026-06-08, to: 2026-06-08}',
       '{from: 2026-06-08, to: 2026-06-14}',
       '{from: 2026-05-09, to: 2026-06-08, status: scheduled}',
+      '{from: 2026-06-08, to: 2026-07-08, status: scheduled, unseen: true}',
     ]));
   });
 
