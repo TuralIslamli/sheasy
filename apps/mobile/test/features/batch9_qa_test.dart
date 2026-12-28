@@ -28,6 +28,7 @@ import 'package:sheasy/features/profile/presentation/profile_edit_screen.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/storage/session_store.dart';
 import 'package:sheasy/core/time/baku_time.dart';
+import 'package:sheasy/core/widgets/state_message.dart';
 import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
@@ -36,6 +37,7 @@ import 'package:sheasy/features/clients/domain/clients_providers.dart';
 import 'package:sheasy/features/clients/presentation/client_detail_screen.dart';
 import 'package:sheasy/features/home/presentation/home_screen.dart';
 import 'package:sheasy/features/home/presentation/unclosed_screen.dart';
+import 'package:sheasy/features/clients/presentation/clients_screen.dart';
 import 'package:sheasy/features/online_booking/presentation/online_booking_screen.dart';
 import 'package:sheasy/features/online_booking/presentation/widgets/buffer_picker.dart';
 import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
@@ -70,6 +72,9 @@ class _Server {
   bool lost = false;
   bool offlineAfterPatch = false;
 
+  /// Answers the list of clients instead of «Aysel».
+  Future<(int, Object)> Function()? clients;
+
   List<Map<String, Object?>> items = [
     home.past('a1', 21, 18, name: 'Aysel'),
     home.past('a2', 22, 9, name: 'Kamala'),
@@ -94,6 +99,9 @@ class _Server {
         if (lost) none();
         return (200, me.toJson());
       case 'GET /v1/clients':
+        if (clients case final own?) {
+          return own().catchError((Object _) => none());
+        }
         return (
           200,
           {'items': [client('c1', 'Aysel')], 'page': 0, 'size': 20, 'totalItems': 1}
@@ -516,6 +524,83 @@ void main() {
             await drain(t);
           });
         }
+      }
+    }
+
+    // TECH-143, D-300: rows stay after a failed reload, but never the rows of
+    // the account before.
+    for (final onTheWay in [false, true]) {
+      for (final lost in [true, false]) {
+        _test('TECH-143: the next account on this phone cannot load its clients '
+            '(no answer: $lost): the error screen, no client of the last one; '
+            'its reload was on the way: $onTheWay', (t) async {
+          final s = _Server();
+          await _app(t, s);
+          final c =
+              ProviderScope.containerOf(t.element(find.byType(MainShell)));
+          Future<void> openClients() async {
+            c.read(mainTabIndexProvider.notifier).state = clientsTabIndex;
+            await settle(t);
+          }
+
+          await openClients();
+          expect(find.text('Aysel').hitTestable(), findsOneWidget);
+          final old = Completer<(int, Object)>();
+          if (onTheWay) {
+            s.clients = () => old.future;
+            await t.drag(find.byType(CustomScrollView).hitTestable(),
+                const Offset(0, 500));
+            await settle(t, 5);
+          }
+          await c.read(sessionProvider.notifier).signOutLocally();
+          openSignIn(t.element(find.byType(MainShell)));
+          await settle(t);
+          s
+            ..items = []
+            ..clients = () async =>
+                lost ? throw Exception('no network') : (500, err('INTERNAL'));
+          unawaited(c.read(completeSignInProvider)(
+              'b@sheasy.az',
+              const AuthSessionResponse(
+                  accessToken: 'b',
+                  refreshToken: 'b',
+                  tokenType: 'Bearer',
+                  expiresInSeconds: 900,
+                  refreshExpiresInSeconds: 9000,
+                  isNewUser: false)));
+          await settle(t);
+          unawaited(Navigator.of(t.element(find.byType(SignInScreen)))
+              .pushAndRemoveUntil(
+                  MaterialPageRoute<void>(builder: (_) => const MainShell()),
+                  (_) => false));
+          await settle(t);
+          final asked = s.asked('/v1/clients').length;
+          await openClients();
+          expect(s.asked('/v1/clients').length, greaterThan(asked));
+
+          void look() {
+            expect(find.byType(StateMessage).hitTestable(), findsOneWidget);
+            expect(find.byType(StaleNotice), findsNothing);
+            expect(find.text('Aysel', skipOffstage: false), findsNothing);
+            expect(t.takeException(), isNull);
+          }
+
+          look();
+          if (onTheWay) {
+            old.complete((
+              200,
+              {
+                'items': [client('c1', 'Aysel')],
+                'page': 0,
+                'size': 20,
+                'totalItems': 1
+              }
+            ));
+            await settle(t);
+            look();
+          }
+          await drain(t);
+        });
       }
     }
 
