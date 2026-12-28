@@ -27,7 +27,7 @@ it('wraps a 60-character name and service without spaces', () => {
     />,
   );
   expect(screen.getByText(clientName).parentElement).toHaveClass('break-words');
-  expect(screen.getByText(serviceName)).toHaveClass('break-words');
+  expect(screen.getByText(serviceName)).toHaveClass('[overflow-wrap:anywhere]');
 });
 
 it('shows the master phone in groups, the call link keeps the plain number (TECH-69)', () => {

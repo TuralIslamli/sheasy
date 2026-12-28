@@ -25,11 +25,11 @@ export function Confirmation({
 
   // <bdi>: names typed by the master may be RTL or start with digits (TECH-43).
   const rows: Array<[string, ReactNode]> = [
-    [t('conf_master'), <bdi key="m" className="break-words">{data.master.displayName}</bdi>],
+    [t('conf_master'), <bdi key="m" className="[overflow-wrap:anywhere]">{data.master.displayName}</bdi>],
     [
       t('conf_service'),
       <Fragment key="s">
-        <bdi className="break-words">{data.serviceName}</bdi>
+        <bdi className="[overflow-wrap:anywhere]">{data.serviceName}</bdi>
         {DOT}
         <span className="whitespace-nowrap">
           {formatDuration(data.durationMinutes, locale)}
@@ -68,9 +68,9 @@ export function Confirmation({
             className="flex min-h-9 flex-wrap items-center justify-between gap-x-3"
           >
             <dt className="text-sm text-secondary">{k}</dt>
-            {/* A hidden line one digit longer than a phone number (a wide 0, not 1: «Vaxt» at 430 px): with less room beside the
-                label the value goes under it, in every row alike. */}
-            <dd className="min-w-0 flex-[1_1_min-content] text-right text-sm font-semibold before:invisible before:block before:h-0 before:overflow-hidden before:whitespace-nowrap before:content-['+994_500_023-45-67']">
+            {/* All rows at once: beside the label while the row is at least 25ch wide,
+                under it when the text is larger (ch grows with the text, em does not). */}
+            <dd className="min-w-min flex-[1_1_calc((25ch_-_100%)*999)] text-right text-sm font-semibold">
               {v}
             </dd>
           </div>
