@@ -116,11 +116,11 @@ void main() {
         for (final code in ['111111', '222222', '333333']) {
           await _type(t, code);
         }
-        _expectLocked(t, _l.err_otp_attempts, '10:00');
+        _expectLocked(t, _l.limit_attempts, '10:00');
         expect(find.byIcon(LucideIcons.lock), findsOneWidget);
         final sent = api.fake.requests.length;
         await t.pump(const Duration(seconds: 1));
-        expect(find.text('9:59'), findsOneWidget);
+        expect(find.text(_l.retry_in('9:59')), findsOneWidget);
         await _wait(t, 61);
         expect(find.text(_resend), findsNothing);
         expect(_resendIn, findsNothing);
@@ -163,7 +163,7 @@ void main() {
         final api = await _change(t);
         _refuse(api, _verifyCurrent, 'OTP_ATTEMPTS_EXCEEDED', after);
         await _type(t, '111111');
-        _expectLocked(t, _l.err_otp_attempts, time);
+        _expectLocked(t, _l.limit_attempts, time);
         await drain(t);
       });
     }
@@ -177,7 +177,7 @@ void main() {
       await _tap(t, _resend);
       void expectWaiting() {
         expect(_pin(t).enabled, isTrue);
-        expect(find.text(_l.err_otp_send_limit), findsOneWidget);
+        expect(find.text(_l.limit_codes), findsOneWidget);
         expect(find.text(_l.retry_in('1 saat 0 dəq')), findsOneWidget);
         expect(find.text(_resend), findsNothing);
       }
@@ -187,7 +187,7 @@ void main() {
       await _type(t, '12');
       expectWaiting();
       await _wait(t, 3630);
-      expect(find.text(_l.err_otp_send_limit), findsNothing);
+      expect(find.text(_l.limit_codes), findsNothing);
       expect(find.text(_resend), findsOneWidget);
       await drain(t);
     });
@@ -196,11 +196,11 @@ void main() {
       final api = await _change(t);
       _refuse(api, _verifyCurrent, 'RATE_LIMITED', 120);
       await _type(t, '111111');
-      _expectLocked(t, _l.err_rate_limited, '2:00');
+      _expectLocked(t, _l.limit_requests, '2:00');
       final sent = api.fake.requests.length;
       await _wait(t, 120);
       expect(_pin(t).enabled, isTrue);
-      expect(find.text(_l.err_rate_limited), findsNothing);
+      expect(find.text(_l.limit_requests), findsNothing);
       expect(api.fake.requests, hasLength(sent));
       await drain(t);
     });
@@ -209,12 +209,12 @@ void main() {
     // follow; those of the new address and the early resend do not. The check
     // of the current code answers OTP_SEND_LIMIT about the NEW address.
     for (final (step, path, code, text) in [
-      (1, _verifyCurrent, 'OTP_ATTEMPTS_EXCEEDED', _l.err_otp_attempts),
+      (1, _verifyCurrent, 'OTP_ATTEMPTS_EXCEEDED', _l.limit_attempts),
       (1, _verifyCurrent, 'OTP_SEND_LIMIT', null),
-      (1, _verifyCurrent, 'RATE_LIMITED', _l.err_rate_limited),
+      (1, _verifyCurrent, 'RATE_LIMITED', _l.limit_requests),
       (1, _verifyCurrent, 'OTP_RESEND_TOO_EARLY', null),
-      (1, _start, 'OTP_SEND_LIMIT', _l.err_otp_send_limit),
-      (1, _start, 'RATE_LIMITED', _l.err_rate_limited),
+      (1, _start, 'OTP_SEND_LIMIT', _l.limit_codes),
+      (1, _start, 'RATE_LIMITED', _l.limit_requests),
       (2, _confirm, 'OTP_ATTEMPTS_EXCEEDED', null),
       (2, _confirm, 'RATE_LIMITED', null),
       (2, _resendNew, 'OTP_SEND_LIMIT', null),
@@ -255,7 +255,7 @@ void main() {
       await _wait(t, 61);
       _refuse(api, _start, 'OTP_RESEND_TOO_EARLY', 40);
       await _tap(t, _resend);
-      expect(find.text(_l.err_rate_limited), findsNothing);
+      expect(find.text(_l.limit_requests), findsNothing);
       expect(_retry, findsNothing);
       expect(_resendIn, findsOneWidget);
       await drain(t);
@@ -332,7 +332,7 @@ void main() {
         for (final typed in ['yeni@salon.az', 'basqa@salon.az']) {
           await t.enterText(find.byType(TextField), typed);
           await settle(t, 2);
-          expect(find.text(l.err_otp_send_limit), findsOneWidget);
+          expect(find.text(l.limit_codes), findsOneWidget);
           expect(find.text(l.retry_in(time)), findsOneWidget);
           expect(_filled(t, l.email_send_code), isFalse);
         }
@@ -349,13 +349,13 @@ void main() {
       await _wait(t, 61);
       _refuse(api, _deletionCode, 'OTP_SEND_LIMIT', 86399);
       await _tap(t, _resend);
-      expect(find.text(_l.err_otp_send_limit), findsOneWidget);
+      expect(find.text(_l.limit_codes), findsOneWidget);
       expect(find.text(_l.retry_in('23 saat 59 dəq')), findsOneWidget);
       expect(_pin(t).controller!.text, '123456');
       expect(find.text(_resend), findsNothing);
       expect(_filled(t, 'Hesabı həmişəlik sil'), isTrue);
       await _type(t, '123457');
-      expect(find.text(_l.err_otp_send_limit), findsOneWidget);
+      expect(find.text(_l.limit_codes), findsOneWidget);
       expect(_filled(t, 'Hesabı həmişəlik sil'), isTrue);
       await drain(t);
     });
@@ -367,7 +367,7 @@ void main() {
       await _tap(t, _resend);
       final sent = api.fake.requests.length;
       await _wait(t, 120);
-      expect(find.text(_l.err_otp_send_limit), findsNothing);
+      expect(find.text(_l.limit_codes), findsNothing);
       expect(_resendActive(t), isTrue);
       expect(api.fake.requests, hasLength(sent));
       await drain(t);
@@ -383,8 +383,8 @@ void main() {
         _refuse(api, _deletionCode, code, after);
         await _tap(t, _send);
         final text = code == 'OTP_SEND_LIMIT'
-            ? _l.err_otp_send_limit
-            : _l.err_otp_attempts;
+            ? _l.limit_codes
+            : _l.limit_attempts;
         expect(find.text(text), findsOneWidget);
         expect(find.textContaining(time), findsOneWidget);
         expect(_filled(t, _send), isFalse);
@@ -405,7 +405,7 @@ void main() {
           o.method == 'DELETE' ? (429, err('RATE_LIMITED')) : null;
       await _type(t, '123456');
       await _tap(t, 'Hesabı həmişəlik sil');
-      _expectLocked(t, _l.err_rate_limited, '2:00');
+      _expectLocked(t, _l.limit_requests, '2:00');
       final sent = api.fake.requests.length;
       await _wait(t, 120);
       expect(_pin(t).enabled, isTrue);
@@ -416,8 +416,8 @@ void main() {
 
   group('sign-in, code step', () {
     for (final (code, after, text, time) in [
-      ('OTP_SEND_LIMIT', 86399, _l.err_otp_send_limit, '23 saat 59 dəq'),
-      ('RATE_LIMITED', 120, _l.err_rate_limited, '2:00'),
+      ('OTP_SEND_LIMIT', 86399, _l.limit_codes, '23 saat 59 dəq'),
+      ('RATE_LIMITED', 120, _l.limit_requests, '2:00'),
     ]) {
       testWidgets('175-AC60/AC61 resend: $code', (t) async {
         final start = <(int, Object)?>[null];
@@ -452,7 +452,7 @@ void main() {
         fake.headers['retry-after'] = '86399';
         start[0] = (429, err('OTP_SEND_LIMIT'));
         await _tap(t, l.code_resend);
-        expect(find.text(l.err_otp_send_limit), findsOneWidget);
+        expect(find.text(l.limit_codes), findsOneWidget);
         expect(find.text(l.retry_in(time)), findsOneWidget);
         expect(find.text(l.code_resend), findsNothing);
         await drain(t);
@@ -464,11 +464,11 @@ void main() {
       final fake = await _signIn(t, verify, []);
       fake.headers['retry-after'] = '120';
       await _type(t, '123456');
-      _expectLocked(t, _l.err_rate_limited, '2:00');
+      _expectLocked(t, _l.limit_requests, '2:00');
       final sent = fake.requests.length;
       await _wait(t, 120);
       expect(_pin(t).enabled, isTrue);
-      expect(find.text(_l.err_rate_limited), findsNothing);
+      expect(find.text(_l.limit_requests), findsNothing);
       expect(fake.requests, hasLength(sent));
       // The same code may be sent again by hand.
       verify[0] = null;
@@ -485,7 +485,7 @@ void main() {
       fake.headers['retry-after'] = '240';
       start[0] = (429, err('OTP_ATTEMPTS_EXCEEDED'));
       await _tap(t, _resend);
-      _expectLocked(t, _l.err_otp_attempts, '4:00');
+      _expectLocked(t, _l.limit_attempts, '4:00');
       await _wait(t, 240);
       expect(find.text(_l.err_otp_expired), findsOneWidget);
       expect(_resendActive(t), isTrue);
@@ -514,7 +514,7 @@ void main() {
       start[0] = early;
       await _tap(t, _resend);
       expect(_retry, findsNothing);
-      expect(find.text(_l.err_rate_limited), findsNothing);
+      expect(find.text(_l.limit_requests), findsNothing);
       expect(_resendIn, findsOneWidget);
       expect(_pin(t).controller!.text, '123');
       debugPrint = old;
@@ -529,8 +529,8 @@ void main() {
   group('175-AC65 no Retry-After: the same on the three screens', () {
     for (final screen in ['sign-in', 'e-mail change', 'deletion']) {
       for (final (code, text, time) in [
-        ('OTP_SEND_LIMIT', _l.err_otp_send_limit, '1 saat 0 dəq'),
-        ('RATE_LIMITED', _l.err_rate_limited, '1:00'),
+        ('OTP_SEND_LIMIT', _l.limit_codes, '1 saat 0 dəq'),
+        ('RATE_LIMITED', _l.limit_requests, '1:00'),
       ]) {
         testWidgets('$screen: $code', (t) async {
           final start = <(int, Object)?>[null];

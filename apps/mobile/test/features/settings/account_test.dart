@@ -991,7 +991,13 @@ void main() {
         final api = AccountApi()..confirmAnswer = (status, err(code));
         await openConfirm(tester, api);
         await enterCode(tester, '123456');
-        expect(find.text(apiErrorText(_l, apiErrorMessageKey(code))), findsOneWidget);
+        // TECH-181: a limit shows its reason, the wait is on the next line.
+        final text = switch (code) {
+          'OTP_ATTEMPTS_EXCEEDED' => _l.limit_attempts,
+          'RATE_LIMITED' => _l.limit_requests,
+          _ => apiErrorText(_l, apiErrorMessageKey(code)),
+        };
+        expect(find.text(text), findsOneWidget);
         expect(uncertain(tester), isFalse);
         expect(find.text(_l.email_change_maybe_done), findsNothing);
         await drain(tester);
@@ -1469,11 +1475,11 @@ void resendTests() {
       await enterCode(tester, '123456');
       await tapText(tester, _deleteBtn);
       expect(
-          tester.getSemantics(find.text(_l.err_otp_attempts)),
+          tester.getSemantics(find.text(_l.limit_attempts)),
           containsSemantics(
-              label: _l.err_otp_attempts, isLiveRegion: true));
+              label: _l.limit_attempts, isLiveRegion: true));
       final ticking = tester.getSemantics(find.textContaining(RegExp(r'^\d+:')));
-      expect(ticking.label, matches(r'^\d+:\d\d$'));
+      expect(ticking.label, matches(r'^\d+:\d\d sonra yenidən cəhd edin$'));
       expect(ticking, isNot(containsSemantics(isLiveRegion: true)));
       semantics.dispose();
       await drain(tester);
@@ -1573,8 +1579,8 @@ void resendTests() {
     }
 
     for (final (name, status, body, text) in <(String, int, Object, String)>[
-      ('OTP_SEND_LIMIT', 429, err('OTP_SEND_LIMIT'), _l.err_otp_send_limit),
-      ('RATE_LIMITED', 429, err('RATE_LIMITED'), _l.err_rate_limited),
+      ('OTP_SEND_LIMIT', 429, err('OTP_SEND_LIMIT'), _l.limit_codes),
+      ('RATE_LIMITED', 429, err('RATE_LIMITED'), _l.limit_requests),
       ('503', 503, err('EMAIL_SEND_FAILED'), _l.err_email_send_failed),
       (
         '409 with date',
@@ -1655,8 +1661,8 @@ void resendTests() {
         await tester.tap(find.text(onResend ? _resendBtn : _deleteBtn));
         await settle(tester, 3);
         api.fake.headers.clear();
-        expect(find.text('10:00'), findsOneWidget);
-        expect(find.text(_l.err_otp_attempts), findsOneWidget);
+        expect(find.text(_l.retry_in('10:00')), findsOneWidget);
+        expect(find.text(_l.limit_attempts), findsOneWidget);
         expect(_pin(tester).controller!.text, isEmpty);
         expect(_pin(tester).enabled, isFalse);
         expect(_pin(tester).focusNode!.hasFocus, isFalse);
@@ -1683,7 +1689,7 @@ void resendTests() {
       await enterCode(tester, '123456');
       await tester.tap(find.text(_deleteBtn));
       await settle(tester, 3);
-      expect(find.text('10:00'), findsOneWidget);
+      expect(find.text(_l.retry_in('10:00')), findsOneWidget);
       await drain(tester);
     });
 
@@ -1724,7 +1730,7 @@ void resendTests() {
       await tester.tap(find.text('Kodu göndər'));
       await settle(tester, 3);
       expect(_countdown(50), findsOneWidget);
-      expect(find.text(_l.err_rate_limited), findsNothing);
+      expect(find.text(_l.limit_requests), findsNothing);
       expect(_enabled<FilledButton>(tester, 'Kodu göndər'), isFalse);
       await _wait(tester, 50);
       expect(_countdown(), findsNothing);
@@ -1792,7 +1798,7 @@ void resendTests() {
       expect(tester.takeException(), isNull);
       expect(find.byType(SettingsScreen), findsOneWidget);
       expect(find.byType(SnackBar), findsNothing);
-      expect(find.text(_l.err_otp_attempts), findsNothing);
+      expect(find.text(_l.limit_attempts), findsNothing);
       await drain(tester);
     });
 
@@ -1865,7 +1871,7 @@ void resendTests() {
               await tapText(tester, l.delete_confirm_btn);
             }
             final last = switch (state) {
-              'AC9' => find.text(l.err_otp_attempts),
+              'AC9' => find.text(l.limit_attempts),
               'AC8' => find.text(l.code_resend),
               _ => find.byType(ResendCountdown),
             };
@@ -2035,7 +2041,7 @@ void resendTests() {
         await tester.tap(find.text(_resendBtn));
         await settle(tester, 3);
         expect(_countdown(42), findsOneWidget);
-        expect(find.text(_l.err_rate_limited), findsNothing);
+        expect(find.text(_l.limit_requests), findsNothing);
         expect(_pin(tester).controller!.text, '12');
         await drain(tester);
       });
@@ -2056,13 +2062,13 @@ void resendTests() {
       });
     }
 
-    testWidgets('AC14: too early on verify-current → err_rate_limited',
+    testWidgets('AC14: too early on verify-current → the reason and the wait',
         (tester) async {
       final api = await openStep(tester);
       api.answer = _on('/v1/me/email/verify-current',
           (_) async => (429, err('OTP_RESEND_TOO_EARLY')));
       await enterCode(tester, '123456');
-      expect(find.text(_l.err_rate_limited), findsOneWidget);
+      expect(find.text(_l.limit_requests), findsOneWidget);
       await drain(tester);
     });
 

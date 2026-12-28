@@ -229,9 +229,9 @@ void main() {
       await openEmail(tester);
       await tester.tap(find.text(sendBtn));
       await settle(tester);
-      expect(find.text('Çox sayda kod istənilib. Bir az sonra yenidən cəhd edin'),
+      expect(find.text('Çox sayda kod istənilib'),
           findsOneWidget);
-      expect(textContaining('sonra yenidən cəhd edin'), findsWidgets);
+      expect(textContaining('1 saat 0 dəq sonra yenidən cəhd edin'), findsOneWidget);
       expect(sendEnabled(tester), isFalse);
       await drain(tester);
     });
@@ -244,7 +244,7 @@ void main() {
       await openEmail(tester);
       await tester.tap(find.text(sendBtn));
       await settle(tester);
-      const attempts = 'Çox sayda cəhd. 10 dəqiqə sonra yenidən cəhd edin';
+      const attempts = 'Çox sayda cəhd';
       expect(find.text(attempts), findsOneWidget);
       expect(textContaining('10:00 sonra'), findsOneWidget);
 
@@ -258,7 +258,7 @@ void main() {
       await settle(tester);
       await tester.enterText(find.byType(TextField), 'aynur@salon.az');
       await settle(tester, 2);
-      expect(find.text('Çox sayda sorğu. Sonra yenidən cəhd edin'), findsOneWidget);
+      expect(find.text('Çox sayda sorğu'), findsOneWidget);
       expect(sendEnabled(tester), isFalse);
       await drain(tester);
     });
@@ -366,7 +366,7 @@ void main() {
     });
 
     testWidgets('3 wrong codes → input disabled, 10:00 countdown, '
-        'err_otp_attempts', (tester) async {
+        'limit_attempts', (tester) async {
       var wrong = 0;
       final fake = await toCode(tester, verify: (_) async {
         wrong++;
@@ -380,10 +380,10 @@ void main() {
       }
 
       expect(verifies(fake), 3);
-      expect(find.text('Çox sayda cəhd. 10 dəqiqə sonra yenidən cəhd edin'),
+      expect(find.text('Çox sayda cəhd'),
           findsOneWidget);
       // Started at 10:00; about a second has passed while the test settled.
-      expect(find.textContaining(RegExp(r'^(10:00|9:5\d)$')), findsOneWidget);
+      expect(find.textContaining(RegExp(r'^(10:00|9:5\d) sonra yenidən cəhd edin$')), findsOneWidget);
       expect(tester.widget<Pinput>(find.byType(Pinput)).enabled, isFalse);
       expect(find.text('Kodu yenidən göndər'), findsNothing);
       await drain(tester);
@@ -395,11 +395,11 @@ void main() {
           verify: (_) async => (429, err('OTP_ATTEMPTS_EXCEEDED')));
       await typeCode(tester, '000000');
       final l = lookupAppLocalizations(const Locale('az'));
-      expect(find.text(l.err_otp_attempts), findsOneWidget);
+      expect(find.text(l.limit_attempts), findsOneWidget);
 
       await tester.pump(const Duration(minutes: 10));
       await settle(tester, 3);
-      expect(find.text(l.err_otp_attempts), findsNothing);
+      expect(find.text(l.limit_attempts), findsNothing);
       expect(find.text(l.err_otp_expired), findsOneWidget);
       expect(find.text(l.code_resend), findsOneWidget);
       expect(tester.widget<Pinput>(find.byType(Pinput)).enabled, isTrue);
@@ -548,7 +548,7 @@ void main() {
             verify: (_) async => exceeded);
         if (!onEntry) await typeCode(tester, '123456');
         final text =
-            lookupAppLocalizations(const Locale('az')).err_otp_attempts;
+            lookupAppLocalizations(const Locale('az')).limit_attempts;
         expect(tester.getSemantics(find.text(text)),
             containsSemantics(label: text, isLiveRegion: true));
         expect(tester.getSemantics(find.textContaining(RegExp(r'\d+:\d\d'))),

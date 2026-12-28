@@ -227,7 +227,8 @@ Not counted in the 32 tasks above and not on the critical path. Goes into the ac
 
 | ID | Task | Owner | Size | Depends on | Leyla |
 |---|---|---|---|---|---|
-| [TECH-175](TECH-175-app-fixes-batch14.md) | Eleven small app fixes after the third flow audit: hours on a date beyond the 30-day booking window, a full link in the link field, limits and address hints of the email change, the real wait at the daily limit on sign-in and account deletion, the date when the link can be changed again, an error after the appointment card is closed, a lost answer to a status change, «Bağlanmamış qeydlər» at a new day and its title, the «Online» badge with large text | Yuri (1–7, 10, 11; review Ivan), Ivan (8, 9) | M | — | yes (3, 4, 8, 11) |
+| [TECH-175](TECH-175-app-fixes-batch14.md) | Eleven small app fixes after the third flow audit: hours on a date beyond the 30-day booking window, a full link in the link field, limits and address hints of the email change, the real wait at the daily limit on sign-in and account deletion, the date when the link can be changed again, an error after the appointment card is closed, a lost answer to a status change, «Bağlanmamış qeydlər» at a new day and its title, the «Online» badge with large text | Yuri (1–5, 10, 11; review Ivan), Ivan (6–9) | M | — | yes (3, 4, 8, 11) |
+| [TECH-181](TECH-181-limit-screens-one-wait.md) | Screens that show a code limit with a countdown (sign-in, email change, account deletion): the first line names only the reason, the wait is named once, by the countdown line (D-355) | Ivan | S | TECH-175 | — |
 
 ## Order and critical path
 
