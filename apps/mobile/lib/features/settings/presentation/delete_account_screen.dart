@@ -9,6 +9,7 @@ import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
+import 'package:sheasy/features/auth/presentation/widgets/code_limit.dart';
 import 'package:sheasy/features/auth/presentation/widgets/countdown.dart';
 import 'package:sheasy/features/auth/presentation/widgets/resend_code.dart';
 import 'package:sheasy/features/clients/domain/client_format.dart';
@@ -37,8 +38,10 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
   /// Before this the server refuses a new code.
   DateTime? _resendAt;
 
-  /// Set after the 3rd wrong code.
-  DateTime? _lockedUntil;
+  CodeLimit? _limit;
+
+  /// The limit closed the code field too.
+  bool _locked = false;
   bool _codeError = false;
   String? _message;
 
@@ -84,6 +87,8 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
         _busy = false;
         if (e.code == 'OTP_RESEND_TOO_EARLY') {
           _resendAt = _retryAt(e);
+        } else if (codeLimit(l, e) case final limit?) {
+          _limit = limit;
         } else {
           _message = _errorText(l, e);
         }
@@ -126,6 +131,8 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
         _resending = false;
         if (e.code == 'OTP_RESEND_TOO_EARLY') {
           _resendAt = _retryAt(e);
+        } else if (e.code == 'OTP_SEND_LIMIT' || e.code == 'RATE_LIMITED') {
+          _limit = codeLimit(l, e);
         } else if (e.code != 'OTP_ATTEMPTS_EXCEEDED') {
           _message = _errorText(l, e);
         }
@@ -141,8 +148,17 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
     _codeFocus.unfocus();
     setState(() {
       _busy = false;
-      _lockedUntil = retryDeadline(e.retryAfter, const Duration(minutes: 10));
-      _message = l.err_otp_attempts;
+      _limit = codeLimit(l, e);
+      _locked = true;
+      _message = null;
+    });
+  }
+
+  void _limitDone(AppLocalizations l) {
+    if ((_limit?.attempts ?? false) && _challengeId != null) return _expire(l);
+    setState(() {
+      _limit = null;
+      _locked = false;
     });
   }
 
@@ -152,7 +168,8 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
     _codeFocus.unfocus();
     setState(() {
       _busy = false;
-      _lockedUntil = null;
+      if (_limit?.attempts ?? false) _limit = null;
+      _locked = false;
       _resendAt = clock.now();
       _message = l.err_otp_expired;
     });
@@ -188,7 +205,9 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
       openSignIn(context, message: l.account_deleted);
     } on ApiError catch (e) {
       if (!mounted) return;
-      if (e.code == 'OTP_ATTEMPTS_EXCEEDED') return _lock(l, e);
+      if (e.code == 'OTP_ATTEMPTS_EXCEEDED' || e.code == 'RATE_LIMITED') {
+        return _lock(l, e);
+      }
       if (e.code == 'OTP_EXPIRED') return _expire(l);
       final left = e.details?['attemptsLeft'];
       if (e.code == 'OTP_INVALID') {
@@ -213,8 +232,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
     final t = context.tokens;
     final email = ref.watch(currentMeProvider)?.email ?? '';
     final codeStage = _challengeId != null;
-    final ready = _code.text.length == 6 && !_busy && !_resending;
-    final locked = _lockedUntil != null;
+    final ready = _code.text.length == 6 && !_busy && !_resending && !_locked;
     // Left the screen and came back: the server still refuses a new code.
     final waiting = !codeStage && (_resendAt?.isAfter(clock.now()) ?? false);
 
@@ -255,7 +273,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                     child: CodeField(
                       controller: _code,
                       focusNode: _codeFocus,
-                      enabled: !locked,
+                      enabled: !_locked,
                       busy: _busy || _resending,
                       error: _codeError,
                       onChanged: (_) => setState(() {
@@ -271,42 +289,24 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                     child: Row(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Icon(
-                              locked
-                                  ? LucideIcons.lock
-                                  : LucideIcons.circleAlert,
+                          Icon(LucideIcons.circleAlert,
                               size: AppSize.iconSm, applyTextScaling: true,
                               color: t.statusError),
                           const SizedBox(width: AppSpace.s1),
                           Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Semantics(
-                                  container: true,
-                                  liveRegion: true,
-                                  child: Text(_message!,
-                                      style: AppTextStyles.labelSm()
-                                          .copyWith(color: t.statusError)),
-                                ),
-                                // Outside the live region, which is a node of
-                                // its own (`container`): ticks are silent.
-                                if (locked)
-                                  Countdown(
-                                    deadline: _lockedUntil!,
-                                    onDone: () => _expire(l),
-                                    builder: (_, left) => Text(
-                                      formatRetryTime(l, left),
-                                      style: AppTextStyles.labelSmStrong()
-                                          .copyWith(color: t.statusError),
-                                    ),
-                                  ),
-                              ],
+                            child: Semantics(
+                              container: true,
+                              liveRegion: true,
+                              child: Text(_message!,
+                                  style: AppTextStyles.labelSm()
+                                      .copyWith(color: t.statusError)),
                             ),
                           ),
                         ]),
                   ),
-                if (codeStage && !locked) ...[
+                if (_limit case final limit?)
+                  CodeLimitNote(limit: limit, onDone: () => _limitDone(l)),
+                if (codeStage && _limit == null) ...[
                   const SizedBox(height: AppSpace.s4),
                   ResendCode(
                     resendAt: _resendAt,
@@ -342,7 +342,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                     ? null
                     : codeStage
                         ? (ready ? _delete : null)
-                        : (waiting ? null : _sendCode),
+                        : (waiting || _limit != null ? null : _sendCode),
                 child: _busy
                     ? const SizedBox.square(
                         dimension: 22,

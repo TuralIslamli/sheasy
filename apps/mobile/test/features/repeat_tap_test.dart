@@ -10,6 +10,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:pinput/pinput.dart';
+import 'package:sheasy/core/api/api_models.dart' show AuthTokensResponse;
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/providers/locale_provider.dart';
 import 'package:sheasy/core/time/baku_time.dart';
@@ -493,6 +494,8 @@ void main() {
                 (_) => false));
         await settle(t, 6);
         final scope = ProviderScope.containerOf(root);
+        await scope.read(sessionStoreProvider).startSession(
+            AuthTokensResponse.fromJson(tokens('acc-b', 'ref-b').cast()));
         scope.read(accountEpochProvider.notifier).state++;
         scope.invalidate(profileNotifierProvider);
         await settle(t, 2);

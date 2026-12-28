@@ -1607,7 +1607,13 @@ void resendTests() {
         expect(find.text(text), findsOneWidget);
         expect(_pin(tester).controller!.text, '123456');
         expect(_spinner, findsNothing);
-        expect(_enabled<TextButton>(tester, _resendBtn), isTrue);
+        // TECH-175 item 11 replaces AC7 for the two limits: no resend until
+        // the wait ends.
+        if (name == 'OTP_SEND_LIMIT' || name == 'RATE_LIMITED') {
+          expect(find.text(_resendBtn), findsNothing);
+        } else {
+          expect(_enabled<TextButton>(tester, _resendBtn), isTrue);
+        }
         expect(_enabled<FilledButton>(tester, _deleteBtn), isTrue);
         await drain(tester);
       });
@@ -1920,11 +1926,13 @@ void resendTests() {
       expect(find.text(_l.email_is_example), findsNothing);
       expect(find.text(_l.err_email_invalid), findsNothing);
 
+      // TECH-175 item 4: the hint names what is wrong, red after a tap.
       await tester.enterText(field, 'aynur@gmail');
       await tester.pump();
-      expect(find.text(_l.err_email_invalid), findsNothing);
       await tapText(tester, 'Kodu göndər');
-      expect(find.text(_l.err_email_invalid), findsOneWidget);
+      final t = tester.element(field).tokens;
+      expect(tester.widget<Text>(find.text(_l.email_need_domain)).style!.color,
+          t.statusError);
       expect(api.fake.count(changePath), 0);
       semantics.dispose();
       await drain(tester);

@@ -221,6 +221,14 @@ Not counted in the 32 tasks above and not on the critical path. All nine tasks a
 | TECH-164 | Tap zones of the calendar card («Ayı göstər / Yığ», month arrows) are at least 44 pt; done on the BOOK-04 feature branch | Ivan | S | BOOK-04b | — |
 | TECH-168 | A screen that failed to load shows the same error card everywhere: «Profil», «E-poçt», the client card and «Onlayn qeyd»; the header keeps its colour on scroll | Ivan | S | TECH-163 | — |
 
+## Added on 2026-12-28 (batch 14)
+
+Not counted in the 32 tasks above and not on the critical path. Goes into the acceptance build before Tural's acceptance (D-150).
+
+| ID | Task | Owner | Size | Depends on | Leyla |
+|---|---|---|---|---|---|
+| [TECH-175](TECH-175-app-fixes-batch14.md) | Eleven small app fixes after the third flow audit: hours on a date beyond the 30-day booking window, a full link in the link field, limits and address hints of the email change, the real wait at the daily limit on sign-in and account deletion, the date when the link can be changed again, an error after the appointment card is closed, a lost answer to a status change, «Bağlanmamış qeydlər» at a new day and its title, the «Online» badge with large text | Yuri (1–7, 10, 11; review Ivan), Ivan (8, 9) | M | — | yes (3, 4, 8, 11) |
+
 ## Order and critical path
 
 ```mermaid

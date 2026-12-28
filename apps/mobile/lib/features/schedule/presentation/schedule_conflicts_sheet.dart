@@ -147,7 +147,8 @@ class _ScheduleConflictsSheetState
       // Not over another window, and not after this sheet was closed.
       if (!mounted || ModalRoute.isCurrentOf(context) == false) return;
       setState(() => _openingId = null);
-      await showAppointmentDetail(context, appointment: a, range: range);
+      await showAppointmentDetail(context,
+          appointment: a, range: range, onLateError: _onLateError);
     } catch (e) {
       if (mounted) {
         setState(() => _openError =
@@ -161,6 +162,13 @@ class _ScheduleConflictsSheetState
     }
     // `_loading` of the reload locks the rows from here on.
     if (mounted) await _reload();
+  }
+
+  /// This sheet would cover a message at the bottom (D-352).
+  bool _onLateError(String text) {
+    if (!mounted || ModalRoute.of(context)?.isActive == false) return false;
+    setState(() => _openError = text);
+    return true;
   }
 
   Future<void> _call(String phone) async {
