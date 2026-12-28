@@ -206,7 +206,7 @@ Not counted in the 32 tasks above and not on the critical path.
 
 ## Added on 2026-12-28 (batch 13)
 
-Not counted in the 32 tasks above and not on the critical path. All nine tasks are in one file, [TECH-151](TECH-151-app-fixes-batch13.md) (D-325, D-326, D-331, D-332).
+Not counted in the 32 tasks above and not on the critical path. All nine tasks are in one file, [TECH-151](TECH-151-app-fixes-batch13.md) (D-325, D-326, D-331, D-332, D-335, D-337, D-338). Eight of them are in the acceptance build since 28.12.2026 (PR #271); TECH-164 goes with BOOK-04.
 
 | ID | Task | Owner | Size | Depends on | Leyla |
 |---|---|---|---|---|---|
