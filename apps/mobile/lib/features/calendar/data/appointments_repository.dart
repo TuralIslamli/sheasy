@@ -93,15 +93,13 @@ class AppointmentsRepository {
             if (priceAmount != null) 'priceAmount': priceAmount,
           },
         );
-        _cacheRun++;
-        return Appointment.fromApi(api.Appointment.fromJson(r.data!));
+        return _written(r.data!);
       });
 
   /// `POST /v1/appointments` (UI-26 rule 1).
   Future<Appointment> create(Map<String, Object?> body) => apiCall(() async {
         final r = await _dio.post<Map<String, dynamic>>('/v1/appointments', data: body);
-        _cacheRun++;
-        return Appointment.fromApi(api.Appointment.fromJson(r.data!));
+        return _written(r.data!);
       });
 
   /// `PATCH /v1/appointments/{id}`: changed fields only (UI-26 rule 3).
@@ -109,9 +107,16 @@ class AppointmentsRepository {
       apiCall(() async {
         final r = await _dio.patch<Map<String, dynamic>>('/v1/appointments/$id',
             data: body);
-        _cacheRun++;
-        return Appointment.fromApi(api.Appointment.fromJson(r.data!));
+        return _written(r.data!);
       });
+
+  /// The server accepted a write and answered [json].
+  Future<Appointment> _written(Map<String, dynamic> json) async {
+    _cacheRun++;
+    final saved = Appointment.fromApi(api.Appointment.fromJson(json));
+    await _replaceInCache(saved, json);
+    return saved;
+  }
 
   /// `GET /v1/clients?query=` for the client picker (1–60 chars).
   /// [total] counts every match, [items] are the first page of them.
@@ -157,13 +162,42 @@ class AppointmentsRepository {
     }
   }
 
-  /// A client was deleted: the name is in every cached day (CLIENT-02 rule 23).
+  /// The cached days have only the new version of an appointment: it leaves the
+  /// day it was on and joins its day (TECH-159). A day that is not cached is not
+  /// made: with one appointment it would look whole. After a sign-out no day is
+  /// left, so nothing is written.
+  Future<void> _replaceInCache(
+      Appointment saved, Map<String, dynamic> json) async {
+    try {
+      final box = await _cache.open<String>(boxName);
+      final changed = <String, String>{};
+      for (final String day in box.keys) {
+        final before =
+            (jsonDecode(box.get(day)!) as List).cast<Map<String, dynamic>>();
+        final after = [for (final j in before) if (j['id'] != saved.id) j];
+        if (day == dayKey(saved.day)) {
+          final next = after.indexWhere((j) =>
+              DateTime.parse(j['startsAt'] as String).isAfter(saved.startsAt));
+          after.insert(next < 0 ? after.length : next, json);
+        } else if (after.length == before.length) {
+          continue;
+        }
+        changed[day] = jsonEncode(after);
+      }
+      await box.putAll(changed);
+    } catch (_) {
+      // The change is saved on the server anyway.
+    }
+  }
+
+  /// A client was deleted (CLIENT-02 rule 23) or has a new name or phone
+  /// (TECH-159): the old ones may be in any cached day.
   Future<void> clearCache() async {
     _cacheRun++;
     try {
       await (await _cache.open<String>(boxName)).clear();
     } catch (_) {
-      // The client is deleted anyway.
+      // The client is changed anyway.
     }
   }
 

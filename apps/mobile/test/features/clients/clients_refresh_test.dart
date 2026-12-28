@@ -1,16 +1,17 @@
 // TECH-143 A: «Müştərilər» is read again by a pull and on return to the app.
 import 'dart:async';
 
-import 'package:dio/dio.dart' show DioException;
+import 'package:dio/dio.dart' show Dio, DioException;
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sheasy/core/api/api_client.dart';
 import 'package:sheasy/core/api/api_error.dart';
-import 'package:sheasy/core/api/api_models.dart' show AuthTokensResponse;
+import 'package:sheasy/core/api/api_models.dart' show AuthTokensResponse, ClientPage;
 import 'package:sheasy/core/navigation/main_shell.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/widgets/state_message.dart';
+import 'package:sheasy/features/clients/data/clients_repository.dart';
 import 'package:sheasy/features/clients/domain/clients_providers.dart';
 import 'package:sheasy/features/clients/presentation/clients_screen.dart';
 
@@ -56,6 +57,18 @@ class _Api {
       }
     );
   });
+}
+
+class _FailingRepository extends ClientsRepository {
+  _FailingRepository() : super(Dio());
+  final answer = Completer<ClientPage>();
+  int asked = 0;
+
+  @override
+  Future<ClientPage> list({String? query, int page = 0}) {
+    asked++;
+    return answer.future;
+  }
 }
 
 Future<ProviderContainer> _open(WidgetTester t, _Api api,
@@ -783,6 +796,20 @@ void main() {
       expect(error, findsOneWidget);
       expect(leyla, findsNothing);
       await drain(t);
+    });
+
+    test('a reload is due when the first load fails: it is not started twice',
+        () async {
+      final repo = _FailingRepository();
+      final c = ProviderContainer(
+          overrides: [clientsRepositoryProvider.overrideWithValue(repo)]);
+      addTearDown(c.dispose);
+      // As the sign-in does: with no screen the reload waits for a reader.
+      c.read(Provider((ref) => ref.invalidate(clientsListProvider)));
+      expect(repo.asked, 1);
+      repo.answer.completeError(const ApiError('INTERNAL'));
+      await pumpEventQueue();
+      expect(repo.asked, 1);
     });
 
     for (final by in ['retry', 'pull', 'network']) {
