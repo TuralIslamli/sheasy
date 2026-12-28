@@ -601,8 +601,10 @@ void main() {
           };
           // Home and Calendar ask for ranges of their own. On a Monday both
           // start today, so `from` alone does not tell them apart.
+          // «Bağlanmamış qeydlər» (with a status) reloads in its own way.
           Iterable<Object?> asked() => api.requests
-              .where((r) => r.path == path)
+              .where((r) =>
+                  r.path == path && r.queryParameters['status'] == null)
               .map((r) => '${r.queryParameters}');
           final range = tab == 'home' ? asked().first : asked().last;
           final failed = asked().where((r) => r == range).length;
