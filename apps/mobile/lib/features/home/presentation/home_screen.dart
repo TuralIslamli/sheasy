@@ -11,15 +11,19 @@ import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/navigation/main_tab.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/message.dart';
+import 'package:sheasy/core/widgets/reveal.dart';
 import 'package:sheasy/core/widgets/state_message.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
+import 'package:sheasy/features/calendar/domain/new_bookings.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_card.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
 import 'package:sheasy/features/home/domain/unclosed_actions.dart';
+import 'package:sheasy/features/home/presentation/new_bookings_screen.dart';
 import 'package:sheasy/features/home/presentation/unclosed_screen.dart';
 import 'package:sheasy/features/home/presentation/widgets/home_header.dart';
+import 'package:sheasy/features/home/presentation/widgets/new_bookings_block.dart';
 import 'package:sheasy/features/home/presentation/widgets/share_booking_banner.dart';
 import 'package:sheasy/features/home/presentation/widgets/today_summary_card.dart';
 import 'package:sheasy/features/home/presentation/widgets/unclosed_block.dart';
@@ -48,6 +52,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   /// «Bağlanmamış qeydlər», also shown by «Hamısı».
   late final ValueNotifier<DateRange> _unclosed;
 
+  /// New online bookings (BOOK-04), also shown by their own screen.
+  late final ValueNotifier<DateRange> _new;
+
+  /// What the block shows while the card opened from it is on top: the change
+  /// starts when the card closes, so the master sees it.
+  List<Appointment>? _held;
+
   DateTime get _now => widget.clock ?? c.clock.now();
 
   @override
@@ -57,6 +68,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     // «Today» and the greeting follow Asia/Baku, not the device zone.
     _today = bakuToday(_now);
     _unclosed = ValueNotifier(unclosedRange(_today));
+    _new = ValueNotifier(newBookingsRange(_today));
     _scheduleMidnight();
   }
 
@@ -80,6 +92,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     if (today == _today || !mounted) return false;
     setState(() => _today = today);
     _unclosed.value = unclosedRange(today);
+    _new.value = newBookingsRange(today);
     return true;
   }
 
@@ -95,7 +108,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
   void _refreshMe() => ref.invalidate(meProvider);
 
   Future<void> _refresh() => Future.wait([
-        for (final range in [_range, _unclosed.value])
+        for (final range in [_range, _unclosed.value, _new.value])
           ref.read(appointmentsProvider(range).notifier).refresh()
       ]);
 
@@ -144,11 +157,28 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     if (mounted) setState(() => _retrying = false);
   }
 
+  /// One → its card; more → the screen with all of them (BOOK-04 rule 11).
+  Future<void> _openNew(List<Appointment> items) async {
+    if (items.length > 1) {
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => NewBookingsScreen(range: _new, now: () => _now)));
+      return;
+    }
+    setState(() => _held = items);
+    await openNewBooking(context, items.single);
+    if (mounted) setState(() => _held = null);
+  }
+
   @override
   Widget build(BuildContext context) {
     final now = toBaku(_now);
     final async = ref.watch(appointmentsProvider(_range));
     final unclosedList = appointmentsProvider(_unclosed.value);
+    final newList = appointmentsProvider(_new.value);
+    final newAsync = ref.watch(newList);
+    final seen = ref.watch(seenBookingsProvider);
+    final newItems =
+        _held ?? newBookingsOf(newAsync.valueOrNull ?? const [], now, seen);
     ref.listen(unclosedActionsProvider.select((s) => s.outcome),
         (_, o) => _onOutcome(o));
     // TECH-138 rule 5: a row that left the block takes its error with it.
@@ -162,11 +192,13 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
     ref.listen(appointmentsTickProvider, (_, __) {
       ref.read(appointmentsProvider(_range).notifier).refreshQuietly();
       ref.read(unclosedList.notifier).refreshQuietly();
+      ref.read(newList.notifier).refreshQuietly();
     });
     // Back on Home: the errors of the rows are gone, the list is read again.
     ref.listen(mainTabIndexProvider, (was, tab) {
       if (tab == 0) {
         ref.read(unclosedList.notifier).refreshQuietly();
+        ref.read(newList.notifier).refreshQuietly();
       } else {
         ref.read(unclosedActionsProvider.notifier).clearFailures();
       }
@@ -175,6 +207,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       final p = appointmentsProvider(_range);
       if (ref.read(p).hasError) ref.invalidate(p);
       ref.read(unclosedList.notifier).refreshQuietly();
+      ref.read(newList.notifier).refreshQuietly();
     });
     // Card of the booking page (D-54, TECH-135 item 5); none without /v1/me.
     final me = ref.watch(currentMeProvider);
@@ -186,11 +219,28 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       final noBookings = me.profile.onlineBookingCount == 0;
       if (accepting && steps) {
         card = (blocked: true, ready: false);
-      } else if (noBookings && (accepting || steps)) {
+      } else if (noBookings && newItems.isEmpty && (accepting || steps)) {
         card = (blocked: false, ready: accepting);
       }
     }
     if (_dismissed.contains(card)) card = null;
+
+    Widget? newBlock;
+    if (newItems.isNotEmpty) {
+      newBlock = NewBookingsBlock(
+          items: newItems, now: now, onTap: () => _openNew(newItems));
+    } else if (newAsync.hasError && !newAsync.hasValue && async.hasValue) {
+      // Silence would look like «nothing is new».
+      newBlock = StaleNotice(
+          text: AppLocalizations.of(context).home_new_online_load_failed,
+          onRetry: _retrying ? null : _retry);
+    }
+    if (newBlock != null) {
+      newBlock = Padding(
+          padding: const EdgeInsets.fromLTRB(
+              AppSpace.screenX, 0, AppSpace.screenX, AppSpace.s6),
+          child: newBlock);
+    }
 
     return Container(
       color: context.screenBg,
@@ -199,48 +249,52 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           _refreshMe();
           return _refresh();
         },
-        child: ListView(
-          // 40 above the bottom bar (TECH-121).
-          padding: EdgeInsets.only(
-              bottom: MediaQuery.paddingOf(context).bottom + 40),
-          children: [
-            HomeHeader(now: now),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  if (card != null) ...[
-                    ShareBookingBanner(
-                      ready: card.ready,
-                      blocked: card.blocked,
-                      onLater: () => setState(() => _dismissed.add(card!)),
-                      onShare: () async {
-                        await Navigator.of(context).push(
-                          MaterialPageRoute<void>(
-                              builder: (_) => const OnlineBookingScreen()),
-                        );
-                        // The page may work now: the card follows /v1/me.
-                        if (mounted) _refreshMe();
-                      },
+        child: CustomScrollView(
+          slivers: [
+            SliverToBoxAdapter(child: HomeHeader(now: now)),
+            SliverKeepsPlace(child: Reveal(child: newBlock)),
+            // It gives way to the block, so it keeps the place too.
+            SliverKeepsPlace(
+              child: card == null
+                  ? const SizedBox()
+                  : Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+                      child: ShareBookingBanner(
+                        ready: card.ready,
+                        blocked: card.blocked,
+                        onLater: () => setState(() => _dismissed.add(card!)),
+                        onShare: () async {
+                          await Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                                builder: (_) => const OnlineBookingScreen()),
+                          );
+                          // The page may work now: the card follows /v1/me.
+                          if (mounted) _refreshMe();
+                        },
+                      ),
                     ),
-                    const SizedBox(height: 24),
-                  ],
-                  _Content(
-                    async: async,
-                    unclosed: ref.watch(unclosedList),
-                    unclosedRange: _unclosed.value,
-                    onAll: () => Navigator.of(context).push(
-                        MaterialPageRoute<void>(
-                            builder: (_) => UnclosedScreen(
-                                range: _unclosed, now: () => _now))),
-                    today: _today,
-                    now: now,
-                    range: _range,
-                    retrying: _retrying,
-                    onRetry: _retry,
-                  ),
-                ],
+            ),
+            SliverPadding(
+              // 40 above the bottom bar (TECH-121).
+              padding: EdgeInsets.fromLTRB(
+                  20, 0, 20, MediaQuery.paddingOf(context).bottom + 40),
+              sliver: SliverToBoxAdapter(
+                child: _Content(
+                  async: async,
+                  unclosed: ref.watch(unclosedList),
+                  unclosedRange: _unclosed.value,
+                  newStale: newAsync.hasError && newAsync.hasValue,
+                  isNew: (a) => isNewBooking(a, now, seen),
+                  onAll: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                          builder: (_) => UnclosedScreen(
+                              range: _unclosed, now: () => _now))),
+                  today: _today,
+                  now: now,
+                  range: _range,
+                  retrying: _retrying,
+                  onRetry: _retry,
+                ),
               ),
             ),
           ],
@@ -254,6 +308,10 @@ class _Content extends StatelessWidget {
   final AsyncValue<List<Appointment>> async;
   final AsyncValue<List<Appointment>> unclosed;
   final DateRange unclosedRange;
+
+  /// The new online bookings are shown, but could not be read again.
+  final bool newStale;
+  final bool Function(Appointment) isNew;
   final Future<void> Function() onAll;
   final DateTime today;
   final DateTime now;
@@ -265,6 +323,8 @@ class _Content extends StatelessWidget {
     required this.async,
     required this.unclosed,
     required this.unclosedRange,
+    required this.newStale,
+    required this.isNew,
     required this.onAll,
     required this.today,
     required this.now,
@@ -299,7 +359,9 @@ class _Content extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (async.hasError || unclosed.hasError && unclosed.hasValue) ...[
+        if (async.hasError ||
+            unclosed.hasError && unclosed.hasValue ||
+            newStale) ...[
           // The global strip already says why; this says what it means.
           StaleNotice(onRetry: retrying ? null : onRetry),
           const SizedBox(height: AppSpace.s4),
@@ -315,7 +377,8 @@ class _Content extends StatelessWidget {
               items: open, range: unclosedRange, now: now, onAll: onAll),
           const SizedBox(height: AppSpace.s6),
         ],
-        _Loaded(all: all, today: today, now: now, range: range),
+        _Loaded(
+            all: all, today: today, now: now, range: range, isNew: isNew),
       ],
     );
   }
@@ -326,12 +389,14 @@ class _Loaded extends StatelessWidget {
   final DateTime today;
   final DateTime now;
   final DateRange range;
+  final bool Function(Appointment) isNew;
 
   const _Loaded({
     required this.all,
     required this.today,
     required this.now,
     required this.range,
+    required this.isNew,
   });
 
   @override
@@ -385,6 +450,7 @@ class _Loaded extends StatelessWidget {
             AppointmentCard(
               key: ValueKey(a.id), // a new one above does not move the focus
               appointment: a,
+              isNew: isNew(a),
               onTap: () => showAppointmentDetail(
                 context,
                 appointment: a,
