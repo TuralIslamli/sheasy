@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
+import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
@@ -374,23 +375,31 @@ class _Segmented extends StatelessWidget {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: tap,
-            child: Container(
-              constraints:
-                  const BoxConstraints(minHeight: AppSize.touchTargetMin - 8),
-              alignment: Alignment.center,
-              padding: const EdgeInsets.symmetric(
-                  horizontal: AppSpace.s1, vertical: AppSpace.s1 / 2),
-              decoration: BoxDecoration(
-                color: selected ? t.bgSurface : null,
-                borderRadius: BorderRadius.circular(AppRadius.md - 2),
-                // The unseen border keeps both segments the same size.
-                border: Border.all(
-                    color: selected ? t.borderDefault : Colors.transparent),
+            // The track's padding is a part of the touch zone (TECH-151).
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: AppSpace.s1),
+              child: Container(
+                constraints:
+                    const BoxConstraints(minHeight: AppSize.touchTargetMin - 8),
+                alignment: Alignment.center,
+                padding: const EdgeInsets.symmetric(
+                    horizontal: AppSpace.s1, vertical: AppSpace.s1 / 2),
+                decoration: BoxDecoration(
+                  color: selected ? t.accentFill : null,
+                  borderRadius: BorderRadius.circular(AppRadius.md - 2),
+                  // The unseen border keeps both segments the same size.
+                  border: Border.all(
+                      color: selected ? t.accentFill : Colors.transparent),
+                ),
+                child: SegmentLabel(label,
+                    labels: [l.days_off_mode_day, l.days_off_mode_range],
+                    style: AppTextStyles.labelLg().copyWith(
+                        color: selected
+                            ? t.textOnAccent
+                            : context.isDark
+                                ? t.textSecondary
+                                : t.textPrimary)),
               ),
-              child: SegmentLabel(label,
-                  labels: [l.days_off_mode_day, l.days_off_mode_range],
-                  style: AppTextStyles.labelLg().copyWith(
-                      color: selected ? t.textPrimary : t.textSecondary)),
             ),
           ),
         ),
@@ -398,7 +407,7 @@ class _Segmented extends StatelessWidget {
     }
 
     return Container(
-      padding: const EdgeInsets.all(4),
+      padding: const EdgeInsets.symmetric(horizontal: AppSpace.s1),
       decoration: BoxDecoration(
         color: t.bgSurfaceRaised,
         borderRadius: BorderRadius.circular(AppRadius.md),
