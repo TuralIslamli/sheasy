@@ -23,15 +23,15 @@ class CodeLimit {
 CodeLimit? codeLimit(AppLocalizations l, ApiError e) {
   DateTime until(Duration fallback) => retryDeadline(e.retryAfter, fallback);
   return switch (e.code) {
-    'OTP_ATTEMPTS_EXCEEDED' => CodeLimit(LucideIcons.lock, l.err_otp_attempts,
+    'OTP_ATTEMPTS_EXCEEDED' => CodeLimit(LucideIcons.lock, l.limit_attempts,
         until(const Duration(minutes: 10)),
         attempts: true),
-    'OTP_SEND_LIMIT' => CodeLimit(LucideIcons.clock, l.err_otp_send_limit,
+    'OTP_SEND_LIMIT' => CodeLimit(LucideIcons.clock, l.limit_codes,
         until(const Duration(hours: 1))),
-    'RATE_LIMITED' => CodeLimit(LucideIcons.clock, l.err_rate_limited,
+    'RATE_LIMITED' => CodeLimit(LucideIcons.clock, l.limit_requests,
         until(const Duration(minutes: 1))),
     'OTP_RESEND_TOO_EARLY' => CodeLimit(LucideIcons.clock,
-        apiErrorText(l, e.messageKey), until(const Duration(seconds: 60))),
+        l.limit_requests, until(const Duration(seconds: 60))),
     _ => null,
   };
 }
@@ -71,7 +71,6 @@ class CodeLimitNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l = AppLocalizations.of(context);
     final t = context.tokens;
     return Padding(
       padding: const EdgeInsets.only(top: AppSpace.s4),
@@ -94,21 +93,8 @@ class CodeLimitNote extends StatelessWidget {
                       style: AppTextStyles.labelSm()
                           .copyWith(color: t.statusError)),
                 ),
-                if (limit.attempts)
-                  Countdown(
-                    deadline: limit.until,
-                    onDone: onDone,
-                    builder: (_, left) => Text(
-                      formatRetryTime(l, left),
-                      style: AppTextStyles.labelSmStrong()
-                          .copyWith(color: t.statusError),
-                    ),
-                  )
-                else
-                  RetryIn(
-                      until: limit.until,
-                      onDone: onDone,
-                      color: t.statusError),
+                RetryIn(
+                    until: limit.until, onDone: onDone, color: t.statusError),
               ],
             ),
           ),

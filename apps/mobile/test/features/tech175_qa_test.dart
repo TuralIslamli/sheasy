@@ -101,7 +101,7 @@ void main() {
         for (final digits in ['123', '12']) {
           if (digits == '12') await _enter(t, digits);
           expect(_digits(t).text, digits);
-          expect(find.text(l.err_otp_send_limit), findsOneWidget);
+          expect(find.text(l.limit_codes), findsOneWidget);
           expect(find.text(l.retry_in(time)), findsOneWidget);
           expect(find.text(l.code_resend), findsNothing);
         }
@@ -145,9 +145,9 @@ void main() {
           await settle(t, 2);
         }
 
-        expect(find.textContaining(RegExp(r'^(10:00|9:5\d)$')), findsOneWidget);
+        expect(find.textContaining(RegExp(r'^(10:00|9:5\d) sonra yenidən cəhd edin$')), findsOneWidget);
         await sleep(const Duration(minutes: 5));
-        expect(find.textContaining(RegExp(r'^4:5\d$')), findsOneWidget);
+        expect(find.textContaining(RegExp(r'^4:5\d sonra yenidən cəhd edin$')), findsOneWidget);
         expect(t.widget<Pinput>(find.byType(Pinput)).enabled, isFalse);
         await sleep(const Duration(minutes: 5));
         expect(find.text(_az.err_otp_expired), findsOneWidget);
@@ -170,7 +170,7 @@ void main() {
       step.refuse('OTP_RESEND_TOO_EARLY', 40);
       await _resend(t);
       expect(find.textContaining('sonra yenidən göndərmək olar'), findsOneWidget);
-      expect(find.text(_az.err_rate_limited), findsNothing);
+      expect(find.text(_az.limit_requests), findsNothing);
       expect(find.textContaining('yenidən cəhd edin'), findsNothing);
       for (final code in ['OTP_SEND_LIMIT', 'RATE_LIMITED', 'OTP_ATTEMPTS_EXCEEDED']) {
         step.refuse(code, 30);
