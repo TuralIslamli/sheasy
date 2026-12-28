@@ -9,28 +9,29 @@ import 'package:sheasy/l10n/app_localizations.dart';
 /// A `429` of the emailed-code requests with its wait (TECH-175 items 3, 11):
 /// one reading for sign-in, e-mail change and account deletion.
 class CodeLimit {
-  const CodeLimit(this.icon, this.text, this.until, {this.attempts = false});
+  const CodeLimit(this.code, this.icon, this.text, this.until);
 
+  /// `ErrorResponse.code`.
+  final String code;
   final IconData icon;
   final String text;
   final DateTime until;
 
   /// The block after wrong codes: the code is dead when it ends.
-  final bool attempts;
+  bool get attempts => code == 'OTP_ATTEMPTS_EXCEEDED';
 }
 
 /// null → [e] is not a limit.
 CodeLimit? codeLimit(AppLocalizations l, ApiError e) {
   DateTime until(Duration fallback) => retryDeadline(e.retryAfter, fallback);
   return switch (e.code) {
-    'OTP_ATTEMPTS_EXCEEDED' => CodeLimit(LucideIcons.lock, l.err_otp_attempts,
-        until(const Duration(minutes: 10)),
-        attempts: true),
-    'OTP_SEND_LIMIT' => CodeLimit(LucideIcons.clock, l.err_otp_send_limit,
-        until(const Duration(hours: 1))),
-    'RATE_LIMITED' => CodeLimit(LucideIcons.clock, l.err_rate_limited,
-        until(const Duration(minutes: 1))),
-    'OTP_RESEND_TOO_EARLY' => CodeLimit(LucideIcons.clock,
+    'OTP_ATTEMPTS_EXCEEDED' => CodeLimit(e.code, LucideIcons.lock,
+        l.err_otp_attempts, until(const Duration(minutes: 10))),
+    'OTP_SEND_LIMIT' => CodeLimit(e.code, LucideIcons.clock,
+        l.err_otp_send_limit, until(const Duration(hours: 1))),
+    'RATE_LIMITED' => CodeLimit(e.code, LucideIcons.clock,
+        l.err_rate_limited, until(const Duration(minutes: 1))),
+    'OTP_RESEND_TOO_EARLY' => CodeLimit(e.code, LucideIcons.clock,
         apiErrorText(l, e.messageKey), until(const Duration(seconds: 60))),
     _ => null,
   };

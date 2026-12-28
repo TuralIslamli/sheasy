@@ -346,8 +346,9 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
       // A new step-1 code is needed to come back to the code screens.
       _pin.clear();
       setState(() {
-        // Only the block of the current address follows to the address step.
-        if (_step != _Step.currentCode || !(_limit?.attempts ?? false)) {
+        // Only a limit of the current address's step follows (D-354).
+        if (_step != _Step.currentCode ||
+            _limit?.code == 'OTP_RESEND_TOO_EARLY') {
           _limit = null;
         }
         _locked = false;
