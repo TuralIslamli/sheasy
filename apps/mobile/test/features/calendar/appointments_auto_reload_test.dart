@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:clock/clock.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -31,6 +32,7 @@ import 'package:sheasy/features/clients/presentation/client_detail_screen.dart';
 import 'package:sheasy/features/home/presentation/home_screen.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
+import '../../awkward_days.dart';
 import '../../core/api/fake_backend.dart';
 import '../../test_me.dart';
 import '../clients/clients_test.dart' show client;
@@ -163,8 +165,8 @@ class _Server {
 }
 
 const _name = 'Aygün Test';
-final today = bakuToday();
-final yesterday = DateTime(today.year, today.month, today.day - 1);
+DateTime get today => bakuToday();
+DateTime get yesterday => DateTime(today.year, today.month, today.day - 1);
 final _l = lookupAppLocalizations(const Locale('az'));
 
 Map<String, Object?> _at(DateTime day, int minutes,
@@ -586,23 +588,26 @@ void main() {
     expect(server.lists, isEmpty);
   });
 
-  testWidgets('AC14: completed meanwhile: the old answer changes neither the '
-      'screen nor the cache', (tester) async {
-    final server = _Server([_at(yesterday, 720)]);
-    await _shell(tester, server);
-    final old = server.hold = Completer();
-    await _minute(tester);
-    expect(server.lists, hasLength(3));
-    server.hold = null;
-    await tester.tap(find.text(_l.appt_complete));
-    await _settle(tester);
-    expect(find.text(_l.home_unclosed_title(1)), findsNothing);
-    old.complete();
-    await _settle(tester);
-    expect(find.text(_l.home_unclosed_title(1)), findsNothing);
-    expect(server.disk, contains('"status":"completed"'));
-    expect(server.disk, isNot(contains('"status":"scheduled"')));
-  });
+  for (final now in awkwardDays) {
+    testWidgets('AC14: completed meanwhile: the old answer changes neither the '
+        'screen nor the cache, $now', (tester) => withClock(Clock.fixed(now), () async {
+      // Today: yesterday is not in the Calendar's week on a Monday.
+      final server = _Server([_at(today, 540)]);
+      await _shell(tester, server);
+      final old = server.hold = Completer();
+      await _minute(tester);
+      expect(server.lists, hasLength(3));
+      server.hold = null;
+      await tester.tap(find.text(_l.appt_complete));
+      await _settle(tester);
+      expect(find.text(_l.home_unclosed_title(1)), findsNothing);
+      old.complete();
+      await _settle(tester);
+      expect(find.text(_l.home_unclosed_title(1)), findsNothing);
+      expect(server.disk, contains('"status":"completed"'));
+      expect(server.disk, isNot(contains('"status":"scheduled"')));
+    }));
+  }
 
   for (final quiet in [true, false]) {
     testWidgets(

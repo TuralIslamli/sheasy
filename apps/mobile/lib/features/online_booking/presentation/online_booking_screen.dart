@@ -24,18 +24,36 @@ import 'package:sheasy/features/services/presentation/services_screen.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 /// Entry point: Settings → «Online qeyd» (UI-28).
-class OnlineBookingScreen extends ConsumerWidget {
+class OnlineBookingScreen extends ConsumerStatefulWidget {
   const OnlineBookingScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(profileNotifierProvider);
-    onBackOnline(ref, () {
-      final s = ref.read(profileNotifierProvider);
-      if (s.errorCode != null && !s.isLoading) {
-        ref.read(profileNotifierProvider.notifier).refresh();
-      }
+  ConsumerState<OnlineBookingScreen> createState() =>
+      _OnlineBookingScreenState();
+}
+
+class _OnlineBookingScreenState extends ConsumerState<OnlineBookingScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // The profile outlives the screen: the last load may have failed after it
+    // was left (TECH-130). A provider cannot change during a build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _reloadFailed();
     });
+  }
+
+  void _reloadFailed() {
+    final s = ref.read(profileNotifierProvider);
+    if (s.errorCode != null && !s.isLoading) {
+      ref.read(profileNotifierProvider.notifier).refresh();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(profileNotifierProvider);
+    onBackOnline(ref, _reloadFailed);
 
     return Scaffold(
       backgroundColor: context.tokens.bgScreen,

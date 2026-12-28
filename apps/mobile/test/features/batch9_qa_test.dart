@@ -28,6 +28,8 @@ import 'package:sheasy/features/profile/presentation/profile_edit_screen.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/storage/session_store.dart';
 import 'package:sheasy/core/time/baku_time.dart';
+import 'package:sheasy/core/widgets/state_message.dart';
+import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/calendar_screen.dart';
@@ -35,11 +37,13 @@ import 'package:sheasy/features/clients/domain/clients_providers.dart';
 import 'package:sheasy/features/clients/presentation/client_detail_screen.dart';
 import 'package:sheasy/features/home/presentation/home_screen.dart';
 import 'package:sheasy/features/home/presentation/unclosed_screen.dart';
+import 'package:sheasy/features/clients/presentation/clients_screen.dart';
 import 'package:sheasy/features/online_booking/presentation/online_booking_screen.dart';
 import 'package:sheasy/features/online_booking/presentation/widgets/buffer_picker.dart';
 import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
 import 'package:sheasy/features/schedule/presentation/schedule_screen.dart';
 import 'package:sheasy/features/services/presentation/service_edit_sheet.dart';
+import 'package:sheasy/features/settings/presentation/session_exit.dart';
 import 'package:sheasy/features/settings/presentation/account_email_screen.dart';
 import 'package:sheasy/features/splash/splash_screen.dart';
 
@@ -68,6 +72,9 @@ class _Server {
   bool lost = false;
   bool offlineAfterPatch = false;
 
+  /// Answers the list of clients instead of «Aysel».
+  Future<(int, Object)> Function()? clients;
+
   List<Map<String, Object?>> items = [
     home.past('a1', 21, 18, name: 'Aysel'),
     home.past('a2', 22, 9, name: 'Kamala'),
@@ -85,12 +92,16 @@ class _Server {
         return (200, me.toJson());
       case 'PATCH /v1/me/profile':
         await patch?.future;
+        if (bad['PATCH $path'] case final reply?) return reply;
         final on = (o.data as Map)['bookingEnabled'] as bool?;
         if (on != null) me = _booking(on);
         if (offlineAfterPatch) offline = true;
         if (lost) none();
         return (200, me.toJson());
       case 'GET /v1/clients':
+        if (clients case final own?) {
+          return own().catchError((Object _) => none());
+        }
         return (
           200,
           {'items': [client('c1', 'Aysel')], 'page': 0, 'size': 20, 'totalItems': 1}
@@ -155,10 +166,8 @@ MeResponse _booking(bool on) => onboardedMe.copyWith(
         ? const BookingReadiness(ready: true, missing: [])
         : const BookingReadiness(ready: false, missing: ['booking_disabled']));
 
-void _test(String name, Future<void> Function(WidgetTester t) body,
-        {bool skip = false}) =>
-    testWidgets(name, (t) => withClock(Clock.fixed(_now), () => body(t)),
-        skip: skip);
+void _test(String name, Future<void> Function(WidgetTester t) body) =>
+    testWidgets(name, (t) => withClock(Clock.fixed(_now), () => body(t)));
 
 /// One screen with the offline flag of the app.
 Future<ProviderContainer> _screen(WidgetTester t, _Server s, Widget screen,
@@ -397,11 +406,40 @@ void main() {
         expect(s.me.profile.bookingEnabled, isFalse);
         expect(_on(t), isFalse);
         await drain(t);
-      },
-          // TECH-130, defect D-1 of batch 9 QA: opened again, it shows the old position
-          // and does not ask the server. Remove with the fix.
-          skip: leave);
+      });
     }
+
+    _test('TECH-130: opened again without a network, then with it; after a good '
+        'load it is opened without a request', (t) async {
+      final s = _Server();
+      final c = await _screen(t, s, start());
+      Future<void> reopen() async {
+        await t.tap(find.byType(BackButton));
+        await settle(t);
+        await _tap(t, 'open');
+      }
+
+      await _tap(t, 'open');
+      s
+        ..lost = true
+        ..offlineAfterPatch = true;
+      await t.tap(find.byType(Switch));
+      await settle(t);
+      await reopen();
+      expect(_on(t), isTrue);
+      s
+        ..lost = false
+        ..offlineAfterPatch = false
+        ..offline = false;
+      c.read(apiClientProvider).get<Object>('/v1/services').ignore();
+      await settle(t, 110);
+      expect(_on(t), isFalse);
+      s.fake.requests.clear();
+      await reopen();
+      expect(_on(t), isFalse);
+      expect(s.fake.requests, isEmpty);
+      await drain(t);
+    });
   });
 
   group('the session ends in the middle of an action', () {
@@ -439,6 +477,132 @@ void main() {
       await settle(t, 15);
       await gone(t);
     });
+
+    for (final (name, tap) in [
+      ('switch', () => find.byType(Switch)),
+      ('break', () => find.text('10 dəq')),
+    ]) {
+      for (final lost in [true, false]) {
+        for (final next in [false, true]) {
+          _test('TECH-130: signed out before the booking $name fails (no answer: '
+              '$lost), the next account is in: $next: no message, no request',
+              (t) async {
+            final s = _Server()
+              ..me = _booking(true)
+              ..patch = Completer()
+              ..lost = lost;
+            await _app(t, s);
+            final context = t.element(find.byType(MainShell));
+            final c = ProviderScope.containerOf(context);
+            await push(t, const OnlineBookingScreen());
+            await t.tap(tap());
+            await settle(t, 2);
+            if (!lost) s.bad['PATCH /v1/me/profile'] = (500, err('INTERNAL'));
+            await c.read(sessionProvider.notifier).signOutLocally();
+            openSignIn(t.element(find.byType(OnlineBookingScreen)));
+            if (next) {
+              await settle(t);
+              unawaited(c.read(completeSignInProvider)(
+                  'b@sheasy.az',
+                  const AuthSessionResponse(
+                      accessToken: 'b',
+                      refreshToken: 'b',
+                      tokenType: 'Bearer',
+                      expiresInSeconds: 900,
+                      refreshExpiresInSeconds: 9000,
+                      isNewUser: false)));
+              await settle(t);
+            }
+            await t.pump();
+            s.fake.requests.clear();
+            s.patch!.complete();
+            await settle(t, 15);
+            expect(t.takeException(), isNull);
+            expect(find.byType(SnackBar), findsNothing);
+            expect(find.byType(SignInScreen), findsOneWidget);
+            expect(s.asked('/v1/me'), isEmpty);
+            await drain(t);
+          });
+        }
+      }
+    }
+
+    // TECH-143, D-300: rows stay after a failed reload, but never the rows of
+    // the account before.
+    for (final onTheWay in [false, true]) {
+      for (final lost in [true, false]) {
+        _test('TECH-143: the next account on this phone cannot load its clients '
+            '(no answer: $lost): the error screen, no client of the last one; '
+            'its reload was on the way: $onTheWay', (t) async {
+          final s = _Server();
+          await _app(t, s);
+          final c =
+              ProviderScope.containerOf(t.element(find.byType(MainShell)));
+          Future<void> openClients() async {
+            c.read(mainTabIndexProvider.notifier).state = clientsTabIndex;
+            await settle(t);
+          }
+
+          await openClients();
+          expect(find.text('Aysel').hitTestable(), findsOneWidget);
+          final old = Completer<(int, Object)>();
+          if (onTheWay) {
+            s.clients = () => old.future;
+            await t.drag(find.byType(CustomScrollView).hitTestable(),
+                const Offset(0, 500));
+            await settle(t, 5);
+          }
+          await c.read(sessionProvider.notifier).signOutLocally();
+          openSignIn(t.element(find.byType(MainShell)));
+          await settle(t);
+          s
+            ..items = []
+            ..clients = () async =>
+                lost ? throw Exception('no network') : (500, err('INTERNAL'));
+          unawaited(c.read(completeSignInProvider)(
+              'b@sheasy.az',
+              const AuthSessionResponse(
+                  accessToken: 'b',
+                  refreshToken: 'b',
+                  tokenType: 'Bearer',
+                  expiresInSeconds: 900,
+                  refreshExpiresInSeconds: 9000,
+                  isNewUser: false)));
+          await settle(t);
+          unawaited(Navigator.of(t.element(find.byType(SignInScreen)))
+              .pushAndRemoveUntil(
+                  MaterialPageRoute<void>(builder: (_) => const MainShell()),
+                  (_) => false));
+          await settle(t);
+          final asked = s.asked('/v1/clients').length;
+          await openClients();
+          expect(s.asked('/v1/clients').length, greaterThan(asked));
+
+          void look() {
+            expect(find.byType(StateMessage).hitTestable(), findsOneWidget);
+            expect(find.byType(StaleNotice), findsNothing);
+            expect(find.text('Aysel', skipOffstage: false), findsNothing);
+            expect(t.takeException(), isNull);
+          }
+
+          look();
+          if (onTheWay) {
+            old.complete((
+              200,
+              {
+                'items': [client('c1', 'Aysel')],
+                'page': 0,
+                'size': 20,
+                'totalItems': 1
+              }
+            ));
+            await settle(t);
+            look();
+          }
+          await drain(t);
+        });
+      }
+    }
 
     _test('a special day is saved', (t) async {
       final s = _Server();

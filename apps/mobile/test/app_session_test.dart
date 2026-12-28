@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -33,6 +34,7 @@ import 'package:sheasy/features/splash/splash_screen.dart';
 import 'package:sheasy/features/services/presentation/services_screen.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'awkward_days.dart';
 import 'core/api/fake_backend.dart';
 import 'features/online_booking/online_booking_harness.dart' show meJson;
 import 'test_me.dart';
@@ -566,54 +568,59 @@ void main() {
       await _drain(tester);
     });
 
-    for (final tab in ['home', 'calendar', 'clients', 'services']) {
-      testWidgets('back online → «$tab» reloads by itself, with the profile '
-          'loaded long ago', (tester) async {
-        online = true;
-        final api = server((o) async {
-          if (!online) {
-            throw DioException.connectionError(requestOptions: o, reason: 'offline');
+    for (final now in awkwardDays) {
+      for (final tab in ['home', 'calendar', 'clients', 'services']) {
+        testWidgets('back online → «$tab» reloads by itself, with the profile '
+            'loaded long ago, $now', (tester) => withClock(Clock.fixed(now), () async {
+          online = true;
+          final api = server((o) async {
+            if (!online) {
+              throw DioException.connectionError(requestOptions: o, reason: 'offline');
+            }
+            return (200, account());
+          });
+          final container = await _pumpApp(tester, _NoDiskCache(), api: api);
+          online = false;
+          // The connection drops, then the tab reloads and fails.
+          container.invalidate(appointmentsProvider);
+          container.invalidate(clientsListProvider);
+          if (tab == 'services') {
+            unawaited(Navigator.of(tester.element(find.byType(MainShell))).push(
+                MaterialPageRoute<void>(builder: (_) => const ServicesScreen())));
+          } else {
+            container.read(mainTabIndexProvider.notifier).state =
+                ['home', 'calendar', 'clients'].indexOf(tab);
           }
-          return (200, account());
-        });
-        final container = await _pumpApp(tester, _NoDiskCache(), api: api);
-        online = false;
-        // The connection drops, then the tab reloads and fails.
-        container.invalidate(appointmentsProvider);
-        container.invalidate(clientsListProvider);
-        if (tab == 'services') {
-          unawaited(Navigator.of(tester.element(find.byType(MainShell))).push(
-              MaterialPageRoute<void>(builder: (_) => const ServicesScreen())));
-        } else {
-          container.read(mainTabIndexProvider.notifier).state =
-              ['home', 'calendar', 'clients'].indexOf(tab);
-        }
-        for (var i = 0; i < 8; i++) {
-          await tester.pump(const Duration(milliseconds: 100));
-        }
-        final path = switch (tab) {
-          'clients' => '/v1/clients',
-          'services' => '/v1/services',
-          _ => '/v1/appointments',
-        };
-        // Home and Calendar ask for ranges of their own.
-        Iterable<Object?> asked() => api.requests
-            .where((r) => r.path == path)
-            .map((r) => r.queryParameters['from']);
-        final from = tab == 'home' ? asked().first : asked().last;
-        final failed = asked().where((f) => f == from).length;
-        expect(container.read(offlineProvider), isTrue);
+          for (var i = 0; i < 8; i++) {
+            await tester.pump(const Duration(milliseconds: 100));
+          }
+          final path = switch (tab) {
+            'clients' => '/v1/clients',
+            'services' => '/v1/services',
+            _ => '/v1/appointments',
+          };
+          // Home and Calendar ask for ranges of their own. On a Monday both
+          // start today, so `from` alone does not tell them apart.
+          // «Bağlanmamış qeydlər» (with a status) reloads in its own way.
+          Iterable<Object?> asked() => api.requests
+              .where((r) =>
+                  r.path == path && r.queryParameters['status'] == null)
+              .map((r) => '${r.queryParameters}');
+          final range = tab == 'home' ? asked().first : asked().last;
+          final failed = asked().where((r) => r == range).length;
+          expect(container.read(offlineProvider), isTrue);
 
-        online = true;
-        await _drain(tester);
-        await tester.pump(const Duration(milliseconds: 500));
-        expect(container.read(offlineProvider), isFalse);
-        expect(asked().where((f) => f == from).length, failed + 1);
-        final total = api.requests.length;
-        await _drain(tester);
-        await _drain(tester);
-        expect(api.requests, hasLength(total), reason: 'no polling once online');
-      });
+          online = true;
+          await _drain(tester);
+          await tester.pump(const Duration(milliseconds: 500));
+          expect(container.read(offlineProvider), isFalse);
+          expect(asked().where((r) => r == range).length, failed + 1);
+          final total = api.requests.length;
+          await _drain(tester);
+          await _drain(tester);
+          expect(api.requests, hasLength(total), reason: 'no polling once online');
+        }));
+      }
     }
 
     testWidgets('/v1/me hangs after the code: Home within 5 s, then onboarding '

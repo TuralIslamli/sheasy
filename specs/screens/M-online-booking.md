@@ -2,6 +2,7 @@
 
 Status: draft for approval (Nigar) · Author: Aleksandra · 29.11.2026 · Tasks: UI-28, UI-29 (pre-prompt, foreground banner) · Decisions: D-29, D-32, D-44, D-47, D-48, D-226
 Updated 2026-12-23 (TECH-102): the switch is always visible, four states, new texts. For these parts the source is this file and TECH-102, not the prototype.
+Updated 2026-12-25 (TECH-130, D-297): opening after a failed load, an error after a sign-out.
 **Source: prototype `docs/design/prototypes/mobile-r1/index.html?screen=online` (and `screen=home&state=push` for the foreground banner).** Not in Figma. UI-28/29 mention `prototypes/online-booking/`; it lives in `mobile-r1/`.
 
 ## States (TECH-102)
@@ -15,7 +16,9 @@ Updated 2026-12-23 (TECH-102): the switch is always visible, four states, new te
 | some | on | «Not ready» below; sub-line `ob_booking_wait_sub` |
 | some | off | the same; sub-line `ob_booking_off_missing_sub` |
 
-**Switch row**: min height 56, the whole row toggles, no confirmation. Title `ob_booking_enabled` (`labelLg`, `text.primary`), `space.1`, sub-line (`labelSm`, `text.secondary`, wraps), `space.3`, switch centred by height. While the request runs, more taps are ignored. Error → snackbar, the switch keeps its place. One semantics node: title, switch, position, sub-line; focus stays after the change.
+**Switch row**: min height 56, the whole row toggles, no confirmation. Title `ob_booking_enabled` (`labelLg`, `text.primary`), `space.1`, sub-line (`labelSm`, `text.secondary`, wraps), `space.3`, switch centred by height. While the request runs, more taps are ignored. Error → snackbar, the switch keeps its place; after a sign-out or a sign-in of another account there is no snackbar and no re-read (TECH-102 rule 18). One semantics node: title, switch, position, sub-line; focus stays after the change.
+
+**Opening the screen** (TECH-130): if the last load of the profile failed, it is loaded again at once; until the answer the old position is shown. After a good load nothing is requested (TECH-102 rule 17).
 
 ## Ready
 
