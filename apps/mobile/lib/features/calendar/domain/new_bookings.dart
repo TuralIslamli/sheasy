@@ -34,7 +34,7 @@ List<Appointment> newBookingsOf(
 
 /// How many appointment details are on the screen, also while one closes. The
 /// block on Home and the rows of its screen wait for 0 (BOOK-04 rule 14).
-final openDetailsProvider = StateProvider<int>((ref) {
+final openDetailsProvider = StateProvider.autoDispose<int>((ref) {
   ref.watch(accountEpochProvider); // every sign-in starts with none
   return 0;
 });

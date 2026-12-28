@@ -334,7 +334,10 @@ void main() {
         final s = _Server();
         final day = s.fake.handler;
         final fake = FakeBackend((o) async =>
-            o.uri.queryParameters['status'] != null && s.bad.isNotEmpty
+            o.uri.queryParameters['status'] != null &&
+                    // The new online bookings load: only one list is missing.
+                    o.uri.queryParameters['unseen'] == null &&
+                    s.bad.isNotEmpty
                 ? s.bad.values.first
                 : await day(o));
         s.bad['x'] = (200, offContract[body]!);
