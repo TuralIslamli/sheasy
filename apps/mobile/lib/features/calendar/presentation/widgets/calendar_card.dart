@@ -18,6 +18,9 @@ class CalendarCard extends StatelessWidget {
   final DateTime visibleMonth;
   final Map<DateTime, int> dotCounts;
 
+  /// New online bookings by day (BOOK-04).
+  final Map<DateTime, int> newCounts;
+
   /// Dates inside a day off (UI-31); null = none.
   final bool Function(DateTime day)? isDayOff;
 
@@ -38,6 +41,7 @@ class CalendarCard extends StatelessWidget {
     required this.today,
     required this.visibleMonth,
     required this.dotCounts,
+    this.newCounts = const {},
     required this.onSelectDay,
     required this.onToggleView,
     required this.onPrevMonth,
@@ -78,7 +82,6 @@ class CalendarCard extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           _WeekdayRow(labels: labels.weekdaysShort),
-          const SizedBox(height: 4),
           AnimatedCrossFade(
             duration: const Duration(milliseconds: 260),
             sizeCurve: Curves.easeOut,
@@ -87,28 +90,37 @@ class CalendarCard extends StatelessWidget {
             crossFadeState: isMonthView
                 ? CrossFadeState.showSecond
                 : CrossFadeState.showFirst,
-            firstChild: WeekStrip(
-              selectedDay: selectedDay,
-              today: today,
-              dotCounts: dotCounts,
-              onSelect: onSelectDay,
-              isDayOff: isDayOff,
-              isSpecial: isSpecial,
-              isFailed: isFailed,
-            ),
-            secondChild: Column(children: [
-              MonthGrid(
-                visibleMonth: visibleMonth,
+            // Inside: the fade clips, and the number stands above the row.
+            firstChild: Padding(
+              padding: const EdgeInsets.only(top: NewBookingsMark.above),
+              child: WeekStrip(
                 selectedDay: selectedDay,
                 today: today,
                 dotCounts: dotCounts,
+                newCounts: newCounts,
                 onSelect: onSelectDay,
                 isDayOff: isDayOff,
                 isSpecial: isSpecial,
                 isFailed: isFailed,
               ),
-              if (isDayOff != null) const _MonthLegend(),
-            ]),
+            ),
+            secondChild: Padding(
+              padding: const EdgeInsets.only(top: NewBookingsMark.above),
+              child: Column(children: [
+                MonthGrid(
+                  visibleMonth: visibleMonth,
+                  selectedDay: selectedDay,
+                  today: today,
+                  dotCounts: dotCounts,
+                  newCounts: newCounts,
+                  onSelect: onSelectDay,
+                  isDayOff: isDayOff,
+                  isSpecial: isSpecial,
+                  isFailed: isFailed,
+                ),
+                if (isDayOff != null) const _MonthLegend(),
+              ]),
+            ),
           ),
           const SizedBox(height: 12),
           _ToggleButton(isMonthView: isMonthView, onTap: onToggleView),
@@ -247,7 +259,7 @@ class _ToggleButton extends StatelessWidget {
 }
 
 /// Month view legend: hatched dot + «İstirahət günləri» (M-schedule), amber
-/// dot + «Xüsusi saatlar» (FB-10).
+/// dot + «Xüsusi saatlar» (FB-10), the number of new bookings (BOOK-04).
 class _MonthLegend extends StatelessWidget {
   const _MonthLegend();
 
@@ -284,6 +296,8 @@ class _MonthLegend extends StatelessWidget {
                     color: t.statusWarning, shape: BoxShape.circle),
               ),
               l.special_legend),
+          entry(const ExcludeSemantics(child: NewBookingsMark(count: 1)),
+              l.home_new_online_title('1')),
         ],
       ),
     );

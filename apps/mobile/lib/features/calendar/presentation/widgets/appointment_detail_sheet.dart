@@ -18,6 +18,7 @@ import 'package:sheasy/features/appointment_form/presentation/client_picker.dart
     show FieldError;
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
+import 'package:sheasy/features/calendar/domain/new_bookings.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_status.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/contact_actions.dart';
@@ -225,6 +226,14 @@ class _AppointmentDetailSheetState extends ConsumerState<AppointmentDetailSheet>
         });
       }
       return const SizedBox.shrink();
+    }
+
+    // Here, not in [showAppointmentDetail]: a card opened from an old cache
+    // learns only from the live list that the booking is new.
+    if (a.unseen && !ref.watch(seenBookingsProvider).contains(a.id)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) ref.read(seenBookingsProvider.notifier).mark(a);
+      });
     }
 
     final visual = AppointmentStatusVisual.of(context, a.status, l10n);

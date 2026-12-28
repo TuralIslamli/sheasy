@@ -6,6 +6,9 @@ class WeekStrip extends StatelessWidget {
   final DateTime selectedDay;
   final DateTime today;
   final Map<DateTime, int> dotCounts;
+
+  /// New online bookings by day (BOOK-04).
+  final Map<DateTime, int> newCounts;
   final ValueChanged<DateTime> onSelect;
 
   /// Dates inside a day off (UI-31); null = none.
@@ -22,6 +25,7 @@ class WeekStrip extends StatelessWidget {
     required this.selectedDay,
     required this.today,
     required this.dotCounts,
+    this.newCounts = const {},
     required this.onSelect,
     this.isDayOff,
     this.isSpecial,
@@ -43,6 +47,7 @@ class WeekStrip extends StatelessWidget {
             isToday: day == today,
             isWeekend: weekday >= 6,
             dotCount: dotCounts[day] ?? 0,
+            newCount: newCounts[day] ?? 0,
             onTap: () => onSelect(day),
             isDayOff: isDayOff?.call(day) ?? false,
             isSpecial: isSpecial?.call(day) ?? false,

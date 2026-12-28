@@ -16,10 +16,14 @@ class AppointmentCard extends StatelessWidget {
   final Appointment appointment;
   final VoidCallback onTap;
 
+  /// A new online booking (BOOK-04): «Yeni» instead of «Online».
+  final bool isNew;
+
   const AppointmentCard({
     super.key,
     required this.appointment,
     required this.onTap,
+    this.isNew = false,
   });
 
   @override
@@ -60,9 +64,13 @@ class AppointmentCard extends StatelessWidget {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      ExcludeSemantics(
-                        excluding: name == null, // «?» says nothing
-                        child: _Avatar(initials: appointment.initials),
+                      // First in the card, so it is read before the rest.
+                      Semantics(
+                        label: isNew ? l10n.home_new_online_title('1') : null,
+                        child: ExcludeSemantics(
+                          excluding: name == null, // «?» says nothing
+                          child: _Avatar(initials: appointment.initials),
+                        ),
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -93,6 +101,7 @@ class AppointmentCard extends StatelessWidget {
                                         l10n, appointment.durationMinutes),
                                     visual: visual,
                                     isOnline: appointment.isOnline,
+                                    isNew: isNew,
                                   ),
                                 ),
                                 if (hasPhone) ...[
@@ -178,12 +187,14 @@ class _Badges extends StatelessWidget {
   final String duration;
   final AppointmentStatusVisual visual;
   final bool isOnline;
+  final bool isNew;
 
   const _Badges({
     required this.time,
     required this.duration,
     required this.visual,
     required this.isOnline,
+    required this.isNew,
   });
 
   @override
@@ -224,7 +235,10 @@ class _Badges extends StatelessWidget {
             style: AppTextStyles.pillBadge().copyWith(color: visual.color),
           ),
         ),
-        if (isOnline) const OnlineBadge(),
+        if (isOnline)
+          ExcludeSemantics(
+              excluding: isNew, // already read at the start
+              child: OnlineBadge(isNew: isNew)),
       ],
     );
   }
