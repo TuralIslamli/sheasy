@@ -10,7 +10,8 @@ final clientsRepositoryProvider = Provider<ClientsRepository>(
     (ref) => ClientsRepository(ref.watch(apiClientProvider)));
 
 /// The search text after the 300 ms debounce, trimmed; empty = no search.
-final clientsQueryProvider = StateProvider<String>((ref) => '');
+/// autoDispose: it leaves with the signed-in screens (TECH-154).
+final clientsQueryProvider = StateProvider.autoDispose<String>((ref) => '');
 
 class ClientsList {
   const ClientsList(this.items, this.totalItems, this.query,
