@@ -122,7 +122,8 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
   }
 
   /// Saves name and/or contact phone. Throws [ApiError] so the editing screen
-  /// can map field errors (e.g. VALIDATION_ERROR) to the inputs.
+  /// can map field errors (e.g. VALIDATION_ERROR) to the inputs. An answer that
+  /// comes after the session is over is dropped, whatever it is (TECH-154).
   Future<void> updateProfile({
     String? displayName,
     String? contactPhone,
@@ -130,6 +131,8 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
     String? addressVisibility,
     List<String>? sectors,
   }) async {
+    final session = _store.session;
+    bool isOver() => !mounted || session != _store.session;
     state = state.copyWith(isLoading: true, clearError: true);
     try {
       final me = await _repo.updateProfile(
@@ -138,8 +141,10 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
           address: address,
           addressVisibility: addressVisibility,
           sectors: sectors);
+      if (isOver()) return;
       state = state.copyWith(isLoading: false, me: me);
     } on ApiError catch (e) {
+      if (isOver()) return;
       state = state.copyWith(isLoading: false, errorCode: e.code);
       rethrow;
     }
@@ -147,7 +152,8 @@ class ProfileNotifier extends StateNotifier<ProfileState> {
 }
 
 final profileNotifierProvider =
-    StateNotifierProvider<ProfileNotifier, ProfileState>((ref) {
+    StateNotifierProvider.autoDispose<ProfileNotifier, ProfileState>((ref) {
+  keepForSession(ref);
   return ProfileNotifier(
     ref.watch(onlineBookingRepositoryProvider),
     ref.watch(apiClientProvider),
