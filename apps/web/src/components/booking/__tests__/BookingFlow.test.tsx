@@ -767,6 +767,78 @@ describe('BookingFlow', () => {
     await screen.findByText('Xidmət seçin');
   });
 
+  describe('a screen opened by a move forward starts at its top (TECH-166)', () => {
+    const page = document.documentElement;
+    afterEach(() => {
+      page.scrollTop = 0;
+    });
+    const scrollDown = () => {
+      page.scrollTop = 500;
+    };
+
+    it('service chosen', async () => {
+      fetchSlots.mockImplementation(slotsImpl);
+      renderWithIntl(<BookingFlow master={master} />);
+      scrollDown();
+      await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
+      await screen.findByText('Vaxt seçin');
+      expect(page.scrollTop).toBe(0);
+    });
+
+    it('«Davam et»; picking a time does not move the page', async () => {
+      fetchSlots.mockImplementation(slotsImpl);
+      renderWithIntl(<BookingFlow master={master} />);
+      await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
+      const time = await screen.findByRole('option', { name: '12:00' });
+      scrollDown();
+      await userEvent.click(time);
+      expect(page.scrollTop).toBe(500);
+      await userEvent.click(screen.getByRole('button', { name: 'Davam et' }));
+      await screen.findByText('Məlumatlarınız');
+      expect(page.scrollTop).toBe(0);
+    });
+
+    it('not after a failed submit; after the booking is confirmed', async () => {
+      fetchSlots.mockImplementation(slotsImpl);
+      createBooking.mockRejectedValueOnce(new ApiError(503, 'INTERNAL_ERROR'));
+      createBooking.mockResolvedValue({
+        bookingId: 'b1',
+        status: 'confirmed',
+        master: { displayName: 'Aynur Məmmədova', phoneNumber: '+994501234567' },
+        serviceName: 'Manikür',
+        durationMinutes: 45,
+        priceAmount: '30.00',
+        currency: 'AZN',
+        startsAt: '2026-12-01T08:00:00Z',
+        endsAt: '2026-12-01T08:45:00Z',
+        localDate: '2026-12-01',
+        localTime: '12:00',
+        clientName: 'Leyla',
+      });
+      await openForm();
+      scrollDown();
+      await fillAndSubmit();
+      const retry = await screen.findByRole('button', { name: 'Yenidən cəhd et' });
+      expect(page.scrollTop).toBe(500);
+      await userEvent.click(retry);
+      await screen.findByRole('heading', { name: /təsdiqləndi/ });
+      expect(page.scrollTop).toBe(0);
+    });
+
+    it('not on Back, nor on the return after SLOT_UNAVAILABLE', async () => {
+      fetchSlots.mockImplementation(slotsImpl);
+      createBooking.mockRejectedValue(new ApiError(409, 'SLOT_UNAVAILABLE'));
+      await openForm();
+      scrollDown();
+      await fillAndSubmit();
+      await screen.findByText('Vaxt seçin');
+      expect(page.scrollTop).toBe(500);
+      window.history.back();
+      await screen.findByText('Xidmət seçin');
+      expect(page.scrollTop).toBe(500);
+    });
+  });
+
   it('a direct ?step=3 without a selection shows step 1', async () => {
     window.history.replaceState(null, '', '/az/aynur-nails?step=3');
     fetchSlots.mockImplementation(slotsImpl);

@@ -152,7 +152,7 @@ Reduced motion = `MediaQuery.disableAnimationsOf(context)` (iOS «Reduce Motion�
 | Saving | unchanged | unchanged | taps ignored, look unchanged | spinner (label hidden), disabled | disabled | `saving` |
 | No network / 5xx | unchanged, selection kept | unchanged | enabled again | enabled, «Davam et · N seçilib» | enabled | `error` |
 
-No network / 5xx uses the existing `showRetrySnack`: text `err_network` «İnternet bağlantısı yoxdur» (offline) or the API error text (5xx → `err_generic`), action `retry` «Yenidən cəhd et» → repeats the same PATCH. The snackbar sits above the bottom bar.
+No network / 5xx uses the existing `showRetrySnack`: text `err_network` «İnternet bağlantısı yoxdur» (offline) or the API error text (5xx and unknown → `save_failed` «Saxlanmadı», 429 → `err_rate_limited_wait`; [TECH-163](../tasks/R1/TECH-151-app-fixes-batch13.md#tech-163)), action `retry` «Yenidən cəhd et» → repeats the same PATCH. The snackbar sits above the bottom bar.
 `400 VALIDATION_ERROR` should not happen (codes come from the fixed list); if it does — same snackbar with the API text.
 
 ### 3.8 Accessibility
@@ -190,7 +190,7 @@ No network / 5xx uses the existing `showRetrySnack`: text `err_network` «İnter
 | Phone complete (9 digits) | — | success border `status.success` + check icon at the end (`size.icon.md`, `status.success`) | enabled | `filled` |
 | Server `400 VALIDATION_ERROR` on a field | message under that field: name → `err_name_invalid`; phone → `err_phone_invalid` | | disabled until the field is edited | `phone_server` |
 | Saving | read-only, value stays `text.primary` | read-only | spinner | `saving` |
-| Network / 5xx | values kept; snackbar `err_network` / `err_generic` with «Yenidən cəhd et» | | enabled | — (pattern) |
+| Network / 5xx | values kept; snackbar `err_network` / `save_failed` with «Yenidən cəhd et» | | enabled | — (pattern) |
 
 Errors are text + icon + colour; the error text is announced (live region) once when it appears. Editing a field clears its error.
 
@@ -256,7 +256,7 @@ Server `400 WORKING_HOURS_INVALID` with `reason` `break_outside_hours` / `break_
 | Default: no hours saved yet (Be–Şə, 10:00–19:00, break on 13:00–14:00) | «Saxla» enabled | `default` |
 | Hours saved earlier (§1, TECH-138) | the saved days, hours and break; no break saved → the switch is off; «Saxla» enabled | — |
 | Saved hours loading (TECH-138) | a spinner (`a11y_loading`) in place of days, hours and break; «Saxla» disabled, «Keç» works | — |
-| Saved hours not loaded (TECH-138) | `StateMessage` with `err_network` or the API error text and «Yenidən cəhd et» in the same place; «Saxla» disabled, «Keç» works | — |
+| Saved hours not loaded (TECH-138) | `StateMessage` with `err_network`, `err_rate_limited_wait`, the API error text or, if unknown, `cal_error_title` (TECH-163) and «Yenidən cəhd et» in the same place; «Saxla» disabled, «Keç» works | — |
 | Break off | card is one row; «Saxla» enabled | `break_off` |
 | Break wheel open | wheel in the card, «Başlama» focused, screen scrolled | `break_picker` |
 | Break outside the hours (14:00–20:00 and 13:00–14:00) | `err_break_outside`; «Saxla» disabled | `break_outside` |

@@ -16,8 +16,8 @@ class EmailMaybeChangedHint extends StatelessWidget {
       padding: const EdgeInsets.only(top: AppSpace.s4),
       child: Semantics(
         liveRegion: true,
-        child: Row(children: [
-          Icon(LucideIcons.info, size: AppSize.iconSm, color: t.textSecondary),
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Icon(LucideIcons.info, size: AppSize.iconSm, applyTextScaling: true, color: t.textSecondary),
           const SizedBox(width: AppSpace.s1),
           Expanded(
             child: Text(AppLocalizations.of(context).email_change_maybe_done,

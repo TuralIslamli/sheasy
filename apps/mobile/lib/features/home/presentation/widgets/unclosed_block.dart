@@ -2,6 +2,7 @@ import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
+import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/time/baku_time.dart';
@@ -268,13 +269,13 @@ class _UnclosedRow extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Icon(LucideIcons.triangleAlert,
-                    size: AppSize.iconSm, color: t.statusError),
+                    size: AppSize.iconSm,
+                    applyTextScaling: true,
+                    color: t.statusError),
                 const SizedBox(width: AppSpace.s1),
                 Expanded(
                   child: Text(
-                      failure.error.isOffline
-                          ? l.err_network
-                          : l.home_unclosed_failed,
+                      apiErrorCause(l, failure.error, l.save_failed),
                       style: AppTextStyles.labelSm()
                           .copyWith(color: t.statusError)),
                 ),

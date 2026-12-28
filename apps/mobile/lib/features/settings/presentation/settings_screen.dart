@@ -53,14 +53,21 @@ class SettingsScreen extends ConsumerWidget {
             OneTap(
               // Twice would close the screen under the sheet too.
               onTap: () => Navigator.of(context).pop(code),
-              builder: (onTap) => ListTile(
-                minTileHeight: 56,
-                title: Text(name),
-                trailing: ref.read(localeProvider).languageCode == code
-                    ? const Icon(LucideIcons.check)
-                    : null,
-                onTap: onTap,
-              ),
+              builder: (onTap) {
+                final current = ref.read(localeProvider).languageCode == code;
+                // Not `ListTile.selected`: it changes the colours too.
+                return MergeSemantics(
+                  child: Semantics(
+                    selected: current,
+                    child: ListTile(
+                      minTileHeight: 56,
+                      title: Text(name),
+                      trailing: current ? const Icon(LucideIcons.check) : null,
+                      onTap: onTap,
+                    ),
+                  ),
+                );
+              },
             ),
         ]),
       ),

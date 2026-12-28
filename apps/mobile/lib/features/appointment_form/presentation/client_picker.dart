@@ -450,10 +450,11 @@ class ClientPickerState extends ConsumerState<ClientPicker>
             onChanged: _onQuery,
             style: AppTextStyles.bodyMd().copyWith(color: t.textPrimary),
             decoration: InputDecoration(
-              // Read from the label above, which stays when the hint is cut.
+              // Read from the label above, which stays when the hint is gone.
+              maintainHintSize: false,
               hint: ExcludeSemantics(
                 child: Text(l.appt_client_search,
-                    maxLines: 1,
+                    maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                     style: AppTextStyles.bodyMd().copyWith(color: t.textSecondary)),
               ),
@@ -522,7 +523,7 @@ class ClientPickerState extends ConsumerState<ClientPicker>
             if (failed && _searchError != null)
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: AppSpace.s4),
-                child: loadError(context, _searchError!,
+                child: loadError(context, _searchError!, l.client_search_failed,
                     _retrying || !widget.enabled ? null : _retrySearch),
               ),
             for (final c in _results) ...[
@@ -562,14 +563,11 @@ class ClientPickerState extends ConsumerState<ClientPicker>
 }
 
 /// A load that failed: why, and «retry» (null while it runs). TECH-89.
-Widget loadError(BuildContext context, Object error, VoidCallback? onRetry) {
+Widget loadError(BuildContext context, Object error, String place,
+    VoidCallback? onRetry) {
   final l = AppLocalizations.of(context);
   return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-    FieldError(error is! ApiError
-        ? l.error_generic
-        : error.isOffline
-            ? l.err_network
-            : apiErrorText(l, error.messageKey)),
+    FieldError(apiErrorCause(l, error, place)),
     TextButton(
       style: TextButton.styleFrom(
         padding: EdgeInsets.zero,
@@ -596,7 +594,10 @@ class FieldError extends StatelessWidget {
       child: Semantics(
         liveRegion: true,
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(LucideIcons.circleAlert, size: AppSize.iconSm, color: t.statusError),
+          Icon(LucideIcons.circleAlert,
+              size: AppSize.iconSm,
+              applyTextScaling: true,
+              color: t.statusError),
           const SizedBox(width: AppSpace.s1),
           Expanded(
             child: Text(text,

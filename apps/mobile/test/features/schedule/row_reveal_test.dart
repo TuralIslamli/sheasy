@@ -209,7 +209,7 @@ void main() {
     api.daysOffStatus = 500;
     await _add(t);
     expect(api.writes, ['POST /v1/me/days-off']);
-    expect(find.widgetWithText(StateMessage, 'Xəta baş verdi. Yenidən cəhd edin'),
+    expect(find.widgetWithText(StateMessage, 'Yüklənmədi'),
         findsOneWidget);
     // The error is shorter than the list: it may end earlier.
     expect(_list(t).pixels, min(before, _list(t).maxScrollExtent));

@@ -41,7 +41,7 @@ export function maskNational(value: string): string {
 
 /** Text without what does not count in a number: spaces, dashes, brackets, dots, direction marks. */
 const compact = (text: string) =>
-  text.replace(/[\s\-\u2010\u2011().\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '');
+  text.replace(/[\s\-\u2010-\u2015\u2212().\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '');
 
 /**
  * The 9 national digits when the text is one complete number (spaces, dashes,

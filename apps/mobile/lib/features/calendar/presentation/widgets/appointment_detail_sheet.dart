@@ -627,7 +627,7 @@ class _NotStartedHint extends StatelessWidget {
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Icon(LucideIcons.clock, size: AppSize.iconSm, color: color),
+        Icon(LucideIcons.clock, size: AppSize.iconSm, applyTextScaling: true, color: color),
         const SizedBox(width: AppSpace.s2),
         Expanded(
           child: Text(

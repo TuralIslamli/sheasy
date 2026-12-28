@@ -103,11 +103,15 @@ class AppointmentsApi {
   /// When set, list requests answer only after it completes (still in flight).
   Completer<void>? hold;
 
+  /// When set, writes answer only after it completes.
+  Completer<void>? holdWrites;
+
   late final fake = FakeBackend((o) async {
     final segs = o.uri.pathSegments;
     if (writeOffline && o.method != 'GET') {
       throw DioException.connectionError(requestOptions: o, reason: 'offline');
     }
+    if (o.method != 'GET') await holdWrites?.future;
     if (o.uri.path == '/v1/me/days-off') return (200, {'items': daysOff});
     if (o.uri.path == '/v1/me/special-days') return (200, {'items': specialDays});
     if (o.uri.path == '/v1/me/working-hours' && week != null) {

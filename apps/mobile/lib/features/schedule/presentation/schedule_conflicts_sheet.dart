@@ -190,13 +190,15 @@ class _ScheduleConflictsSheetState
               StateMessage(
                 icon: LucideIcons.wifiOff,
                 error: true,
-                title: apiErrorText(l, _failure!.messageKey),
+                title: apiErrorCause(l, _failure!, l.cal_error_title),
                 action: SecondaryButton(
                     label: l.retry,
                     icon: LucideIcons.refreshCw,
                     // Two taps in one frame: one request.
                     onPressed: () {
-                      if (!_loading) _reload();
+                      if (_loading) return;
+                      _openError = null; // of an earlier tap
+                      _reload();
                     }),
               )
             else ...[
@@ -236,7 +238,8 @@ class _ScheduleConflictsSheetState
           ]),
         ),
       ),
-      if (_openError != null)
+      // Not next to the error of the list: its button already says «retry».
+      if (_openError != null && _failure == null)
         Padding(
           padding: const EdgeInsets.fromLTRB(
               AppSpace.screenX, 0, AppSpace.screenX, AppSpace.s3),

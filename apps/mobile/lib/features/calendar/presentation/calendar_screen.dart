@@ -393,9 +393,10 @@ class _CalendarBody extends StatelessWidget {
             const SizedBox(height: 12),
             DayHoursRow(schedule: schedule, onChange: onChangeHours),
           ],
-          const SizedBox(height: 12),
+          // 12 as seen: the filter has 2 of its own above and below.
+          const SizedBox(height: 10),
           StatusTabs(current: filter, onChanged: onFilterChanged),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
           if (dayAppointments.isEmpty)
             // «Tap +» only when the list would show every appointment.
             CalendarEmptyState(showHint: filter == CalendarFilter.all)
