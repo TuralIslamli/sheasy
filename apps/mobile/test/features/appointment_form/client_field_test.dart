@@ -424,13 +424,13 @@ void main() {
       await type(t, 'ley');
       expect(find.text('Leyla Məmmədova'), findsOneWidget);
       await type(t, 'ays');
-      expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsOneWidget);
+      expect(find.text('Axtarış alınmadı'), findsOneWidget);
       await t.enterText(search, 'kam');
       for (var i = 0; i < 8; i++) {
         await t.pump(const Duration(milliseconds: 100));
         expect(find.text('Leyla Məmmədova'), findsNothing);
         expect(find.text('Aysel'), findsNothing);
-        expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsNothing);
+        expect(find.text('Axtarış alınmadı'), findsNothing);
         expect(row('kam'), findsOneWidget);
       }
       answer.complete(null);

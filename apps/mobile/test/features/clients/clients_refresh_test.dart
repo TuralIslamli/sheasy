@@ -508,7 +508,7 @@ void main() {
       await reopen(t, c);
       await t.drag(find.byType(CustomScrollView), const Offset(0, -5000));
       await settle(t);
-      final text = find.text('Xəta baş verdi. Yenidən cəhd edin');
+      final text = find.text('Qalan müştəriləri yükləmək alınmadı');
       final atEnd = retry.hitTestable();
       expect(atEnd, findsOneWidget);
       expect(notice.hitTestable(), findsNothing);

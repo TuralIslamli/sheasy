@@ -231,6 +231,7 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen>
                           loadError(
                               context,
                               d.moreError!,
+                              l.clients_more_failed,
                               () => ref
                                   .read(clientsListProvider.notifier)
                                   .loadMore(retry: true)),
@@ -240,6 +241,7 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen>
                           loadError(
                               context,
                               list.error!,
+                              l.clients_more_failed,
                               list.isLoading
                                   ? null
                                   : () => ref.invalidate(clientsListProvider)),
@@ -281,6 +283,9 @@ class _SearchField extends StatelessWidget {
       style: AppTextStyles.bodyMd().copyWith(color: t.textPrimary),
       decoration: InputDecoration(
         hintText: l.clients_search,
+        // Whole with large text; one line again with the first letter.
+        hintMaxLines: 3,
+        maintainHintSize: false,
         hintStyle: AppTextStyles.bodyMd().copyWith(color: t.textSecondary),
         filled: true,
         fillColor: t.bgSurface,

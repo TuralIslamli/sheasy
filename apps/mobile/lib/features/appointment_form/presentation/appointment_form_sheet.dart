@@ -599,6 +599,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
                   loadError(
                       context,
                       loaded.error!,
+                      l.services_load_failed,
                       loaded.isLoading
                           ? null
                           : () => ref.invalidate(servicesProvider))
