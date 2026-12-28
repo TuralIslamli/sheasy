@@ -378,6 +378,106 @@ describe('BookingForm', () => {
     });
   });
 
+  it.each(['+994 50 123\u201345\u201367', '+994 50 123\u201445\u201467', '050 123\u221245\u221267'])(
+    'a pasted number with dashes replaces the field: %s (TECH-160)',
+    async (text) => {
+      setup({ draft: { name: 'Leyla', national: '559998877', consent: true } });
+      const phone = screen.getByLabelText<HTMLInputElement>('Telefon nömrəsi');
+      await userEvent.click(phone);
+      await userEvent.paste(text);
+      expect(phone.value).toBe('50 123-45-67');
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    },
+  );
+
+  // The window: the header ends at 100, the bar starts at 400.
+  describe('the answer to a submit is scrolled into view (TECH-160)', () => {
+    let message: [top: number, bottom: number];
+    const scrollBy = jest.fn();
+    beforeEach(() => {
+      scrollBy.mockClear();
+      window.scrollBy = scrollBy;
+      jest.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        const [top, bottom] =
+          this.tagName === 'HEADER' ? [0, 100] : this.matches('[role=alert]') ? message : [400, 600];
+        return { top, bottom } as DOMRect;
+      });
+    });
+    afterEach(() => jest.restoreAllMocks());
+
+    type FormProps = Partial<React.ComponentProps<typeof BookingForm>>;
+    const open = () => {
+      const ui = (props: FormProps) => (
+        <NextIntlClientProvider locale="az" messages={az}>
+          <header />
+          <BookingForm
+            service={service}
+            slot={slot}
+            date="2026-12-01"
+            captchaRequired={false}
+            submitting={false}
+            banner={null}
+            captchaResetToken={0}
+            draft={{ name: 'Leyla', national: '501234567', consent: true }}
+            onChangeTime={() => {}}
+            onSubmit={() => {}}
+            {...props}
+          />
+        </NextIntlClientProvider>
+      );
+      const { rerender } = render(ui({}));
+      return async (answer: FormProps) => {
+        await userEvent.click(screen.getByRole('button', { name: /təsdiqlə|cəhd et/ }));
+        rerender(ui({ submitting: true, serverFieldErrors: {} }));
+        rerender(ui(answer));
+      };
+    };
+
+    it.each([
+      ['under the bar', [450, 500], 124],
+      ['under the header', [40, 80], -60],
+      ['taller than the gap: from its first line', [450, 900], 350],
+    ] as const)('%s', async (_name, rect, by) => {
+      message = [...rect];
+      const submit = open();
+      await submit({ banner: 'network' });
+      expect(scrollBy.mock.calls).toEqual([[0, by]]);
+      await submit({ banner: 'network' });
+      expect(scrollBy).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not move a message in full view, nor a form without an error', async () => {
+      message = [100, 400];
+      const submit = open();
+      await submit({});
+      await submit({ banner: 'network' });
+      expect(scrollBy).not.toHaveBeenCalled();
+    });
+
+    it('a number refused by the server: once, not again while the name is edited', async () => {
+      message = [-50, -30];
+      const submit = open();
+      await submit({ serverFieldErrors: { phone: 'err_phone' } });
+      expect(scrollBy.mock.calls).toEqual([[0, -150]]);
+      await userEvent.type(screen.getByLabelText('Adınız'), 'a');
+      expect(scrollBy).toHaveBeenCalledTimes(1);
+    });
+
+    it('goes to the banner, not to an older explanation under the phone', async () => {
+      message = [450, 500];
+      const submit = open();
+      await userEvent.click(screen.getByLabelText('Telefon nömrəsi'));
+      await userEvent.paste('+7 916 123 45 67');
+      jest.mocked(Element.prototype.getBoundingClientRect).mockImplementation(function (this: Element) {
+        const [top, bottom] =
+          this.tagName === 'HEADER' ? [0, 100] : this.textContent === az.errors.error_generic ? [450, 500] : [400, 600];
+        return { top, bottom } as DOMRect;
+      });
+      await submit({ banner: 'network' });
+      expect(scrollBy.mock.calls).toEqual([[0, 124]]);
+    });
+  });
+
   it('the space key toggles the focused consent once (TECH-142)', async () => {
     setup();
     screen.getByRole('checkbox').focus();
