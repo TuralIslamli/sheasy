@@ -139,6 +139,7 @@ void main() {
     await tapText(tester, l.retry);
     await settle(tester, 6);
     expect(find.byType(ConflictListItem), findsOneWidget);
+    expect(find.text(l.error_generic), findsNothing); // of the tap before
     await tapText(tester, '12:00 – 12:45 · Səbinə Quliyeva');
     await settle(tester, 6);
     expect(find.byType(ConflictListItem), findsOneWidget);

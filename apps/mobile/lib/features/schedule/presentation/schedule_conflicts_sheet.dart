@@ -196,7 +196,9 @@ class _ScheduleConflictsSheetState
                     icon: LucideIcons.refreshCw,
                     // Two taps in one frame: one request.
                     onPressed: () {
-                      if (!_loading) _reload();
+                      if (_loading) return;
+                      _openError = null; // of an earlier tap
+                      _reload();
                     }),
               )
             else ...[
