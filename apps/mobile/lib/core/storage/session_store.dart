@@ -43,12 +43,17 @@ class SessionStore {
   int get session => _session;
   int _session = 0;
 
+  /// The last session has ended and nobody has signed in since: the API client
+  /// sends no requests for the data of the account (TECH-154).
+  bool over = false;
+
   Future<String?> accessToken() => _storage.read(key: accessTokenKey);
   Future<String?> refreshToken() => _storage.read(key: refreshTokenKey);
 
   /// After sign-in: these tokens start a new session.
   Future<void> startSession(AuthTokensResponse tokens) {
     _session++;
+    over = false;
     return replaceTokens(tokens);
   }
 
@@ -68,6 +73,7 @@ class SessionStore {
   /// Keeps device id and last email (pre-fill on the next sign-in, D-56).
   Future<void> clearTokens() async {
     _session++;
+    over = true;
     await Future.wait([
       _storage.delete(key: accessTokenKey),
       _storage.delete(key: refreshTokenKey),

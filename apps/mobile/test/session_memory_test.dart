@@ -21,21 +21,35 @@ import 'package:sheasy/core/storage/secure_cache.dart';
 import 'package:sheasy/core/storage/session_store.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
+import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
 import 'package:sheasy/features/auth/presentation/email_entry_screen.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/appointment_card.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
 import 'package:sheasy/features/clients/domain/clients_providers.dart';
+import 'package:sheasy/features/clients/presentation/client_detail_screen.dart';
+import 'package:sheasy/features/clients/presentation/client_edit_sheet.dart';
 import 'package:sheasy/features/clients/presentation/clients_screen.dart';
+import 'package:sheasy/features/home/presentation/widgets/unclosed_block.dart';
 import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
 import 'package:sheasy/features/online_booking/presentation/online_booking_screen.dart';
 import 'package:sheasy/features/onboarding/domain/onboarding_providers.dart';
 import 'package:sheasy/features/profile/presentation/profile_edit_screen.dart';
 import 'package:sheasy/features/schedule/domain/days_off_providers.dart';
 import 'package:sheasy/features/schedule/domain/working_hours_providers.dart';
+import 'package:sheasy/features/schedule/domain/days_off_models.dart';
+import 'package:sheasy/features/schedule/presentation/day_editor_sheet.dart';
+import 'package:sheasy/features/schedule/presentation/day_off_editor_sheet.dart';
+import 'package:sheasy/features/schedule/presentation/schedule_conflicts_sheet.dart';
 import 'package:sheasy/features/schedule/presentation/schedule_screen.dart';
 import 'package:sheasy/features/services/domain/services_providers.dart';
+import 'package:sheasy/features/services/presentation/service_edit_sheet.dart';
+import 'package:sheasy/features/services/presentation/services_screen.dart';
 import 'package:sheasy/features/settings/domain/account_providers.dart';
+import 'package:sheasy/features/settings/presentation/account_email_screen.dart';
 import 'package:sheasy/features/settings/presentation/delete_account_screen.dart';
+import 'package:sheasy/features/settings/presentation/email_change_screen.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
 import 'core/api/fake_backend.dart';
@@ -43,6 +57,8 @@ import 'features/auth/auth_harness.dart' show challenge, legalV1;
 import 'features/calendar/appointments_harness.dart' show appt, closedWeek;
 import 'features/clients/clients_test.dart' show client;
 import 'features/online_booking/online_booking_harness.dart' show meJson;
+import 'features/schedule/schedule_harness.dart'
+    show conflict, conflictsBody, dayOff, specialDay;
 import 'test_me.dart';
 
 final _l = lookupAppLocalizations(const Locale('az'));
@@ -69,15 +85,46 @@ final _mayStay = <ProviderOrFamily>{
   accountRepositoryProvider, onboardingRepositoryProvider,
 };
 
+Map<String, Object?> _appt(String clientName, DateTime day,
+        [String status = 'scheduled']) =>
+    appt(
+        id: 'x',
+        startsAt: bakuToUtcIso(day, 600),
+        endsAt: bakuToUtcIso(day, 660),
+        clientName: clientName,
+        status: status);
+
+Map<String, Object?> _service(String name) => {
+      'id': 's',
+      'name': name,
+      'durationMinutes': 60,
+      'priceAmount': '20.00',
+      'currency': 'AZN',
+      'isActive': true,
+      'publicVisible': true,
+      'createdAt': '2026-12-01T00:00:00Z',
+      'updatedAt': '2026-12-01T00:00:00Z',
+    };
+
 /// Two accounts, told apart by the token.
 class _Server {
   String nameA = 'Aygün A';
   bool dead = false;
   bool offline = false;
 
-  /// The save of the profile answers with [answer] after [hold].
+  /// The change of the profile or of an appointment answers with [answer] after
+  /// [hold].
   Completer<void>? hold;
   (int, Object)? answer;
+
+  Future<(int, Object)?> _held(RequestOptions o) async {
+    final own = answer;
+    await hold?.future;
+    if (own?.$1 == 0) {
+      throw DioException.connectionError(requestOptions: o, reason: 'x');
+    }
+    return own;
+  }
 
   /// GET of these paths wait for [slow].
   Set<String> slowPaths = const {};
@@ -110,12 +157,7 @@ class _Server {
       case 'GET /v1/me':
         return (200, me);
       case 'PATCH /v1/me/profile':
-        final wait = hold;
-        await wait?.future;
-        final own = answer;
-        if (own?.$1 == 0) {
-          throw DioException.connectionError(requestOptions: o, reason: 'x');
-        }
+        final own = await _held(o);
         if (own != null) return own;
         nameA = '${(o.data as Map)['displayName']}';
         (me['profile']! as Map)['displayName'] = nameA;
@@ -123,24 +165,34 @@ class _Server {
       case 'GET /v1/me/working-hours':
         return (200, {'days': closedWeek});
       case 'GET /v1/me/days-off':
+        final day = formatYmd(addDays(bakuToday(), 1));
+        return (200, {'items': [dayOff('d', day, day, label: 'Day of $name')]});
       case 'GET /v1/me/special-days':
+        return (200, {'items': [specialDay(formatYmd(addDays(bakuToday(), 2)))]});
       case 'GET /v1/services':
-        return (200, {'items': <Object>[]});
+        return (200, {'items': [_service('Service of $name')]});
       case 'GET /v1/me/schedule-conflicts':
-        return (200, {'count': 0, 'items': <Object>[]});
+        return (200, conflictsBody([conflict('x', name: 'Client of A')]));
+      case 'GET /v1/clients/c':
+        return (200, client('c', b ? 'Client of B' : 'Client of A'));
+      case 'GET /v1/clients/c/appointments':
+        final items = [_appt('Client of A', bakuToday())];
+        return (200, {'items': items, 'page': 0, 'size': 100, 'totalItems': 1});
       case 'GET /v1/appointments':
+        // «Bağlanmamış qeydlər» has one of yesterday.
+        final unclosed = o.uri.queryParameters['status'] != null;
         return (
           200,
           {
             'items': [
-              appt(
-                  id: 'x',
-                  startsAt: bakuToUtcIso(bakuToday(), 600),
-                  endsAt: bakuToUtcIso(bakuToday(), 660),
-                  clientName: b ? 'Client of B' : 'Client of A')
+              _appt(b ? 'Client of B' : 'Client of A',
+                  addDays(bakuToday(), unclosed ? -1 : 0))
             ]
           }
         );
+      case 'POST /v1/appointments/x/status':
+        return await _held(o) ??
+            (200, _appt('Client of A', addDays(bakuToday(), -1), 'completed'));
       case 'GET /v1/clients':
         final q = o.uri.queryParameters['query'] ?? '';
         final all = [client('c', b ? 'Client of B' : 'Client of A')]
@@ -224,23 +276,71 @@ void main() {
     await settle(t, 6);
   }
 
-  /// Every tab, a search, «Profil», «İş qrafiki» and «Onlayn qeyd».
-  Future<void> useAll(WidgetTester t) async {
-    for (final name in ['calendar', 'clients']) {
-      await tab(t, name);
-    }
+  /// Opens the sheet of [tap], checks it and closes it.
+  Future<void> sheet(WidgetTester t, Finder tap, Type type,
+      [Future<void> Function()? inside]) async {
+    await t.ensureVisible(tap);
+    await t.tap(tap);
+    await settle(t);
+    expect(find.byType(type), findsOneWidget);
+    await inside?.call();
+    Navigator.of(t.element(find.byType(type))).pop();
+    await settle(t, 6);
+    expect(find.byType(type), findsNothing);
+  }
+
+  /// Every tab, a search, and every screen and sheet with data of the account.
+  /// Returns the providers that were alive on the way.
+  Future<Set<ProviderOrFamily>> useAll(WidgetTester t) async {
+    final c = ProviderScope.containerOf(t.element(find.byType(SheasyApp)));
+    final seen = <ProviderOrFamily>{};
+    void look() => seen.addAll([
+          for (final e in c.getAllProviderElements()) e.origin.from ?? e.origin
+        ]);
+    Finder text(String s) => find.textContaining(s).last;
+
+    await tab(t, 'calendar');
+    await sheet(t, find.byType(AppointmentCard), AppointmentDetailSheet);
+    look();
+    unawaited(showAppointmentForm(t.element(find.byType(MainShell))));
+    await settle(t);
+    expect(find.text('Service of Aygün A'), findsOneWidget);
+    look();
+    Navigator.of(t.element(find.byType(AppointmentFormSheet))).pop();
+    await settle(t, 6);
+    await tab(t, 'clients');
     await t.enterText(find.byType(TextField), 'Client');
     await settle(t, 6);
     await tab(t, 'settings');
-    for (final screen in const <Widget>[
-      ProfileEditScreen(),
-      ScheduleScreen(),
-      OnlineBookingScreen(),
+    for (final (screen, open) in <(Widget, Future<void> Function()?)>[
+      (const ProfileEditScreen(), null),
+      (
+        const ScheduleScreen(),
+        () async {
+          await sheet(t, text('Day of Aygün A'), DayOffEditorSheet);
+          await sheet(t, text('10:00'), DayEditorSheet);
+          await sheet(t, text(_l.conflicts_banner(1)), ScheduleConflictsSheet);
+        }
+      ),
+      (const OnlineBookingScreen(), null),
+      (
+        const ClientDetailScreen(clientId: 'c'),
+        () => sheet(t, find.byTooltip(_l.edit), ClientEditSheet)
+      ),
+      (
+        const ServicesScreen(),
+        () => sheet(t, text('Service of Aygün A'), ServiceEditSheet)
+      ),
+      (const AccountEmailScreen(), null),
+      (const EmailChangeScreen(), null),
     ]) {
       await push(t, screen);
+      await open?.call();
+      look();
       nav(t).pop();
       await settle(t, 6);
     }
+    return seen;
   }
 
   Future<void> logout(WidgetTester t, String button) async {
@@ -321,8 +421,17 @@ void main() {
         'request; the email of the sign-in', (t) async {
       final s = _Server();
       final c = await start(t, s);
-      await useAll(t);
+      final seen = await useAll(t);
       // The test must see what it looks for.
+      expect(
+          seen,
+          containsAll(<ProviderOrFamily>[
+            meProvider, currentMeProvider, profileNotifierProvider,
+            appointmentsProvider, clientsListProvider,
+            clientsQueryProvider, clientProvider, clientHistoryProvider,
+            servicesProvider, workingHoursProvider, daysOffProvider,
+            specialDaysProvider, dateScheduleProvider, scheduleConflictsProvider,
+          ]));
       expect(c.read(clientsQueryProvider), 'Client');
       expect(c.exists(meProvider), isTrue);
       expect(c.exists(profileNotifierProvider), isTrue);
@@ -410,6 +519,67 @@ void main() {
     '500': (500, err('INTERNAL')),
     'no network': (0, ''),
   };
+
+  // «Tamamlandı» is pressed on Home, its answer comes after the end of the
+  // session.
+  for (final how in ['logout', 'expired']) {
+    for (final MapEntry(key: name, value: answer) in answers.entries) {
+      if (name == '400') continue;
+      for (final gone in [true, false]) {
+        testWidgets('154-AC10, AC11: $how before the answer $name to the change '
+            'of an appointment, the screens have left: $gone', (t) async {
+          final s = _Server()
+            ..answer = answer
+            ..hold = Completer<void>();
+          final c = await start(t, s);
+          await t.tap(find.descendant(
+              of: find.byType(UnclosedCard), matching: find.byType(FilledButton)));
+          await t.pump(const Duration(milliseconds: 100));
+          expect(s.asked.last, 'POST /v1/appointments/x/status');
+          await tab(t, 'settings');
+          await leave(t, s, how);
+          final asked = s.asked.length;
+          final sessions = c.read(sessionStoreProvider).session;
+          if (gone) {
+            await settle(t, 80); // also the message of the expiry
+            // The master has begun to sign in.
+            await t.tap(find.text(_l.auth_continue_email));
+            await settle(t);
+            await t.enterText(find.byType(TextField), 'b@exam');
+          }
+          s.hold!.complete();
+          await settle(t, 20);
+
+          expect(s.asked.skip(asked), isEmpty);
+          expect(c.read(sessionStoreProvider).session, sessions);
+          expect(find.text(_l.session_expired),
+              how == 'expired' && !gone ? findsOneWidget : findsNothing);
+          expect(t.takeException(), isNull);
+          expectNothingLeft(c);
+          if (gone) {
+            expect(find.byType(EmailEntryScreen), findsOneWidget);
+            expect(find.text('b@exam'), findsOneWidget);
+            nav(t).pop();
+            await settle(t);
+          } else {
+            expect(find.byType(SnackBar),
+                how == 'expired' ? findsOneWidget : findsNothing);
+            await settle(t, 80);
+          }
+
+          await signInAsB(t);
+          expect(s.asked.skip(asked).take(3), [
+            'POST /v1/auth/email/start',
+            'POST /v1/auth/email/verify',
+            'GET /v1/me',
+          ]);
+          expect(find.text('Client of B'), findsWidgets);
+          expect(find.text('Client of A', skipOffstage: false), findsNothing);
+          await drain(t);
+        });
+      }
+    }
+  }
 
   /// «Profil» with a changed name, «Saxla» pressed.
   Future<void> save(WidgetTester t) async {

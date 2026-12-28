@@ -38,6 +38,9 @@ class AuthInterceptor extends Interceptor {
   /// «session expired» flow (logout: the app is leaving anyway).
   static const silentExpiry = 'auth_silent_expiry';
 
+  /// Sign-in, sign-out and what everybody may read: sent without a session too.
+  static const _withoutSession = ['/v1/auth/', '/v1/public/'];
+
   /// The refresh in flight, by session: the next master must not wait for or
   /// share the previous one's.
   final _refreshing = <int, Future<String?>>{};
@@ -59,6 +62,10 @@ class AuthInterceptor extends Interceptor {
     final token = await store.accessToken();
     // The token read above may already be the next master's.
     if (session != store.session) return handler.reject(_sessionOver(options));
+    // Made after the end of the session, e.g. by an action that ended later.
+    if (store.over && !_withoutSession.any(options.path.startsWith)) {
+      return handler.reject(_sessionOver(options));
+    }
     if (token != null) options.headers['Authorization'] = 'Bearer $token';
     handler.next(options);
   }

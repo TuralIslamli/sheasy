@@ -45,7 +45,12 @@ class SessionNotifier extends StateNotifier<SessionStatus> {
   /// and the encrypted cache, with no `session_expired` message. [forgetEmail]
   /// also removes the last email (deletion).
   Future<void> signOutLocally({bool forgetEmail = false}) async {
-    await _clearLocal(forgetEmail ? _store.clearAll : _store.clearSession);
+    try {
+      await _clearLocal(forgetEmail ? _store.clearAll : _store.clearSession);
+    } catch (_) {
+      _store.over = false; // not signed out: the button tries again
+      rethrow;
+    }
     state = SessionStatus.active;
     onOver?.call(true);
   }
