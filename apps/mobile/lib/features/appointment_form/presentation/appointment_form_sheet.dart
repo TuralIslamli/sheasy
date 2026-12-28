@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -114,7 +115,7 @@ class _AppointmentFormSheetState extends ConsumerState<AppointmentFormSheet> {
     super.initState();
     final a = _orig;
     if (a == null) {
-      final now = toBaku(widget.now ?? DateTime.now());
+      final now = toBaku(widget.now ?? clock.now());
       final d = widget.day ?? now;
       _day = DateTime(d.year, d.month, d.day);
       // Next 5-minute slot.

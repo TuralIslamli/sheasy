@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:clock/clock.dart';
 import 'package:dio/dio.dart';
 
 /// Debug-only fake backend (`--dart-define=USE_MOCKS=true`), shapes from
@@ -112,7 +113,7 @@ class MockAdapter implements HttpClientAdapter {
         if (b.containsKey(k)) profile[k] = b[k];
       }
       if (b['onboardingCompleted'] == true) {
-        profile['onboardingCompletedAt'] ??= DateTime.now().toUtc().toIso8601String();
+        profile['onboardingCompletedAt'] ??= clock.now().toUtc().toIso8601String();
       }
       return (200, _me, null);
     },
@@ -153,7 +154,7 @@ class MockAdapter implements HttpClientAdapter {
       if (_dayOffOverlaps(b['startDate'] as String, b['endDate'] as String, null)) {
         return (409, _error('DAY_OFF_OVERLAP'), null);
       }
-      final now = DateTime.now().toUtc().toIso8601String();
+      final now = clock.now().toUtc().toIso8601String();
       final d = <String, Object?>{
         'id': '00000000-0000-0000-0001-${(++_dayOffSeq).toString().padLeft(12, '0')}',
         'startDate': b['startDate'],
@@ -181,7 +182,7 @@ class MockAdapter implements HttpClientAdapter {
       }
       d
         ..addAll(b)
-        ..['updatedAt'] = DateTime.now().toUtc().toIso8601String();
+        ..['updatedAt'] = clock.now().toUtc().toIso8601String();
       _dropSpecialDays(start, end);
       return (200, d, null);
     },
@@ -236,7 +237,7 @@ class MockAdapter implements HttpClientAdapter {
         }, null);
       }
       _daysOff.remove(dayOff);
-      final now = DateTime.now().toUtc().toIso8601String();
+      final now = clock.now().toUtc().toIso8601String();
       final d = <String, Object?>{
         'date': date,
         'start': b['start'],
@@ -272,7 +273,7 @@ class MockAdapter implements HttpClientAdapter {
     'POST /v1/services': (o) {
       final b = Map<String, Object?>.from(o.data as Map);
       if (_nameTaken(b['name'] as String)) return (409, _error('SERVICE_NAME_EXISTS'), null);
-      final now = DateTime.now().toUtc().toIso8601String();
+      final now = clock.now().toUtc().toIso8601String();
       final s = <String, Object?>{
         'id': '00000000-0000-0000-0000-${(++_serviceSeq).toString().padLeft(12, '0')}',
         'currency': 'AZN',
@@ -294,7 +295,7 @@ class MockAdapter implements HttpClientAdapter {
       }
       s
         ..addAll(b)
-        ..['updatedAt'] = DateTime.now().toUtc().toIso8601String();
+        ..['updatedAt'] = clock.now().toUtc().toIso8601String();
       return (200, s, null);
     },
     'DELETE /v1/services/{id}': (o) {
@@ -411,7 +412,7 @@ class MockAdapter implements HttpClientAdapter {
         return (404, _error('CLIENT_NOT_FOUND'), null);
       }
       final existing = _linkedClient(b);
-      final now = DateTime.now().toUtc().toIso8601String();
+      final now = clock.now().toUtc().toIso8601String();
       final a = <String, Object?>{
         'id': '00000000-0000-0000-0000-${(900000 + _appointments.length).toString().padLeft(12, '0')}',
         'client': existing ??
@@ -451,7 +452,7 @@ class MockAdapter implements HttpClientAdapter {
         if (problem != null) return (400, problem, null);
         a
           ..['priceAmount'] = _money(b['priceAmount'] as String)
-          ..['updatedAt'] = DateTime.now().toUtc().toIso8601String();
+          ..['updatedAt'] = clock.now().toUtc().toIso8601String();
         return (200, a, null);
       }
       if (a['status'] != 'scheduled') return (409, _error('APPOINTMENT_NOT_EDITABLE'), null);
@@ -484,7 +485,7 @@ class MockAdapter implements HttpClientAdapter {
         ..['durationMinutes'] = dur
         ..['startsAt'] = start.toIso8601String()
         ..['endsAt'] = end.toIso8601String()
-        ..['updatedAt'] = DateTime.now().toUtc().toIso8601String();
+        ..['updatedAt'] = clock.now().toUtc().toIso8601String();
       return (200, a, null);
     },
     'POST /v1/appointments/{id}/status': (o) {
@@ -514,7 +515,7 @@ class MockAdapter implements HttpClientAdapter {
       if (price != null) a['priceAmount'] = _money(price as String);
       a
         ..['status'] = next
-        ..['updatedAt'] = DateTime.now().toUtc().toIso8601String();
+        ..['updatedAt'] = clock.now().toUtc().toIso8601String();
       return (200, a, null);
     },
   };
@@ -529,7 +530,7 @@ class MockAdapter implements HttpClientAdapter {
 
   /// Today + [days] in Asia/Baku.
   static String _bakuDay([int days = 0]) =>
-      _ymd(DateTime.now().toUtc().add(Duration(days: days, hours: 4)));
+      _ymd(clock.now().toUtc().add(Duration(days: days, hours: 4)));
 
   /// `DateTime` rolls 2026-02-30 over to March: the text must survive.
   static bool _isYmd(String s) =>
@@ -622,7 +623,7 @@ class MockAdapter implements HttpClientAdapter {
 
   /// Ongoing vacation «Məzuniyyət» (started 3 days ago) and a single day.
   static List<Map<String, Object?>> _seedDaysOff() {
-    final n = DateTime.now().toUtc().add(const Duration(hours: 4)); // Baku
+    final n = clock.now().toUtc().add(const Duration(hours: 4)); // Baku
     final today = DateTime.utc(n.year, n.month, n.day);
     Map<String, Object?> make(int i, DateTime start, DateTime end, String? label) => {
           'id': '00000000-0000-0000-0001-${i.toString().padLeft(12, '0')}',
@@ -648,7 +649,7 @@ class MockAdapter implements HttpClientAdapter {
   /// The first two future scheduled appointments of the dates, one per reason.
   /// shortcut: not compared with the hours; do it when a demo needs real ones.
   Map<String, Object?> _scheduleConflicts(String from, String to) {
-    final now = DateTime.now().toUtc();
+    final now = clock.now().toUtc();
     final next = _appointments
         .where((a) =>
             a['status'] == 'scheduled' &&
@@ -739,7 +740,7 @@ class MockAdapter implements HttpClientAdapter {
   // same status is a no-op (OpenAPI changeAppointmentStatus).
   static bool _statusAllowed(String from, String to, String startsAt) {
     if (from == to) return true;
-    final started = !DateTime.parse(startsAt).isAfter(DateTime.now().toUtc());
+    final started = !DateTime.parse(startsAt).isAfter(clock.now().toUtc());
     return switch (from) {
       'scheduled' => to == 'cancelled' ||
           ((to == 'completed' || to == 'no_show') && started),
@@ -773,7 +774,7 @@ class MockAdapter implements HttpClientAdapter {
   Map<String, Object?> _clientJson(Map c) {
     final mine = _appointments.where((a) => (a['client'] as Map?)?['id'] == c['id']);
     final done = mine.where((a) => a['status'] == 'completed').toList();
-    final now = DateTime.now().toUtc().toIso8601String();
+    final now = clock.now().toUtc().toIso8601String();
     final upcoming = mine
         .where((a) => a['status'] == 'scheduled' && (a['startsAt'] as String).compareTo(now) > 0)
         .map((a) => a['startsAt'] as String)
@@ -798,7 +799,7 @@ class MockAdapter implements HttpClientAdapter {
   }
 
   static List<Map<String, Object?>> _seedAppointments() {
-    final now = DateTime.now().toUtc();
+    final now = clock.now().toUtc();
     final today = DateTime.utc(now.year, now.month, now.day);
     String at(int dayOffset, int h, int m) =>
         today.add(Duration(days: dayOffset, hours: h, minutes: m))

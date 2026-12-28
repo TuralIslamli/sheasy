@@ -95,6 +95,8 @@ const view = (l: Lang = 'az') =>
 const ribbon = (l: Lang = 'az') =>
   screen.getByRole('listbox', { name: texts[l].steps.choose_time });
 const tile = (n: number) => ribbon().children[n] as HTMLButtonElement;
+/** The part that scrolls; the tiles stand in a grid inside it (TECH-142). */
+const scroller = () => ribbon().parentElement!;
 const chosen = (l: Lang = 'az') =>
   within(ribbon(l)).getByRole('option', { selected: true }).getAttribute('aria-label');
 
@@ -169,7 +171,7 @@ describe('the chosen day survives', () => {
       .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
       .mockImplementation(function (this: HTMLElement) {
         const row = this.parentElement?.getAttribute('role') === 'listbox' && this.parentElement;
-        const left = row ? 20 + [...row.children].indexOf(this) * 68 - row.scrollLeft : 0;
+        const left = row ? 20 + [...row.children].indexOf(this) * 68 - row.parentElement!.scrollLeft : 0;
         const width = row ? 60 : 393;
         return { left, width, right: left + width } as DOMRect;
       });
@@ -183,7 +185,7 @@ describe('the chosen day survives', () => {
       await screen.findByText('Vaxt seçin');
       expect(chosen()).toBe(label(18));
       const { left, right } = tile(18).getBoundingClientRect();
-      expect(ribbon().scrollLeft).toBeGreaterThan(0);
+      expect(scroller().scrollLeft).toBeGreaterThan(0);
       expect(left).toBeGreaterThanOrEqual(0);
       expect(right).toBeLessThanOrEqual(393);
     } finally {
@@ -251,9 +253,9 @@ describe('a day without free time', () => {
   const scrollToSecondWeek = () => {
     const size = { scrollWidth: 2140, clientWidth: 393, scrollLeft: 300 };
     for (const [k, value] of Object.entries(size)) {
-      Object.defineProperty(ribbon(), k, { value, configurable: true });
+      Object.defineProperty(scroller(), k, { value, configurable: true });
     }
-    fireEvent.scroll(ribbon());
+    fireEvent.scroll(scroller());
   };
   const openDay = (n: number, l: Lang = 'az') => {
     sessionStorage.setItem('sheasy:booking:aynur-nails', JSON.stringify({ serviceId: 's1', day: date(n) }));
@@ -292,7 +294,7 @@ describe('a day without free time', () => {
     free = { 11: ['12:00'] };
     openDay(10, l);
     const button = await screen.findByRole('button', { name: text + label(11, l) });
-    const day = within(button).getByText(label(11, l));
+    const day = within(button).getByText(label(11, l), { collapseWhitespace: false });
     expect(day).toHaveClass('block');
     expect(button.firstChild).toHaveTextContent(text.trim());
     expect(button.lastChild).toBe(day);
@@ -406,7 +408,7 @@ it('while sending the language is locked; the confirmation shows the number, not
     localTime: '12:00',
     clientName: 'Leyla',
   });
-  expect(await screen.findByText('+994 55 999-88-77')).toBeInTheDocument();
+  expect(await screen.findByText('55 999-88-77')).toBeInTheDocument();
   await waitFor(() =>
     expect(
       JSON.stringify([{ ...sessionStorage }, { ...localStorage }, document.cookie, window.location.href]),

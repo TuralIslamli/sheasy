@@ -20,7 +20,7 @@ int daysBetween(DateTime a, DateTime b) => DateTime.utc(b.year, b.month, b.day)
 DateTime addDays(DateTime d, int n) => DateTime(d.year, d.month, d.day + n);
 
 /// Today's date in Asia/Baku, time dropped.
-DateTime bakuDateNow() => dateOnly(toBaku(DateTime.now()));
+DateTime bakuDateNow() => bakuToday();
 
 /// OpenAPI `DayOff`. Dates are inclusive local dates.
 class DayOff {

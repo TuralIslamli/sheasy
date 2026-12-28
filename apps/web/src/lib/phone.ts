@@ -39,13 +39,16 @@ export function maskNational(value: string): string {
   return parts.join('');
 }
 
+/** Text without what does not count in a number: spaces, dashes, brackets, dots, direction marks. */
+const compact = (text: string) =>
+  text.replace(/[\s\-\u2010\u2011().\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '');
+
 /**
  * The 9 national digits when the text is one complete number (spaces, dashes,
  * brackets, dots and the direction marks iOS adds do not count), else null.
  */
 export function completeNational(text: string): string | null {
-  const s = text.replace(/[\s\-\u2010\u2011().\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]/g, '');
-  return /^(?:(?:\+|00)?9940?|0)?([1-9]\d{8})$/.exec(s)?.[1] ?? null;
+  return /^(?:(?:\+|00)?9940?|0)?([1-9]\d{8})$/.exec(compact(text))?.[1] ?? null;
 }
 
 /**
@@ -53,13 +56,25 @@ export function completeNational(text: string): string | null {
  * goes. As in the app (`AzPhoneInputFormatter`): the cursor stays at the edit, a
  * number goes in whole or not at all, a full number takes no more digits.
  * Exception: digits typed at the end of `994501234` go on, it may be `+994…`.
+ * `inserted` is the text of this edit. More than one character (paste, autofill,
+ * drop) is also refused with another country code or without a digit, and a
+ * complete number replaces the whole field (TECH-142).
  */
 export function editNational(
   old: string,
   value: string,
   caret: number,
   forwardDelete = false,
+  inserted = '',
 ): { digits: string; caret: number; refused: boolean } {
+  const atOnce = inserted.length > 1;
+  const complete = atOnce && completeNational(inserted);
+  if (complete) {
+    return { digits: complete, caret: maskNational(complete).length, refused: false };
+  }
+  const notAz =
+    atOnce && (!/\d/.test(inserted) || /^(?:\+|00)(?!994)/.test(compact(inserted)));
+
   const raw = digitsOnly(value);
   const before = digitsOnly(value.slice(0, caret)).length;
   const digits = raw.length > 9 ? dropPrefix(raw) : raw;
@@ -71,8 +86,8 @@ export function editNational(
     raw.length > 9 &&
     at >= 0 &&
     raw.slice(0, at) + raw.slice(before) === old;
-  const typedAtEnd = at === 9 && raw.length === 10;
-  if (digits.length > 9 || (addedToFull && !typedAtEnd)) {
+  const typedAtEnd = !atOnce && at === 9 && raw.length === 10;
+  if (notAz || digits.length > 9 || (addedToFull && !typedAtEnd)) {
     const shift = value.length - maskNational(old).length;
     return { digits: old, caret: Math.max(0, caret - shift), refused: true };
   }

@@ -17,7 +17,7 @@ export default function LocaleNotFound() {
     <main className="mx-auto max-w-[480px] px-5 pb-10 pt-8">
       <div className="flex min-h-[56px] items-center justify-between">
         <span
-          className="font-wordmark text-xl text-accent"
+          className="font-wordmark text-xl text-accent [-webkit-text-size-adjust:100%] [text-size-adjust:100%]"
           aria-label={t('common.wordmark')}
         >
           {t('common.wordmark')}

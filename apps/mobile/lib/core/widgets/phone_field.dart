@@ -102,6 +102,12 @@ class PhoneField extends StatefulWidget {
 class _PhoneFieldState extends State<PhoneField> {
   PhoneController get _c => widget.controller;
 
+  /// One for the life of the field: it remembers what was typed by hand.
+  late final _formatter = AzPhoneInputFormatter(onInsert: ({required refused}) {
+    setState(() => _c.refused = refused);
+    widget.onRefused?.call();
+  });
+
   @override
   void initState() {
     super.initState();
@@ -230,12 +236,7 @@ class _PhoneFieldState extends State<PhoneField> {
                 contextMenuBuilder: flutterTextContextMenu,
                 autofillHints: widget.autofillHints,
                 textInputAction: TextInputAction.done,
-                inputFormatters: [
-                  AzPhoneInputFormatter(onInsert: ({required refused}) {
-                    setState(() => _c.refused = refused);
-                    widget.onRefused?.call();
-                  }),
-                ],
+                inputFormatters: [_formatter],
                 onChanged: (_) {
                   setState(() => _c.refused = _c._asked = false);
                   widget.onChanged();

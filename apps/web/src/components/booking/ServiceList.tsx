@@ -18,9 +18,11 @@ export function ServiceList({
 
   return (
     <section className="mt-4">
-      <div className="mb-3 flex items-center justify-between">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-x-3">
         <h2 className="text-lg font-bold">{t('choose_service')}</h2>
-        <span className="text-xs text-secondary">{t('counter', { step: 1 })}</span>
+        <span className="whitespace-nowrap text-xs text-secondary">
+          {t('counter', { step: 1 })}
+        </span>
       </div>
       <ul className="flex flex-col gap-2.5">
         {services.map((service) => (
@@ -30,18 +32,21 @@ export function ServiceList({
               onClick={() => onSelect(service)}
               className="press group flex min-h-[76px] w-full items-center gap-3 rounded-xl border border-border-default bg-surface p-4 text-left shadow-card active:border-border-strong active:bg-surface-raised"
             >
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span className="break-words text-[15px] font-semibold">
-                  <bdi>{service.name}</bdi>
+              {/* The price goes under the name when the duration does not fit beside it. */}
+              <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3">
+                <span className="flex flex-[1_1_min-content] flex-col">
+                  <span className="text-[15px] font-semibold [overflow-wrap:anywhere]">
+                    <bdi>{service.name}</bdi>
+                  </span>
+                  {/* primary while pressed: secondary on surfaceRaised fails AA in light theme */}
+                  <span className="flex items-center gap-1 whitespace-nowrap text-[13px] text-secondary group-active:text-primary">
+                    <Clock aria-hidden="true" className="h-3 w-3 shrink-0" />
+                    {formatDuration(service.durationMinutes, locale)}
+                  </span>
                 </span>
-                {/* primary while pressed: secondary on surfaceRaised fails AA in light theme */}
-                <span className="flex items-center gap-1 text-[13px] text-secondary group-active:text-primary">
-                  <Clock aria-hidden="true" className="h-3 w-3" />
-                  {formatDuration(service.durationMinutes, locale)}
+                <span className="ml-auto whitespace-nowrap text-[15px] font-semibold">
+                  {formatMoney(service.priceAmount)}
                 </span>
-              </span>
-              <span className="shrink-0 text-[15px] font-semibold">
-                {formatMoney(service.priceAmount)}
               </span>
               <span
                 aria-hidden="true"

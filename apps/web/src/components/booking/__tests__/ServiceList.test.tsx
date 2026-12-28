@@ -45,7 +45,7 @@ describe('ServiceList', () => {
   it('wraps a 60-character service name without spaces', () => {
     const name = 'B'.repeat(60);
     renderWithIntl(<ServiceList services={[{ ...services[0], name }]} onSelect={() => {}} />);
-    expect(screen.getByText(name).parentElement).toHaveClass('break-words');
+    expect(screen.getByText(name).parentElement).toHaveClass('[overflow-wrap:anywhere]');
   });
 
   it('calls onSelect with the tapped service', async () => {

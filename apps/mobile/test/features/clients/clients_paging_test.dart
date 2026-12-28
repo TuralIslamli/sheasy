@@ -96,9 +96,9 @@ void main() {
     expect(api.pages, [0]);
     expect(_indicator, findsNothing);
     api.broken.clear();
-    await t.tap(find.text(_retry));
-    await settle(t);
-    await _toEnd(t);
+    await _toEnd(t); // the error is under the last row (D-300)
+    await t.tap(find.text(_retry).hitTestable());
+    await settle(t); // still at the end: page 1 comes by itself
     expect(api.pages, [0, 0, 1]);
     await drain(t);
   });

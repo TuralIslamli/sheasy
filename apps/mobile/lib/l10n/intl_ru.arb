@@ -362,6 +362,7 @@
   "appt_notes": "Заметка",
   "appt_save_anyway": "Всё равно сохранить",
   "appt_client_search": "Введите имя или номер",
+  "appt_client_more_hint": "Показаны первые {count}. Уточните имя или номер",
   "appt_new_client_q": "Новый клиент: «{query}»",
   "appt_pick_existing": "Выбрать из списка",
   "appt_new_client_check": "Будет добавлен как новый клиент. Проверьте и нажмите «Сохранить» ещё раз",

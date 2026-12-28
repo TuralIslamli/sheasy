@@ -42,6 +42,7 @@
     "err_name_required": "Adınızı yazın",
     "err_name_format": "Adda link, @ işarəsi və ya telefon nömrəsi olmamalıdır",
     "err_phone": "Mobil nömrəni düzgün daxil edin",
+    "err_phone_not_az": "Azərbaycan nömrəsi lazımdır: +994 və 9 rəqəm",
     "err_consent": "Davam etmək üçün razılığı təsdiqləyin",
     "hint_phone_consent": "Telefon nömrəsini yazın və razılığı qeyd edin",
     "hint_phone": "Telefon nömrəsini yazın",
@@ -60,7 +61,7 @@
     "check_fields": "Məlumatları yoxlayın və yenidən göndərin"
   },
   "confirmation": {
-    "confirmed": "Qeydiyyatınız təsdiqləndi",
+    "confirmed": "<w>Qeydiyya\u00ADtınız</w> təsdiqləndi",
     "confirmed_sub": "Sizi gözləyirik, <bdi>{name}</bdi>!",
     "conf_master": "Usta",
     "conf_service": "Xidmət",
