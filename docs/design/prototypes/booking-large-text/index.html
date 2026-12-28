@@ -14,7 +14,7 @@
 <body>
 <script>
 /* Markup copied from apps/web/src/components/booking/*. n(new, old): the only places the variant changes.
-   ?step=2|3|done &lang=az|ru|en &scale=1..2 &was=1 (current code) &empty=1 (step 3 before input) &by=adjust (text-size-adjust) &demo=0 */
+   ?step=1|2|3|done &lang=az|ru|en &scale=1..2 &was=1 (current code) &empty=1 (step 3 before input) &err=1 (step 2, load error) &name=<master> &by=adjust (text-size-adjust) &demo=0 */
 const P = new URLSearchParams(location.search);
 const q = (k, d) => P.get(k) ?? d;
 const lang = q('lang', 'az'), step = q('step', '2'), was = q('was') === '1', empty = q('empty') === '1';
@@ -43,10 +43,13 @@ const T = {
     cta: 'Confirm booking', hint: 'Enter your phone number and tick the consent', done: 'Your booking is confirmed', sub: 'See you soon, Leyla!',
     rows: ['Master', 'Service', 'Date', 'Time', 'Price', 'Your number'], mphone: "Master's number", call: 'Call', callhint: 'To cancel or reschedule, call the master' },
 }[lang];
-const master = 'Gülnarə Məhəmmədəliyeva', service = 'Klassik manikür və gel-lak', price = `1${NB}250,50${NB}₼`;
+const X = {"az": {"service": "Xidmət seçin", "map": "Xəritədə aç", "foot": "Online qeyd: Sheasy", "policy": "Məxfilik siyasəti", "err": "Xəta baş verdi. Yenidən cəhd edin", "retry": "Yenidən cəhd et"}, "ru": {"service": "Выберите услугу", "map": "Открыть на карте", "foot": "Онлайн-запись: Sheasy", "policy": "Политика конфиденциальности", "err": "Произошла ошибка. Попробуйте снова", "retry": "Повторить"}, "en": {"service": "Choose a service", "map": "Open in maps", "foot": "Online booking: Sheasy", "policy": "Privacy Policy", "err": "Something went wrong. Try again", "retry": "Try again"}}[lang];
+const sectors = {"az": "Manikür\u00a0· Kosmetologiya", "ru": "Маникюр\u00a0· Косметология", "en": "Manicure\u00a0· Cosmetology"}[lang];
+const master = q('name', '') || 'Gülnarə Məhəmmədəliyeva', service = 'Klassik manikür və gel-lak', price = `1${NB}250,50${NB}₼`;
 const icon = (d, c) => `<svg class="${c}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
 const I = { left: '<path d="m15 18-6-6 6-6"/>', right: '<path d="m9 18 6-6-6-6"/>', check: '<path d="M20 6 9 17l-5-5"/>', info: '<circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/>',
   sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M6.3 17.7l-1.4 1.4M19.1 4.9l-1.4 1.4"/>',
+  pin: '<path d="M20 10c0 5-8 12-8 12s-8-7-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/>', clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
   phone: '<path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3-8.7A2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1 1 .4 1.9.7 2.8a2 2 0 0 1-.5 2.1L8.1 9.9a16 16 0 0 0 6 6l1.3-1.3a2 2 0 0 1 2.1-.4c.9.3 1.8.6 2.8.7a2 2 0 0 1 1.7 2z"/>' };
 
 const header = () => `
@@ -67,7 +70,7 @@ const header = () => `
 
 const chip = (l1, l2) => `
 <div class="mt-2 flex ${n('flex-wrap', '')} items-center gap-3 rounded-lg bg-surface-raised py-2 pl-4 pr-2">
-  <span class="flex ${n('flex-[1_1_min-content]', 'min-w-0 flex-1')} flex-col">${l1}<span class="text-[13px] text-primary">${l2}</span></span>
+  <span class="flex ${n('min-w-[55%] flex-[1_1_min-content]', 'min-w-0 flex-1')} flex-col">${l1}<span class="text-[13px] text-primary">${l2}</span></span>
   <button class="press ${n('ml-auto', '')} inline-flex min-h-touch items-center rounded-md px-3 text-sm font-semibold text-accent">${T.change}</button>
 </div>`;
 const SEP = n(NB, ' ') + '· '; // the dot stays at the end of the line
@@ -108,12 +111,37 @@ const slots = (part, times) => `
   </div></div>
 </section>`;
 
+// Step 1: «was» here is the page of branch fix/TECH-142 at 30b7264.
+const switcher = () => `<div class="flex rounded-md bg-surface-raised" data-top>${['az', 'ru', 'en'].map((l) => `<button class="min-h-touch min-w-touch rounded-md text-center text-xs font-semibold uppercase ${l === lang ? 'bg-accent-fill text-on-accent' : 'text-primary'}">${l}</button>`).join('')}</div>`;
+const fixed = '[-webkit-text-size-adjust:100%] [text-size-adjust:100%]';
+const step1 = () => `
+<div class="flex min-h-[56px] items-center justify-between"><span ${n('data-fixed', '')} class="font-wordmark text-xl text-accent ${n(fixed, '')}" data-wordmark>Sheasy</span>${switcher()}</div>
+<div class="mt-3 flex items-center ${n('flex-wrap gap-x-4 gap-y-2', 'gap-4')}">
+  <span data-fixed class="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-accent-subtle text-[22px] font-semibold text-accent ${fixed}">GM</span>
+  <span class="flex min-w-0 ${n('flex-[1_1_min-content]', '')} flex-col"><h1 class="break-words text-2xl font-bold"><bdi>${master}</bdi></h1><span class="text-sm text-secondary">${sectors}</span></span>
+</div>
+<div class="mt-3 flex items-start gap-2">${icon(I.pin, 'h-5 w-5 shrink-0 text-secondary')}<div class="min-w-0 flex-1"><p class="text-sm">Bakı, Nümunə küçəsi 12, mənzil 34</p><a class="inline-flex min-h-touch items-center text-sm font-medium text-accent underline underline-offset-2">${X.map}</a></div></div>
+<div class="mt-5 flex gap-1">${[1, 2, 3].map((i) => `<i class="block h-1 flex-1 rounded-full ${i === 1 ? 'bg-accent-fill' : 'bg-border-default'}"></i>`).join('')}</div>
+<section class="mt-4">
+  <div class="mb-3 flex ${n('flex-wrap', '')} items-center justify-between ${n('gap-x-3', '')}"><h2 class="text-lg font-bold">${X.service}</h2><span class="${n('whitespace-nowrap', '')} text-xs text-secondary" data-counter>${T.counter} 1 / 3</span></div>
+  <div class="flex flex-col gap-2.5">${[service, 'Klassik manikür'].map((s) => `
+    <button class="press flex min-h-[76px] w-full items-center gap-3 rounded-xl border border-border-default bg-surface p-4 text-left shadow-card">
+      <span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3"><span class="flex flex-[1_1_min-content] flex-col"><span class="text-[15px] font-semibold [overflow-wrap:anywhere]"><bdi>${s}</bdi></span>
+        <span class="flex items-center gap-1 whitespace-nowrap text-[13px] text-secondary">${icon(I.clock, 'h-3 w-3 shrink-0')}${T.dur}</span></span>
+        <span class="ml-auto whitespace-nowrap text-[15px] font-semibold">${price}</span></span>
+      <span class="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-accent-subtle text-accent">${icon(I.right, 'h-[18px] w-[18px]')}</span>
+    </button>`).join('')}</div>
+</section>
+<footer class="mt-8 flex flex-col items-center gap-1 text-center"><span class="text-xs text-secondary">${X.foot}</span><a class="inline-flex min-h-touch items-center ${n('', 'text-left')} text-xs text-accent underline underline-offset-2">${X.policy}</a></footer>`;
+
+const banner = () => q('err') ? `<div role="alert" class="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-error bg-error-subtle p-4"><span class="flex-[1_1_min-content] text-[13px]">${X.err}</span><button class="press ml-auto inline-flex min-h-touch items-center rounded-md px-4 text-accent">${X.retry}</button></div>` : '';
+
 const step2 = () => header() + chip(`<span class="${n('w-0 min-w-full', '')} truncate text-[15px] font-semibold" data-ellipsis><bdi>${service}</bdi></span>`, `${n(`<span class="whitespace-nowrap">${T.dur}${NB}·</span> `, `${T.dur} · `)}${n(`<span class="whitespace-nowrap">${price}</span>`, price)}`) + `
 <div class="mt-3 flex min-h-touch flex-wrap items-center justify-between gap-x-2 pb-2">
   <h2 class="${n('', 'whitespace-nowrap')} text-lg font-bold">${T.choose}</h2>
   <span class="flex flex-wrap items-center gap-x-2 gap-y-1"><span class="${n('', 'whitespace-nowrap')} text-sm font-medium text-secondary">${T.months}</span></span>
 </div>
-${ribbon}
+${banner()}${ribbon}
 <h3 class="mt-2 text-sm font-medium text-secondary">${T.date}</h3>
 ${slots(T.parts[0], ['09:00', '09:30', '10:00', '11:30'])}${slots(T.parts[1], ['12:00', '13:30', '14:00', '16:30'])}${slots(T.parts[2], ['17:00', '18:30', '19:00', '19:30'])}
 <div class="h-6 shrink-0" data-last></div>
@@ -149,8 +177,8 @@ const done = () => {
     <div class="mx-auto grid h-[72px] w-[72px] place-items-center rounded-full bg-success-subtle text-success">${icon(I.check, 'h-9 w-9')}</div>
     <h1 class="mt-4 text-2xl font-bold">${T.done}</h1><p class="mt-1 break-words text-sm text-secondary">${T.sub}</p></div>
   <dl class="mt-6 rounded-lg border border-border-default bg-surface p-4 shadow-card">${T.rows.map((k, i) => `
-    <div class="flex min-h-9 ${n('flex-wrap', '')} items-center justify-between gap-${n('x-', '')}3">
-      <dt class="text-sm text-secondary">${k}</dt><dd class="min-w-0 ${n("flex-[1_1_min-content] before:invisible before:block before:h-0 before:overflow-hidden before:whitespace-nowrap before:content-['+994_50_123-45-67']", 'break-words')} text-right text-sm font-semibold">${v[i]}</dd></div>`).join('')}</dl>
+    <div class="flex min-h-9 ${n('flex-wrap', '')} items-center justify-between ${n('gap-x-3', 'gap-3')}">
+      <dt class="text-sm text-secondary">${k}</dt><dd class="min-w-0 ${n("flex-[1_1_min-content] before:invisible before:block before:h-0 before:overflow-hidden before:whitespace-nowrap before:content-['+994_500_123-45-67']", 'break-words')} text-right text-sm font-semibold">${v[i]}</dd></div>`).join('')}</dl>
   <div class="mt-3 rounded-lg border border-border-default bg-surface p-4 shadow-card">
     <span class="block text-xs text-secondary">${T.mphone}</span>
     <div class="mt-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
@@ -161,8 +189,8 @@ const done = () => {
   </div>`;
 };
 const page = document.createElement('main');
-page.className = `mx-auto max-w-[480px] px-5 ${step === 'done' ? 'pb-10 pt-8' : n('flex min-h-dvh flex-col', 'pb-48')}`;
-page.innerHTML = { 2: step2, 3: step3, done }[step]();
+page.className = `mx-auto max-w-[480px] px-5 ${step === 'done' || step === '1' ? 'pb-10 pt-8' : n('flex min-h-dvh flex-col', 'pb-48')}`;
+page.innerHTML = { 1: step1, 2: step2, 3: step3, done }[step]();
 document.body.append(page);
 
 const k = +q('scale', '1');
@@ -174,7 +202,7 @@ if (k !== 1) {
 if (q('demo') !== '0') {
   const nav = document.createElement('nav'); nav.className = 'demo';
   const opt = (k, vals, d) => vals.map(([v, t]) => { const u = new URLSearchParams(P); u.set(k, v); return `<a class="${q(k, d) === v ? 'on' : ''}" href="?${u}">${t}</a>`; }).join('');
-  nav.innerHTML = opt('step', [['2', 'step 2'], ['3', 'step 3'], ['done', 'confirmation']], '2') + '|' + opt('lang', [['az', 'AZ'], ['ru', 'RU'], ['en', 'EN']], 'az') + '|' + opt('scale', [['1', '100 %'], ['2', '200 %']], '1') + '|' + opt('was', [['0', 'variant'], ['1', 'current']], '0');
+  nav.innerHTML = opt('step', [['1', 'step 1'], ['2', 'step 2'], ['3', 'step 3'], ['done', 'confirmation']], '2') + '|' + opt('lang', [['az', 'AZ'], ['ru', 'RU'], ['en', 'EN']], 'az') + '|' + opt('scale', [['1', '100 %'], ['2', '200 %']], '1') + '|' + opt('was', [['0', 'variant'], ['1', 'current']], '0');
   document.body.prepend(nav);
 }
 </script>

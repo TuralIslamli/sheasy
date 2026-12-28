@@ -5,6 +5,8 @@
 Open `index.html` with a window 320–430 px wide. The yellow line on top (not part of the design) switches step, language, text size and «variant / current». Markup and classes are those of `apps/web/src/components/booking/*`; every difference is written as `n(new, old)`. Data are fictional.
 
 - `build.sh` rebuilds `tailwind.css` with the config of `apps/web`. Run it after a change of classes.
-- `node shots.js <folder>` checks 5 widths × 3 languages × 100 / 200 % × 4 screens, by `text-size-adjust` and by doubling the font size (240 views), then writes the pictures. `node shots.js ""` only checks; `node shots.js "" was` checks the current look.
+- `node shots.js <folder>` checks 5 widths × 3 languages × 100 / 200 % × 7 views, by `text-size-adjust` and by doubling the font size (420 views), then writes the pictures. `node shots.js ""` only checks; `node shots.js "" was` checks the current look.
 
-Not here: step 1, «not accepting bookings», 404, error banners, the captcha.
+Step 1 was added after the look at the built page (`30b7264`); its «current» is that build. `&name=` sets the master name, `&err=1` shows the load error on step 2.
+
+Not here: «not accepting bookings», 404, banners of step 3, the captcha.

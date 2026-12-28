@@ -27,6 +27,11 @@ const measure = () => {
   if (new Set([...document.querySelectorAll('[data-day]')].map((e) => Math.round(e.getBoundingClientRect().top))).size > 1) bad.push('day numbers not aligned');
   const sw = document.querySelector('[data-switch]')?.getBoundingClientRect(), pr = document.querySelector('[data-progress]')?.getBoundingClientRect();
   if (sw && pr.top - sw.bottom < (sw.top > 40 ? 8 : 6)) bad.push('switch near progress ' + (pr.top - sw.bottom));
+  const wm = document.querySelector('[data-wordmark]')?.getBoundingClientRect(), top = document.querySelector('[data-top]')?.getBoundingClientRect();
+  if (wm && top.left - wm.right < 8) bad.push('switch near wordmark ' + (top.left - wm.right));
+  const c = document.querySelector('[data-counter]'); if (c && c.getClientRects()[0].height > 1.6 * parseFloat(getComputedStyle(c).lineHeight) * (document.documentElement.style.textSizeAdjust ? parseFloat(document.documentElement.style.textSizeAdjust) / 100 : 1)) bad.push('counter split');
+  const rows = [...document.querySelectorAll('dl > div')].map((d) => d.children[1].getBoundingClientRect().top >= d.children[0].getBoundingClientRect().bottom - 1);
+  if (new Set(rows).size > 1) bad.push('rows mixed');
   const h = (s) => Math.round(document.querySelector(s)?.getBoundingClientRect().height || 0);
   const V = innerHeight, seen = V - Math.max(0, document.querySelector('[data-bar]')?.getBoundingClientRect().top ?? V);
   if (seen > V * 0.4 + 1) bad.push('bar covers ' + Math.round(seen));
@@ -44,7 +49,7 @@ const measure = () => {
   const was = process.argv[3] === 'was' ? '&was=1' : '';
   for (const by of ['adjust', 'double']) for (const width of [320, 360, 375, 390, 430]) {
     const c = await ctx(width), p = await c.newPage();
-    for (const s of ['step=2', 'step=3', 'step=3&empty=1', 'step=done']) for (const lang of ['az', 'ru', 'en']) for (const scale of [1, 2]) {
+    for (const s of ['step=1', 'step=1&name=beauty_studio_baku_center', 'step=2', 'step=2&err=1', 'step=3', 'step=3&empty=1', 'step=done']) for (const lang of ['az', 'ru', 'en']) for (const scale of [1, 2]) {
       await p.goto(`${page0}${s}&lang=${lang}&scale=${scale}&by=${by}${was}`);
       const m = await p.evaluate(measure);
       if (m.bad.length) fails++;
@@ -53,7 +58,7 @@ const measure = () => {
     }
     await c.close();
   }
-  console.log('failed views:', fails, 'of 240');
+  console.log('failed views:', fails, 'of 420');
   if (!out || was) return b.close();
   const shot = async (width, s, lang, scale, scheme, full) => {
     const c = await ctx(width, scheme), p = await c.newPage();
