@@ -83,8 +83,9 @@ void main() {
     expect(_color(t, l.email_need_at), AppTokens.light.textSecondary);
     final plain = _field(t).decoration!.enabledBorder;
     _field(t).focusNode!.unfocus();
-    await t.pump();
+    await settle(t, 2);
     // Leaving the field turns it red too; start over for the tap.
+    expect(_color(t, l.email_need_at), AppTokens.light.statusError);
     await drain(t);
 
     await _open(t);

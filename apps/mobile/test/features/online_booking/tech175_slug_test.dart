@@ -166,6 +166,7 @@ void main() {
   testWidgets('175-AC28 the moment passed: checked again', (t) async {
     await _open(t, putStatus: 429, after: 60);
     await refused(t);
+    expect(find.textContaining('tarixindən'), findsOneWidget);
     await t.pump(const Duration(minutes: 2));
     await _type(t, 'bos-link');
     expect(_checked.last, 'bos-link');
