@@ -1,0 +1,10 @@
+# Booking page at 320–430 px with large text (TECH-142, item 6)
+
+**Date:** 28.12.2026 · **Author:** Aleksandra · **Status:** accepted by Nigar with three corrections, included here · **Spec:** `specs/tasks/R1/TECH-142-booking-page-leftovers.md`, «Решает Aleksandra»; `specs/screens/W1-booking-page.md`
+
+Open `index.html` with a window 320–430 px wide. The yellow line on top (not part of the design) switches step, language, text size and «variant / current». Markup and classes are those of `apps/web/src/components/booking/*`; every difference is written as `n(new, old)`. Data are fictional.
+
+- `build.sh` rebuilds `tailwind.css` with the config of `apps/web`. Run it after a change of classes.
+- `node shots.js <folder>` checks 5 widths × 3 languages × 100 / 200 % × 4 screens, by `text-size-adjust` and by doubling the font size (240 views), then writes the pictures. `node shots.js ""` only checks; `node shots.js "" was` checks the current look.
+
+Not here: step 1, «not accepting bookings», 404, error banners, the captcha.
