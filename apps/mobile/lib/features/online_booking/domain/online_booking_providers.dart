@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sheasy/core/api/api_error.dart';
@@ -182,22 +183,29 @@ class SlugAvailabilityState {
     this.status = SlugCheckStatus.idle,
     this.saving = false,
     this.saveError,
+    this.limitUntil,
   });
 
   final SlugCheckStatus status;
   final bool saving;
   final String? saveError;
 
+  /// With [SlugCheckStatus.limitReached]: when the link can be changed again;
+  /// null → the server did not say.
+  final DateTime? limitUntil;
+
   SlugAvailabilityState copyWith({
     SlugCheckStatus? status,
     bool? saving,
     String? saveError,
     bool clearSaveError = false,
+    DateTime? limitUntil,
   }) =>
       SlugAvailabilityState(
         status: status ?? this.status,
         saving: saving ?? this.saving,
         saveError: clearSaveError ? null : (saveError ?? this.saveError),
+        limitUntil: limitUntil ?? this.limitUntil,
       );
 }
 
@@ -217,6 +225,11 @@ class SlugAvailabilityNotifier extends StateNotifier<SlugAvailabilityState> {
   void onValueChanged(String value) {
     _debounce?.cancel();
     _value = value;
+    // Every change is refused until then: nothing to check (TECH-175 item 5).
+    if (state.status == SlugCheckStatus.limitReached &&
+        (state.limitUntil?.isAfter(clock.now()) ?? true)) {
+      return;
+    }
     if (value.isEmpty) {
       state = const SlugAvailabilityState();
       return;
@@ -263,8 +276,17 @@ class SlugAvailabilityNotifier extends StateNotifier<SlugAvailabilityState> {
     } on ApiError catch (e) {
       if (!mounted) return false;
       if (e.code == 'SLUG_CHANGE_LIMIT') {
+        final wait = e.retryAfter;
         state = state.copyWith(
-            saving: false, status: SlugCheckStatus.limitReached);
+            saving: false,
+            status: SlugCheckStatus.limitReached,
+            // Up to the minute that is shown: earlier the server still refuses.
+            limitUntil: wait == null
+                ? null
+                : DateTime.fromMillisecondsSinceEpoch(
+                    (clock.now().add(wait).millisecondsSinceEpoch / 60000)
+                            .ceil() *
+                        60000));
       } else {
         state = state.copyWith(saving: false, saveError: e.code);
       }

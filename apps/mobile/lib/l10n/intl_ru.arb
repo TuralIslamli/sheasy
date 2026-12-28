@@ -158,6 +158,8 @@
   "slug_invalid": "3–30 символов: латиница, цифры и «-». «-» не может стоять в начале, в конце и дважды подряд",
   "slug_reserved": "Эту ссылку нельзя использовать",
   "err_slug_limit": "Ссылку можно менять не чаще 3 раз за 30 дней",
+  "err_slug_limit_until": "Вы уже 3 раза изменили ссылку за 30 дней. Снова можно с {date}",
+  "@err_slug_limit_until": {"placeholders": {"date": {"type": "String"}}},
   "auth_slogan": "Вы — профессионал. Остальное — на нас.",
   "auth_continue_email": "Продолжить с e\u2011mail",
   "legal_accept": "Продолжая, вы принимаете «{terms}» и «{privacy}»",
