@@ -98,8 +98,11 @@ void main() {
             final what = 'month: $month, legend: $legend, $day';
             // 2 more than before: 158 for the week, 384 for the month. With
             // large text the smaller weekday names (M-AC36) take more away.
-            if (scale == 1 && legend && !dark) {
-              expect(t.getSize(_card).height, month ? 386 : 160, reason: what);
+            if (legend) {
+              final height = scale == 1 ? (month ? 386 : 160) : (month ? 492 : 204);
+              // The dark card has no border: 1 less on each side.
+              expect(t.getSize(_card).height, dark ? height - 2 : height,
+                  reason: what);
             }
             final fade = t.getRect(_fade);
             final cell = t.getRect(_cell(day));
