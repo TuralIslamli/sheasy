@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +10,7 @@ import 'package:sheasy/features/schedule/presentation/conflicts_banner.dart';
 import 'package:sheasy/features/schedule/presentation/schedule_conflicts_sheet.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
+import '../../core/api/fake_backend.dart';
 import '../../core/widgets/visual_check.dart';
 import '../auth/auth_harness.dart';
 import '../calendar/appointments_harness.dart' show appt;
@@ -202,6 +205,42 @@ void main() {
         findsOneWidget);
     await drain(tester);
   });
+
+  for (final closed in [false, true]) {
+    testWidgets('175-AC36: the card is closed, then 500: the error is '
+        '${closed ? 'at the bottom, this sheet is closed too' : 'in this sheet'}',
+        (tester) async {
+      final l = lookupAppLocalizations(const Locale('az'));
+      final api = ScheduleApi(conflicts: conflictsBody([conflict('a1')]), appointments: [
+        appt(id: 'a1', startsAt: '2026-12-15T08:00:00Z', endsAt: '2026-12-15T08:45:00Z'),
+      ]);
+      await pumpSchedule(tester, api);
+      await saveDayOff31(tester);
+      await tester.tap(find.textContaining('Səbinə Quliyeva'));
+      await settle(tester, 10);
+      final hold = api.fake.write = Completer();
+      await tester.tap(find.text(l.appt_cancel));
+      await settle(tester, 6);
+      await tester.tap(find.descendant(
+          of: find.byType(ConfirmDialog), matching: find.text(l.appt_cancel)));
+      await settle(tester, 6);
+      Navigator.of(tester.element(find.byType(AppointmentDetailSheet))).pop();
+      await settle(tester, 6);
+      if (closed) await tapText(tester, l.close);
+      hold.complete((500, err('INTERNAL')));
+      await settle(tester, 6);
+      expect(find.byType(ScheduleConflictsSheet),
+          closed ? findsNothing : findsOneWidget);
+      expect(find.text(l.error_generic).hitTestable(), findsOneWidget);
+      // There may be another message: the day off is saved.
+      expect(
+          find.descendant(
+              of: find.byType(SnackBar), matching: find.text(l.error_generic)),
+          closed ? findsOneWidget : findsNothing);
+      expect(api.appointments.single['status'], 'scheduled');
+      await drain(tester);
+    });
+  }
 
   // M-7: the row's appointment is gone and nothing else is left.
   testWidgets('M-7: not found, then total 0 → sheet closes with a snackbar',

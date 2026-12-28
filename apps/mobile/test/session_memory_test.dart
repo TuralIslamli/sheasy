@@ -617,6 +617,53 @@ void main() {
     }
   }
 
+  // The card was closed before the answer; the list of its day is held for it.
+  for (final how in ['logout', 'expired', 'deleted']) {
+    for (final next in [false, true]) {
+      testWidgets('175-AC35: $how after the card was closed, then 500'
+          '${next ? ', the next master is in' : ''}: no message, nothing is left',
+          (t) async {
+        final s = _Server()
+          ..answer = (500, err('INTERNAL'))
+          ..hold = Completer<void>();
+        final c = await start(t, s);
+        await t.tap(find.descendant(
+            of: find.byType(UnclosedCard),
+            matching: find.textContaining('Client of A')));
+        await settle(t);
+        final card = find.byType(AppointmentDetailSheet);
+        await t.tap(find.descendant(
+            of: card, matching: find.text(_l.appt_no_show)));
+        await settle(t, 3);
+        expect(s.asked.last, 'POST /v1/appointments/x/status');
+        nav(t).pop();
+        await settle(t);
+        expect(card, findsNothing);
+        if (how != 'expired') await tab(t, 'settings');
+        await leave(t, s, how);
+        await settle(t, 80); // also the message of the expiry
+        expectNothingLeft(c);
+        if (next) await signInAsB(t);
+        final asked = s.asked.length;
+        s.hold!.complete();
+        for (var i = 0; i < 20; i++) {
+          await t.pump(const Duration(milliseconds: 100));
+          expect(find.byType(SnackBar), findsNothing);
+          expect(find.text(_l.error_generic), findsNothing);
+          expect(find.textContaining('of A', skipOffstage: false), findsNothing);
+        }
+        // As before: with a session the day is read again after the error, as the
+        // new master, for nobody.
+        expect(s.asked.skip(asked), next ? ['GET /v1/appointments'] : isEmpty);
+        expect(s.fake.requests.last.headers['Authorization'],
+            next ? 'Bearer acc-b' : anything);
+        if (!next) expectNothingLeft(c);
+        expect(t.takeException(), isNull);
+        await drain(t);
+      });
+    }
+  }
+
   /// «Profil» with a changed name, «Saxla» pressed.
   Future<void> save(WidgetTester t) async {
     await tab(t, 'settings');
