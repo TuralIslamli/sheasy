@@ -11,6 +11,7 @@ import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/message.dart';
+import 'package:sheasy/core/widgets/state_message.dart';
 import 'package:sheasy/features/clients/domain/client_format.dart';
 import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
 import 'package:sheasy/features/online_booking/presentation/widgets/buffer_picker.dart';
@@ -539,27 +540,19 @@ class _ErrorState extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final t = context.tokens;
     final l10n = AppLocalizations.of(context);
-    return Center(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              errorCode == ApiError.network
-                  ? l10n.err_network
-                  : l10n.cal_error_title,
-              style: AppTextStyles.titleSm().copyWith(color: t.textPrimary),
-            ),
-            const SizedBox(height: 8),
-            TextButton(
-              onPressed: onRetry,
-              child: Text(l10n.retry),
-            ),
-          ],
-        ),
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(AppSpace.screenX),
+      child: StateMessage(
+        icon: LucideIcons.wifiOff,
+        error: true,
+        title: errorCode == ApiError.network
+            ? l10n.err_network
+            : l10n.cal_error_title,
+        action: SecondaryButton(
+            label: l10n.retry,
+            icon: LucideIcons.refreshCw,
+            onPressed: onRetry),
       ),
     );
   }

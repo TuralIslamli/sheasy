@@ -419,7 +419,7 @@ class _NotLoaded extends ConsumerWidget {
     if (e == null || me.isLoading) {
       return const Center(child: CircularProgressIndicator());
     }
-    return Padding(
+    return SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpace.screenX),
       child: StateMessage(
         icon: LucideIcons.wifiOff,

@@ -18,6 +18,7 @@ class AppTheme {
         ),
         inputDecorationTheme: _inputTheme(isDark: true),
         snackBarTheme: _snackBarTheme,
+        appBarTheme: _appBarTheme,
         switchTheme: _switchTheme(AppTokens.dark),
       ));
 
@@ -33,6 +34,7 @@ class AppTheme {
         ),
         inputDecorationTheme: _inputTheme(isDark: false),
         snackBarTheme: _snackBarTheme,
+        appBarTheme: _appBarTheme,
         switchTheme: _switchTheme(AppTokens.light),
       ));
 
@@ -56,6 +58,9 @@ class AppTheme {
                     : t.textSecondary),
         trackOutlineWidth: const WidgetStatePropertyAll(AppSize.borderWidth),
       );
+
+  /// The header keeps its colour when the screen scrolls under it (TECH-168).
+  static const _appBarTheme = AppBarTheme(scrolledUnderElevation: 0);
 
   /// The bottom inset is from the bottom bar, the keyboard or the safe area:
   /// clear of «+», which sticks out of the bar (TECH-106).

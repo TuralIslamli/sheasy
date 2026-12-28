@@ -81,7 +81,8 @@ class SecondaryButton extends StatelessWidget {
       ),
       onPressed: onPressed,
       icon: Icon(icon, size: AppSize.iconMd),
-      label: Text(label, style: AppTextStyles.buttonTitle()),
+      label: Text(label,
+          textAlign: TextAlign.center, style: AppTextStyles.buttonTitle()),
     );
   }
 }

@@ -140,7 +140,8 @@ class _HoursStepState extends ConsumerState<HoursStep> {
                 onPressed: () => widget.onRetry?.call()),
           ),
         // 12 pt come with the picker: 20 in total (§5.1).
-        const SizedBox(height: AppSpace.s2),
+        SizedBox(
+            height: hours == null && error != null ? AppSpace.s5 : AppSpace.s2),
         Container(
           padding: const EdgeInsets.symmetric(
               vertical: AppSpace.s3, horizontal: AppSpace.s4),
