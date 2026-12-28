@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { isLocale } from '@/i18n/config';
-import { WEB_DOMAIN } from '@/lib/env';
+import { WEB_DOMAIN } from '@/lib/env-server';
 import { isLegalDoc, readLegal } from '@/lib/legal';
 import { generateMetadata as notFoundMetadata } from '../../not-found';
 import { LegalDocumentView } from '@/components/LegalDocumentView';
