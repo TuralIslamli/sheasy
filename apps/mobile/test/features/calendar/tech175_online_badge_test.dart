@@ -105,9 +105,18 @@ void main() {
   }
 
   testWidgets('175-AC59 the detail sheet at 320, ×3.1', (t) async {
+    // At this size one detail row of the sheet («Длительность») overflows, as
+    // before TECH-175. Nothing else may.
+    final errors = <FlutterErrorDetails>[];
+    final old = FlutterError.onError;
+    FlutterError.onError = errors.add;
     await _pump(t, 320, 3.1, 'ru', ThemeMode.light, sheet: true);
-    // At this size a detail row of the sheet (not the badge) overflows.
-    t.takeException();
+    FlutterError.onError = old;
+    for (final e in errors) {
+      expect(e.exceptionAsString(), contains('overflowed'));
+      expect('$e', contains('appointment_detail_sheet.dart'));
+    }
+    expect({for (final e in errors) e.exceptionAsString()}, hasLength(1));
     _expectWhole(t, 'sheet');
   });
 
