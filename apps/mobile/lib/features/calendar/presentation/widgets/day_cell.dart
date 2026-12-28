@@ -77,7 +77,7 @@ class DayCell extends StatelessWidget {
       if (newCount > 0) l10n.home_new_online_day_a11y(newCount),
     ];
     final hatched = isDayOff && !isSelected;
-    // Under the number a large date is smaller and lower, or they would meet.
+    // Under the number a large date is lower, or they would meet.
     final scaler = MediaQuery.textScalerOf(context);
     final lowered = newCount > 0 && scaler.scale(14) > 14;
     return Semantics(
@@ -100,7 +100,7 @@ class DayCell extends StatelessWidget {
           child: Container(
             width: 40,
             height: 40,
-            padding: EdgeInsets.only(top: lowered ? NewBookingsMark.above : 0),
+            padding: EdgeInsets.only(top: lowered ? 5 : 0),
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: isSelected ? AppColors.calendarSelectedBg : null,
@@ -125,15 +125,15 @@ class DayCell extends StatelessWidget {
                     fit: BoxFit.scaleDown,
                     child: Text(
                       '$dayNumber',
-                      textScaler:
-                          lowered ? scaler.clamp(maxScaleFactor: 22 / 14) : null,
+                      // One size for all the days of a row, at most 22.
+                      textScaler: scaler.clamp(maxScaleFactor: 22 / 14),
                       style: AppTextStyles.calendarDay()
                           .copyWith(color: numberColor),
                     ),
                   ),
                 ),
                 if (dots > 0) ...[
-                  const SizedBox(height: 2),
+                  SizedBox(height: lowered ? 0 : 2),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: List.generate(

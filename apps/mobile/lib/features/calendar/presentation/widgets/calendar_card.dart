@@ -90,9 +90,10 @@ class CalendarCard extends StatelessWidget {
             crossFadeState: isMonthView
                 ? CrossFadeState.showSecond
                 : CrossFadeState.showFirst,
-            // Inside: the fade clips, and the number stands above the row.
+            // Inside: the fade clips, and the number with its ring stands above
+            // the row, the shadow of the selected day below it.
             firstChild: Padding(
-              padding: const EdgeInsets.only(top: NewBookingsMark.above),
+              padding: const EdgeInsets.symmetric(vertical: AppSpace.s2),
               child: WeekStrip(
                 selectedDay: selectedDay,
                 today: today,
@@ -105,7 +106,7 @@ class CalendarCard extends StatelessWidget {
               ),
             ),
             secondChild: Padding(
-              padding: const EdgeInsets.only(top: NewBookingsMark.above),
+              padding: const EdgeInsets.symmetric(vertical: AppSpace.s2),
               child: Column(children: [
                 MonthGrid(
                   visibleMonth: visibleMonth,
@@ -122,7 +123,7 @@ class CalendarCard extends StatelessWidget {
               ]),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: AppSpace.s1),
           _ToggleButton(isMonthView: isMonthView, onTap: onToggleView),
         ],
       ),
@@ -156,13 +157,17 @@ class _Header extends StatelessWidget {
 
     final l10n = AppLocalizations.of(context);
     return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         _ArrowButton(
             icon: LucideIcons.chevronLeft,
             label: l10n.a11y_prev_month,
             onTap: onPrevMonth),
-        text,
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.s2),
+            child: FittedBox(fit: BoxFit.scaleDown, child: text),
+          ),
+        ),
         _ArrowButton(
             icon: LucideIcons.chevronRight,
             label: l10n.a11y_next_month,
@@ -210,10 +215,15 @@ class _WeekdayRow extends StatelessWidget {
       children: List.generate(7, (i) {
         return Expanded(
           child: Center(
-            child: Text(
-              labels[i],
-              style: AppTextStyles.calendarWeekday().copyWith(
-                color: i >= 5 ? t.statusError : t.textSecondary,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text(
+                labels[i],
+                textScaler: MediaQuery.textScalerOf(context)
+                    .clamp(maxScaleFactor: 1.5),
+                style: AppTextStyles.calendarWeekday().copyWith(
+                  color: i >= 5 ? t.statusError : t.textSecondary,
+                ),
               ),
             ),
           ),
