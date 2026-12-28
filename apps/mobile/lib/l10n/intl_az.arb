@@ -517,6 +517,7 @@
   "special_back_action": "Qaytar",
   "special_closed_caption": "Bu tarix bütün gün bağlı — online qeyd yoxdur",
   "special_saved": "Yadda saxlanıldı. Online qeyd yeni saatlarla açıqdır",
+  "special_saved_later": "Yadda saxlanıldı. Bu tarix üçün online qeyd 30 gün əvvəl açılacaq",
   "special_in_vacation": "Bu tarix istirahət günlərinə daxildir: {range}. Dəyişmək üçün İş qrafiki → Xüsusi günlər bölməsində onu açın",
   "@special_in_vacation": {"placeholders": {"range": {"type": "String"}}},
   "special_removed_by_day_off": "Bu tarixlərdəki xüsusi saatlar silinəcək: {dates}",

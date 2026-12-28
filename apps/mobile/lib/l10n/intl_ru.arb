@@ -503,6 +503,7 @@
   "special_back_action": "Вернуть",
   "special_closed_caption": "Эта дата закрыта весь день — онлайн-записи нет",
   "special_saved": "Сохранено. Онлайн-запись открыта по новым часам",
+  "special_saved_later": "Сохранено. Онлайн-запись на эту дату откроется за 30 дней до неё",
   "special_in_vacation": "Эта дата входит в выходные: {range}. Чтобы изменить, откройте их в «График работы» → «Особые дни»",
   "@special_in_vacation": {"placeholders": {"range": {"type": "String"}}},
   "special_removed_by_day_off": "Особые часы на эти даты будут удалены: {dates}",
