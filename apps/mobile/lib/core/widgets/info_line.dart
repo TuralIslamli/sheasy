@@ -15,7 +15,8 @@ class InfoLine extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(top: AppSpace.s1),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Icon(LucideIcons.info, size: AppSize.iconSm, color: t.textAccent),
+        Icon(LucideIcons.info,
+            size: AppSize.iconSm, applyTextScaling: true, color: t.textAccent),
         const SizedBox(width: AppSpace.s1),
         Expanded(
           child: Text(text,

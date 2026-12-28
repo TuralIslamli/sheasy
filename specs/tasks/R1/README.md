@@ -204,6 +204,22 @@ Not counted in the 32 tasks above and not on the critical path.
 | [TECH-160](TECH-160-booking-page-after-qa.md) | Booking page, findings of the batch 12 check: the reason of a failed submit is visible without scrolling, no sideways scroll on step 2 with a non-Baku time zone and on the legal pages at 200 % text, a number pasted with dashes other than the hyphen is accepted (D-323) | Fidan | S | TECH-142 | — |
 | [TECH-166](TECH-166-booking-page-screen-from-top.md) | Booking page: after a move forward (service chosen, «Davam et», booking confirmed) the new screen is shown from its top, so the words «Qeydiyyatınız təsdiqləndi» are seen without scrolling (D-328) | Fidan | S | TECH-160 | — |
 
+## Added on 2026-12-28 (batch 13)
+
+Not counted in the 32 tasks above and not on the critical path. All nine tasks are in one file, [TECH-151](TECH-151-app-fixes-batch13.md) (D-325, D-326, D-331, D-332).
+
+| ID | Task | Owner | Size | Depends on | Leyla |
+|---|---|---|---|---|---|
+| TECH-151 | Switches: the status filter of the Calendar and «Gün / Tarix aralığı» get readable labels and a tap zone of at least 44 pt; the buffer chips tell the screen reader which one is selected | Yuri (review Ivan) | S | — | — |
+| TECH-153 | «Müştərilər» and shared lines with large text: the name wraps, the search hint is shown in full, the icon grows with the text, the text next to a retry button names only the cause | Yuri (review Ivan) | S | TECH-155 (same file) | — |
+| TECH-154 | Session data: nothing of an account is left on the screens or in the app's memory after sign-out, session expiry and account deletion | Ivan | S | — | yes |
+| TECH-155 | A search after an error never shows the rows of an earlier search | Ivan | S | — | — |
+| TECH-159 | A saved day never shows the old version of a changed appointment, nor the old name or phone of an edited client | Ivan | S | — | yes (data kept on the phone) |
+| TECH-161 | A phone number pasted with dashes other than the hyphen is accepted in the app | Yuri (review Ivan) | S | — | — |
+| TECH-163 | The two fixes of TECH-153 on the other screens: 23 error and hint lines, 13 texts next to a retry button | Yuri (review Ivan) | M | TECH-153 | — |
+| TECH-164 | Tap zones of the calendar card («Ayı göstər / Yığ», month arrows) are at least 44 pt; done on the BOOK-04 feature branch | Ivan | S | BOOK-04b | — |
+| TECH-168 | A screen that failed to load shows the same error card everywhere: «Profil», «E-poçt», the client card and «Onlayn qeyd»; the header keeps its colour on scroll | Ivan | S | TECH-163 | — |
+
 ## Order and critical path
 
 ```mermaid

@@ -27,6 +27,8 @@ class ClientListItem extends StatelessWidget {
     final t = context.tokens;
     final c = client;
     final phone = c.phoneNumber;
+    // With large text the chevron leaves its place to the name.
+    final large = MediaQuery.textScalerOf(context).scale(14) > 14 * 1.3;
     return Semantics(
       button: true,
       excludeSemantics: true,
@@ -51,8 +53,6 @@ class ClientListItem extends StatelessWidget {
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(c.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
                       style: AppTextStyles.labelLg().copyWith(color: t.textPrimary)),
                   Text(phone == null ? l.client_no_phone : formatClientPhone(phone),
                       style: AppTextStyles.bodySm().copyWith(color: t.textSecondary)),
@@ -60,8 +60,11 @@ class ClientListItem extends StatelessWidget {
                       style: AppTextStyles.labelSm().copyWith(color: t.textSecondary)),
                 ]),
               ),
-              const SizedBox(width: AppSpace.s3),
-              Icon(LucideIcons.chevronRight, size: AppSize.iconMd, color: t.textSecondary),
+              if (!large) ...[
+                const SizedBox(width: AppSpace.s3),
+                Icon(LucideIcons.chevronRight,
+                    size: AppSize.iconMd, color: t.textSecondary),
+              ],
             ]),
         ),
       ),

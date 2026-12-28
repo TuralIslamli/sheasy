@@ -18,13 +18,16 @@ enum SessionStatus { active, expired }
 final sessionProvider =
     StateNotifierProvider<SessionNotifier, SessionStatus>((ref) =>
         SessionNotifier(
-            ref.watch(sessionStoreProvider), ref.watch(secureCacheProvider)));
+            ref.watch(sessionStoreProvider), ref.watch(secureCacheProvider),
+            onOver: (v) => ref.read(sessionOverProvider.notifier).state = v));
 
 class SessionNotifier extends StateNotifier<SessionStatus> {
-  SessionNotifier(this._store, this._cache) : super(SessionStatus.active);
+  SessionNotifier(this._store, this._cache, {this.onOver})
+      : super(SessionStatus.active);
 
   final SessionStore _store;
   final SecureCache _cache;
+  final void Function(bool over)? onOver;
 
   /// `401 INVALID_REFRESH_TOKEN` or 401 after refresh: drop tokens and the
   /// encrypted cache; the app root opens Login with `session_expired`.
@@ -35,14 +38,21 @@ class SessionNotifier extends StateNotifier<SessionStatus> {
       await _clearLocal(_store.clearTokens);
     } catch (_) {}
     state = SessionStatus.expired;
+    onOver?.call(true);
   }
 
   /// Logout, logout-all and account deletion (UI-30): drops tokens, device id
   /// and the encrypted cache, with no `session_expired` message. [forgetEmail]
   /// also removes the last email (deletion).
   Future<void> signOutLocally({bool forgetEmail = false}) async {
-    await _clearLocal(forgetEmail ? _store.clearAll : _store.clearSession);
+    try {
+      await _clearLocal(forgetEmail ? _store.clearAll : _store.clearSession);
+    } catch (_) {
+      _store.over = false; // not signed out: the button tries again
+      rethrow;
+    }
     state = SessionStatus.active;
+    onOver?.call(true);
   }
 
   /// The cache goes even if secure storage fails (TECH-65); the error is
@@ -56,7 +66,25 @@ class SessionNotifier extends StateNotifier<SessionStatus> {
   }
 
   /// After a successful sign-in (UI-21).
-  void signedIn() => state = SessionStatus.active;
+  void signedIn() {
+    state = SessionStatus.active;
+    onOver?.call(false);
+  }
+}
+
+/// True from the end of a session, however it ended, to the next sign-in.
+final sessionOverProvider = StateProvider<bool>((ref) => false);
+
+/// Call in the build of a provider with data of the account: it is kept between
+/// screens, but only while the session lasts. After it the data goes with the
+/// last screen that shows it. Not by `invalidate`: that keeps the old value and
+/// asks the server again (TECH-154).
+void keepForSession(Ref<Object?> ref) {
+  if (ref.read(sessionOverProvider)) return;
+  final link = ref.keepAlive();
+  ref.listen(sessionOverProvider, (_, over) {
+    if (over) link.close();
+  });
 }
 
 /// True after a request could not connect; false after any response. A timeout
@@ -97,6 +125,8 @@ class BackOnlineNotifier extends Notifier<int> with WidgetsBindingObserver {
     final app = WidgetsBinding.instance.lifecycleState;
     final onScreen = app == null || app == AppLifecycleState.resumed;
     if (!_due || _pause != null || !onScreen || ref.read(offlineProvider)) return;
+    // The screens of the account are still under the coming Sign-in.
+    if (ref.read(sessionOverProvider)) return;
     _due = false;
     _pause = Timer(pause, () {
       _pause = null;
@@ -133,7 +163,8 @@ final accountEpochProvider = StateProvider<int>((ref) => 0);
 /// without it; `MainShell` finishes the job when the answer comes (TECH-60).
 const meLimit = Duration(seconds: 4);
 
-final meProvider = FutureProvider<MeResponse>((ref) async {
+final meProvider = FutureProvider.autoDispose<MeResponse>((ref) async {
+  keepForSession(ref);
   ref.watch(accountEpochProvider); // a new account reloads, `.when` shows loading
   final dio = ref.watch(apiClientProvider);
   return apiCall(() async {

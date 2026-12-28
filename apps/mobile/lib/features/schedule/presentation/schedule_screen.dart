@@ -99,9 +99,7 @@ class _ScheduleScreenState extends ConsumerState<ScheduleScreen>
                       // A retry shows loading, not the error with its button.
                       AsyncError(isLoading: false, error: final e) =>
                         _ErrorView(
-                          message: e is ApiError
-                              ? apiErrorText(l, e.messageKey)
-                              : l.error_generic,
+                          message: apiErrorCause(l, e, l.cal_error_title),
                           t: t,
                           l: l,
                           onRetry: () => ref.invalidate(workingHoursProvider),
@@ -400,9 +398,9 @@ class _InfoLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(children: [
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
       const SizedBox(width: AppSpace.s1),
-      Icon(LucideIcons.info, size: 16, color: t.textSecondary),
+      Icon(LucideIcons.info, size: 16, applyTextScaling: true, color: t.textSecondary),
       const SizedBox(width: AppSpace.s1_5),
       Expanded(
         child: Text(text,

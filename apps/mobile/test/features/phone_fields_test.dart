@@ -432,6 +432,19 @@ void main() {
         await drain(t);
       });
 
+      testWidgets('TECH-161: a number with dashes pasted over another one',
+          (t) async {
+        await open(t, form.api());
+        await insertAt(t, phone, '501112233');
+        await insertAt(t, phone, '+7 916 123\u201345\u201367');
+        expect(withCursor(t, phone), '50 111-22-33|');
+        expectLine(t, notAz, error: true);
+        await insertAt(t, phone, '+994 50 123\u201345\u201367');
+        expect(withCursor(t, phone), '50 123-45-67|');
+        expect(find.text(notAz), findsNothing);
+        await drain(t);
+      });
+
       testWidgets('TECH-140: «+994…» typed by one digit', (t) async {
         await open(t, form.api());
         for (final d in '+99450123456'.split('')) {

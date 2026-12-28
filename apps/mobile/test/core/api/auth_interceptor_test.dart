@@ -17,6 +17,12 @@ import 'fake_backend.dart';
 
 const refreshPath = '/v1/auth/refresh';
 
+/// The phone cannot delete the cache.
+class _BrokenCache extends SecureCache {
+  @override
+  Future<void> wipe() async => throw StateError('disk');
+}
+
 void main() {
   late Directory hiveDir;
   late SessionStore store;
@@ -382,6 +388,46 @@ void main() {
       await session.signOutLocally();
       wire.complete();
       await failed;
+    });
+  });
+
+  group('TECH-154 rule 9: requests made after the end of the session', () {
+    // The bodies do not matter here.
+    late FakeBackend backend;
+    setUp(() => backend =
+        FakeBackend(checkContract: false, (o) async => (200, {'ok': o.path})));
+
+    for (final how in ['logout', 'expiry']) {
+      test('$how: only those without data of the account are sent', () async {
+        final dio = build(backend);
+        await (how == 'logout' ? session.signOutLocally() : session.expire());
+
+        await expectLater(
+            dio.get<Object>('/v1/appointments'), throwsA(isA<DioException>()));
+        await expectLater(
+            dio.patch<Object>('/v1/me'), throwsA(isA<DioException>()));
+        await dio.get<Object>('/v1/public/legal');
+        await dio.post<Object>('/v1/auth/email/start');
+        await dio.post<Object>('/v1/auth/email/verify');
+        expect([for (final r in backend.requests) r.path], [
+          '/v1/public/legal',
+          '/v1/auth/email/start',
+          '/v1/auth/email/verify',
+        ]);
+
+        await store.startSession(
+            AuthTokensResponse.fromJson(tokens('b-access', 'b-refresh')));
+        await dio.get<Object>('/v1/me');
+        expect(backend.requests.last.headers['Authorization'], 'Bearer b-access');
+      });
+    }
+
+    test('a logout that failed on the phone does not stop the requests',
+        () async {
+      session = SessionNotifier(store, _BrokenCache());
+      await expectLater(session.signOutLocally(), throwsA(anything));
+      await build(backend).get<Object>('/v1/me');
+      expect(backend.count('/v1/me'), 1);
     });
   });
 

@@ -59,11 +59,7 @@ class ServicesScreen extends ConsumerWidget {
                   error: (e, _) => StateMessage(
                     error: true,
                     icon: LucideIcons.wifiOff,
-                    title: e is! ApiError
-                        ? l.error_generic
-                        : e.isOffline
-                            ? l.err_network
-                            : apiErrorText(l, e.messageKey),
+                    title: apiErrorCause(l, e, l.cal_error_title),
                     action: SecondaryButton(
                       label: l.retry,
                       icon: LucideIcons.refreshCw,

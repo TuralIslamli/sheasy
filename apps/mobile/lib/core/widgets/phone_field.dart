@@ -283,7 +283,9 @@ class _PhoneFieldState extends State<PhoneField> {
             liveRegion: true,
             child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Icon(LucideIcons.circleAlert,
-                  size: AppSize.iconSm, color: t.statusError),
+                  size: AppSize.iconSm,
+                  applyTextScaling: true,
+                  color: t.statusError),
               const SizedBox(width: AppSpace.s1),
               Expanded(
                 child: Text(error,

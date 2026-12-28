@@ -17,10 +17,11 @@ bool isPhoneComplete(String digits) => RegExp(r'^[1-9]\d{8}$').hasMatch(digits);
 /// exist (code 99), so it is only a hint (TECH-75 rule 44).
 bool startsWithCountryCode(String digits) => digits.startsWith('994');
 
-/// What does not count in a number: spaces, hyphens, round brackets, dots and
-/// the invisible text-direction marks iOS puts around it.
+/// What does not count in a number: spaces, hyphens, dashes and the minus sign,
+/// round brackets, dots and the invisible text-direction marks iOS puts around
+/// it.
 const _separators =
-    r'[\s\-\u2010\u2011().\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]';
+    r'[\s\-\u2010-\u2015\u2212().\u061C\u200E\u200F\u202A-\u202E\u2066-\u2069]';
 
 /// The one phone rule of the app (TECH-75 rule 33): the national digits of a
 /// full Azerbaijani number or, as typed, of an unfinished one; `null` if it is

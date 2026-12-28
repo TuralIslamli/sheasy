@@ -370,7 +370,9 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Icon(LucideIcons.circleAlert,
-                                size: AppSize.iconSm, color: t.statusError),
+                                size: AppSize.iconSm,
+                                applyTextScaling: true,
+                                color: t.statusError),
                             const SizedBox(width: AppSpace.s1),
                             Expanded(
                               child: Text(_message!,
