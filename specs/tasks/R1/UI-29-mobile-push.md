@@ -50,7 +50,7 @@ Why: a registration must not outlive its session. 35 days is longer than the 30 
 
 ### Known limitations
 
-- Cleaning on the phone (rule 9) needs the app and the network. The server limit of TECH-148 covers the rest. For a lost phone use «Bütün cihazlardan çıx»: the server stops all pushes at once.
+- Cleaning on the phone (rule 9) needs the app and the network. The server limit of TECH-148 covers the rest. For a lost phone use «Bütün cihazlardan çıx»: the server sends no push about bookings made after it. A push about a booking made just before it can still arrive within a day; the rule that closes this is TECH-157.
 - Session ended from another phone: the server stops new pushes at once; notifications already shown are removed at the next start of the app.
 - Android notification history, if the owner turned it on, is not under the control of the app.
 

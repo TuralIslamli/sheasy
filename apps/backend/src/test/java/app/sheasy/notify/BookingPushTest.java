@@ -47,6 +47,9 @@ import org.springframework.data.redis.RedisConnectionFailureException;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.data.redis.core.ValueOperations;
 import org.springframework.http.MediaType;
+import org.springframework.scheduling.config.ScheduledTask;
+import org.springframework.scheduling.config.ScheduledTaskHolder;
+import org.springframework.scheduling.config.Task;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MvcResult;
 import tools.jackson.databind.JsonNode;
@@ -90,6 +93,9 @@ class BookingPushTest extends IntegrationTest {
 
     @Autowired
     JwtService jwtService;
+
+    @Autowired
+    ScheduledTaskHolder scheduled;
 
     record Call(String authorization, JsonNode message) {
     }
@@ -201,6 +207,44 @@ class BookingPushTest extends IntegrationTest {
         Thread.sleep(500);
         assertThat(calls(token)).isEmpty();
         assertThat(output.getAll()).doesNotContain("push_error").doesNotContain("push_failed");
+    }
+
+    /** TECH-148 T-AC1: a silent device gets nothing even while its row is still there. */
+    @Test
+    void deviceSilentFor35DaysGetsNoPushBeforeItIsDeleted() throws Exception {
+        Master m = master("az");
+        String silent = device(m.owner());
+        String seen = device(m.owner());
+        lastSeen(silent, clock.instant().minus(Duration.ofDays(35).plusMinutes(1)));
+        lastSeen(seen, clock.instant().minus(Duration.ofDays(34).plusHours(23)));
+
+        assertThat(book(m, "2026-12-01T14:30", "Aysel").getResponse().getStatus()).isEqualTo(201);
+
+        await(1, seen);
+        Thread.sleep(500);
+        assertThat(calls(silent)).isEmpty();
+        assertThat(count("SELECT count(*) FROM devices WHERE user_id = ?", m.owner())).isEqualTo(2);
+    }
+
+    /** QA, TECH-148 T-AC3 to the end: the scheduled job of the running application, a new registration, a real send. */
+    @Test
+    void phoneDeletedByTheDailyJobGetsPushesAgainAfterRegistering() throws Exception {
+        Master m = master("az");
+        String token = device(m.owner());
+        lastSeen(token, clock.instant().minus(Duration.ofDays(36)));
+        List<Task> jobs = scheduled.getScheduledTasks().stream().map(ScheduledTask::getTask)
+                .filter(task -> task.toString().endsWith("DeviceRetention.deleteStale")).toList();
+        assertThat(jobs).hasSize(1);
+        jobs.get(0).getRunnable().run();
+        assertThat(count("SELECT count(*) FROM devices WHERE user_id = ?", m.owner())).isZero();
+
+        MvcResult registered = mvc.perform(post("/v1/devices").contentType(MediaType.APPLICATION_JSON)
+                .content("{\"fcmToken\":\"" + token + "\",\"platform\":\"android\"}")
+                .header("Authorization", "Bearer " + jwtService.issueAccessToken(m.owner()))).andReturn();
+        assertThat(registered.getResponse().getStatus()).isEqualTo(200);
+        assertThat(book(m, "2026-12-01T14:30", "Aysel").getResponse().getStatus()).isEqualTo(201);
+
+        await(1, token);
     }
 
     // ───────────── error handling ─────────────
@@ -524,6 +568,10 @@ class BookingPushTest extends IntegrationTest {
         String token = "tok-" + UUID.randomUUID();
         jdbc.update("INSERT INTO devices (id, user_id, fcm_token, platform) VALUES (?, ?, ?, 'android')", UUID.randomUUID(), owner, token);
         return token;
+    }
+
+    private void lastSeen(String token, Instant at) {
+        jdbc.update("UPDATE devices SET last_seen_at = ? WHERE fcm_token = ?", Timestamp.from(at), token);
     }
 
     /** An online appointment with a client phone, notes and a price, none of which may reach the push. */
