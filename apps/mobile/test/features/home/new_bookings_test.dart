@@ -32,6 +32,7 @@ import 'package:sheasy/features/calendar/presentation/widgets/online_badge.dart'
 import 'package:sheasy/features/clients/presentation/client_detail_screen.dart';
 import 'package:sheasy/features/home/presentation/home_screen.dart';
 import 'package:sheasy/features/home/presentation/new_bookings_screen.dart';
+import 'package:sheasy/features/home/presentation/unclosed_screen.dart';
 import 'package:sheasy/features/home/presentation/widgets/home_header.dart';
 import 'package:sheasy/features/home/presentation/widgets/new_bookings_block.dart';
 import 'package:sheasy/features/home/presentation/widgets/share_booking_banner.dart';
@@ -255,10 +256,12 @@ Future<void> _pull(WidgetTester t) async {
   await _settle(t, 30);
 }
 
-/// Starts at 23:58 in Baku; the time goes on with `pump`.
-Future<void> _evening(WidgetTester t, Future<void> Function() body) {
+/// Starts at 23:58 in Baku, on a Wednesday if no [day] of December is given;
+/// the time goes on with `pump`.
+Future<void> _evening(WidgetTester t, Future<void> Function() body,
+    {int day = 23}) {
   final from = t.binding.clock.now();
-  final start = DateTime.utc(2026, 12, 23, 19, 58);
+  final start = DateTime.utc(2026, 12, day, 19, 58);
   return withClock(
       Clock(() => start.add(t.binding.clock.now().difference(from))), body);
 }
@@ -1495,6 +1498,141 @@ void main() {
           }));
     }
 
+    for (final offline in [true, false]) {
+      testWidgets('«Hamısı» of «Bağlanmamış qeydlər», '
+          '${offline ? 'no network' : 'a slow answer'}: the rows stay until the '
+          'answer', (t) => _evening(t, () async {
+            final screen = find.byType(UnclosedScreen);
+            List<String> rows() => [
+                  for (final e in find
+                      .descendant(
+                          of: screen, matching: find.textContaining('Client '))
+                      .evaluate())
+                    (e.widget as Text).data!.substring(7, 8)
+                ];
+            final s = _Server([
+              for (final (i, id) in ['a', 'b', 'c'].indexed)
+                _new(id, -i, '12:00', unseen: false),
+              // The first day of the period: the next one is without it.
+              _new('z', -30, '12:00', unseen: false),
+            ]);
+            await _open(t, s);
+            await _tap(t, find.text(_az.home_unclosed_all(4)));
+            expect(rows(), ['a', 'b', 'c', 'z']);
+            await t.pump(untilBakuMidnight() - const Duration(milliseconds: 200));
+            final hold = s.holdLists = offline ? null : Completer();
+            s.offline = offline;
+            for (var i = 0; i < 64; i++) {
+              await t.pump(const Duration(milliseconds: 50));
+              expect(rows(), ['a', 'b', 'c', 'z']);
+            }
+            expect(bakuToday(), DateTime(2026, 12, 24));
+            expect(notices(t), [if (offline) stale]);
+            s.offline = false;
+            s.holdLists = null;
+            hold?.complete();
+            await (offline ? _minute(t) : _settle(t));
+            expect(rows(), ['a', 'b', 'c']);
+            expect(notices(t), isEmpty);
+          }));
+    }
+
+    for (final offline in [true, false]) {
+      testWidgets('«Bağlanmamış qeydlər» on Home, '
+          '${offline ? 'no network' : 'a slow answer'}, the new day is saved: '
+          'the block stays',
+          (t) => _evening(t, () async {
+                final s = _Server([_new('u', 0, '12:00', unseen: false)]);
+                await _open(t, s);
+                expect(find.byType(UnclosedBlock), findsOneWidget);
+                await t.pump(
+                    untilBakuMidnight() - const Duration(milliseconds: 200));
+                s.offline = offline;
+                final hold = s.holdLists = offline ? null : Completer();
+                var gone = 0;
+                for (var i = 0; i < 64; i++) {
+                  await t.pump(const Duration(milliseconds: 50));
+                  if (find.byType(UnclosedBlock).evaluate().isEmpty) gone++;
+                }
+                // One frame, while the saved day is read from the phone.
+                expect(gone, lessThanOrEqualTo(1));
+                hold?.complete();
+                await _settle(t);
+                expect(find.byType(UnclosedBlock), findsOneWidget);
+              }));
+    }
+
+    testWidgets('no network, the new day is not saved: nothing of yesterday in '
+        '«Bu gün», one message, the block stays', (t) => _evening(t, day: 27, () async {
+              final s = _Server([
+                ...two(),
+                // Ends after midnight.
+                _new('p', 0, '23:50', unseen: false),
+              ]);
+              await _open(t, s);
+              expect(_card('p'), findsOneWidget);
+              s.offline = true;
+              await _midnight(t, () {
+                expect(_title(2), findsOneWidget);
+                if (bakuToday() == DateTime(2026, 12, 28)) {
+                  expect(find.textContaining('Client p'), findsNothing);
+                }
+              });
+              expect(_inBlock('Ən yaxını: bu gün,\u00a010:00'), findsOneWidget);
+              expect(find.byType(TodaySummaryCard), findsNothing);
+              expect(
+                  find.byWidgetPredicate(
+                      (w) => w is StateMessage || w is StaleNotice),
+                  findsOneWidget);
+            }));
+
+    for (final (offline, saved) in [(false, false), (true, false), (true, true)]) {
+      testWidgets('from Sunday to Monday, ${offline ? 'no' : 'with a'} network, '
+          'the new week is saved: $saved: the numbers in «Təqvim» are on their '
+          'days', (t) => _evening(t, day: 27, () async {
+                /// As painted.
+                Map<int, String> painted() => {
+                      for (final e in find.byType(DayCell).hitTestable().evaluate())
+                        for (final n in find
+                            .descendant(
+                                of: find.descendant(
+                                    of: find.byElementPredicate((x) => x == e),
+                                    matching: find.byType(NewBookingsMark)),
+                                matching: find.byType(Text))
+                            .evaluate())
+                          (e.widget as DayCell).day.day: (n.widget as Text).data!
+                    };
+                final s = _Server([
+                  // Of the old week, not over at midnight.
+                  _new('e', 0, '23:50'),
+                  _new('a', 1, '10:00'),
+                  _new('b', 3, '12:00'),
+                  _new('c', 3, '14:00'),
+                ]);
+                await _open(t, s, tab: 1);
+                if (saved) {
+                  await _tap(t, find.text(_az.cal_show_month));
+                  await _tap(t, find.text(_az.cal_collapse));
+                }
+                expect(painted(), {27: '1'});
+                s.offline = offline;
+                const week = {28: '1', 30: '2'};
+                await _midnight(t, () {
+                  expect(
+                      painted(),
+                      bakuToday().day == 27
+                          ? {27: '1'}
+                          : anyOf(isEmpty, week));
+                });
+                expect(painted(), offline && !saved ? isEmpty : week);
+                s.offline = false;
+                await _minute(t);
+                expect(painted(), week);
+                expect(_numbers(t),
+                    {DateTime(2026, 12, 28): 1, DateTime(2026, 12, 30): 2});
+              }));
+    }
+
     testWidgets('no network: the numbers in «Təqvim» stay',
         (t) => _evening(t, () async {
               final s = _Server(two());
@@ -1864,6 +2002,29 @@ void main() {
       }
     }
 
+    for (final n in [3, 12, 60]) {
+      testWidgets('M-AC47: en, 320 × 2, $n: the title is as large as the line '
+          'allows, not cut, the number is whole', (t) async {
+        useTextScale(t, 2);
+        await _open(t, _Server([
+              for (var i = 0; i < n; i++) _new('$i', 1 + i % 30, '14:30')
+            ]),
+            size: const Size(320, 3000), locale: const Locale('en'));
+        await loadInter(t);
+        final title =
+            find.descendant(of: _block, matching: find.byType(Text)).first;
+        expect(_lines(t, title), ['New online', 'bookings · $n']);
+        expectNotCut(t, _block);
+        final p = t.renderObject<RenderParagraph>(
+            find.descendant(of: title, matching: find.byType(RichText)));
+        // The unbreakable part takes the line but for 2 at most.
+        final part = p.getMinIntrinsicWidth(double.infinity);
+        final line = p.constraints.maxWidth;
+        expect(part, inInclusiveRange(line - 2, line));
+        expect(p.textScaler.scale(16) / 32, inExclusiveRange(.85, 1));
+      });
+    }
+
     const service = 'Manikür və pedikür, gel-lak örtüyü ilə birlikdə';
     const name = 'Şəhrəbanu Məmmədquluzadə-Rüstəmova';
     for (final (lang, one, two, row, card, tomorrow) in [
@@ -1899,6 +2060,10 @@ void main() {
         expect(node('$two${l.client_deleted}, $service'),
             containsSemantics(isButton: true, hasTapAction: true));
         await _tap(t, _block);
+        final title = find.descendant(
+            of: _screen, matching: find.text(l.home_new_online_title('2')));
+        expect(t.getSemantics(title).label.replaceAll('\u00a0', ' '),
+            '${two.split(',').first} · 2');
         expect(find.text(tomorrow), findsOneWidget);
         expect(node('${l.client_deleted}, $service, $row'),
             containsSemantics(isButton: true, hasTapAction: true));

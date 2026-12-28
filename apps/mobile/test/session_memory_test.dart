@@ -2,6 +2,7 @@
 // session lasts. All names, numbers and addresses are made up.
 import 'dart:async';
 
+import 'package:clock/clock.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -33,6 +34,7 @@ import 'package:sheasy/features/clients/presentation/client_detail_screen.dart';
 import 'package:sheasy/features/clients/presentation/client_edit_sheet.dart';
 import 'package:sheasy/features/clients/presentation/clients_screen.dart';
 import 'package:sheasy/features/home/presentation/new_bookings_screen.dart';
+import 'package:sheasy/features/home/presentation/unclosed_screen.dart';
 import 'package:sheasy/features/home/presentation/widgets/new_bookings_block.dart';
 import 'package:sheasy/features/home/presentation/widgets/unclosed_block.dart';
 import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
@@ -151,6 +153,9 @@ class _Server {
   /// hide the bookings of the next.
   Map<String, int> newA = const {}, newB = const {};
 
+  /// How many each master has in «Bağlanmamış qeydlər».
+  int unclosed = 1;
+
   /// The status of the answer to `POST …/seen`, after [holdSeen].
   int seenStatus = 204;
   Completer<void>? holdSeen;
@@ -248,8 +253,12 @@ class _Server {
           {
             'items': [
               if (q['unseen'] != 'true')
-                _appt(b ? 'Client of B' : 'Client of A',
-                    addDays(bakuToday(), unclosed ? -1 : 0)),
+                for (var i = 0; i < (unclosed ? this.unclosed : 1); i++)
+                  {
+                    ..._appt(b ? 'Client of B' : 'Client of A',
+                        addDays(bakuToday(), unclosed ? -1 - i : 0)),
+                    if (i > 0) 'id': 'x$i',
+                  },
               for (final MapEntry(key: id, value: days)
                   in (b ? newB : newA).entries)
                 if (addDays(bakuToday(), days) case final day
@@ -793,6 +802,102 @@ void main() {
         expectNothingKept(c, cache);
         await expectCleanStart(t, s, c, cache);
         await drain(t);
+      });
+    }
+
+    // Midnight keeps the lists of the day before in memory (rule 35).
+    for (final (how, where) in [
+      ('logout', 'Home'),
+      ('logout offline', 'Home'),
+      ('expired', 'Home'),
+      ('expired', 'the screen of all new bookings'),
+      ('expired', '«Hamısı»'),
+      ('expired at midnight', 'Home'),
+    ]) {
+      testWidgets('midnight has carried the lists over, $where is open, then '
+          '$how: nothing of them is left for the next master', (t) {
+        final from = t.binding.clock.now();
+        // 23:50 in Baku.
+        final evening = DateTime.utc(2026, 12, 23, 19, 50);
+        return withClock(
+            Clock(() => evening.add(t.binding.clock.now().difference(from))),
+            () async {
+          final hamisi = find.byType(UnclosedScreen);
+          final s = _Server()..unclosed = 4;
+          final (c, cache) = await startWithNew(t, s, {'n': 1, 'm': 2});
+          if (where.contains('new')) await t.tap(block);
+          if (where == '«Hamısı»') {
+            await t.tap(find.text(_l.home_unclosed_all(4)));
+          }
+          await settle(t);
+          expect(screen, findsNWidgets(where.contains('new') ? 1 : 0));
+          expect(hamisi, findsNWidgets(where == '«Hamısı»' ? 1 : 0));
+
+          await t.pump(untilBakuMidnight() - const Duration(milliseconds: 100));
+          // The answers for the new day do not come before the end.
+          how == 'logout offline'
+              ? s.offline = true
+              : s.slowPaths = {'/v1/appointments'};
+          if (how == 'expired at midnight') {
+            // Home is still there, under the coming Sign-in.
+            await c.read(sessionProvider.notifier).expire();
+            for (var i = 0; i < 15; i++) {
+              await t.pump(const Duration(milliseconds: 10));
+            }
+            expect(find.byType(MainShell, skipOffstage: false), findsOneWidget);
+          } else {
+            await settle(t);
+            expect(
+                find.descendant(
+                    of: where.contains('new')
+                        ? screen
+                        : where == 'Home' ? block : hamisi,
+                    matching: find.textContaining('of A')),
+                findsWidgets,
+                reason: 'carried over');
+            if (how != 'expired') await tab(t, 'settings');
+            await leave(t, s, how);
+          }
+          expect(bakuToday(), DateTime(2026, 12, 24));
+          await settle(t, 80); // also the message of the expiry
+          expect(screen, findsNothing);
+          expect(hamisi, findsNothing);
+          expectNothingKept(c, cache);
+
+          s
+            ..offline = false
+            ..slowPaths = {'/v1/appointments'};
+          await expectCleanStart(t, s, c, cache, signedIn: () {
+            // Before his own lists come there is nothing in their place.
+            expect(find.byType(MainShell), findsOneWidget);
+            expect(find.textContaining('of A', skipOffstage: false), findsNothing);
+            expect(block, findsNothing);
+            // With them come the late answers to the first master.
+            s.slow.complete();
+          });
+          nav(t).pop();
+          s.newB = {'k': 2, 'm': 3};
+          await settle(t);
+          await t.pump(const Duration(minutes: 1));
+          await settle(t);
+          for (final (open, all, rows) in [
+            (block, screen, 2),
+            (find.text(_l.home_unclosed_all(4)), hamisi, 4),
+          ]) {
+            await t.tap(open);
+            await settle(t);
+            Finder of(String who) => find.descendant(
+                of: all, matching: find.textContaining('of $who'));
+            expect(of('B'), findsNWidgets(rows));
+            expect(of('A'), findsNothing);
+            nav(t).pop();
+            await settle(t);
+          }
+          expect(find.textContaining('of A', skipOffstage: false), findsNothing);
+          expect('${cache.days}', isNot(contains('of A')));
+          expect(t.takeException(), isNull);
+          await drain(t);
+        });
       });
     }
 
