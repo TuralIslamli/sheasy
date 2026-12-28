@@ -15,6 +15,15 @@ it.each([
   expect(m.confirmation.confirmed_sub).toContain('<bdi>{name}</bdi>');
 });
 
+// TECH-142: word for word the text of the app (TECH-75).
+it.each([
+  ['az', az, 'Azərbaycan nömrəsi lazımdır: +994 və 9 rəqəm'],
+  ['ru', ru, 'Нужен номер Азербайджана: +994 и 9 цифр'],
+  ['en', en, 'Azerbaijani number needed: +994 and 9 digits'],
+])('%s text for a refused paste', (_l, m, text) => {
+  expect(m.form.err_phone_not_az).toBe(text);
+});
+
 // D-129: the form-step banners show no master phone, so they must not ask to call.
 it.each([
   ['az', az, /zəng/i],
@@ -32,4 +41,13 @@ it.each([
   ['en', en, /limit|more/i],
 ])('%s limit text does not speak of a limit or another booking', (_l, m, words) => {
   expect(m.errors.limit_generic).not.toMatch(words);
+});
+
+// TECH-142: the words are the same, only a soft hyphen (U+00AD) and <w> are added.
+it.each([
+  [az.confirmation.confirmed, '<w>Qeydiyya\u00ADtınız</w> təsdiqləndi'],
+  [ru.confirmation.confirmed, 'Ваша запись <w>подтверж\u00ADдена</w>'],
+  [ru.form.consent_link, 'Политика <w>конфиденци\u00ADальности</w>'],
+])('a long word may split in one place: %s', (text, expected) => {
+  expect(text).toBe(expected);
 });

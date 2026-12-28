@@ -2,9 +2,13 @@ import type { ReactNode } from 'react';
 import { Info } from 'lucide-react';
 
 /**
- * Bottom bar fixed above the browser chrome on steps 2–3 (FB-08): choice summary,
+ * Bottom bar above the browser chrome on steps 2–3 (FB-08): choice summary,
  * the 56 px CTA, and — while the CTA is disabled — a hint saying what is missing.
- * Parents add bottom padding so the bar never covers content.
+ * The last block of <main> (a column as high as the window): it sticks to the
+ * bottom and covers at most 40 % of the window, the rest of a taller bar appears
+ * at the end of the page (TECH-142). Wrappers in between must be `contents`,
+ * otherwise the bar cannot leave them. The line above it is drawn by
+ * `border-image`, as wide as the window, without making the page wider.
  */
 export function ActionBar({
   summary,
@@ -18,12 +22,14 @@ export function ActionBar({
   children: ReactNode;
 }) {
   return (
-    <div className="fixed inset-x-0 bottom-0 z-40 border-t border-border-default bg-screen">
-      <div className="mx-auto max-w-[480px] px-5 pb-[max(12px,env(safe-area-inset-bottom))] pt-3">
+    <>
+      {/* the last thing above the bar does not touch it */}
+      <div className="h-6" />
+      <div className="sticky bottom-0 top-[60dvh] z-40 -mx-5 mt-auto border-t bg-screen px-5 pb-[max(12px,env(safe-area-inset-bottom))] pt-3 [border-image:linear-gradient(var(--border-default)_0_0)_1/1px_0_0/0_100vw]">
         {summary && (
-          <div className="mb-2 flex items-baseline justify-between gap-2 text-sm">
-            <span className="truncate font-medium">{summary}</span>
-            {price && <span className="shrink-0 font-semibold">{price}</span>}
+          <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2 text-sm">
+            <span className="flex-[1_1_min-content] font-medium">{summary}</span>
+            {price && <span className="ml-auto whitespace-nowrap font-semibold">{price}</span>}
           </div>
         )}
         {children}
@@ -37,7 +43,7 @@ export function ActionBar({
           </p>
         )}
       </div>
-    </div>
+    </>
   );
 }
 

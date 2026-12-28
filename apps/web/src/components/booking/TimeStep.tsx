@@ -6,6 +6,7 @@ import { ChevronRight, Globe, Moon, Sun } from 'lucide-react';
 import type { PublicService, PublicSlot, PublicSlotsDay } from '@/lib/types';
 import { ApiError, fetchSlots } from '@/lib/api-client';
 import {
+  DOT,
   formatDuration,
   formatLongDate,
   formatMonthRange,
@@ -203,30 +204,33 @@ export function TimeStep({
   const canContinue = !!selectedSlot && error !== 'unavailable';
 
   return (
-    <div>
+    <div className="contents">
       {/* selected service summary with Change */}
-      <div className="mt-2 flex items-center gap-3 rounded-lg bg-surface-raised py-2 pl-4 pr-2">
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-[15px] font-semibold">
+      <div className="mt-2 flex flex-wrap items-center gap-3 rounded-lg bg-surface-raised py-2 pl-4 pr-2">
+        <span className="flex min-w-[55%] flex-[1_1_min-content] flex-col">
+          <span className="w-0 min-w-full truncate text-[15px] font-semibold">
             <bdi>{service.name}</bdi>
           </span>
           {/* text-primary: secondary on surfaceRaised fails AA in light theme */}
           <span className="text-[13px] text-primary">
-            {formatDuration(service.durationMinutes, locale)} ·{' '}
+            <span className="whitespace-nowrap">
+              {formatDuration(service.durationMinutes, locale)}
+            </span>
+            {DOT}
             {formatMoney(service.priceAmount)}
           </span>
         </span>
         <button
           type="button"
           onClick={onChangeService}
-          className="press inline-flex min-h-touch items-center rounded-md px-3 text-sm font-semibold text-accent"
+          className="press ml-auto inline-flex min-h-touch items-center rounded-md px-3 text-sm font-semibold text-accent"
         >
           {t('steps.change')}
         </button>
       </div>
 
       <div className="mt-3 flex min-h-touch flex-wrap items-center justify-between gap-x-2 pb-2">
-        <h2 className="whitespace-nowrap text-lg font-bold">{t('steps.choose_time')}</h2>
+        <h2 className="text-lg font-bold">{t('steps.choose_time')}</h2>
         <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
           {showTz && (
             <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full bg-surface-raised px-2 py-0.5 text-xs">
@@ -235,7 +239,7 @@ export function TimeStep({
             </span>
           )}
           {!emptyHorizon && (
-            <span className="whitespace-nowrap text-sm font-medium text-secondary">
+            <span className="text-sm font-medium text-secondary">
               {formatMonthRange(today, horizonEnd, locale)}
             </span>
           )}
@@ -249,13 +253,13 @@ export function TimeStep({
       {error === 'generic' && (
         <div
           role="alert"
-          className="mt-3 flex items-center gap-3 rounded-lg border border-error bg-error-subtle p-4"
+          className="mt-3 flex flex-wrap items-center gap-3 rounded-lg border border-error bg-error-subtle p-4"
         >
-          <span className="flex-1 text-[13px]">{t('errors.error_generic')}</span>
+          <span className="flex-[1_1_min-content] text-[13px]">{t('errors.error_generic')}</span>
           <button
             type="button"
             onClick={() => loadWindow(today)}
-            className="press inline-flex min-h-touch items-center rounded-md px-4 text-accent"
+            className="press ml-auto inline-flex min-h-touch items-center rounded-md px-4 text-accent"
           >
             {t('form.retry')}
           </button>
@@ -266,69 +270,79 @@ export function TimeStep({
         <>
           <div
             ref={ribbon}
-            role="listbox"
-            aria-label={t('steps.choose_time')}
             onScroll={({ currentTarget: r }) => {
               // Three tiles ahead, so a day looks closed before it is reached.
               const seen =
                 Math.ceil(((r.scrollLeft + r.clientWidth) / r.scrollWidth) * allDates.length) + 3;
               setSeenDays((n) => Math.max(n, seen));
             }}
-            className="-mx-5 flex snap-x gap-2 overflow-x-auto scroll-px-5 px-5 pb-2 pt-1 [scrollbar-width:none]"
+            className="-mx-5 snap-x overflow-x-auto scroll-px-5 [scrollbar-width:none]"
           >
-            {allDates.map((date, i) => {
-              const loaded = slotsByDate[date] !== undefined;
-              const hasSlots = (slotsByDate[date]?.length ?? 0) > 0;
-              const disabled = loaded && !hasSlots;
-              const selected = date === selectedDate;
-              return (
-                <button
-                  key={date}
-                  type="button"
-                  role="option"
-                  aria-selected={selected}
-                  disabled={disabled}
-                  onClick={() => selectDate(date)}
-                  aria-label={`${formatLongDate(date, locale)}${
-                    disabled ? `, ${t('time.no_slots_day')}` : ''
-                  }`}
-                  className={`press flex h-[76px] w-[60px] shrink-0 snap-start flex-col items-center justify-center gap-0.5 rounded-lg border-[1.5px] ${
-                    selected
-                      ? 'border-accent-fill bg-accent-fill text-on-accent shadow-card'
-                      : disabled
-                        ? 'border-dashed border-border-default bg-transparent text-tertiary'
-                        : 'border-border-strong bg-surface text-primary active:bg-surface-raised'
-                  }`}
-                >
-                  <span className="text-[11px]">
-                    {i === 0
-                      ? t('time.today_short')
-                      : i === 1
-                        ? t('time.tomorrow')
-                        : formatWeekday(date, locale)}
-                  </span>
-                  <span className="text-[17px] font-bold leading-tight">
-                    {dayOfMonth(date)}
-                  </span>
-                  {disabled ? (
-                    <span className={`text-[11px] ${selected ? '' : 'text-secondary'}`}>
-                      {t('time.closed')}
+            {/* equal columns, as wide as the widest label; w-max is what makes them equal */}
+            <div
+              role="listbox"
+              aria-label={t('steps.choose_time')}
+              className="grid w-max auto-cols-[1fr] grid-flow-col gap-2 px-5 pb-2 pt-1"
+            >
+              {allDates.map((date, i) => {
+                const loaded = slotsByDate[date] !== undefined;
+                const hasSlots = (slotsByDate[date]?.length ?? 0) > 0;
+                const disabled = loaded && !hasSlots;
+                const selected = date === selectedDate;
+                return (
+                  <button
+                    key={date}
+                    type="button"
+                    role="option"
+                    aria-selected={selected}
+                    disabled={disabled}
+                    onClick={() => selectDate(date)}
+                    aria-label={`${formatLongDate(date, locale)}${
+                      disabled ? `, ${t('time.no_slots_day')}` : ''
+                    }`}
+                    className={`press flex min-h-[76px] min-w-[60px] snap-start flex-col items-center justify-center gap-0.5 whitespace-nowrap px-0.5 py-1.5 rounded-lg border-[1.5px] ${
+                      selected
+                        ? 'border-accent-fill bg-accent-fill text-on-accent shadow-card'
+                        : disabled
+                          ? 'border-dashed border-border-default bg-transparent text-tertiary'
+                          : 'border-border-strong bg-surface text-primary active:bg-surface-raised'
+                    }`}
+                  >
+                    <span className="text-[11px]">
+                      {i === 0
+                        ? t('time.today_short')
+                        : i === 1
+                          ? t('time.tomorrow')
+                          : formatWeekday(date, locale)}
                     </span>
-                  ) : (
-                    <span
-                      aria-hidden="true"
-                      className={`mt-0.5 h-1.5 w-1.5 rounded-full ${
-                        !hasSlots
-                          ? 'bg-transparent'
-                          : selected
-                            ? 'bg-on-accent'
-                            : 'bg-success'
-                      }`}
-                    />
-                  )}
-                </button>
-              );
-            })}
+                    <span className="text-[17px] font-bold leading-tight">
+                      {dayOfMonth(date)}
+                    </span>
+                    {disabled ? (
+                      <span className={`text-[11px] ${selected ? '' : 'text-secondary'}`}>
+                        {t('time.closed')}
+                      </span>
+                    ) : (
+                      // The hidden «0» makes this line as high as «Bağlı».
+                      <span
+                        aria-hidden="true"
+                        className="grid place-items-center text-[11px] before:invisible before:content-['0'] before:[grid-area:1/1]"
+                      >
+                        <span
+                          className={`h-1.5 w-1.5 rounded-full [grid-area:1/1] ${
+                            !hasSlots
+                              ? 'bg-transparent'
+                              : selected
+                                ? 'bg-on-accent'
+                                : 'bg-success'
+                          }`}
+                        />
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
           {selectedDate && (
@@ -347,9 +361,8 @@ export function TimeStep({
               if (!freeDay) return;
               onSelectDay(freeDay);
               // The button goes away: keep the keyboard focus on the new day.
-              (ribbon.current?.children[allDates.indexOf(freeDay)] as HTMLElement).focus({
-                preventScroll: true,
-              });
+              const tiles = ribbon.current?.querySelectorAll<HTMLElement>('[role="option"]');
+              tiles?.[allDates.indexOf(freeDay)]?.focus({ preventScroll: true });
             }}
           />
         </>
@@ -374,7 +387,7 @@ export function TimeStep({
         <ActionBar
           summary={
             selectedSlot && selectedSlotDate
-              ? `${formatLongDate(selectedSlotDate, locale)} · ${selectedSlot.localTime}`
+              ? `${formatLongDate(selectedSlotDate, locale)}${DOT}${selectedSlot.localTime}`
               : undefined
           }
           price={formatMoney(service.priceAmount)}
@@ -466,7 +479,7 @@ function SlotGroups({
         return (
           <section key={part} className="mt-4">
             <h4 className="mb-2 flex items-center gap-2 text-sm font-medium text-secondary">
-              <Icon className="h-4 w-4" aria-hidden="true" />
+              <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
               {t(part)}
               <span className="text-xs">· {t('slots_count', { count: group.length })}</span>
             </h4>
@@ -485,7 +498,7 @@ function SlotGroups({
                       role="option"
                       aria-selected={selected}
                       onClick={() => onPick(slot)}
-                      className={`press h-12 min-w-[84px] shrink-0 snap-start rounded-md border-[1.5px] px-3 text-[15px] font-semibold tabular-nums ${
+                      className={`press min-h-12 min-w-[84px] shrink-0 snap-start rounded-md border-[1.5px] px-3 text-[15px] font-semibold tabular-nums ${
                         selected
                           ? 'border-accent-fill bg-accent-fill text-on-accent ring-[3px] ring-accent-subtle'
                           : 'border-border-strong bg-surface active:bg-surface-raised'

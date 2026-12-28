@@ -194,6 +194,14 @@ Not counted in the 32 tasks above and not on the critical path. TECH-140 and TEC
 | [TECH-149](TECH-149-status-filter-large-text.md) | Labels of the status filter in the Calendar and of «Gün / Tarix aralığı» stay on one line and share one size with large text (D-299, D-302) | Yuri (review Ivan) | S | TECH-143 (order only) | — |
 | [TECH-150](TECH-150-clients-search-clear.md) | «Müştərilər»: clearing a search that found nothing never shows «no clients yet» while the answer is on its way (D-301) | set by the PO | S | TECH-143 | — |
 
+## Added on 2026-12-25 (batch 12)
+
+Not counted in the 32 tasks above and not on the critical path.
+
+| ID | Task | Owner | Size | Depends on | Leyla |
+|---|---|---|---|---|---|
+| [TECH-142](TECH-142-booking-page-leftovers.md) | Booking page leftovers: the consent tap is never lost, «Dəyiş» and the consent are off while sending, every 404 page has a tab title and the language switch, a refused phone paste is explained, layout at 320–430 px with text at 100 % and 200 % | Fidan (day tiles: Aleksandra) | M | the choice of Aleksandra (item 6 only) | yes (phone, consent) |
+
 ## Order and critical path
 
 ```mermaid

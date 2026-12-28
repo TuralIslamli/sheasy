@@ -22,27 +22,28 @@ describe('formatMoney', () => {
   });
 });
 
+// TECH-142: a number never parts from its unit; a line may break after the hours.
 describe('formatDuration', () => {
-  it('formats minutes only (az)', () => {
-    expect(formatDuration(45, 'az')).toBe('45 dəq');
-  });
-
-  it('formats hours and minutes (az)', () => {
-    expect(formatDuration(90, 'az')).toBe('1 saat 30 dəq');
-  });
-
-  it('formats whole hours (az)', () => {
-    expect(formatDuration(120, 'az')).toBe('2 saat');
-  });
-
-  it('localizes units for ru and en', () => {
-    expect(formatDuration(90, 'ru')).toBe('1 ч 30 мин');
-    expect(formatDuration(90, 'en')).toBe('1 h 30 min');
-    expect(formatDuration(45, 'en')).toBe('45 min');
+  it.each([
+    ['az', '45\u00A0dəq', '1\u00A0saat 30\u00A0dəq', '2\u00A0saat'],
+    ['ru', '45\u00A0мин', '1\u00A0ч 30\u00A0мин', '2\u00A0ч'],
+    ['en', '45\u00A0min', '1\u00A0h 30\u00A0min', '2\u00A0h'],
+  ] as const)('%s: 45, 90 and 120 minutes', (locale, m45, m90, m120) => {
+    expect(formatDuration(45, locale)).toBe(m45);
+    expect(formatDuration(90, locale)).toBe(m90);
+    expect(formatDuration(120, locale)).toBe(m120);
   });
 });
 
 describe('formatLongDate', () => {
+  it.each([
+    ['az', '26\u00A0dekabr, şənbə'],
+    ['ru', 'суббота, 26\u00A0декабря'],
+    ['en', 'Saturday, December\u00A026'],
+  ] as const)('%s keeps the day number with the month (TECH-142)', (locale, text) => {
+    expect(formatLongDate('2026-12-26', locale)).toBe(text);
+  });
+
   it('is timezone-stable (no off-by-one)', () => {
     // 2026-12-01 must stay December 1 regardless of the runner timezone.
     const out = formatLongDate('2026-12-01', 'en');
@@ -69,7 +70,7 @@ describe('AZ dates without Intl `az` data', () => {
     for (let i = 0; i < 365; i += 1) {
       const date = new Date(Date.UTC(2026, 0, 1 + i)).toISOString().slice(0, 10);
       expect(formatLongDate(date, 'az')).toBe(
-        intl({ day: 'numeric', month: 'long', weekday: 'long' }, date),
+        intl({ day: 'numeric', month: 'long', weekday: 'long' }, date).replace(' ', '\u00A0'),
       );
       expect(formatWeekday(date, 'az')).toBe(intl({ weekday: 'short' }, date));
     }
@@ -77,7 +78,7 @@ describe('AZ dates without Intl `az` data', () => {
 
   it('does not ask Intl for az month or weekday names', () => {
     const spy = jest.spyOn(Intl, 'DateTimeFormat');
-    expect(formatLongDate('2026-12-22', 'az')).toBe('22 dekabr, çərşənbə axşamı');
+    expect(formatLongDate('2026-12-22', 'az')).toBe('22\u00A0dekabr, çərşənbə axşamı');
     expect(formatWeekday('2026-12-22', 'az')).toBe('Ç.A.');
     expect(formatMonthRange('2026-12-22', '2027-01-21', 'az')).toBe(
       'dekabr – yanvar 2027',

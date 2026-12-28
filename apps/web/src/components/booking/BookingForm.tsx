@@ -1,12 +1,12 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { AlertTriangle, Check, WifiOff } from 'lucide-react';
 import type { PublicService, PublicSlot } from '@/lib/types';
 import type { Locale } from '@/i18n/config';
-import { formatDuration, formatLongDate, formatMoney } from '@/lib/format';
-import { completeNational, editNational, maskNational } from '@/lib/phone';
+import { DOT, formatDuration, formatLongDate, formatMoney } from '@/lib/format';
+import { editNational, maskNational } from '@/lib/phone';
 import {
   validateBookingForm,
   isBookingFormValid,
@@ -82,6 +82,8 @@ export function BookingForm({
   const [blurred, setBlurred] = useState({ name: false, phone: false });
   // Server-rejected fields; cleared when the client edits that field.
   const [serverErr, setServerErr] = useState<ServerFieldErrors>({});
+  // An insertion into the phone field was refused; the number did not change.
+  const [phoneRefused, setPhoneRefused] = useState(false);
   useEffect(
     () => onDraftChange?.({ name, national, consent }),
     [onDraftChange, name, national, consent],
@@ -101,15 +103,35 @@ export function BookingForm({
     (showErrors || blurred.name ? errors.name : undefined) ?? serverErr.name;
   const phoneError =
     (showErrors || blurred.phone ? errors.phone : undefined) ?? serverErr.phone;
+  // One line under the phone field; the refusal does not make the number invalid.
+  const phoneMessage =
+    serverErr.phone ?? (phoneRefused ? 'err_phone_not_az' : phoneError);
   const ctaDisabled =
     submitting || !formValid || blocked || !!serverErr.name || !!serverErr.phone;
 
-  const showPhone = (input: HTMLInputElement, digits: string, caret: number) => {
+  /** `value` and `caret` are the field after the edit, `inserted` is what it added. */
+  const editPhone = (
+    input: HTMLInputElement,
+    value: string,
+    caret: number,
+    inserted: string,
+    forwardDelete = false,
+  ) => {
+    const edit = editNational(national, value, caret, forwardDelete, inserted);
+    if (edit.refused) {
+      if (inserted.length > 1) setPhoneRefused(true);
+    } else if (edit.digits !== national || inserted.length > 1) {
+      setPhoneRefused(false);
+    }
+    // The server refused this number: its error goes only when the number changes.
+    if (edit.digits !== national) setServerErr((s) => ({ ...s, phone: undefined }));
+    const text = maskNational(edit.digits);
+    // A refused paste has not touched the field: the selection stays too.
+    if (edit.refused && input.value === text) return;
     // Written here, so React finds the value in place and keeps the cursor.
-    input.value = maskNational(digits);
-    input.setSelectionRange(caret, caret);
-    setNational(digits);
-    setServerErr((s) => ({ ...s, phone: undefined }));
+    input.value = text;
+    input.setSelectionRange(edit.caret, edit.caret);
+    setNational(edit.digits);
   };
 
   const handleSubmit = () => {
@@ -135,23 +157,33 @@ export function BookingForm({
     submitting || blocked || !missing ? undefined : t(`form.${missing}`);
 
   return (
-    <div>
+    <div className="contents">
       {/* summary */}
-      <div className="mt-2 flex items-center gap-3 rounded-lg bg-surface-raised py-2 pl-4 pr-2">
-        <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-[15px] font-semibold">
-            <bdi>{service.name}</bdi> · {formatMoney(service.priceAmount)}
+      <div className="mt-2 flex flex-wrap items-center gap-3 rounded-lg bg-surface-raised py-2 pl-4 pr-2">
+        <span className="flex min-w-[55%] flex-[1_1_min-content] flex-col">
+          {/* The price goes to the next line; only a name longer than the whole line gets «…». */}
+          <span className="flex flex-wrap text-[15px] font-semibold">
+            <span className="grid max-w-full grid-cols-[minmax(0,max-content)_max-content]">
+              <span className="truncate">
+                <bdi>{service.name}</bdi>
+              </span>
+              <span className="whitespace-pre">{DOT}</span>
+            </span>
+            <span className="whitespace-nowrap">{formatMoney(service.priceAmount)}</span>
           </span>
           {/* text-primary: secondary on surfaceRaised is 4.39:1 in light theme (below AA) */}
           <span className="text-[13px] text-primary">
-            {formatLongDate(date, locale)} · {slot.localTime} ·{' '}
-            {formatDuration(service.durationMinutes, locale)}
+            {`${formatLongDate(date, locale)}${DOT}${slot.localTime}${DOT}`}
+            <span className="whitespace-nowrap">
+              {formatDuration(service.durationMinutes, locale)}
+            </span>
           </span>
         </span>
         <button
           type="button"
+          disabled={submitting}
           onClick={onChangeTime}
-          className="press inline-flex min-h-touch items-center rounded-md px-3 text-sm font-semibold text-accent"
+          className="press ml-auto inline-flex min-h-touch items-center rounded-md px-3 text-sm font-semibold text-accent disabled:opacity-50"
         >
           {t('steps.change')}
         </button>
@@ -160,7 +192,7 @@ export function BookingForm({
       <h2 className="mt-5 text-lg font-bold">{t('steps.step_details')}</h2>
 
       <form
-        className="mt-3"
+        className="contents"
         onSubmit={(e) => {
           e.preventDefault();
           handleSubmit();
@@ -168,7 +200,7 @@ export function BookingForm({
         noValidate
       >
         {/* name (required) */}
-        <label className="block">
+        <label className="mt-3 block">
           <span className="mb-2 block text-xs uppercase tracking-wide text-secondary">
             {t('form.name')}
           </span>
@@ -187,7 +219,7 @@ export function BookingForm({
             onBlur={() => setBlurred((b) => ({ ...b, name: true }))}
             aria-label={t('form.name')}
             aria-invalid={!!nameError}
-            className={`h-14 w-full rounded-lg border bg-surface-raised px-4 text-primary outline-none ${
+            className={`min-h-14 w-full rounded-lg border bg-surface-raised px-4 text-primary outline-none ${
               nameError ? 'border-error' : 'border-border-strong'
             }`}
           />
@@ -208,8 +240,8 @@ export function BookingForm({
             {t('form.phone')}
           </span>
           <div
-            className={`flex h-14 w-full items-center gap-2 rounded-lg border bg-surface-raised px-4 ${
-              phoneError
+            className={`flex min-h-14 w-full flex-wrap items-center gap-2 rounded-lg border bg-surface-raised px-4 ${
+              phoneMessage
                 ? 'border-error'
                 : 'border-border-strong'
             }`}
@@ -217,53 +249,61 @@ export function BookingForm({
             <span className="border-r border-border-strong pr-2 text-primary">
               +994
             </span>
-            <input
-              type="tel"
-              inputMode="tel"
-              autoComplete="tel-national"
-              placeholder={t('form.phone_placeholder')}
-              value={maskNational(national)}
-              disabled={submitting}
-              required
-              aria-required="true"
-              onPaste={(e) => {
-                // A complete number replaces the old one, wherever the cursor is.
-                const pasted = completeNational(e.clipboardData.getData('text'));
-                if (!pasted) return;
-                e.preventDefault();
-                showPhone(e.currentTarget, pasted, maskNational(pasted).length);
-              }}
-              onChange={(e) => {
-                const input = e.target;
-                // A keyboard's clipboard or autofill chip inserts without a paste event.
-                const inserted = completeNational((e.nativeEvent as InputEvent).data ?? '');
-                if (inserted) {
-                  showPhone(input, inserted, maskNational(inserted).length);
-                  return;
-                }
-                const edit = editNational(
-                  national,
-                  input.value,
-                  input.selectionStart ?? input.value.length,
-                  (e.nativeEvent as InputEvent).inputType === 'deleteContentForward',
-                );
-                showPhone(input, edit.digits, edit.caret);
-                // A pasted number that does not fit must not vanish silently.
-                if (edit.refused) setBlurred((b) => ({ ...b, phone: true }));
-              }}
-              onBlur={() => setBlurred((b) => ({ ...b, phone: true }))}
-              aria-label={t('form.phone')}
-              aria-invalid={!!phoneError}
-              className="h-full min-w-0 flex-1 bg-transparent text-primary outline-none"
-            />
+            <span className="grid flex-auto">
+              {/* as wide as a whole number: without the room for it «+994» goes above */}
+              <span aria-hidden="true" className="invisible whitespace-nowrap pr-1 [grid-area:1/1]">
+                00 000-00-00
+              </span>
+              <input
+                type="tel"
+                inputMode="tel"
+                autoComplete="tel-national"
+                placeholder={t('form.phone_placeholder')}
+                value={maskNational(national)}
+                disabled={submitting}
+                required
+                aria-required="true"
+                onPaste={(e) => {
+                  const text = e.clipboardData.getData('text');
+                  if (text.length < 2) return; // the same as typed
+                  e.preventDefault();
+                  const input = e.currentTarget;
+                  const from = input.selectionStart ?? input.value.length;
+                  const to = input.selectionEnd ?? from;
+                  editPhone(
+                    input,
+                    input.value.slice(0, from) + text + input.value.slice(to),
+                    from + text.length,
+                    text,
+                  );
+                }}
+                onChange={(e) => {
+                  const input = e.target;
+                  const { data, inputType } = e.nativeEvent as InputEvent;
+                  editPhone(
+                    input,
+                    input.value,
+                    input.selectionStart ?? input.value.length,
+                    // A keyboard's clipboard chip inserts without a paste event;
+                    // autofill sets the whole value, its event has no type.
+                    data ?? (inputType ? '' : input.value),
+                    inputType === 'deleteContentForward',
+                  );
+                }}
+                onBlur={() => setBlurred((b) => ({ ...b, phone: true }))}
+                aria-label={t('form.phone')}
+                aria-invalid={!!phoneError}
+                className="min-h-[54px] w-0 min-w-full bg-transparent text-primary outline-none [grid-area:1/1]"
+              />
+            </span>
           </div>
-          {phoneError && (
+          {phoneMessage && (
             <span
               role="alert"
               className="mt-1.5 flex items-start gap-1.5 text-xs text-error"
             >
               <AlertTriangle className="mt-px h-4 w-4 shrink-0" aria-hidden />
-              {t('form.err_phone')}
+              {t(`form.${phoneMessage}`)}
             </span>
           )}
         </label>
@@ -297,8 +337,15 @@ export function BookingForm({
           type="button"
           role="checkbox"
           aria-checked={consent}
-          onClick={() => setConsent((v) => !v)}
-          className={`press mt-4 flex w-full items-start gap-3 rounded-lg border p-3 text-left ${
+          disabled={submitting}
+          // The field error shown on blur moves the consent down. The focus moves
+          // on click, not on press, so the tap still lands here (TECH-142).
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={(e) => {
+            e.currentTarget.focus();
+            setConsent((v) => !v);
+          }}
+          className={`press mt-4 flex w-full items-start gap-3 rounded-lg border p-3 text-left disabled:opacity-50 ${
             consent
               ? 'border-border-focus bg-accent-subtle'
               : 'border-border-default'
@@ -315,16 +362,20 @@ export function BookingForm({
           >
             {consent && <Check className="h-4 w-4" strokeWidth={3} aria-hidden />}
           </span>
-          <span className="text-[13px]">
+          <span className="min-w-0 text-[13px]">
             {t('form.consent')}{' '}
             <a
-              href={`/${locale}/legal/privacy`}
+              // A link has no `disabled`; without an address it does not open.
+              href={submitting ? undefined : `/${locale}/legal/privacy`}
               target="_blank"
               rel="noopener noreferrer"
               className="text-accent underline underline-offset-2"
-              onClick={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                e.currentTarget.focus();
+              }}
             >
-              {t('form.consent_link')}
+              {t.rich('form.consent_link', { w: longWord })}
             </a>
           </span>
         </button>
@@ -372,7 +423,7 @@ export function BookingForm({
         )}
 
         <ActionBar
-          summary={`${formatLongDate(date, locale)} · ${slot.localTime}`}
+          summary={`${formatLongDate(date, locale)}${DOT}${slot.localTime}`}
           price={formatMoney(service.priceAmount)}
           hint={hint}
         >
@@ -396,6 +447,12 @@ export function BookingForm({
     </div>
   );
 }
+
+/** A long word of our own: moves to the next line whole, splits at its soft
+ *  hyphen only when it is wider than the line (TECH-142). */
+export const longWord = (chunks: ReactNode) => (
+  <span className="inline-block max-w-full [text-decoration:inherit]">{chunks}</span>
+);
 
 export function Banner({ icon, text }: { icon: 'alert' | 'wifi'; text: string }) {
   return (

@@ -31,6 +31,29 @@ it.each([
   expect(run(path).headers.get('x-middleware-request-x-next-intl-locale')).toBe(locale);
 });
 
+describe('a reserved address without a language (TECH-142)', () => {
+  it.each([
+    ['/legal', '/ru/legal'],
+    ['/blog?x=1', '/ru/blog?x=1'],
+    ['/pricing', '/ru/pricing'],
+    ['/legal/privacy', '/ru/legal/privacy'],
+    ['/Legal', '/ru/legal'],
+  ])('%s → %s', (path, target) => {
+    const res = run(path);
+    expect(res.status).toBe(307);
+    expect(res.headers.get('location')).toBe(`https://sheasy.az${target}`);
+  });
+
+  it('`/<locale>` alone answers 404, a deeper address leaves the status to its page', () => {
+    expect(run('/ru').status).toBe(404);
+    expect(run('/ru/aysel').status).toBe(200);
+  });
+
+  it('/az/legal/privacy is not redirected', () => {
+    expect(run('/az/legal/privacy').headers.get('location')).toBeNull();
+  });
+});
+
 describe('a link with capital letters (TECH-136)', () => {
   it.each([
     ['/Aysel', '/ru/aysel'],

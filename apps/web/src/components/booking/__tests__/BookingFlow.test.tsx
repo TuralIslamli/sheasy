@@ -252,7 +252,7 @@ describe('BookingFlow', () => {
 
     await userEvent.click(screen.getByRole('checkbox'));
     await userEvent.click(screen.getByRole('button', { name: 'Qeydiyyatı təsdiqlə' }));
-    await screen.findByText('Qeydiyyatınız təsdiqləndi');
+    await screen.findByRole('heading', { name: /təsdiqləndi/ });
     expect(sessionStorage.getItem('sheasy:booking:aynur-nails')).toBeNull();
   });
 
@@ -278,7 +278,7 @@ describe('BookingFlow', () => {
     fetchSlots.mockImplementation(slotsImpl);
     renderWithIntl(<BookingFlow master={master} />);
     await userEvent.click(screen.getByRole('button', { name: /Manikür/ }));
-    expect(await screen.findByText('Addım 2 / 3')).toHaveClass('truncate');
+    expect(await screen.findByText('Addım 2 / 3')).toHaveClass('whitespace-nowrap');
     expect(screen.getByRole('button', { name: 'Geri' })).toHaveClass(
       'min-h-touch',
       'min-w-touch',
@@ -348,6 +348,61 @@ describe('BookingFlow', () => {
     expect(screen.getByText('Vaxt seçin')).toBeInTheDocument();
     // The taken slot is no longer selected.
     expect(screen.getByRole('button', { name: 'Davam et' })).toBeDisabled();
+  });
+
+  describe('while the form is being sent (TECH-142)', () => {
+    let fail: (e: unknown) => void;
+    const back = () => screen.getByRole('button', { name: 'Geri' });
+    const change = () => screen.getByRole('button', { name: 'Dəyiş' });
+    const consent = () => screen.getByRole('checkbox');
+
+    beforeEach(async () => {
+      fetchSlots.mockImplementation(slotsImpl);
+      createBooking.mockReturnValue(new Promise((_, reject) => (fail = reject)));
+      await openForm();
+      await fillAndSubmit();
+    });
+
+    it('«Dəyiş», the consent with its link and «Geri» are off', async () => {
+      const historyBack = jest.spyOn(window.history, 'back');
+      for (const button of [change(), consent(), back()]) {
+        expect(button).toBeDisabled();
+        expect(button).toHaveClass('disabled:opacity-50');
+        await userEvent.click(button);
+      }
+      expect(historyBack).not.toHaveBeenCalled();
+      historyBack.mockRestore();
+      expect(consent()).toBeChecked();
+      expect(screen.getByText('Məlumatlarınız')).toBeInTheDocument();
+      // No address: neither a tap nor the keyboard can open the policy.
+      expect(screen.getByText('Məxfilik siyasəti')).not.toHaveAttribute('href');
+    });
+
+    it.each([
+      ['429', new ApiError(429, 'BOOKING_LIMIT_REACHED')],
+      ['400', new ApiError(400, 'VALIDATION_ERROR')],
+      ['503', new ApiError(503, 'INTERNAL_ERROR')],
+      ['no network', new TypeError('Failed to fetch')],
+    ])('on again after %s, the form is kept', async (_l, err) => {
+      await act(async () => fail(err));
+      for (const button of [change(), consent(), back()]) expect(button).toBeEnabled();
+      expect(screen.getByRole('link', { name: 'Məxfilik siyasəti' })).toHaveAttribute(
+        'href',
+        '/az/legal/privacy',
+      );
+      expect(screen.getByLabelText('Adınız')).toHaveValue('Leyla');
+      expect(screen.getByLabelText('Telefon nömrəsi')).toHaveValue('50 123-45-67');
+      expect(consent()).toBeChecked();
+    });
+
+    it('«Dəyiş» pressed, then 409 SLOT_UNAVAILABLE: step 2, not step 1', async () => {
+      await userEvent.click(change());
+      await act(async () => fail(new ApiError(409, 'SLOT_UNAVAILABLE')));
+      expect(await screen.findByText('Vaxt seçin')).toBeInTheDocument();
+      // Give a second step back time to arrive.
+      await act(() => new Promise((r) => setTimeout(r, 50)));
+      expect(new URLSearchParams(window.location.search).get('step')).toBe('2');
+    });
   });
 
   it('keeps name, phone and consent while another time is picked after SLOT_UNAVAILABLE, in memory only', async () => {
@@ -554,7 +609,7 @@ describe('BookingFlow', () => {
     await userEvent.type(screen.getByLabelText('Telefon nömrəsi'), '501234567');
     await userEvent.click(screen.getByRole('checkbox'));
     await userEvent.click(screen.getByRole('button', { name: 'Qeydiyyatı təsdiqlə' }));
-    await screen.findByText('Qeydiyyatınız təsdiqləndi');
+    await screen.findByRole('heading', { name: /təsdiqləndi/ });
     allIsolated('سارا 2');
     allIsolated('مانیکور 3');
     allIsolated('דנה');
@@ -752,7 +807,7 @@ describe('BookingFlow', () => {
 
     await waitFor(() =>
       expect(
-        screen.getByText('Qeydiyyatınız təsdiqləndi'),
+        screen.getByRole('heading', { name: /təsdiqləndi/ }),
       ).toBeInTheDocument(),
     );
     // Master phone shown as a tel: link; no cancel/reschedule control.
@@ -857,7 +912,7 @@ describe('BookingFlow', () => {
       await firstAttempt();
       expect(sessionStorage.getItem('sheasy:booking:aynur-nails:attempt')).not.toBeNull();
       await userEvent.click(screen.getByRole('button', { name: 'Yenidən cəhd et' }));
-      await screen.findByText('Qeydiyyatınız təsdiqləndi');
+      await screen.findByRole('heading', { name: /təsdiqləndi/ });
       expect(sessionStorage.getItem('sheasy:booking:aynur-nails:attempt')).toBeNull();
     });
 
@@ -877,7 +932,7 @@ describe('BookingFlow', () => {
       // The form is kept after «slot taken».
       await userEvent.click(await screen.findByRole('button', { name: 'Qeydiyyatı təsdiqlə' }));
 
-      await screen.findByText('Qeydiyyatınız təsdiqləndi');
+      await screen.findByRole('heading', { name: /təsdiqləndi/ });
       expect(new Set(keys()).size).toBe(1);
       expect(sessionStorage.getItem('sheasy:booking:aynur-nails:attempt')).toBeNull();
     });
@@ -915,7 +970,7 @@ describe('BookingFlow', () => {
       await fillAndSubmit();
       await userEvent.click(await screen.findByRole('button', { name: 'Yenidən cəhd et' }));
 
-      await screen.findByText('Qeydiyyatınız təsdiqləndi');
+      await screen.findByRole('heading', { name: /təsdiqləndi/ });
       expect(keys()).toHaveLength(3);
       expect(new Set(keys()).size).toBe(1);
       expect(sessionStorage.getItem('sheasy:booking:aynur-nails:attempt')).toBeNull();
@@ -1443,7 +1498,7 @@ describe('BookingFlow', () => {
           clientName: 'Aysel',
         });
         await userEvent.click(screen.getByRole('button', { name: CTA }));
-        await screen.findByText('Qeydiyyatınız təsdiqləndi');
+        await screen.findByRole('heading', { name: /təsdiqləndi/ });
         back.unmount();
         await again('aynur-nails');
         expectForm('', '', false);

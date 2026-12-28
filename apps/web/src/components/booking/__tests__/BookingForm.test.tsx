@@ -1,8 +1,12 @@
-import { createEvent, fireEvent, screen } from '@testing-library/react';
+import { createEvent, fireEvent, render, screen } from '@testing-library/react';
+import { NextIntlClientProvider } from 'next-intl';
 import userEvent from '@testing-library/user-event';
 import { renderWithIntl } from '@/test-utils/render';
 import { BookingForm } from '../BookingForm';
 import type { PublicService, PublicSlot } from '@/lib/types';
+import az from '../../../../messages/az.json';
+import ru from '../../../../messages/ru.json';
+import en from '../../../../messages/en.json';
 
 const service: PublicService = {
   id: 's1',
@@ -209,8 +213,189 @@ describe('BookingForm', () => {
       await userEvent.click(phone());
       await userEvent.paste('+7 916 123 45 67');
       expect(marked()).toBe('50|');
-      expect(screen.getByText('Mobil nömrəni düzgün daxil edin')).toBeInTheDocument();
+      expect(screen.getByRole('alert')).toHaveTextContent(az.form.err_phone_not_az);
     });
+
+    describe('a refused insertion is explained (TECH-142)', () => {
+      const foreign = '+7 916 123 45 67';
+      const refuse = async (text = foreign) => {
+        await userEvent.click(phone());
+        await userEvent.paste(text);
+      };
+      // Text put in at the cursor by the keyboard or autofill, without a paste event.
+      const insert = (text: string) => {
+        const { value, selectionStart: from } = phone();
+        const next = value.slice(0, from!) + text + value.slice(from!);
+        fireEvent(
+          phone(),
+          createEvent.input(phone(), {
+            target: { value: next, selectionStart: from! + text.length, selectionEnd: from! + text.length },
+            data: text,
+            inputType: 'insertText',
+          }),
+        );
+      };
+
+      it.each([
+        ['az', az, '501234567'],
+        ['ru', ru, '50'],
+        ['en', en, ''],
+      ] as const)('in %s, whatever the field holds', async (locale, messages, national) => {
+        render(
+          <NextIntlClientProvider locale={locale} messages={messages}>
+            <BookingForm
+              service={service}
+              slot={slot}
+              date="2026-12-01"
+              captchaRequired={false}
+              submitting={false}
+              banner={null}
+              captchaResetToken={0}
+              draft={{ ...full, national }}
+              onChangeTime={() => {}}
+              onSubmit={() => {}}
+            />
+          </NextIntlClientProvider>,
+        );
+        const input = screen.getByLabelText<HTMLInputElement>(messages.form.phone);
+        const before = input.value;
+        await userEvent.click(input);
+        input.setSelectionRange(0, 1);
+        await userEvent.paste(foreign);
+        expect(input.value).toBe(before);
+        expect([input.selectionStart, input.selectionEnd]).toEqual([0, before ? 1 : 0]);
+        expect(screen.getAllByRole('alert')).toHaveLength(1);
+        expect(screen.getByRole('alert')).toHaveTextContent(messages.form.err_phone_not_az);
+        expect(screen.queryByText(messages.form.err_phone)).not.toBeInTheDocument();
+      });
+
+      describe.each(['501234567', '50', ''])('the field holds «%s»', (national) => {
+        it.each([foreign, '+49 30 12345', '0049 30 12345', '5599988771', 'Leyla'])(
+          '%s, with and without a paste event',
+          async (text) => {
+            const { unmount } = setup({ draft: { ...full, national } });
+            await userEvent.click(phone());
+            const before = marked();
+            await userEvent.paste(text);
+            expect(marked()).toBe(before);
+            expect(screen.getByRole('alert')).toHaveTextContent(az.form.err_phone_not_az);
+            unmount();
+
+            setup({ draft: { ...full, national } });
+            await userEvent.click(phone());
+            insert(text);
+            expect(marked()).toBe(before);
+            expect(screen.getByRole('alert')).toHaveTextContent(az.form.err_phone_not_az);
+          },
+        );
+      });
+
+      it('autofill of a foreign number, an event without data', () => {
+        setup({ draft: full });
+        fireEvent.change(phone(), { target: { value: '+49 30 12345' } });
+        expect(phone().value).toBe('50 123-45-67');
+        expect(screen.getByRole('alert')).toHaveTextContent(az.form.err_phone_not_az);
+      });
+
+      it('does not block: the number of the field is sent', async () => {
+        const { onSubmit } = setup({ draft: full });
+        await refuse();
+        expect(screen.getByRole('alert')).toHaveTextContent(az.form.err_phone_not_az);
+        expect(phone()).toHaveAttribute('aria-invalid', 'false');
+        const cta = screen.getByRole('button', { name: 'Qeydiyyatı təsdiqlə' });
+        expect(cta).toBeEnabled();
+        await userEvent.click(cta);
+        expect(onSubmit.mock.calls[0][0]).toMatchObject({ national: '501234567' });
+      });
+
+      it('stays on blur and on a repeated refusal, goes with a change of the number', async () => {
+        setup({ draft: { ...full, national: '50' } });
+        await refuse();
+        await userEvent.tab();
+        expect(screen.getByRole('alert')).toHaveTextContent(az.form.err_phone_not_az);
+        await refuse('Leyla');
+        expect(screen.getByRole('alert')).toHaveTextContent(az.form.err_phone_not_az);
+        await userEvent.keyboard('{Backspace}');
+        expect(phone().value).toBe('5');
+        expect(screen.queryByText(az.form.err_phone_not_az)).not.toBeInTheDocument();
+
+        await refuse();
+        expect(screen.getByText(az.form.err_phone_not_az)).toBeInTheDocument();
+        await refuse('+994 55 999 88 77');
+        expect(phone().value).toBe('55 999-88-77');
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      });
+
+      it('a typed tenth digit or letter is dropped without a word', async () => {
+        setup({ draft: full });
+        await userEvent.type(phone(), '8x');
+        expect(phone().value).toBe('50 123-45-67');
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+      });
+
+      it('a refusal keeps the error of the server: the number is the same', async () => {
+        setup({ draft: full, serverFieldErrors: { phone: 'err_phone' } });
+        await refuse();
+        expect(screen.getByRole('alert')).toHaveTextContent(az.form.err_phone);
+        expect(screen.getByRole('button', { name: 'Qeydiyyatı təsdiqlə' })).toBeDisabled();
+      });
+
+      it('the same number put in again keeps the error of the server, another one clears it', async () => {
+        setup({ draft: full, serverFieldErrors: { phone: 'err_phone' } });
+        const cta = screen.getByRole('button', { name: 'Qeydiyyatı təsdiqlə' });
+        await refuse('+994 50 123 45 67');
+        expect(phone().value).toBe('50 123-45-67');
+        expect(screen.getByRole('alert')).toHaveTextContent(az.form.err_phone);
+        expect(cta).toBeDisabled();
+        // Autofill: an event without data.
+        fireEvent.change(phone(), { target: { value: '+994501234567' } });
+        expect(screen.getByRole('alert')).toHaveTextContent(az.form.err_phone);
+        expect(cta).toBeDisabled();
+
+        await refuse('+994 55 999 88 77');
+        expect(phone().value).toBe('55 999-88-77');
+        expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+        expect(cta).toBeEnabled();
+      });
+
+      it('the refused text is written nowhere', async () => {
+        const logs = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) =>
+          jest.spyOn(console, m).mockImplementation(() => {}),
+        );
+        setup({ draft: full });
+        await refuse('Leyla 916');
+        const written = JSON.stringify([
+          { ...sessionStorage },
+          { ...localStorage },
+          document.cookie,
+          window.location.href,
+          logs.map((l) => l.mock.calls),
+        ]);
+        logs.forEach((l) => l.mockRestore());
+        expect(screen.getByRole('alert')).toHaveTextContent(az.form.err_phone_not_az);
+        expect(written).not.toMatch(/Leyla|916/);
+      });
+    });
+  });
+
+  it('the space key toggles the focused consent once (TECH-142)', async () => {
+    setup();
+    screen.getByRole('checkbox').focus();
+    await userEvent.keyboard(' ');
+    expect(screen.getByRole('checkbox')).toHaveAttribute('aria-checked', 'true');
+  });
+
+  it('a press on the consent moves no focus until the click, then the error shows (TECH-142)', async () => {
+    setup();
+    const user = userEvent.setup(); // keeps the button pressed between the calls
+    await user.click(screen.getByLabelText('Adınız'));
+    const consent = screen.getByRole('checkbox');
+    await user.pointer({ keys: '[MouseLeft>]', target: consent });
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await user.pointer({ keys: '[/MouseLeft]', target: consent });
+    expect(consent).toHaveAttribute('aria-checked', 'true');
+    expect(consent).toHaveFocus();
+    expect(screen.getByRole('alert')).toHaveTextContent('Adınızı yazın');
   });
 
   it('opens the policy in a new tab, so the filled form stays (TECH-136)', () => {
@@ -291,6 +476,6 @@ describe('BookingForm', () => {
 
   it('summary line uses text-primary (AA on surfaceRaised)', () => {
     setup();
-    expect(screen.getByText(/12:00 · 45 dəq/)).toHaveClass('text-primary');
+    expect(screen.getByText('45 dəq').parentElement).toHaveClass('text-primary');
   });
 });
