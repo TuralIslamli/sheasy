@@ -3,6 +3,21 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:sheasy/core/api/mock/mock_adapter.dart';
 
 void main() {
+  test('BOOK-04: `unseen=true` and POST /seen', () async {
+    final dio = Dio(BaseOptions(baseUrl: 'http://mock'))
+      ..httpClientAdapter = MockAdapter();
+    Future<List> unseen() async => (await dio.get<Map>('/v1/appointments',
+            queryParameters: {'unseen': true}))
+        .data!['items'] as List;
+    final a = (await unseen()).single as Map;
+    expect(a['source'], 'online');
+    for (var i = 0; i < 2; i++) {
+      final r = await dio.post<Object>('/v1/appointments/${a['id']}/seen');
+      expect(r.statusCode, 204);
+      expect(await unseen(), isEmpty);
+    }
+  });
+
   test('TECH-56: PATCH /v1/appointments/{id} applies clientId and client', () async {
     final dio = Dio(BaseOptions(baseUrl: 'http://mock'))
       ..httpClientAdapter = MockAdapter();

@@ -23,12 +23,12 @@ import 'package:sheasy/l10n/app_localizations.dart';
       : day == DateTime(today.year, today.month, today.day + 1)
           ? l.date_tomorrow
           : null;
-  // No-break space: the time stays with the word before it.
   if (word != null) {
     final text = inside ? word.toLowerCase() : word;
-    return (day: text, time: time, line: '$text,\u00a0$time');
+    return (day: text, time: time, line: '$text, $time');
   }
   final labels = CalendarLabels(l);
+  // No-break space: the time stays with the weekday.
   final date = labels.dayMonth(day);
   final weekday = '${labels.weekdaysShort[day.weekday - 1]},\u00a0$time';
   return (day: date, time: weekday, line: '$date, $weekday');
@@ -220,7 +220,7 @@ class _Tappable extends StatelessWidget {
         onTap: onTap,
         builder: (onTap) => Semantics(
           button: true,
-          // The no-break spaces are for the eye only.
+          // The no-break space is for the eye only.
           label: label.replaceAll('\u00a0', ' '),
           excludeSemantics: true,
           onTap: onTap,

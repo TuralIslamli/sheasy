@@ -280,7 +280,7 @@ void main() {
       final s = _Server([_new('a', 1, '14:30', name: 'Leyla Məmmədova')]);
       await _open(t, s);
       expect(_inBlock('Yeni online qeyd'), findsOneWidget);
-      expect(_inBlock('Sabah,\u00a014:30'), findsOneWidget);
+      expect(_inBlock('Sabah, 14:30'), findsOneWidget);
       expect(_inBlock('Leyla Məmmədova · Manikür'), findsOneWidget);
       expect(t.getTopLeft(_block).dy,
           t.getBottomLeft(find.byType(HomeHeader)).dy);
@@ -301,7 +301,7 @@ void main() {
           [_new('c', 9, '16:00'), _new('a', 1, '14:30'), _new('b', 4, '12:00')]);
       await _open(t, s);
       expect(_inBlock('Yeni online qeydlər · 3'), findsOneWidget);
-      expect(_inBlock('Ən yaxını: sabah,\u00a014:30'), findsOneWidget);
+      expect(_inBlock('Ən yaxını: sabah, 14:30'), findsOneWidget);
       await _tap(t, _block);
       expect(_screen, findsOneWidget);
       expect(_detail, findsNothing);
@@ -409,7 +409,7 @@ void main() {
                   _new('e', 31, '09:00'),
                 ]);
                 await _open(t, s);
-                expect(_inBlock('Ən yaxını: bu gün,\u00a023:00'), findsOneWidget);
+                expect(_inBlock('Ən yaxını: bu gün, 23:00'), findsOneWidget);
                 expect(_numbers(t).values.every((n) => n == 1), isTrue);
                 await _tap(t, _block);
                 expect(_rows(t), ['a', 'b', 'c', 'd']);
