@@ -30,6 +30,20 @@ ApiError errorFor(int status, Object? body, {Map<String, List<String>>? headers}
 }
 
 void main() {
+  test('TECH-175: Retry-After of an impossible size is 31 days', () {
+    for (final (header, wait) in [
+      ('86399', const Duration(seconds: 86399)),
+      ('9000000000000', const Duration(days: 31)),
+      ('9223372036854775807', const Duration(days: 31)),
+    ]) {
+      final got = errorFor(429, {'code': 'RATE_LIMITED'}, headers: {
+        'retry-after': [header]
+      }).retryAfter;
+      expect(got, wait, reason: header);
+      expect(() => DateTime.now().add(got!), returnsNormally);
+    }
+  });
+
   test('TECH-73 A-4, A-5: a refusal from «scheduled» means «not started yet»',
       () {
     String key(Object? details) => errorFor(409, {
