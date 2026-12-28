@@ -158,6 +158,8 @@
   "slug_invalid": "3–30 characters: Latin letters, digits and «-». «-» cannot be first, last or doubled",
   "slug_reserved": "This link cannot be used",
   "err_slug_limit": "You can change the link up to 3 times in 30 days",
+  "err_slug_limit_until": "You have changed the link 3 times in 30 days. You can change it again from {date}",
+  "@err_slug_limit_until": {"placeholders": {"date": {"type": "String"}}},
   "auth_slogan": "You're the pro. We handle the rest.",
   "auth_continue_email": "Continue with email",
   "legal_accept": "By continuing, you accept the {terms} and {privacy}",

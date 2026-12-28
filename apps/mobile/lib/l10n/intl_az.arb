@@ -160,6 +160,8 @@
   "slug_invalid": "3–30 simvol: latın hərfləri, rəqəmlər və «-». «-» əvvəldə, sonda və ya iki dəfə yanaşı ola bilməz",
   "slug_reserved": "Bu link istifadə edilə bilməz",
   "err_slug_limit": "Linki 30 gündə 3 dəfədən çox dəyişmək olmaz",
+  "err_slug_limit_until": "Linki 30 gündə 3 dəfə dəyişmisiniz. {date} tarixindən yenidən dəyişmək olar",
+  "@err_slug_limit_until": {"placeholders": {"date": {"type": "String"}}},
   "auth_slogan": "Siz — peşəkar. Qalanı bizdə.",
   "auth_continue_email": "E\u2011poçt ilə davam et",
   "legal_accept": "Davam etməklə {terms} və {privacy} ilə razılaşırsınız",

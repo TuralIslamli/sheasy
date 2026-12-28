@@ -5,10 +5,12 @@ import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/core/widgets/sheet_constraints.dart';
 import 'package:sheasy/core/widgets/unsaved_dialog.dart';
+import 'package:sheasy/features/clients/domain/client_format.dart';
 import 'package:sheasy/features/online_booking/domain/online_booking_providers.dart';
 import 'package:sheasy/features/online_booking/domain/slug_input.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
@@ -16,7 +18,8 @@ import 'package:sheasy/l10n/app_localizations.dart';
 /// Bottom sheet for editing the master's public slug.
 /// Spec business-rule 2: lower-case a–z 0–9 -, length 3–30.
 Future<bool> showSlugEditSheet(
-    BuildContext context, {required String currentSlug}) async {
+    BuildContext context,
+    {required String currentSlug, String publicUrl = ''}) async {
   final result = await showModalBottomSheet<bool>(
     context: context,
     barrierLabel: AppLocalizations.of(context).close,
@@ -26,15 +29,17 @@ Future<bool> showSlugEditSheet(
     backgroundColor: Colors.transparent,
     // A drag closes a sheet past PopScope; ✕, the barrier and Back ask first.
     enableDrag: false,
-    builder: (_) => _SlugEditSheet(currentSlug: currentSlug),
+    builder: (_) =>
+        _SlugEditSheet(currentSlug: currentSlug, publicUrl: publicUrl),
   );
   return result ?? false;
 }
 
 class _SlugEditSheet extends ConsumerStatefulWidget {
-  const _SlugEditSheet({required this.currentSlug});
+  const _SlugEditSheet({required this.currentSlug, required this.publicUrl});
 
   final String currentSlug;
+  final String publicUrl;
 
   @override
   ConsumerState<_SlugEditSheet> createState() => _SlugEditSheetState();
@@ -42,6 +47,14 @@ class _SlugEditSheet extends ConsumerStatefulWidget {
 
 class _SlugEditSheetState extends ConsumerState<_SlugEditSheet> {
   late final TextEditingController _ctrl;
+
+  /// The domains whose pasted links are cut to the last part.
+  late final _hosts = [
+    publicLinkHost,
+    if (Uri.tryParse(widget.publicUrl)?.authority case final host?
+        when host.isNotEmpty)
+      host,
+  ];
 
   @override
   void initState() {
@@ -135,9 +148,9 @@ class _SlugEditSheetState extends ConsumerState<_SlugEditSheet> {
                   const SizedBox(height: AppSpace.s4),
                   LabeledTextField(
                     controller: _ctrl,
-                    label: 'sheasy.az/',
+                    label: '$publicLinkHost/',
                     hint: l10n.ob_slug_hint,
-                    inputFormatters: const [SlugInputFormatter()],
+                    inputFormatters: [SlugInputFormatter(_hosts)],
                     // At the limit the status line below says the same in red.
                     help: slugState.status == SlugCheckStatus.limitReached
                         ? null
@@ -150,7 +163,11 @@ class _SlugEditSheetState extends ConsumerState<_SlugEditSheet> {
                     suffix: _statusIcon(t, slugState.status),
                   ),
                   const SizedBox(height: AppSpace.s1),
-                  _StatusLine(status: slugState.status, l10n: l10n, t: t),
+                  _StatusLine(
+                      status: slugState.status,
+                      limitUntil: slugState.limitUntil,
+                      l10n: l10n,
+                      t: t),
                   if (slugState.status == SlugCheckStatus.available) ...[
                     const SizedBox(height: AppSpace.s1),
                     Text(
@@ -223,11 +240,13 @@ class _SlugEditSheetState extends ConsumerState<_SlugEditSheet> {
 class _StatusLine extends StatelessWidget {
   const _StatusLine({
     required this.status,
+    required this.limitUntil,
     required this.l10n,
     required this.t,
   });
 
   final SlugCheckStatus status;
+  final DateTime? limitUntil;
   final AppLocalizations l10n;
   final AppTokens t;
 
@@ -237,7 +256,14 @@ class _StatusLine extends StatelessWidget {
       SlugCheckStatus.invalid => (l10n.slug_invalid, t.statusError),
       SlugCheckStatus.reserved => (l10n.slug_reserved, t.statusError),
       SlugCheckStatus.taken => (l10n.slug_taken, t.statusError),
-      SlugCheckStatus.limitReached => (l10n.err_slug_limit, t.statusError),
+      SlugCheckStatus.limitReached => (
+          switch (limitUntil) {
+            null => l10n.err_slug_limit,
+            final until => l10n.err_slug_limit_until(
+                '${clientDate(l10n, until)}, ${formatBakuTime(until)}'),
+          },
+          t.statusError
+        ),
       _ => ('', t.textSecondary),
     };
     if (text.isEmpty) return const SizedBox.shrink();
