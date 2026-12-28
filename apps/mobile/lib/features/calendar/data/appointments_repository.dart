@@ -4,12 +4,14 @@ import 'package:dio/dio.dart';
 import 'package:intl/intl.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/api/api_models.dart' as api;
+import 'package:sheasy/core/api/auth_interceptor.dart';
 import 'package:sheasy/core/storage/secure_cache.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 
 /// `GET/POST /v1/appointments`, `GET/PATCH /v1/appointments/{id}`,
-/// `POST /v1/appointments/{id}/status`, `GET /v1/clients` (OpenAPI 0.5.0).
+/// `POST /v1/appointments/{id}/status`, `POST /v1/appointments/{id}/seen`,
+/// `GET /v1/clients` (OpenAPI 0.9.4).
 ///
 /// Every loaded day is cached in the encrypted Hive box `appointments_cache`
 /// (business rule 6, D-48): a read-through for instant display, always
@@ -48,9 +50,11 @@ class AppointmentsRepository {
   /// Appointments whose local date is in `[from, to]` (inclusive), sorted by
   /// `startsAt` asc. `from`/`to` are local (Asia/Baku) calendar days. With a
   /// [status] the days are not whole, so nothing goes to the cache (FB-13b).
+  /// [unseen]: only the online ones the master has not seen; needs a [status].
   Future<List<Appointment>> list(DateTime from, DateTime to,
-          {AppointmentStatus? status}) =>
+          {AppointmentStatus? status, bool unseen = false}) =>
       apiCall(() async {
+        assert(!unseen || status != null);
         final run = _cacheRun;
         final number = ++_lists;
         final r = await _dio.get<Map<String, dynamic>>(
@@ -59,6 +63,7 @@ class AppointmentsRepository {
             'from': _ymd.format(from),
             'to': _ymd.format(to),
             if (status != null) 'status': status.api,
+            if (unseen) 'unseen': true,
           },
         );
         final items = (r.data!['items'] as List).cast<Map<String, dynamic>>();
@@ -95,6 +100,15 @@ class AppointmentsRepository {
         );
         _cacheRun++;
         return Appointment.fromApi(api.Appointment.fromJson(r.data!));
+      });
+
+  /// `POST /v1/appointments/{id}/seen` in the session [session] and in no other
+  /// (BOOK-04 rule 29).
+  Future<void> markSeen(String id, {required int session}) => apiCall(() async {
+        await _dio.post<void>('/v1/appointments/$id/seen',
+            options:
+                Options(extra: {AuthInterceptor.sessionOfRequest: session}));
+        _cacheRun++;
       });
 
   /// `POST /v1/appointments` (UI-26 rule 1).

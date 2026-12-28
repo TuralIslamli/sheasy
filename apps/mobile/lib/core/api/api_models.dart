@@ -193,6 +193,8 @@ class Appointment with _$Appointment {
     String? notes,
     required DateTime createdAt,
     required DateTime updatedAt,
+    // Not in the disk cache of an older version (BOOK-04 rule 30).
+    @Default(false) bool unseen,
   }) = _Appointment;
 
   factory Appointment.fromJson(Map<String, dynamic> json) =>

@@ -33,25 +33,27 @@ final appointmentsTickProvider = StateProvider<int>((ref) => 0);
 final statusSentProvider = StateProvider<List<String>>((ref) => const []);
 
 /// Inclusive local (Asia/Baku) calendar-day range requested from the API; with
-/// a [status], only its appointments.
+/// a [status], only its appointments; with [unseen], only those not seen yet.
 class DateRange {
   final DateTime from;
   final DateTime to;
   final AppointmentStatus? status;
-  const DateRange(this.from, this.to, {this.status});
+  final bool unseen;
+  const DateRange(this.from, this.to, {this.status, this.unseen = false});
 
   @override
   bool operator ==(Object other) =>
       other is DateRange &&
       other.from == from &&
       other.to == to &&
-      other.status == status;
+      other.status == status &&
+      other.unseen == unseen;
 
   @override
-  int get hashCode => Object.hash(from, to, status);
+  int get hashCode => Object.hash(from, to, status, unseen);
 
   @override
-  String toString() => 'DateRange($from, $to, $status)';
+  String toString() => 'DateRange($from, $to, $status, $unseen)';
 }
 
 /// How far back «Bağlanmamış qeydlər» looks (D-145).
@@ -127,7 +129,8 @@ class AppointmentsNotifier
     bool isOld() => number < _taken || run != repo.cacheRun;
     _running++;
     try {
-      final items = await repo.list(arg.from, arg.to, status: arg.status);
+      final items = await repo.list(arg.from, arg.to,
+          status: arg.status, unseen: arg.unseen);
       if (isOld()) return null;
       _taken = number;
       return items;
