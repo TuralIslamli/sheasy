@@ -106,7 +106,28 @@ class AppointmentsRepository {
             options:
                 Options(extra: {AuthInterceptor.sessionOfRequest: session}));
         _cacheRun++;
+        await _seenInCache(id);
       });
+
+  /// The server has the mark: the booking is not new on its saved day either
+  /// (BOOK-04 rule 42). Nothing else changes; after a sign-out no day is left.
+  Future<void> _seenInCache(String id) async {
+    try {
+      final box = await _cache.open<String>(boxName);
+      await box.putAll({
+        for (final String day in box.keys)
+          if ((jsonDecode(box.get(day)!) as List).cast<Map<String, dynamic>>()
+              case final items
+              when items.any((j) => j['id'] == id && j['unseen'] == true))
+            day: jsonEncode([
+              for (final j in items)
+                if (j['id'] == id) {...j, 'unseen': false} else j
+            ])
+      });
+    } catch (_) {
+      // The mark is on the server anyway.
+    }
+  }
 
   /// `POST /v1/appointments` (UI-26 rule 1).
   Future<Appointment> create(Map<String, Object?> body) => _write(() =>
