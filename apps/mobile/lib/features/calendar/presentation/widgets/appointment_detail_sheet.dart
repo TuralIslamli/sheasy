@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/colors.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
@@ -30,11 +31,14 @@ import 'package:sheasy/l10n/app_localizations.dart';
 /// Opens the appointment detail as a bottom sheet (prototype `?screen=appt`).
 /// [range] is the visible calendar range whose notifier owns this appointment;
 /// status changes update that provider. [clock] is injectable for tests.
+/// [onLateError]: takes the error that came after the card was closed, where a
+/// message at the bottom would be covered; false if it cannot.
 Future<void> showAppointmentDetail(
   BuildContext context, {
   required Appointment appointment,
   required DateRange range,
   DateTime? clock,
+  bool Function(String text)? onLateError,
 }) {
   return showModalBottomSheet<void>(
     context: context,
@@ -50,6 +54,7 @@ Future<void> showAppointmentDetail(
       appointment: appointment,
       range: range,
       clock: clock,
+      onLateError: onLateError,
     ),
   );
 }
@@ -61,12 +66,14 @@ class AppointmentDetailSheet extends ConsumerStatefulWidget {
   final Appointment appointment;
   final DateRange range;
   final DateTime? clock;
+  final bool Function(String text)? onLateError;
 
   const AppointmentDetailSheet({
     super.key,
     required this.appointment,
     required this.range,
     this.clock,
+    this.onLateError,
   });
 
   @override
@@ -132,7 +139,8 @@ class _AppointmentDetailSheetState extends ConsumerState<AppointmentDetailSheet>
     return null;
   }
 
-  /// Returns true when the server accepted the change.
+  /// Returns true when the server has saved the change. The answer may come
+  /// after the card was closed (TECH-175 items 6 and 7).
   Future<bool> _change(AppointmentStatus status) async {
     if (_busy) return false;
     setState(() {
@@ -141,11 +149,41 @@ class _AppointmentDetailSheetState extends ConsumerState<AppointmentDetailSheet>
     });
     final l10n = AppLocalizations.of(context);
     final messenger = ScaffoldMessenger.of(context);
-    final e = await ref
-        .read(appointmentsProvider(widget.range).notifier)
-        .changeStatus(widget.appointment.id, status);
-    if (mounted) _settle(e, l10n, messenger);
-    return e == null;
+    // `ref` ends with the card.
+    final container = ProviderScope.containerOf(context, listen: false);
+    final store = container.read(sessionStoreProvider);
+    final session = store.session;
+    final onLateError = widget.onLateError;
+    final id = widget.appointment.id;
+    final range = appointmentsProvider(widget.range);
+    // The screen below may drop the day meanwhile. Not longer than the session.
+    final hold = container.listen(range, (_, __) {});
+    final over = container.listen(sessionOverProvider, (_, over) {
+      if (over) hold.close();
+    });
+    final ApiError? e;
+    final bool saved;
+    try {
+      e = await container.read(range.notifier).changeStatus(id, status);
+      if (!messenger.mounted || session != store.session) return false;
+      // Read again after the error: the answer was lost, or another phone did it.
+      final list = container.read(range);
+      saved = e == null ||
+          !list.hasError &&
+              (list.valueOrNull ?? const [])
+                  .any((a) => a.id == id && a.status == status);
+      if (saved && e != null) invalidateAppointmentData(container.invalidate);
+    } finally {
+      hold.close();
+      over.close();
+    }
+    if (mounted && ModalRoute.of(context)?.isActive != false) {
+      _settle(saved ? null : e, l10n, messenger);
+    } else if (!saved) {
+      final text = apiErrorText(l10n, e.messageKey);
+      if (!(onLateError?.call(text) ?? false)) showMessage(messenger, text);
+    }
+    return saved;
   }
 
   void _settle(
