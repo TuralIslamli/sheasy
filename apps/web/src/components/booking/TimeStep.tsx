@@ -202,11 +202,14 @@ export function TimeStep({
     if (toLoad && !loading && !error) void loadWindow(toLoad);
   }, [toLoad, loading, error, loadWindow]);
 
-  // Keep the selected day in view (Back from the form, a language switch).
+  // Keep the selected day in view (Back from the form, a language switch). Once
+  // per day: a reload of the same day leaves the ribbon where the client put it.
+  const inView = useRef<string | null>(null);
   useEffect(() => {
     const row = ribbon.current;
     const tile = row?.querySelector('[aria-selected="true"]');
-    if (!row || !tile) return;
+    if (!row || !tile || inView.current === selectedDate) return;
+    inView.current = selectedDate;
     const r = row.getBoundingClientRect();
     const b = tile.getBoundingClientRect();
     if (b.left < r.left || b.right > r.right) {

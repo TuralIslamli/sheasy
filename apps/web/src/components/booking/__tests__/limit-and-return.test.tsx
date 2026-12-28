@@ -355,6 +355,26 @@ describe('a return to the time step', () => {
     expect(tiles().getAllByRole('option')[0]).toHaveTextContent('Bu gün29');
   });
 
+  it('the ribbon scrolled by hand stays where it was', async () => {
+    free = { '2026-12-28': ['14:00'] };
+    await openTime('2026-12-28T12:00');
+    // jsdom has no layout: the chosen first tile is out of view on the left.
+    const row = screen.getByRole('listbox', { name: az.steps.choose_time }).parentElement!;
+    const rect = jest
+      .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+      .mockImplementation(function (this: HTMLElement) {
+        const left = this === row ? 0 : -row.scrollLeft;
+        const width = this === row ? 390 : 60;
+        return { left, width, right: left + width } as DOMRect;
+      });
+    row.scrollLeft = 900;
+    const before = of('slots').length;
+    await away(5 * MIN);
+    expect(of('slots').length).toBeGreaterThan(before);
+    expect(row.scrollLeft).toBe(900);
+    rect.mockRestore();
+  });
+
   it('restored from the history cache; both events make one request', async () => {
     free = { '2026-12-28': ['14:00'] };
     await openTime('2026-12-28T12:00');
