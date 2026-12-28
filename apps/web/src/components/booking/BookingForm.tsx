@@ -151,7 +151,7 @@ export function BookingForm({
         <button
           type="button"
           onClick={onChangeTime}
-          className="press inline-flex min-h-touch items-center rounded-md px-3 text-sm font-semibold text-accent"
+          className="press inline-flex min-h-touch items-center rounded-md px-3 text-sm font-semibold text-accent disabled:opacity-50"
         >
           {t('steps.change')}
         </button>
@@ -171,6 +171,7 @@ export function BookingForm({
         <label className="block">
           <span className="mb-2 block text-xs uppercase tracking-wide text-secondary">
             {t('form.name')}
+          disabled={submitting}
           </span>
           <input
             type="text"
@@ -297,8 +298,15 @@ export function BookingForm({
           type="button"
           role="checkbox"
           aria-checked={consent}
-          onClick={() => setConsent((v) => !v)}
-          className={`press mt-4 flex w-full items-start gap-3 rounded-lg border p-3 text-left ${
+          disabled={submitting}
+          // The field error shown on blur moves the consent down. The focus moves
+          // on click, not on press, so the tap still lands here (TECH-142).
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={(e) => {
+            e.currentTarget.focus();
+            setConsent((v) => !v);
+          }}
+          className={`press mt-4 flex w-full items-start gap-3 rounded-lg border p-3 text-left disabled:opacity-50 ${
             consent
               ? 'border-border-focus bg-accent-subtle'
               : 'border-border-default'
@@ -318,11 +326,15 @@ export function BookingForm({
           <span className="text-[13px]">
             {t('form.consent')}{' '}
             <a
-              href={`/${locale}/legal/privacy`}
+              // A link has no `disabled`; without an address it does not open.
+              href={submitting ? undefined : `/${locale}/legal/privacy`}
               target="_blank"
               rel="noopener noreferrer"
               className="text-accent underline underline-offset-2"
-              onClick={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                e.currentTarget.focus();
+              }}
             >
               {t('form.consent_link')}
             </a>

@@ -350,6 +350,61 @@ describe('BookingFlow', () => {
     expect(screen.getByRole('button', { name: 'Davam et' })).toBeDisabled();
   });
 
+  describe('while the form is being sent (TECH-142)', () => {
+    let fail: (e: unknown) => void;
+    const back = () => screen.getByRole('button', { name: 'Geri' });
+    const change = () => screen.getByRole('button', { name: 'Dəyiş' });
+    const consent = () => screen.getByRole('checkbox');
+
+    beforeEach(async () => {
+      fetchSlots.mockImplementation(slotsImpl);
+      createBooking.mockReturnValue(new Promise((_, reject) => (fail = reject)));
+      await openForm();
+      await fillAndSubmit();
+    });
+
+    it('«Dəyiş», the consent with its link and «Geri» are off', async () => {
+      const historyBack = jest.spyOn(window.history, 'back');
+      for (const button of [change(), consent(), back()]) {
+        expect(button).toBeDisabled();
+        expect(button).toHaveClass('disabled:opacity-50');
+        await userEvent.click(button);
+      }
+      expect(historyBack).not.toHaveBeenCalled();
+      historyBack.mockRestore();
+      expect(consent()).toBeChecked();
+      expect(screen.getByText('Məlumatlarınız')).toBeInTheDocument();
+      // No address: neither a tap nor the keyboard can open the policy.
+      expect(screen.getByText('Məxfilik siyasəti')).not.toHaveAttribute('href');
+    });
+
+    it.each([
+      ['429', new ApiError(429, 'BOOKING_LIMIT_REACHED')],
+      ['400', new ApiError(400, 'VALIDATION_ERROR')],
+      ['503', new ApiError(503, 'INTERNAL_ERROR')],
+      ['no network', new TypeError('Failed to fetch')],
+    ])('on again after %s, the form is kept', async (_l, err) => {
+      await act(async () => fail(err));
+      for (const button of [change(), consent(), back()]) expect(button).toBeEnabled();
+      expect(screen.getByRole('link', { name: 'Məxfilik siyasəti' })).toHaveAttribute(
+        'href',
+        '/az/legal/privacy',
+      );
+      expect(screen.getByLabelText('Adınız')).toHaveValue('Leyla');
+      expect(screen.getByLabelText('Telefon nömrəsi')).toHaveValue('50 123-45-67');
+      expect(consent()).toBeChecked();
+    });
+
+    it('«Dəyiş» pressed, then 409 SLOT_UNAVAILABLE: step 2, not step 1', async () => {
+      await userEvent.click(change());
+      await act(async () => fail(new ApiError(409, 'SLOT_UNAVAILABLE')));
+      expect(await screen.findByText('Vaxt seçin')).toBeInTheDocument();
+      // Give a second step back time to arrive.
+      await act(() => new Promise((r) => setTimeout(r, 50)));
+      expect(new URLSearchParams(window.location.search).get('step')).toBe('2');
+    });
+  });
+
   it('keeps name, phone and consent while another time is picked after SLOT_UNAVAILABLE, in memory only', async () => {
     fetchSlots.mockImplementation(slotsImpl);
     createBooking.mockRejectedValue(new ApiError(409, 'SLOT_UNAVAILABLE'));

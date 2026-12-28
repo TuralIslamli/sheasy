@@ -527,8 +527,9 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
             <button
               type="button"
               aria-label={t('common.back')}
+              disabled={submitting}
               onClick={() => window.history.back()}
-              className="press grid min-h-touch min-w-touch place-items-center rounded-full text-primary active:bg-surface-raised"
+              className="press grid min-h-touch min-w-touch place-items-center rounded-full text-primary enabled:active:bg-surface-raised disabled:opacity-50"
             >
               <ChevronLeft className="h-5 w-5" aria-hidden="true" />
             </button>
