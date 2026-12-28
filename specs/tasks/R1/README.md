@@ -204,6 +204,7 @@ Not counted in the 32 tasks above and not on the critical path.
 | [TECH-160](TECH-160-booking-page-after-qa.md) | Booking page, findings of the batch 12 check: the reason of a failed submit is visible without scrolling, no sideways scroll on step 2 with a non-Baku time zone and on the legal pages at 200 % text, a number pasted with dashes other than the hyphen is accepted (D-323) | Fidan | S | TECH-142 | — |
 | [TECH-166](TECH-166-booking-page-screen-from-top.md) | Booking page: after a move forward (service chosen, «Davam et», booking confirmed) the new screen is shown from its top, so the words «Qeydiyyatınız təsdiqləndi» are seen without scrolling (D-328) | Fidan | S | TECH-160 | — |
 | [TECH-167](TECH-167-booking-page-js-headroom.md) | Booking page: win back headroom in the first-load JS (120 kB of 120 kB after TECH-166, goal 117 kB or less) with no change of behaviour or look (D-329) | Fidan | S | TECH-166 | — |
+| [TECH-179](TECH-179-booking-page-timeout-and-return.md) | Booking page, findings of the third flow audit, part C: a request with no answer for 20 s ends with the usual error and retry instead of an endless spinner; on return to the page the time step counts «today» again and reloads the times (D-354) | Fidan | S | TECH-167 | — |
 
 ## Added on 2026-12-28 (batch 13)
 
