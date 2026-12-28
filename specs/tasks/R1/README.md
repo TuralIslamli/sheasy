@@ -204,7 +204,7 @@ Not counted in the 32 tasks above and not on the critical path.
 
 ## Added on 2026-12-28 (batch 13)
 
-Not counted in the 32 tasks above and not on the critical path. All eight tasks are in one file, [TECH-151](TECH-151-app-fixes-batch13.md) (D-325, D-326).
+Not counted in the 32 tasks above and not on the critical path. All nine tasks are in one file, [TECH-151](TECH-151-app-fixes-batch13.md) (D-325, D-326, D-331, D-332).
 
 | ID | Task | Owner | Size | Depends on | Leyla |
 |---|---|---|---|---|---|
@@ -216,6 +216,7 @@ Not counted in the 32 tasks above and not on the critical path. All eight tasks 
 | TECH-161 | A phone number pasted with dashes other than the hyphen is accepted in the app | Yuri (review Ivan) | S | — | — |
 | TECH-163 | The two fixes of TECH-153 on the other screens: 23 error and hint lines, 13 texts next to a retry button | Yuri (review Ivan) | M | TECH-153 | — |
 | TECH-164 | Tap zones of the calendar card («Ayı göstər / Yığ», month arrows) are at least 44 pt; done on the BOOK-04 feature branch | Ivan | S | BOOK-04b | — |
+| TECH-168 | A screen that failed to load shows the same error card everywhere: «Profil», «E-poçt», the client card and «Onlayn qeyd»; the header keeps its colour on scroll | Ivan | S | TECH-163 | — |
 
 ## Order and critical path
 
