@@ -1,6 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { locales, defaultLocale, isLocale, localeCookie } from './i18n/config';
-import { isReserved } from './lib/slug';
 
 /**
  * Locale routing (D-41): `/<slug>` → 307 to `/<locale>/<slug>`.
@@ -87,7 +86,7 @@ export function middleware(req: NextRequest) {
     undecodable = true;
   }
 
-  if (path !== pathname && isReserved(first)) {
+  if (path !== pathname && isLocale(first)) {
     const url = req.nextUrl.clone();
     url.pathname = path;
     return withSecurityHeaders(NextResponse.redirect(url, 307), nonce);
@@ -110,17 +109,15 @@ export function middleware(req: NextRequest) {
       const res = NextResponse.rewrite(url, { request: { headers: requestHeaders } });
       return withSecurityHeaders(res, nonce);
     }
-    const res = NextResponse.next({ request: { headers: requestHeaders } });
+    const res = NextResponse.next({
+      request: { headers: requestHeaders },
+      // `/<locale>` alone has no page, see src/app/[locale]/page.tsx (TECH-142).
+      status: segments.length === 1 ? 404 : 200,
+    });
     return withSecurityHeaders(res, nonce);
   }
 
-  // Reserved non-locale segment (e.g. /legal): leave untouched.
-  if (first && isReserved(first)) {
-    const res = NextResponse.next();
-    return withSecurityHeaders(res, nonce);
-  }
-
-  // Bare slug (or root): redirect to the locale-prefixed URL.
+  // Bare slug, reserved segment (e.g. /legal) or root: redirect to the locale-prefixed URL.
   const locale = pickLocale(req);
   const url = req.nextUrl.clone();
   url.pathname = `/${locale}${path === '/' ? '' : path}`;

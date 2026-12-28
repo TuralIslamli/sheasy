@@ -1,5 +1,9 @@
-// Global fallback 404 (requests outside a locale segment). Localized 404 lives
-// in src/app/[locale]/not-found.tsx. This renders its own <html> because the
+import type { Metadata } from 'next';
+
+export const metadata: Metadata = { title: 'Səhifə tapılmadı — Sheasy' };
+
+// Global fallback 404: only addresses with a dot get here without a locale, the
+// middleware skips them. Localized 404 lives in src/app/[locale]/not-found.tsx. This renders its own <html> because the
 // root layout is a pass-through.
 export default function RootNotFound() {
   return (
