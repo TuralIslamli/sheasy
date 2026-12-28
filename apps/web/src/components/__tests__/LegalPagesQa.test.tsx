@@ -29,7 +29,7 @@ jest.mock('next-intl/server', () => ({
     if (arg === 'notFound') return (key: string) => az.notFound[key as keyof typeof az.notFound];
     const { locale } = arg;
     const m = { az, ru, en }[locale].legal as Record<string, string>;
-    return (key: string) => m[key];
+    return { markup: (key: string) => m[key].replace(/<\/?w>/g, '') };
   },
 }));
 
@@ -125,7 +125,9 @@ describe('legal route', () => {
 
   it.each(locales)('title and hreflang alternates in %s', async (locale) => {
     const meta = await route().generateMetadata({ params: Promise.resolve({ locale, doc: 'terms' }) });
-    expect(meta.title).toBe(`${{ az, ru, en }[locale].legal.terms} — Sheasy`);
+    // no markup and no soft hyphen (TECH-160)
+    const title = { az: 'İstifadə şərtləri', ru: 'Условия использования', en: 'Terms of Use' }[locale];
+    expect(meta.title).toBe(`${title} — Sheasy`);
     expect(meta.alternates.canonical).toMatch(new RegExp(`/${locale}/legal/terms$`));
     expect(Object.keys(meta.alternates.languages)).toEqual(['az', 'ru', 'en']);
   });

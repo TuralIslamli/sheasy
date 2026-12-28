@@ -222,9 +222,11 @@ class _TimePairField extends StatelessWidget {
         if (errorText != null)
           Padding(
             padding: const EdgeInsets.only(top: AppSpace.s1_5),
-            child: Row(children: [
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Icon(LucideIcons.circleAlert,
-                  size: AppSize.iconSm, color: t.statusError),
+                  size: AppSize.iconSm,
+                  applyTextScaling: true,
+                  color: t.statusError),
               const SizedBox(width: AppSpace.s1_5),
               Expanded(
                 child: Text(errorText!,

@@ -1,4 +1,5 @@
 import 'dart:math';
+import 'dart:ui' show BoxHeightStyle;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -207,4 +208,20 @@ void expectStatusPills(WidgetTester t, {required bool dark, String? only}) {
     // On the detail sheet a button may have the same text: the pill is first.
     expectPill(t, find.text(value).first, color, bg, dark: dark);
   }
+}
+
+/// TECH-153: the icon of an error or note line grows with the text and its
+/// middle is the middle of the first line of [text].
+void expectIconOnFirstLine(WidgetTester t, Finder icon, Finder text,
+    {required double size, double tolerance = .5}) {
+  expect(t.getSize(icon), Size(size, size));
+  final p = t.renderObject<RenderParagraph>(
+      find.descendant(of: text, matching: find.byType(RichText)));
+  final first = p
+      .getBoxesForSelection(const TextSelection(baseOffset: 0, extentOffset: 1),
+          boxHeightStyle: BoxHeightStyle.max)
+      .single;
+  final middle = p.localToGlobal(Offset(0, (first.top + first.bottom) / 2)).dy;
+  expect(t.getCenter(icon).dy, closeTo(middle, tolerance),
+      reason: '«${p.text.toPlainText()}»');
 }

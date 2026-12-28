@@ -20,6 +20,9 @@ class ClientAvatar extends StatelessWidget {
       alignment: Alignment.center,
       decoration: BoxDecoration(shape: BoxShape.circle, color: t.bgAccentSubtle),
       child: Text(initialsOf(name),
+          // The circle does not grow (TECH-153 rule 9).
+          textScaler:
+              MediaQuery.textScalerOf(context).clamp(maxScaleFactor: 1.3),
           style: (large ? AppTextStyles.titleXl() : AppTextStyles.labelLg())
               .copyWith(color: t.textAccent)),
     );

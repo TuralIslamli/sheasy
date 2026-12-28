@@ -121,7 +121,7 @@ void main() {
   testWidgets('special days fail → the error, retry shows the list', (t) async {
     final api = _both()..specialDaysStatus = 500;
     await pumpSchedule(t, api);
-    expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsOneWidget);
+    expect(find.text('Yüklənmədi'), findsOneWidget);
     expect(find.text('31 dekabr'), findsNothing);
     api.specialDaysStatus = 200;
     await tapText(t, 'Yenidən cəhd et');

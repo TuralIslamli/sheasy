@@ -59,7 +59,9 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen>
   /// The reload failed, but what is on the screen answers the current search:
   /// it stays, with a notice (D-300).
   bool _isStale(AsyncValue<ClientsList> v) =>
-      v.hasError && v.valueOrNull?.query == ref.read(clientsQueryProvider);
+      v.hasError &&
+      !ref.read(clientsListProvider.notifier).isLost &&
+      v.valueOrNull?.query == ref.read(clientsQueryProvider);
 
   void _loadMoreAtEnd() {
     if (_scroll.hasClients && _scroll.position.extentAfter < 400) {
@@ -122,7 +124,8 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen>
     });
 
     final stale = _isStale(list);
-    final data = list.valueOrNull;
+    final lost = ref.read(clientsListProvider.notifier).isLost;
+    final data = lost ? null : list.valueOrNull;
     // Not by the text alone: until the answer the screen shows the one before
     // (TECH-150).
     final noClientsAtAll = data != null &&
@@ -172,7 +175,7 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen>
                     const SizedBox(height: AppSpace.s4),
                   ],
                   list.when(
-                    skipLoadingOnReload: true,
+                    skipLoadingOnReload: !lost,
                     skipLoadingOnRefresh: !list.hasError || stale,
                     // A new search: the rows before it stay until the answer.
                     skipError: stale || list.isReloading,
@@ -180,11 +183,7 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen>
                     error: (e, _) => StateMessage(
                       icon: LucideIcons.wifiOff,
                       error: true,
-                      title: e is! ApiError
-                          ? l.error_generic
-                          : e.isOffline
-                              ? l.err_network
-                              : apiErrorText(l, e.messageKey),
+                      title: apiErrorCause(l, e, l.cal_error_title),
                       action: SecondaryButton(
                           label: l.retry,
                           icon: LucideIcons.refreshCw,
@@ -228,6 +227,7 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen>
                           loadError(
                               context,
                               d.moreError!,
+                              l.clients_more_failed,
                               () => ref
                                   .read(clientsListProvider.notifier)
                                   .loadMore(retry: true)),
@@ -237,6 +237,7 @@ class _ClientsScreenState extends ConsumerState<ClientsScreen>
                           loadError(
                               context,
                               list.error!,
+                              l.clients_more_failed,
                               list.isLoading
                                   ? null
                                   : () => ref.invalidate(clientsListProvider)),
@@ -278,6 +279,9 @@ class _SearchField extends StatelessWidget {
       style: AppTextStyles.bodyMd().copyWith(color: t.textPrimary),
       decoration: InputDecoration(
         hintText: l.clients_search,
+        // Whole with large text; one line again with the first letter.
+        hintMaxLines: 3,
+        maintainHintSize: false,
         hintStyle: AppTextStyles.bodyMd().copyWith(color: t.textSecondary),
         filled: true,
         fillColor: t.bgSurface,

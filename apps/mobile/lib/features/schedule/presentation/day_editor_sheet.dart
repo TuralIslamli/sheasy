@@ -310,9 +310,11 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     if (date != null && longDayOff == null) ...[
-                      Row(children: [
+                      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Icon(LucideIcons.info,
-                            size: AppSize.iconSm, color: t.textSecondary),
+                            size: AppSize.iconSm,
+                            applyTextScaling: true,
+                            color: t.textSecondary),
                         const SizedBox(width: AppSpace.s1_5),
                         Expanded(
                           child: Text(l.special_only_this_date,
@@ -446,9 +448,9 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
                     ],
                     if (_serverError != null) ...[
                       const SizedBox(height: AppSpace.s3),
-                      Row(children: [
+                      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                         Icon(LucideIcons.circleAlert,
-                            size: AppSize.iconSm,
+                            size: AppSize.iconSm, applyTextScaling: true,
                             color: t.statusError),
                         const SizedBox(width: AppSpace.s1_5),
                         Expanded(
@@ -609,9 +611,11 @@ class TimePairSection extends StatelessWidget {
         if (errorText != null)
           Padding(
             padding: const EdgeInsets.only(top: AppSpace.s1_5),
-            child: Row(children: [
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Icon(LucideIcons.circleAlert,
-                  size: AppSize.iconSm, color: t.statusError),
+                  size: AppSize.iconSm,
+                  applyTextScaling: true,
+                  color: t.statusError),
               const SizedBox(width: AppSpace.s1_5),
               Expanded(
                 child: Text(errorText!,
@@ -940,9 +944,11 @@ class _BreakRow extends StatelessWidget {
         if (errorMsg != null)
           Padding(
             padding: const EdgeInsets.only(top: AppSpace.s1),
-            child: Row(children: [
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Icon(LucideIcons.circleAlert,
-                  size: AppSize.iconSm, color: t.statusError),
+                  size: AppSize.iconSm,
+                  applyTextScaling: true,
+                  color: t.statusError),
               const SizedBox(width: AppSpace.s1_5),
               Expanded(
                 child: Text(errorMsg,

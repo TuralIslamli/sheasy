@@ -45,8 +45,10 @@ import 'clients/clients_test.dart' show client;
 import 'online_booking/online_booking_harness.dart' show meJson;
 import 'schedule/schedule_harness.dart' show conflict, conflictsBody, dayOff;
 
-const _generic = 'Xəta baş verdi. Yenidən cəhd edin';
 const _offline = 'İnternet bağlantısı yoxdur';
+const _noServices = 'Xidmətləri yükləmək alınmadı';
+const _noSearch = 'Axtarış alınmadı';
+const _noMore = 'Qalan müştəriləri yükləmək alınmadı';
 const _retry = 'Yenidən cəhd et';
 const _stale = 'Məlumatlar köhnə ola bilər';
 const _unchecked = 'Qrafikdən kənar qeydləri yoxlamaq alınmadı';
@@ -309,7 +311,7 @@ void main() {
         (t) async {
       final a = _Api()..down.add(_services);
       await _openForm(t, a);
-      expect(find.text(_generic), findsOneWidget);
+      expect(find.text(_noServices), findsOneWidget);
       expect(t.getCenter(_retryButton).dy,
           lessThan(t.getCenter(find.text('Başqa xidmət')).dy));
       await drain(t);
@@ -333,13 +335,13 @@ void main() {
       await t.enterText(find.byType(TextField).last, 'qeyd');
       await t.pump();
       await form.tap(t, _retryButton); // fails again
-      expect(find.text(_generic), findsOneWidget);
+      expect(find.text(_noServices), findsOneWidget);
       await _oneRetry(t, a, _services, _retryButton, running: () {
         final button =
             t.widget<TextButton>(find.widgetWithText(TextButton, _retry));
         expect(button.onPressed, isNull);
       }, done: () {
-        expect(find.text(_generic), findsNothing);
+        expect(find.text(_noServices), findsNothing);
         expect(find.text('Manikür'), findsOneWidget);
         expect(find.text('Kam'), findsOneWidget);
         expect(find.text('qeyd'), findsOneWidget);
@@ -435,7 +437,7 @@ void main() {
       await _search(t, 'Kama');
       expect(find.text('Kamala'), findsNothing);
       final row = t.getCenter(find.text('Yeni müştəri: «Kama»')).dy;
-      final error = t.getCenter(find.text(_generic)).dy;
+      final error = t.getCenter(find.text(_noSearch)).dy;
       expect(row, lessThan(error));
       expect(error, lessThan(t.getCenter(_retryButton).dy));
       await drain(t);
@@ -452,11 +454,11 @@ void main() {
       await _twice(t, _retryButton);
       expect(a.gets(_clients), before + 1);
       expect(a.fake.requests.last.uri.queryParameters['query'], 'Kam');
-      expect(find.text(_generic), findsOneWidget,
+      expect(find.text(_noSearch), findsOneWidget,
           reason: 'stays while running');
       a.gates.remove(_clients)!.complete();
       await settle(t, 6);
-      expect(find.text(_generic), findsNothing);
+      expect(find.text(_noSearch), findsNothing);
       expect(find.text('Kamala'), findsOneWidget);
 
       a.down.add(_clients);
@@ -465,7 +467,7 @@ void main() {
       final asked = a.gets(_clients);
       await t.enterText(find.byType(TextField).first, 'Kamal');
       await t.pump();
-      expect(find.text(_generic), findsNothing);
+      expect(find.text(_noSearch), findsNothing);
       await settle(t, 6);
       expect(a.gets(_clients), asked + 1);
       await drain(t);
@@ -752,7 +754,7 @@ void main() {
       final a = _Api();
       final c = await _failedPage(t, a);
       expect(_loaded(c), hasLength(20));
-      expect(find.text(_generic), findsOneWidget);
+      expect(find.text(_noMore), findsOneWidget);
       a.page1Down = false;
       final gate = a.gates[_clients] = Completer<void>();
       final before = a.gets(_clients);
@@ -762,7 +764,7 @@ void main() {
       gate.complete();
       await settle(t, 6);
       expect(_loaded(c), hasLength(40));
-      expect(find.text(_generic), findsNothing);
+      expect(find.text(_noMore), findsNothing);
       await drain(t);
     });
 
@@ -781,7 +783,7 @@ void main() {
       await t.enterText(find.byType(TextField), 'Client 4');
       await settle(t, 8);
       await _toEnd(t);
-      expect(find.text(_generic), findsNothing);
+      expect(find.text(_noMore), findsNothing);
       await drain(t);
     });
 
@@ -822,7 +824,7 @@ void main() {
       c.read(clientsListProvider.notifier).remove('c0');
       c.invalidate(clientsListProvider);
       await settle(t, 6);
-      expect(find.text(_generic), findsNothing);
+      expect(find.text(_noMore), findsNothing);
       // The reload, then page 1: the end is still in view (TECH-113).
       expect(a.gets(_clients), before + 2);
       expect(a.fake.requests.last.uri.queryParameters['page'], '1');
@@ -844,7 +846,7 @@ void main() {
       expect(find.text('Client 0'), findsNothing);
       expect(find.text('Client 1'), findsOneWidget);
       expect(find.byType(StaleNotice), findsOneWidget);
-      expect(find.text(_generic), findsOneWidget);
+      expect(find.text(_noMore), findsOneWidget);
       final before = a.gets(_clients);
       await c.read(clientsListProvider.notifier).loadMore();
       await c.read(clientsListProvider.notifier).loadMore(retry: true);

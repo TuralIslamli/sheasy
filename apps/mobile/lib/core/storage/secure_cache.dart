@@ -16,6 +16,10 @@ class SecureCache {
   // (day-off labels) add their box names here so wipe() deletes them too.
   static const boxNames = {'appointments_cache'};
 
+  /// Goes up with every [wipe]: what was asked for before it is not written.
+  int get wipeRun => _wipeRun;
+  int _wipeRun = 0;
+
   Future<Box<T>> open<T>(String name) async {
     assert(boxNames.contains(name), 'Register $name in SecureCache.boxNames');
     return Hive.openBox<T>(name, encryptionCipher: HiveAesCipher(await _key()));
@@ -31,6 +35,7 @@ class SecureCache {
 
   /// Logout (UI-30), session expiry, account deletion.
   Future<void> wipe() async {
+    _wipeRun++;
     for (final name in boxNames) {
       await Hive.deleteBoxFromDisk(name);
     }

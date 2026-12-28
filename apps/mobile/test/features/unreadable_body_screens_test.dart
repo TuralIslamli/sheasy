@@ -38,6 +38,8 @@ class _NoCache extends SecureCache {
 
 final _noCache = [secureCacheProvider.overrideWithValue(_NoCache())];
 const _generic = 'Xəta baş verdi. Yenidən cəhd edin';
+const _notLoaded = 'Yüklənmədi';
+const _notSaved = 'Saxlanmadı';
 final _spinner = find.byType(CircularProgressIndicator);
 
 /// [path] answers [bad] while it is set, then as the contract says.
@@ -181,7 +183,12 @@ void main() {
           await fill(t);
           await settle(t, 2);
           await _tap(t, button);
-          expect(find.text(_generic), findsOneWidget);
+          // The onboarding steps say it next to their «again» (TECH-163).
+          expect(
+              find.text(const {'sectors', 'name', 'welcome'}.contains(name)
+                  ? _notSaved
+                  : _generic),
+              findsOneWidget);
           expect(_spinner, findsNothing);
           expect(stays, findsWidgets);
           expect(_done, 0);
@@ -217,11 +224,11 @@ void main() {
               home: home,
               size: const Size(390, 1600),
               overrides: _noCache);
-          expect(find.textContaining(_generic), findsOneWidget);
+          expect(find.textContaining(_notLoaded), findsOneWidget);
           expect(find.textContaining(item), findsNothing);
           api.bad = null;
           await _tap(t, 'Yenidən cəhd et');
-          expect(find.textContaining(_generic), findsNothing);
+          expect(find.textContaining(_notLoaded), findsNothing);
           expect(find.textContaining(item), findsWidgets);
           await drain(t);
         });

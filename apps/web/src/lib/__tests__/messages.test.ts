@@ -48,6 +48,9 @@ it.each([
   [az.confirmation.confirmed, '<w>Qeydiyya\u00ADtınız</w> təsdiqləndi'],
   [ru.confirmation.confirmed, 'Ваша запись <w>подтверж\u00ADдена</w>'],
   [ru.form.consent_link, 'Политика <w>конфиденци\u00ADальности</w>'],
+  // TECH-160
+  [ru.legal.privacy, 'Политика <w>конфиден\u00ADци\u00ADальности</w>'],
+  [ru.legal.terms, 'Условия <w>исполь\u00ADзования</w>'],
 ])('a long word may split in one place: %s', (text, expected) => {
   expect(text).toBe(expected);
 });

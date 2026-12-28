@@ -269,7 +269,7 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
                               showError
                                   ? LucideIcons.circleAlert
                                   : LucideIcons.info,
-                              size: AppSize.iconSm,
+                              size: AppSize.iconSm, applyTextScaling: true,
                               color: hintColor),
                           const SizedBox(width: AppSpace.s1),
                           Expanded(

@@ -276,9 +276,8 @@ class _Content extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    String errorText(Object? e) => e is ApiError
-        ? apiErrorText(l10n, e.messageKey)
-        : l10n.cal_error_title;
+    String errorText(Object? e) =>
+        apiErrorCause(l10n, e!, l10n.cal_error_title);
     final all = async.valueOrNull;
     // Never fake zeros: without data show the error, with stale data a notice.
     if (all == null) {

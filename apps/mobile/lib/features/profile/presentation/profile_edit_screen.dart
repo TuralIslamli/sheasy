@@ -192,6 +192,8 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
     }
     setState(() => _saving = true);
     final l = AppLocalizations.of(context);
+    final store = ref.read(sessionStoreProvider);
+    final session = store.session;
     try {
       await ref.read(profileNotifierProvider.notifier).updateProfile(
             displayName: nameChanged ? _nameText : null, // empty string clears
@@ -207,10 +209,11 @@ class _ProfileEditScreenState extends ConsumerState<ProfileEditScreen> {
                 ? [for (final c in sectorCodes) if (_sectors.contains(c)) c]
                 : null,
           );
+      if (!mounted || session != store.session) return;
       ref.invalidate(meProvider); // the Settings card and the Home header
-      if (mounted) Navigator.of(context).pop();
+      Navigator.of(context).pop();
     } catch (error) {
-      if (!mounted) return;
+      if (!mounted || session != store.session) return;
       // The form cannot be left while saving: any failure must unlock it.
       final e = error is ApiError ? error : const ApiError(ApiError.unknown);
       final fields = e.fieldErrors;
@@ -416,12 +419,12 @@ class _NotLoaded extends ConsumerWidget {
     if (e == null || me.isLoading) {
       return const Center(child: CircularProgressIndicator());
     }
-    return Padding(
+    return SingleChildScrollView(
       padding: const EdgeInsets.all(AppSpace.screenX),
       child: StateMessage(
         icon: LucideIcons.wifiOff,
         error: true,
-        title: e is ApiError ? apiErrorText(l, e.messageKey) : l.error_generic,
+        title: apiErrorCause(l, e, l.cal_error_title),
         action: SecondaryButton(
             label: l.retry,
             icon: LucideIcons.refreshCw,
@@ -453,7 +456,7 @@ class _ErrorText extends StatelessWidget {
       child: Semantics(
         liveRegion: true,
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(LucideIcons.circleAlert, size: AppSize.iconSm, color: t.statusError),
+          Icon(LucideIcons.circleAlert, size: AppSize.iconSm, applyTextScaling: true, color: t.statusError),
           const SizedBox(width: AppSpace.s1),
           Expanded(
             child: Text(text,

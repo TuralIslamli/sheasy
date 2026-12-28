@@ -61,6 +61,7 @@ class _Chip extends StatelessWidget {
     return Semantics(
       button: true,
       enabled: onTap != null,
+      selected: selected,
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: onTap,

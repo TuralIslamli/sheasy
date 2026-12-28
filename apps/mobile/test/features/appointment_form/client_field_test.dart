@@ -410,6 +410,34 @@ void main() {
       await drain(t);
     });
 
+    testWidgets('155-AC8: a new text after a failed search: neither the clients '
+        'found before nor the error', (t) async {
+      final answer = Completer<(int, Object)?>();
+      await open(
+          t,
+          Api(
+              search: (q) => switch (q) {
+                    'ays' => (500, err('INTERNAL')),
+                    'kam' => answer.future,
+                    _ => null,
+                  }));
+      await type(t, 'ley');
+      expect(find.text('Leyla Məmmədova'), findsOneWidget);
+      await type(t, 'ays');
+      expect(find.text('Axtarış alınmadı'), findsOneWidget);
+      await t.enterText(search, 'kam');
+      for (var i = 0; i < 8; i++) {
+        await t.pump(const Duration(milliseconds: 100));
+        expect(find.text('Leyla Məmmədova'), findsNothing);
+        expect(find.text('Aysel'), findsNothing);
+        expect(find.text('Axtarış alınmadı'), findsNothing);
+        expect(row('kam'), findsOneWidget);
+      }
+      answer.complete(null);
+      await settle(t);
+      await drain(t);
+    });
+
     testWidgets('a late answer to the text before is not the answer to this one',
         (t) async {
       final first = Completer<(int, Object)>();
@@ -924,6 +952,19 @@ void main() {
         await drain(t);
       });
     }
+
+    testWidgets('TECH-161: a searched number with dashes → the phone field, '
+        'saved as +994', (t) async {
+      final a = await fromSearch(t, '050 123\u201345\u201367');
+      expect((text(t, nameField), text(t, phoneField)), ('', '50 123-45-67'));
+      expect(find.text(notAz), findsNothing);
+      await t.enterText(nameField, 'Leyla K.');
+      await settle(t, 6);
+      await save(t);
+      expect(a.saves.single['client'],
+          {'name': 'Leyla K.', 'phoneNumber': '+994501234567'});
+      await drain(t);
+    });
 
     for (final (q, name, phone) in [
       ('50 123', '', '50 123'),

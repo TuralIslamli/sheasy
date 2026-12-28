@@ -11,7 +11,7 @@ final workingHoursRepositoryProvider = Provider<WorkingHoursRepository>(
 
 /// AsyncNotifier that holds the in-memory week state for ScheduleScreen.
 /// «İş qrafiki» reads it again on every opening and resume (TECH-133).
-class WorkingHoursNotifier extends AsyncNotifier<WeekState> {
+class WorkingHoursNotifier extends AutoDisposeAsyncNotifier<WeekState> {
   /// The account whose week was loaded last, see [accountEpochProvider].
   int? _epoch;
   int _saves = 0;
@@ -23,6 +23,7 @@ class WorkingHoursNotifier extends AsyncNotifier<WeekState> {
 
   @override
   Future<WeekState> build() async {
+    keepForSession(ref);
     // A new account reloads: «İş qrafiki» shows loading, not the previous
     // account's week (whose day editor would PUT it into this account).
     final epoch = ref.watch(accountEpochProvider);
@@ -52,7 +53,7 @@ class WorkingHoursNotifier extends AsyncNotifier<WeekState> {
         await ref.read(workingHoursRepositoryProvider).put(week);
       } catch (_) {
         // The answer may be lost after the save: ask what the server holds.
-        ref.invalidateSelf();
+        if (store.session == session) ref.invalidateSelf();
         rethrow;
       }
     }
@@ -62,7 +63,7 @@ class WorkingHoursNotifier extends AsyncNotifier<WeekState> {
 }
 
 final workingHoursProvider =
-    AsyncNotifierProvider<WorkingHoursNotifier, WeekState>(
+    AsyncNotifierProvider.autoDispose<WorkingHoursNotifier, WeekState>(
         WorkingHoursNotifier.new);
 
 /// Watches the freshest week, see [WorkingHoursNotifier.known].
