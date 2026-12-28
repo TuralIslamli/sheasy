@@ -296,7 +296,9 @@ class _EmailCodeScreenState extends ConsumerState<EmailCodeScreen>
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
                             Icon(message.icon,
-                                size: AppSize.iconSm, color: t.statusError),
+                                size: AppSize.iconSm,
+                                applyTextScaling: true,
+                                color: t.statusError),
                             const SizedBox(width: AppSpace.s1),
                             Expanded(
                               child: Column(

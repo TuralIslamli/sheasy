@@ -326,7 +326,7 @@ void main() {
   testWidgets('error: «Yenidən cəhd et» reloads', (tester) async {
     final api = ClientsApi([leyla], fail: true);
     await pumpClients(tester, api);
-    expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsOneWidget);
+    expect(find.text('Yüklənmədi'), findsOneWidget);
     api.fail = false;
     await tapText(tester, 'Yenidən cəhd et');
     expect(find.text('Leyla Məmmədova'), findsOneWidget);
@@ -345,7 +345,7 @@ void main() {
       await pumpDetail(tester, api);
       final l = lookupAppLocalizations(const Locale('az'));
       expect(find.text(l.client_history), findsOneWidget);
-      expect(find.text(offline ? l.err_network : l.error_generic), findsOneWidget);
+      expect(find.text(offline ? l.err_network : l.cal_error_title), findsOneWidget);
       api
         ..historyFail = false
         ..historyOffline = false;
@@ -361,7 +361,7 @@ void main() {
     final api = ClientsApi([leyla])..historyFail = true;
     api.historyError = (429, err('RATE_LIMITED'));
     await pumpDetail(tester, api);
-    expect(find.text('Çox sayda sorğu. Sonra yenidən cəhd edin'), findsOneWidget);
+    expect(find.text('Çox sayda sorğu. Bir az gözləyin'), findsOneWidget);
     await drain(tester);
   });
 
@@ -375,7 +375,7 @@ void main() {
     await tester.ensureVisible(find.text(l.retry));
     await settle(tester, 4);
     expect(tester.takeException(), isNull);
-    expect(find.bySemanticsLabel(l.error_generic), findsOneWidget);
+    expect(find.bySemanticsLabel(l.cal_error_title), findsOneWidget);
     expect(tester.getSemantics(find.text(l.retry)),
         containsSemantics(label: l.retry, isButton: true, hasTapAction: true));
     semantics.dispose();
@@ -897,6 +897,7 @@ void main() {
         for (var i = 0; i < 20; i++) {
           await tester.pump(const Duration(milliseconds: 50));
           expect(find.text(l.error_generic), findsNothing);
+          expect(find.text(l.cal_error_title), findsNothing);
         }
         expect(dialog, findsNothing);
         expect(find.byType(ClientDetailScreen), findsNothing);
@@ -1201,6 +1202,7 @@ void main() {
           for (var i = 0; i < 40; i++) {
             await tester.pump(const Duration(milliseconds: 20));
             expect(find.text(l.error_generic), findsNothing);
+            expect(find.text(l.cal_error_title), findsNothing);
             expect(find.text(l.retry), findsNothing);
           }
           expect(card, findsOneWidget);
@@ -1225,6 +1227,7 @@ void main() {
         for (var i = 0; i < 20; i++) {
           await tester.pump(const Duration(milliseconds: 50));
           expect(find.text(l.error_generic), findsNothing);
+          expect(find.text(l.cal_error_title), findsNothing);
         }
         expectGone(cache);
         await drain(tester);
@@ -1251,7 +1254,7 @@ void main() {
         final cache = leylaCache();
         final api = two()..cardReply = (404, 'x');
         await openFromList(tester, api, cache: cache);
-        expect(find.text(l.error_generic), findsOneWidget);
+        expect(find.text(l.cal_error_title), findsOneWidget);
         expect(find.text(l.retry), findsOneWidget);
         expectUntouched(cache);
         await expectInList(tester);
@@ -1264,7 +1267,7 @@ void main() {
           ..historyFail = true
           ..historyError = (404, 'x');
         await openFromList(tester, api, cache: cache);
-        expect(find.text(l.error_generic), findsOneWidget);
+        expect(find.text(l.cal_error_title), findsOneWidget);
         expect(find.text(l.retry), findsOneWidget);
         expectUntouched(cache);
         await expectInList(tester);

@@ -275,7 +275,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
                               locked
                                   ? LucideIcons.lock
                                   : LucideIcons.circleAlert,
-                              size: AppSize.iconSm,
+                              size: AppSize.iconSm, applyTextScaling: true,
                               color: t.statusError),
                           const SizedBox(width: AppSpace.s1),
                           Expanded(

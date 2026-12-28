@@ -296,8 +296,8 @@ class _DayOffEditorSheetState extends ConsumerState<DayOffEditorSheet> {
                   ),
               ]) ...[
                 const SizedBox(height: AppSpace.s2),
-                Row(children: [
-                  Icon(icon, size: AppSize.iconSm, color: t.textSecondary),
+                Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Icon(icon, size: AppSize.iconSm, applyTextScaling: true, color: t.textSecondary),
                   const SizedBox(width: AppSpace.s1_5),
                   Expanded(
                     child: Text(text,
@@ -469,9 +469,11 @@ class _SummaryCard extends StatelessWidget {
           const SizedBox(height: AppSpace.s2),
           Semantics(
             liveRegion: true,
-            child: Row(children: [
+            child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Icon(LucideIcons.circleAlert,
-                  size: AppSize.iconSm, color: t.statusError),
+                  size: AppSize.iconSm,
+                  applyTextScaling: true,
+                  color: t.statusError),
               const SizedBox(width: AppSpace.s1),
               Expanded(
                 child: Text(error!,

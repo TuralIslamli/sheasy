@@ -321,9 +321,11 @@ class _ErrorLine extends StatelessWidget {
       padding: const EdgeInsets.only(top: AppSpace.s2),
       child: Semantics(
         liveRegion: true,
-        child: Row(children: [
+        child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Icon(LucideIcons.circleAlert,
-              size: AppSize.iconSm, color: t.statusError),
+              size: AppSize.iconSm,
+              applyTextScaling: true,
+              color: t.statusError),
           const SizedBox(width: AppSpace.s1_5),
           Expanded(
             child: Text(text,

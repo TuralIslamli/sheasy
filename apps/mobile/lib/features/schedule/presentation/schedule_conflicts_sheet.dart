@@ -190,7 +190,7 @@ class _ScheduleConflictsSheetState
               StateMessage(
                 icon: LucideIcons.wifiOff,
                 error: true,
-                title: apiErrorText(l, _failure!.messageKey),
+                title: apiErrorCause(l, _failure!, l.cal_error_title),
                 action: SecondaryButton(
                     label: l.retry,
                     icon: LucideIcons.refreshCw,

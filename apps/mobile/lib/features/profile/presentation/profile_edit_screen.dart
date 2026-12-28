@@ -421,7 +421,7 @@ class _NotLoaded extends ConsumerWidget {
       child: StateMessage(
         icon: LucideIcons.wifiOff,
         error: true,
-        title: e is ApiError ? apiErrorText(l, e.messageKey) : l.error_generic,
+        title: apiErrorCause(l, e, l.cal_error_title),
         action: SecondaryButton(
             label: l.retry,
             icon: LucideIcons.refreshCw,
@@ -453,7 +453,7 @@ class _ErrorText extends StatelessWidget {
       child: Semantics(
         liveRegion: true,
         child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Icon(LucideIcons.circleAlert, size: AppSize.iconSm, color: t.statusError),
+          Icon(LucideIcons.circleAlert, size: AppSize.iconSm, applyTextScaling: true, color: t.statusError),
           const SizedBox(width: AppSpace.s1),
           Expanded(
             child: Text(text,

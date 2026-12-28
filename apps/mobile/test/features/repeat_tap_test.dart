@@ -523,8 +523,10 @@ void main() {
         await settle(t, 12);
         expect(_writes(fake), [c.request]);
         expect(
-            find.textContaining(name.startsWith('home: ') && name != 'home: undo' &&
-                    name != 'home: change the price and complete'
+            find.textContaining(name.startsWith('onboarding: ') ||
+                    name.startsWith('home: ') &&
+                        name != 'home: undo' &&
+                        name != 'home: change the price and complete'
                 ? 'Saxlanmadı'
                 : 'Xəta baş verdi'),
             findsWidgets);
