@@ -429,20 +429,14 @@ class _EmailChangeScreenState extends ConsumerState<EmailChangeScreen> {
                   focusNode: _emailFocus,
                   autofocus: true,
                   readOnly: _busy,
+                  help: reason,
+                  helpLive: true,
                   error: fieldError,
                   onChanged: (_) => setState(() {
                     _message = null;
                     _fieldError = null;
                   }),
                 ),
-                // Not `help`: the reason is announced when it changes.
-                if (fieldError == null)
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(reason,
-                        style: AppTextStyles.labelSm()
-                            .copyWith(color: t.textSecondary)),
-                  ),
                 if (_maybeDone) const EmailMaybeChangedHint(),
                 const SizedBox(height: AppSpace.s6),
                 PrimaryButton(
