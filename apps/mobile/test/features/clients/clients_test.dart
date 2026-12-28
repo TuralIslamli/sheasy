@@ -636,6 +636,46 @@ void main() {
     await drain(tester);
   });
 
+  for (final lost in [false, true]) {
+    testWidgets('TECH-175: a card from the history, '
+        '${lost ? 'AC44: saved, the answer lost: the client is read again' : 'AC32: closed, then 500: the message'}',
+        (tester) async {
+      final l = lookupAppLocalizations(const Locale('az'));
+      final api = ClientsApi([leyla], history: [
+        appt(id: 'h1', startsAt: '2026-11-26T08:00:00Z', endsAt: '2026-11-26T08:45:00Z',
+            clientName: 'Leyla Məmmədova'),
+      ]);
+      await pumpDetail(tester, api);
+      await tapText(tester, 'Manikür · 30$_nb₼');
+      final hold = api.fake.write = Completer();
+      await tester.tap(find.descendant(
+          of: find.byType(AppointmentDetailSheet),
+          matching: find.text(l.appt_no_show)));
+      await settle(tester, 3);
+      final read = api.gets('/v1/clients/c1').length;
+      if (!lost) {
+        Navigator.of(tester.element(find.byType(AppointmentDetailSheet))).pop();
+        await settle(tester, 6);
+        expect(find.byType(AppointmentDetailSheet), findsNothing);
+      } else {
+        api.history.first['status'] = 'no_show';
+      }
+      hold.complete((500, err('INTERNAL')));
+      await settle(tester, 6);
+      expect(
+          find.descendant(
+              of: find.byType(SnackBar), matching: find.text(l.error_generic)),
+          lost ? findsNothing : findsOneWidget);
+      if (lost) {
+        expect(find.text(l.error_generic), findsNothing);
+        expect(find.text(l.appt_back_to_scheduled), findsOneWidget);
+        expect(api.gets('/v1/clients/c1').length, greaterThan(read));
+      }
+      expect(tester.takeException(), isNull);
+      await drain(tester);
+    });
+  }
+
   testWidgets('AC5: bottom nav shows «Müştərilər» as the 4th item', (tester) async {
     // Calendar and Home read the encrypted cache: give Hive a real folder.
     Hive.init(Directory.systemTemp.createTempSync('sheasy_hive').path);
