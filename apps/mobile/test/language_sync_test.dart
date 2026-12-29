@@ -39,10 +39,11 @@ Future<(int, Object)> _answer(RequestOptions o) async {
   if (o.method == 'PATCH') {
     if (_refusal case final refusal?) return refusal;
     _server[token] = (o.data as Map)['locale'] as String;
-  } else {
-    await _profile?.future;
+    return (200, meJson(onboardedMe.copyWith(locale: _server[token]!)));
   }
-  return (200, meJson(onboardedMe.copyWith(locale: _server[token]!)));
+  final locale = _server[token]!; // as it was when the request came
+  await _profile?.future;
+  return (200, meJson(onboardedMe.copyWith(locale: locale)));
 }
 
 /// What was sent: `token language`.
@@ -52,10 +53,13 @@ List<String> get _sent => [
           '${'${r.headers['Authorization']}'.split(' ').last} ${(r.data as Map)['locale']}'
     ];
 
-/// The app of a master signed in as `a`, with [chosen] picked on the phone.
-ProviderContainer _app({String? chosen, bool signedIn = true}) {
-  SharedPreferences.setMockInitialValues(
-      {if (chosen != null) 'sheasy_locale': chosen});
+/// The app of a master signed in as `a`, with [chosen] picked on the phone or
+/// [taken] from an account. [chosen] is also all that older builds stored.
+ProviderContainer _app({String? chosen, String? taken, bool signedIn = true}) {
+  SharedPreferences.setMockInitialValues({
+    if (chosen != null) 'sheasy_locale': chosen,
+    if (taken != null) 'sheasy_account_locale': taken,
+  });
   FlutterSecureStorage.setMockInitialValues({
     if (signedIn) SessionStore.accessTokenKey: 'a',
     if (signedIn) SessionStore.refreshTokenKey: 'ra',
@@ -120,13 +124,54 @@ void main() {
     expect(_sent, isEmpty);
   });
 
-  test('AC2: nothing chosen → the account language, nothing is sent', () async {
-    _server['a'] = 'ru';
+  test('AC2: nothing picked → the account language on every load, nothing is '
+      'sent', () async {
     final c = _app();
+    for (final code in ['ru', 'en', 'az']) {
+      _server['a'] = code; // changed on another phone
+      await _load(c);
+      expect(c.read(localeProvider).languageCode, code);
+    }
+    expect(_sent, isEmpty);
+  });
+
+  test('AC2: nothing picked, the older of two loads answers last → its '
+      'language is not taken', () async {
+    final c = _app();
+    final old = _profile = Completer();
+    c.listen(meProvider, (_, __) {});
+    await pumpEventQueue();
+    _server['a'] = 'ru';
+    _profile = null;
+    await _load(c);
+    old.complete();
+    await pumpEventQueue();
+    expect(c.read(localeProvider).languageCode, 'ru');
+  });
+
+  test('AC2: a language taken from the account, then one picked → sent',
+      () async {
+    final c = _app(taken: 'ru');
+    c.read(localeProvider.notifier).setLocale(const Locale('en'));
+    await _load(c);
+    expect(_sent, ['a en']);
+    expect(c.read(localeProvider).languageCode, 'en');
+  });
+
+  test('AC8: a stored code outside az / ru / en is not a choice', () async {
+    _server['a'] = 'ru';
+    final c = _app(chosen: 'tr');
     await _load(c);
     expect(c.read(localeProvider).languageCode, 'ru');
-    await _load(c);
     expect(_sent, isEmpty);
+  });
+
+  test('AC9: the language stored by an older build stays and is sent',
+      () async {
+    final c = _app(chosen: 'en');
+    await _load(c);
+    expect(c.read(localeProvider).languageCode, 'en');
+    expect(_sent, ['a en']);
   });
 
   test('AC3: languages picked while the request is in flight go after the '
@@ -163,6 +208,40 @@ void main() {
     expect(await _signIn(c, 'b'), isTrue); // meJson: onboarding not finished
     await pumpEventQueue();
     expect(_sent, ['b ru']);
+  });
+
+  test('AC5: the language of the phone came from the previous account → the '
+      'new account\'s is taken, nothing is sent', () async {
+    _server = {'a': 'ru', 'b': 'en'};
+    final c = _app();
+    await _load(c);
+    await c.read(sessionProvider.notifier).signOutLocally();
+    expect(c.read(localeProvider).languageCode, 'ru'); // the sign-in screen
+    await _signIn(c, 'b');
+    await pumpEventQueue();
+    expect(c.read(localeProvider).languageCode, 'en');
+    expect(_sent, isEmpty);
+  });
+
+  test('AC10: the previous master\'s profile answers when the next one is '
+      'signed in, nothing picked → no language changes', () async {
+    _server = {'a': 'ru', 'b': 'en'};
+    final c = _app();
+    final late = _profile = Completer();
+    c.listen(meProvider, (_, __) {});
+    await pumpEventQueue();
+    await c.read(sessionProvider.notifier).signOutLocally();
+    _profile = null;
+    await _signIn(c, 'b');
+    late.complete();
+    await pumpEventQueue();
+    expect(_fake.requests.first.headers['Authorization'], 'Bearer a');
+    expect(c.read(localeProvider).languageCode, 'en');
+    expect(
+        (await SharedPreferences.getInstance()).getString('sheasy_account_locale'),
+        'en');
+    expect(_sent, isEmpty);
+    expect(_server['b'], 'en');
   });
 
   test('AC6: the profile answers after the sign-out → nothing is sent',

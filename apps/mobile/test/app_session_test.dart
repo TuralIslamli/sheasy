@@ -59,8 +59,9 @@ Future<ProviderContainer> _pumpApp(WidgetTester tester, _NoDiskCache cache,
     bool keepStorage = false,
     bool firstFrameOnly = false,
     MeResponse? me,
+    Map<String, Object> prefs = const {},
     FakeBackend? api}) async {
-  SharedPreferences.setMockInitialValues({'sheasy_dark': dark});
+  SharedPreferences.setMockInitialValues({'sheasy_dark': dark, ...prefs});
   if (!keepStorage) {
     FlutterSecureStorage.setMockInitialValues({
       if (signedIn) SessionStore.accessTokenKey: 'a',
@@ -813,6 +814,38 @@ void main() {
       await _drain(tester);
       expect(find.byType(MainShell), findsOneWidget);
       expect(find.byType(SectorStep), findsNothing);
+    });
+
+    testWidgets('TECH-178: a language taken from the account: the next start '
+        'and Sign-in open in it', (tester) async {
+      final container = await _pumpApp(tester, _NoDiskCache(),
+          signedIn: false,
+          firstFrameOnly: true,
+          prefs: {'sheasy_account_locale': 'ru'});
+      await tester.idle(); // before the next frame
+      expect(container.read(localeProvider).languageCode, 'ru');
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pump(const Duration(seconds: 1));
+      final screen = tester.element(find.byType(SignInScreen));
+      expect(Localizations.localeOf(screen).languageCode, 'ru');
+      await _drain(tester);
+    });
+
+    testWidgets('TECH-178: nothing picked on the phone → back online does not '
+        'load the profile again', (tester) async {
+      online = true;
+      final api = server((_) async => (200, {...account(), 'locale': 'ru'}));
+      final container = await _pumpApp(tester, _NoDiskCache(), api: api);
+      expect(container.read(localeProvider).languageCode, 'ru');
+      final asked = api.count('/v1/me');
+      container.read(offlineProvider.notifier).state = true;
+      await tester.pump();
+      final back = container.read(backOnlineProvider);
+      container.read(offlineProvider.notifier).state = false;
+      await _drain(tester);
+      expect(container.read(backOnlineProvider), back + 1);
+      expect(api.count('/v1/me'), asked);
+      expect(api.requests.where((r) => r.method == 'PATCH'), isEmpty);
     });
 
     testWidgets('TECH-178: a language picked offline goes out once when the '
