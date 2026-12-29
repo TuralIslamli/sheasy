@@ -130,6 +130,73 @@ void main() {
     });
   }
 
+  // TECH-183 (finding 182-1): the mark invalidates the list, and the list read
+  // again comes before the frame that rebuilds the provider.
+  for (final saved in [true, false]) {
+    testWidgets('the mark is answered in one frame with the list, just before '
+        'it: ${saved ? 'no error' : 'not saved: the error, the old status'}',
+        (t) async {
+      final api = _server(1);
+      await _start(t, api);
+      final mark = await _openNew(t, api, 0);
+      saved ? api.loseAnswer = true : api.writeOffline = true;
+      final before = _weeks(api);
+      final lists = api.hold = Completer();
+      await _tap(t, _inSheet(_az.appt_no_show));
+      api.hold = null;
+      mark.complete();
+      lists.complete();
+      await _settle(t);
+      if (saved) {
+        expect(api.items.single['status'], 'no_show');
+        expectSaved(t, _az.cal_status_no_show);
+      } else {
+        expect(_inSheet(_az.err_network), findsOneWidget);
+        expect(_inSheet(_az.cal_status_scheduled), findsOneWidget);
+      }
+      expect(_weeks(api), lessThanOrEqualTo(before + 4));
+    });
+
+    for (final (all, undo) in [
+      (false, false),
+      (false, true),
+      (true, false),
+      (true, true),
+    ]) {
+      testWidgets('${all ? '«Hamısı»' : 'Home'}, '
+          '${undo ? '«Geri al»' : '«Tamamlandı»'}, the mark is answered in one '
+          'frame with the list, just before it: '
+          '${saved ? 'no error' : 'not saved: the error'}', (t) async {
+        final api = _server(1, old: 5);
+        await _start(t, api, calendar: false);
+        final mark = await _openNew(t, api, 0);
+        Navigator.of(t.element(_sheet)).pop();
+        await _settle(t);
+        if (all) await _tap(t, find.text(_az.home_unclosed_all(5)));
+        final complete =
+            find.widgetWithText(FilledButton, _az.appt_complete).hitTestable();
+        if (undo) await _tap(t, complete.first, 25);
+        saved ? api.loseAnswer = true : api.writeOffline = true;
+        final lists = api.hold = Completer();
+        await _tap(t, undo ? find.text(_az.undo) : complete.first);
+        api.hold = null;
+        mark.complete();
+        lists.complete();
+        var seen = false; // in any frame
+        for (var i = 0; i < 20; i++) {
+          await t.pump(const Duration(milliseconds: 16));
+          seen |= find.text(_az.err_network).evaluate().isNotEmpty;
+        }
+        expect(seen, !saved);
+        // Saved: the new status; not saved: the one before.
+        expect(api.items.last['status'],
+            saved == undo ? 'scheduled' : 'completed');
+        expect(t.takeException(), isNull);
+        await _settle(t);
+      });
+    }
+  }
+
   for (final (code, from, text) in [
     (409, 'cancelled', _az.err_appt_status_changed),
     (409, 'scheduled', _az.err_appt_not_started),

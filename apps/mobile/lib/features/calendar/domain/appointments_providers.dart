@@ -183,6 +183,9 @@ class AppointmentsNotifier
   Future<bool> refresh() async {
     final next = await AsyncValue.guard(_load);
     if (next case AsyncData(value: null)) return false;
+    // After `invalidate` and until the rebuild in the next frame Riverpod drops
+    // what is set here; reading the state rebuilds at once (TECH-183).
+    state;
     state = next.whenData((items) => items!);
     return true;
   }
