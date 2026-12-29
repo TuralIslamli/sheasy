@@ -274,6 +274,24 @@ void main() {
     });
   }
 
+  for (final refused in [false, true]) {
+    test('AC6: the account is deleted with a language on its way and another '
+        'waiting, the answer is ${refused ? '401' : '200'} → nothing more',
+        () async {
+      final c = _app(chosen: 'ru');
+      final answer = _fake.write = Completer();
+      await _load(c);
+      _pick(c, 'en');
+      await c.read(sessionProvider.notifier).signOutLocally(forgetEmail: true);
+      final asked = _fake.requests.length;
+      answer.complete(refused ? (401, err('UNAUTHORIZED')) : null);
+      await pumpEventQueue();
+      expect(_fake.requests, hasLength(asked));
+      expect(_sent, ['a ru']);
+      expect(c.read(sessionProvider), SessionStatus.active);
+    });
+  }
+
   test('AC6: the request of the previous master still hangs → the next one '
       'sends his own', () async {
     _server['b'] = 'az';
