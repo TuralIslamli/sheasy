@@ -91,6 +91,9 @@ class UnclosedServer {
   /// Set → the lists wait for it.
   Completer<void>? holdLists;
 
+  /// Set → `/seen` waits for it.
+  Completer<void>? holdSeen;
+
   /// The session is over: every GET and the refresh of the token get 401.
   bool expired = false;
 
@@ -127,6 +130,11 @@ class UnclosedServer {
           ]
         })) as Object
       );
+    }
+    if (path.endsWith('/seen')) {
+      await holdSeen?.future;
+      items.firstWhere((a) => a['id'] == o.uri.pathSegments[2])['unseen'] = false;
+      return (204, '');
     }
     if (path.endsWith('/status')) {
       await hold?.future;
@@ -1013,6 +1021,47 @@ void main() {
       expect(_toast, findsNothing);
       expect(_sum(t), '20\u00a0₼');
     });
+
+    for (final undo in [false, true]) {
+      for (final write in [Write.lost, Write.offline]) {
+        _test('TECH-182: ${undo ? '«Geri al»' : '«Tamamlandı»'}, $write, the '
+            'mark «seen» of a new booking is answered before the list', (t) async {
+          final s = UnclosedServer([
+            ...many(2),
+            past('n', 22, 15, name: 'Yeni')
+              ..addAll({'source': 'online', 'unseen': true}),
+          ])
+            ..holdSeen = Completer();
+          await _open(t, s);
+          await _tap(t, find.textContaining('Yeni').hitTestable().first);
+          Navigator.of(t.element(find.byType(AppointmentDetailSheet))).pop();
+          await _settle(t);
+          if (undo) await _tap(t, _close('m0'));
+          s.write = write;
+          final lists = s.holdLists = Completer();
+          await _tap(t, undo ? find.text('Geri al') : _close('m0'));
+          final again = s.holdLists = Completer(); // the lists after the mark
+          s.holdSeen!.complete();
+          await _settle(t);
+          lists.complete();
+          await _settle(t);
+          final saved = write == Write.lost;
+          if (saved) {
+            expect(find.text('Təkrar'), findsNothing);
+            expect(_said('İnternet bağlantısı yoxdur'), findsNothing);
+          }
+          s.holdLists = null;
+          again.complete();
+          await _settle(t);
+          expect(s.items.last['unseen'], isFalse);
+          expect(_rows(t), saved == undo ? ['m0', 'm1'] : ['m1']);
+          expect(find.text('Təkrar'),
+              saved || undo ? findsNothing : findsOneWidget);
+          expect(_said('İnternet bağlantısı yoxdur'),
+              undo && !saved ? findsOneWidget : findsNothing);
+        });
+      }
+    }
 
     _test('B17: cancelled on another phone', (t) async {
       final s = UnclosedServer(many(2))..write = Write.cancelledElsewhere;

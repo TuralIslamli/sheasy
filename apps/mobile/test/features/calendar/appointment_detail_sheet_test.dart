@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:sheasy/core/navigation/main_shell.dart';
+import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/widgets/confirm_dialog.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
@@ -501,14 +502,18 @@ void main() {
     }
 
     /// Running now, and four of yesterday that nobody closed.
-    AppointmentsApi server({String source = 'manual', String? client = 'Bugün'}) =>
+    AppointmentsApi server(
+            {String source = 'manual',
+            bool unseen = false,
+            String? client = 'Bugün'}) =>
         AppointmentsApi([
           appt(
               id: 't',
               startsAt: '2026-12-23T06:30:00Z',
               endsAt: '2026-12-23T07:30:00Z',
               clientName: client,
-              source: source),
+              source: source,
+              unseen: unseen),
           for (var i = 1; i <= 4; i++)
             appt(
                 id: 'd$i',
@@ -668,6 +673,61 @@ void main() {
         expect(unclosed(), greaterThan(before.$2));
       }
     });
+
+    for (final saved in [true, false]) {
+      testWidgets('TECH-182: ${saved ? 'saved, the answer lost' : 'not saved'}, '
+          'the mark «seen» is answered before the list: '
+          '${saved ? 'no error' : 'the error, the old status'}', (t) async {
+        final api = server(source: 'online', unseen: true)
+          ..holdSeen = Completer();
+        await openFrom(t, api, 'Təqvim');
+        saved ? api.loseAnswer = true : api.writeOffline = true;
+        final lists = api.hold = Completer();
+        await act(t, az.appt_no_show, az);
+        api.holdSeen!.complete();
+        await settle(t);
+        api.hold = null;
+        lists.complete();
+        await settle(t);
+        expect(api.items.first['unseen'], isFalse);
+        expect(
+            find.descendant(
+                of: sheet,
+                matching: find.text(
+                    saved ? az.cal_status_no_show : az.cal_status_scheduled)),
+            findsOneWidget);
+        expect(find.descendant(of: sheet, matching: find.text(az.err_network)),
+            saved ? findsNothing : findsOneWidget);
+        expect(snack, findsNothing);
+      });
+    }
+
+    for (final signedOut in [false, true]) {
+      testWidgets('TECH-182: every list is out of date'
+          '${signedOut ? ', the session is over: it is not read again' : ': three reads, then the error'}',
+          (t) async {
+        final api = server()..loseAnswer = true;
+        await openFrom(t, api, 'Təqvim');
+        final c = ProviderScope.containerOf(t.element(sheet));
+        final before = api.getCount;
+        api.hold = Completer();
+        await act(t, az.appt_no_show, az);
+        if (signedOut) await c.read(sessionStoreProvider).clearSession();
+        for (var i = 0; i < 6; i++) {
+          // As the answer to a mark does: the list on its way is out of date.
+          await c.read(appointmentsRepositoryProvider).clearCache();
+          final lists = api.hold!;
+          api.hold = Completer();
+          lists.complete();
+          await settle(t);
+        }
+        expect(api.getCount - before, signedOut ? 1 : 3);
+        final range = t.widget<AppointmentDetailSheet>(sheet).range;
+        expect(c.read(appointmentsProvider(range)).hasError, isFalse);
+        expect(find.descendant(of: sheet, matching: find.text(az.err_network)),
+            signedOut ? findsNothing : findsOneWidget);
+      });
+    }
 
     for (final lang in ['az', 'ru', 'en']) {
       final l = lookupAppLocalizations(Locale(lang));

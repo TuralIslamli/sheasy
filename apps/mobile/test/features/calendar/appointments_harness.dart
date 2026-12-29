@@ -40,6 +40,7 @@ Map<String, Object?> appt({
   String priceAmount = '30.00',
   String status = 'scheduled',
   String source = 'manual',
+  bool unseen = false,
   String? bookedName,
   String? notes,
 }) =>
@@ -57,6 +58,7 @@ Map<String, Object?> appt({
       'endsAt': endsAt,
       'status': status,
       'source': source,
+      'unseen': unseen,
       'bookedName': bookedName,
       'notes': notes,
       'createdAt': startsAt,
@@ -109,6 +111,9 @@ class AppointmentsApi {
   /// When set, writes answer only after it completes.
   Completer<void>? holdWrites;
 
+  /// When set, `/seen` answers only after it completes.
+  Completer<void>? holdSeen;
+
   late final fake = FakeBackend((o) async {
     final segs = o.uri.pathSegments;
     if (writeOffline && o.method != 'GET') {
@@ -159,6 +164,11 @@ class AppointmentsApi {
         throw DioException.connectionError(requestOptions: o, reason: 'lost');
       }
       return (200, a);
+    }
+    if (o.method == 'POST' && segs.length == 4 && segs.last == 'seen') {
+      await holdSeen?.future;
+      items.firstWhere((x) => x['id'] == segs[2])['unseen'] = false;
+      return (204, '');
     }
     if (o.method == 'PATCH' && segs.length == 3) {
       final a = items.firstWhere((x) => x['id'] == segs.last);
