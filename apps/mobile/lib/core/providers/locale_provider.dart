@@ -36,10 +36,11 @@ class LocaleNotifier extends StateNotifier<Locale> {
 
   /// `/v1/me.locale`, used only when nothing was chosen on this phone (a new
   /// phone or a reinstall), so the app speaks the language of the emails.
-  Future<void> adoptAccountLocale(String code) async {
-    final prefs = await SharedPreferences.getInstance();
-    if (prefs.getString(_prefsKey) != null || !_supported(code)) return;
-    await setLocale(Locale(code));
+  /// Returns the language that was chosen, null if none.
+  Future<String?> adoptAccountLocale(String code) async {
+    final chosen = (await SharedPreferences.getInstance()).getString(_prefsKey);
+    if (chosen == null && _supported(code)) await setLocale(Locale(code));
+    return chosen;
   }
 
   void cycleLanguage() {

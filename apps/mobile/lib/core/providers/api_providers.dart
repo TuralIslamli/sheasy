@@ -9,6 +9,7 @@ import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/providers/locale_provider.dart';
 import 'package:sheasy/core/storage/secure_cache.dart';
 import 'package:sheasy/core/storage/session_store.dart';
+import 'package:sheasy/features/settings/domain/account_providers.dart';
 
 final sessionStoreProvider = Provider<SessionStore>((ref) => SessionStore());
 final secureCacheProvider = Provider<SecureCache>((ref) => SecureCache());
@@ -163,14 +164,27 @@ final accountEpochProvider = StateProvider<int>((ref) => 0);
 /// without it; `MainShell` finishes the job when the answer comes (TECH-60).
 const meLimit = Duration(seconds: 4);
 
+/// Every load also settles the language: nothing chosen on this phone → the
+/// account's one; another one chosen → the server gets it, silently (TECH-178).
 final meProvider = FutureProvider.autoDispose<MeResponse>((ref) async {
   keepForSession(ref);
   ref.watch(accountEpochProvider); // a new account reloads, `.when` shows loading
   final dio = ref.watch(apiClientProvider);
-  return apiCall(() async {
+  // Read now: a sign-out before the answer disposes this provider.
+  final language = ref.read(localeProvider.notifier);
+  final account = ref.read(accountRepositoryProvider);
+  final session = ref.read(sessionStoreProvider).session;
+  final me = await apiCall(() async {
     final res = await dio.get<Map<String, dynamic>>('/v1/me');
     return MeResponse.fromJson(res.data!);
   });
+  try {
+    final chosen = await language.adoptAccountLocale(me.locale);
+    if (chosen != null && chosen != me.locale) {
+      account.setLocale(chosen, session: session).ignore();
+    }
+  } catch (_) {} // the profile is in, whatever happens to the language
+  return me;
 });
 
 /// `/v1/me` of the account signed in now, or null until it has loaded. Screens

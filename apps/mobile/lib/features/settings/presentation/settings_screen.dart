@@ -77,7 +77,9 @@ class SettingsScreen extends ConsumerWidget {
     // language) is best effort.
     ref.read(localeProvider.notifier).setLocale(Locale(picked));
     try {
-      await ref.read(accountRepositoryProvider).setLocale(picked);
+      await ref
+          .read(accountRepositoryProvider)
+          .setLocale(picked, session: ref.read(sessionStoreProvider).session);
     } on ApiError catch (_) {}
   }
 

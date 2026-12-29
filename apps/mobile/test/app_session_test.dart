@@ -280,8 +280,11 @@ void main() {
 
   testWidgets('audit №8: cold start without a language saved on the phone → '
       'the account locale from /v1/me', (tester) async {
-    final container =
-        await _pumpApp(tester, _NoDiskCache(), me: onboardedMe.copyWith(locale: 'ru'));
+    final me = meJson(onboardedMe.copyWith(locale: 'ru'));
+    (me['profile']! as Map)['onboardingCompletedAt'] = '2026-12-01T00:00:00Z';
+    final container = await _pumpApp(tester, _NoDiskCache(),
+        api: FakeBackend((o) async =>
+            (200, o.path == '/v1/me' ? me : {'items': <Object>[]})));
     expect(find.byType(MainShell), findsOneWidget);
     expect(container.read(localeProvider).languageCode, 'ru');
     await _drain(tester);
@@ -810,6 +813,40 @@ void main() {
       await _drain(tester);
       expect(find.byType(MainShell), findsOneWidget);
       expect(find.byType(SectorStep), findsNothing);
+    });
+
+    testWidgets('TECH-178: a language picked offline goes out once when the '
+        'connection is back; a refusal shows nothing and is not repeated',
+        (tester) async {
+      online = true;
+      final api = server((o) async {
+        if (!online) {
+          throw DioException.connectionError(requestOptions: o, reason: 'offline');
+        }
+        return o.method == 'PATCH' ? (500, err('INTERNAL')) : (200, account());
+      });
+      final container = await _pumpApp(tester, _NoDiskCache(), api: api);
+      List<Object?> sent() =>
+          [for (final r in api.requests) if (r.method == 'PATCH') r.data];
+      online = false;
+      await tester.tap(find.byKey(const ValueKey('nav_tab_settings')));
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(find.text('Dil'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(find.text('Русский'));
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(container.read(offlineProvider), isTrue);
+      expect(sent(), [{'locale': 'ru'}]);
+
+      online = true;
+      await _drain(tester);
+      await _drain(tester);
+      await _drain(tester);
+      expect(container.read(offlineProvider), isFalse);
+      expect(sent(), [{'locale': 'ru'}, {'locale': 'ru'}]);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(container.read(localeProvider).languageCode, 'ru');
     });
 
     testWidgets('sign-in with isNewUser: onboarding at once, /v1/me is not '

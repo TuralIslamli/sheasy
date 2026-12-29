@@ -90,7 +90,6 @@ class _RootState extends ConsumerState<_Root> {
     }
     try {
       final me = await ref.read(meProvider.future).timeout(meLimit);
-      await ref.read(localeProvider.notifier).adoptAccountLocale(me.locale);
       if (me.profile.onboardingCompletedAt == null) return const OnboardingFlow();
     } catch (_) {}
     return const MainShell();
