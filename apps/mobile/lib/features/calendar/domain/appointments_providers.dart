@@ -179,10 +179,12 @@ class AppointmentsNotifier
   }
 
   /// Pull-to-refresh, app resume and push (business rule: always revalidate).
-  Future<void> refresh() async {
+  /// False if the answer was out of date and changed nothing.
+  Future<bool> refresh() async {
     final next = await AsyncValue.guard(_load);
-    if (next case AsyncData(value: null)) return;
+    if (next case AsyncData(value: null)) return false;
     state = next.whenData((items) => items!);
+    return true;
   }
 
   /// Once a minute (TECH-88): only a success changes the screen. Skipped while
@@ -205,6 +207,8 @@ class AppointmentsNotifier
   Future<ApiError?> changeStatus(String id, AppointmentStatus status,
       {String? priceAmount}) async {
     ref.read(statusSentProvider.notifier).state = [id];
+    final store = ref.read(sessionStoreProvider);
+    final session = store.session;
     final run = _repo.cacheRun;
     try {
       _apply(
@@ -212,7 +216,12 @@ class AppointmentsNotifier
       return null;
     } catch (error) {
       final e = error is ApiError ? error : const ApiError(ApiError.unknown);
-      await refresh();
+      // The caller decides by the list, and a «seen» mark answered meanwhile
+      // makes it out of date: read again (TECH-182). Three reads at most.
+      var reads = 1;
+      while (!await refresh() && reads < 3 && session == store.session) {
+        reads++;
+      }
       if (e.code == 'INVALID_STATUS_TRANSITION') {
         invalidateAppointmentData(ref.invalidate);
       }
