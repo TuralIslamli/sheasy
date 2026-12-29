@@ -1,4 +1,7 @@
-// TECH-168: a screen that did not load shows the shared error card at the top.
+// TECH-168: a screen that did not load shows the shared error card at the top;
+// TECH-172 rule 2: «Təqvim» shows it under the calendar.
+import 'dart:async';
+
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
@@ -6,10 +9,15 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/api/api_models.dart';
+import 'package:sheasy/core/navigation/main_shell.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/core/widgets/state_message.dart';
+import 'package:sheasy/features/calendar/presentation/calendar_screen.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/appointment_card.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/calendar_card.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/day_cell.dart';
 import 'package:sheasy/features/clients/presentation/client_detail_screen.dart';
 import 'package:sheasy/features/onboarding/presentation/hours_step.dart';
 import 'package:sheasy/features/online_booking/presentation/online_booking_screen.dart';
@@ -21,10 +29,11 @@ import '../core/api/fake_backend.dart';
 import '../core/widgets/visual_check.dart';
 import '../test_me.dart';
 import 'auth/auth_harness.dart';
+import 'calendar/appointments_harness.dart' show appt, closedWeek;
 import 'clients/clients_test.dart' show client;
 import 'online_booking/online_booking_harness.dart' show meJson;
 
-const _me = '/v1/me', _client = '/v1/clients/c1';
+const _me = '/v1/me', _client = '/v1/clients/c1', _days = '/v1/appointments';
 
 /// The screen, the request it needs, the gap from its header to the card and
 /// what it shows when loaded.
@@ -60,12 +69,28 @@ class _Api {
   _Api(this.how);
   String? how;
 
+  /// Set → the answers wait for it.
+  Completer<void>? hold;
+
   late final fake = FakeBackend((o) async {
+    await hold?.future;
     switch (how) {
       case '500':
         return (500, err('INTERNAL'));
       case '429':
         return (429, err('RATE_LIMITED'));
+      case 'range':
+        return (
+          400,
+          {
+            ...err('VALIDATION_ERROR'),
+            'details': {
+              'fields': [
+                {'field': 'to', 'code': 'range_too_large'}
+              ]
+            }
+          }
+        );
       case 'offline':
         throw DioException.connectionError(requestOptions: o, reason: 'x');
     }
@@ -75,6 +100,18 @@ class _Api {
       '$_client/appointments' => (
           200,
           {'items': <Object>[], 'page': 0, 'size': 100, 'totalItems': 0}
+        ),
+      '/v1/me/working-hours' => (200, {'days': closedWeek}),
+      _days when o.uri.queryParameters['status'] == null => (
+          200,
+          {
+            'items': [
+              appt(
+                  id: 'a1',
+                  startsAt: '2026-12-23T08:00:00Z',
+                  endsAt: '2026-12-23T08:45:00Z')
+            ]
+          }
         ),
       _ => (200, {'items': <Object>[]}),
     };
@@ -128,10 +165,11 @@ int _centredLines(WidgetTester t, Finder text, Rect box) {
 }
 
 void _expectCard(WidgetTester t, String title, String retry, double top,
-    double width, {required bool dark}) {
+    double width, {required bool dark, double? under}) {
   final card = t.getRect(find.byType(StateMessage));
   final header = find.byType(AppBar);
-  final from = header.evaluate().isEmpty ? 56.0 : t.getRect(header).bottom;
+  final from = under ??
+      (header.evaluate().isEmpty ? 56.0 : t.getRect(header).bottom);
   expect(card.top, from + top);
   expect((card.left, card.right), (20, width - 20));
 
@@ -161,6 +199,13 @@ void _expectCard(WidgetTester t, String title, String retry, double top,
   expectNotCut(t, find.byType(StateMessage));
   expect(t.takeException(), isNull);
 }
+
+/// What «Təqvim» says when the day did not load (rule 2.4).
+String _calendarTitle(AppLocalizations l, String how) => switch (how) {
+      'offline' => l.err_network,
+      'range' => l.err_range_too_large,
+      _ => l.cal_error_title,
+    };
 
 void main() {
   setUpAll(initBakuTime);
@@ -274,6 +319,187 @@ void main() {
       final lines = _centredLines(t, label, t.getRect(label));
       if (lang == 'az') expect(lines, 2);
       await drain(t);
+    }
+  });
+
+  group('TECH-172 rule 2: «Təqvim»', () {
+    final az = lookupAppLocalizations(const Locale('az'));
+    final calendar = find.byType(CalendarScreen);
+    Finder inCalendar(Finder f) => find.descendant(of: calendar, matching: f);
+    final card = inCalendar(find.byType(StateMessage));
+    final button = inCalendar(find.bySubtype<FilledButton>());
+
+    for (final how in ['500', 'offline']) {
+      for (final lang in ['az', 'ru', 'en']) {
+        for (final width in [320.0, 375.0, 393.0]) {
+          testWidgets('172-AC10: $how, $lang, $width', (t) async {
+            final l = lookupAppLocalizations(Locale(lang));
+            for (final scale in [1.0, 2.0]) {
+              for (final dark in [false, true]) {
+                await _open(t, _Api(how), const Scaffold(body: CalendarScreen()),
+                    lang: lang, width: width, height: 1000, scale: scale, dark: dark);
+                final title = _calendarTitle(l, how);
+                _expectCard(t, title, l.cal_retry, 16, width,
+                    dark: dark,
+                    under: t.getRect(find.byType(CalendarCard)).bottom);
+                if (scale == 1 && width == 393 && lang == 'az') {
+                  expect(t.getSize(card).height, closeTo(245, 2));
+                }
+                await drain(t);
+              }
+            }
+          });
+        }
+
+        testWidgets('172-AC12: $how, $lang: the text and the button apart for the '
+            'screen reader', (t) async {
+          final semantics = t.ensureSemantics();
+          final l = lookupAppLocalizations(Locale(lang));
+          final title = _calendarTitle(l, how);
+          for (final width in [320.0, 375.0, 393.0]) {
+            for (final scale in [1.0, 2.0]) {
+              for (final dark in [false, true]) {
+                await _open(t, _Api(how), const Scaffold(body: CalendarScreen()),
+                    lang: lang, width: width, height: 1000, scale: scale, dark: dark);
+                final text = t.getSemantics(find.text(title));
+                expect(text.label, title);
+                expect(text, isNot(containsSemantics(hasTapAction: true)));
+                final retry = t.getSemantics(find.text(l.cal_retry));
+                expect(retry.id, isNot(text.id));
+                expect(retry, containsSemantics(
+                    label: l.cal_retry, isButton: true, hasTapAction: true));
+                expect(retry.rect.height, greaterThanOrEqualTo(44));
+                await drain(t);
+              }
+            }
+          }
+          semantics.dispose();
+        });
+      }
+
+      for (final right in [false, true]) {
+        testWidgets('172-AC11: $how, the ${right ? 'right' : 'left'} edge of the '
+            'button', (t) async {
+          final api = _Api(how);
+          await _open(t, api, const Scaffold(body: CalendarScreen()));
+          final box = t.getRect(card), before = api.fake.count(_days);
+          final y = t.getCenter(find.text(az.cal_retry)).dy;
+          expect(t.getSize(button).height, greaterThanOrEqualTo(56));
+          await t.tapAt(Offset(right ? box.right - 27 : box.left + 27, y));
+          await settle(t);
+          expect(api.fake.count(_days), before + 1);
+          await drain(t);
+        });
+      }
+    }
+
+    testWidgets('172-AC10: too many appointments: two lines, 268', (t) async {
+      await _open(t, _Api('range'), const Scaffold(body: CalendarScreen()));
+      _expectCard(t, az.err_range_too_large, az.cal_retry, 16, 393,
+          dark: false, under: t.getRect(find.byType(CalendarCard)).bottom);
+      expect(t.getSize(card).height, closeTo(268, 2));
+      await drain(t);
+    });
+
+    for (final how in ['500', '429', 'offline', 'range']) {
+      testWidgets('172-AC13: $how: the text; twice is one request; again an '
+          'error, then the appointments', (t) async {
+        final api = _Api(how);
+        await _open(t, api, const Scaffold(body: CalendarScreen()));
+        final title = find.text(_calendarTitle(az, how));
+        final skeleton = inCalendar(find.byWidgetPredicate(
+            (w) => '${w.runtimeType}' == '_DaySkeleton'));
+        final retry = find.text(az.cal_retry);
+        expect(title, findsOneWidget);
+        for (final ok in [false, true]) {
+          final before = api.fake.count(_days);
+          final hold = api.hold = Completer();
+          if (ok) api.how = null;
+          final at = t.getCenter(retry);
+          await t.tapAt(at);
+          await t.tapAt(at);
+          await settle(t);
+          expect(api.fake.count(_days), before + 1);
+          expect(skeleton, findsOneWidget);
+          expect(title, findsNothing);
+          api.hold = null;
+          hold.complete();
+          await settle(t);
+          expect(skeleton, findsNothing);
+          expect(card, findsNWidgets(ok ? 0 : 1));
+          expect(title, findsNWidgets(ok ? 0 : 1));
+          expect(inCalendar(find.byType(AppointmentCard)),
+              findsNWidgets(ok ? 1 : 0));
+        }
+        await drain(t);
+      });
+    }
+
+    /// The month in the app, on a phone with a status bar of 20.
+    Future<_Api> openMonth(WidgetTester t, Size size,
+        {double scale = 1, bool dark = false}) async {
+      t.view.padding = const FakeViewPadding(top: 20);
+      addTearDown(t.view.resetPadding);
+      final api = _Api('500');
+      await _open(t, api, const MainShell(),
+          width: size.width, height: size.height, scale: scale, dark: dark);
+      await t.tap(find.byKey(const ValueKey('nav_tab_calendar')));
+      await settle(t);
+      await t.ensureVisible(find.text(az.cal_show_month));
+      await settle(t);
+      await t.tap(find.text(az.cal_show_month));
+      await settle(t);
+      return api;
+    }
+
+    /// Scrolled to the end: the button is whole above the bottom bar.
+    Future<void> toTheEnd(WidgetTester t) async {
+      await t.dragFrom(t.getCenter(calendar), const Offset(0, -1500));
+      await settle(t);
+      final bar = t.getRect(find.byKey(const ValueKey('nav_tab_home')));
+      expect(t.getRect(button).bottom, lessThanOrEqualTo(bar.top));
+      expect(button.hitTestable(), findsOneWidget);
+    }
+
+    testWidgets('172-AC14: 320 × 568, text 200 %, month', (t) async {
+      final api = await openMonth(t, const Size(320, 568), scale: 2);
+      await toTheEnd(t);
+      expect(t.getRect(button).top, greaterThanOrEqualTo(0));
+      Future<void> tap(Finder f) async {
+        await t.ensureVisible(f);
+        await settle(t);
+        await t.tap(f);
+        await settle(t);
+      }
+
+      await tap(find.bySemanticsLabel(az.a11y_next_month));
+      expect(find.text('Yanvar 2027'), findsOneWidget);
+      await tap(find.bySemanticsLabel(az.a11y_prev_month));
+      expect(find.text('Dekabr 2026'), findsOneWidget);
+      final day = find
+          .byWidgetPredicate(
+              (w) => w is DayCell && w.day == DateTime(2026, 12, 16))
+          .last;
+      await tap(day);
+      expect(t.widget<DayCell>(day).isSelected, isTrue);
+      await tap(find.text(az.cal_collapse));
+      expect(find.text(az.cal_show_month), findsOneWidget);
+      expect(api.fake.count(_days), greaterThan(0));
+      expect(t.takeException(), isNull);
+      await drain(t);
+    });
+
+    for (final dark in [false, true]) {
+      testWidgets('172-AC21: 375 × 667, month, dark: $dark', (t) async {
+        final api = await openMonth(t, const Size(375, 667), dark: dark);
+        await toTheEnd(t);
+        final before = api.fake.count(_days);
+        await t.tap(button);
+        await settle(t);
+        expect(api.fake.count(_days), before + 1);
+        expect(t.takeException(), isNull);
+        await drain(t);
+      });
     }
   });
 }
