@@ -38,7 +38,7 @@
 | `chore/acceptance-all-22-12` | `56c3944` | Сборка приёмки: релиз 1, пакеты исправлений и новых функций по 14-й, TECH-160, TECH-166, TECH-167, TECH-179, TECH-181 и их спецификации. Последняя миграция V10 | Черновой PR #204 в `main`: одним merge-коммитом и только после «ok» Tural (D-151, D-153) |
 | `feat/BOOK-04-new-online-bookings` | `8a34497` | Сборка приёмки `56c3944` и функция «Новые онлайн-записи»: сервер BOOK-04a (миграция V11) и TECH-148, приложение BOOK-04b, «Təqvim» TECH-164 и TECH-172, TECH-182. Спецификации: `specs/tasks/BOOK-04-new-online-bookings.md`, `specs/screens/M-new-online-bookings.md`, `specs/tasks/R1/TECH-172-calendar-day-cells.md` | В сборку приёмки не входит. Выпускается вместе с уведомлениями UI-29. Основа для задач по этой функции |
 | `fix/TECH-183-same-frame-error` | `e566e11` | TECH-183, правка Ivan (Flutter senior) | Черновой PR #298 в ветку функции |
-| `docs/AN-01-analytics-spec` | `908990f` | Спецификация аналитики `specs/tasks/R1/AN-01-product-analytics.md`, принята PO (D-295, D-304) | Нужна при старте AN-02; код аналитики — после приёмки (D-246) |
+| `docs/AN-01-analytics-spec` | `908990f` | Спецификация аналитики `specs/tasks/R1/AN-01-product-analytics.md`, принята PO (D-306) | Нужна при старте AN-02; код аналитики — после приёмки (D-246) |
 | `design/BOOK-04-new-online-bookings` | `c0de203` | Прототип вариантов блока и пометки BOOK-04 | Справочно |
 
 Открытые PR:
