@@ -25,9 +25,11 @@ import {
   todayInBaku,
 } from './dates';
 import { ActionBar, ctaClass } from './ActionBar';
-import { Banner } from './BookingForm';
+import { Banner, bringIntoView } from './BookingForm';
 
 const WINDOW = 7;
+/** A return to the page sooner than this after a load asks for nothing. */
+const FRESH_MS = 60_000;
 
 interface Props {
   slug: string;
@@ -40,8 +42,11 @@ interface Props {
   /** The day the client picked; null = the first day with free time. */
   day: string | null;
   onSelectDay: (date: string) => void;
-  /** Called when the selected slot is not in the loaded list for its day. */
-  onSlotGone: () => void;
+  /** Called when the selected slot is not in the loaded list for its day;
+   *  `returned`: found out after the client came back to the page. */
+  onSlotGone: (returned: boolean) => void;
+  /** The time that is gone may be the client's own booking: warn until a new choice. */
+  maybeBooked: boolean;
   /** Called when the API no longer knows the service. Must be stable (reload dependency). */
   onServiceGone: (serviceId: string) => void;
   onSelectSlot: (slot: PublicSlot, date: string) => void;
@@ -59,6 +64,7 @@ export function TimeStep({
   day,
   onSelectDay,
   onSlotGone,
+  maybeBooked,
   onServiceGone,
   onSelectSlot,
   onContinue,
@@ -67,7 +73,11 @@ export function TimeStep({
   const t = useTranslations();
   const locale = useLocale() as Locale;
 
-  const today = useMemo(() => todayInBaku(), []);
+  const [today, setToday] = useState(() => todayInBaku());
+  // Returns to the page that reloaded the times.
+  const [returns, setReturns] = useState(0);
+  // The day and the moment the times are fresh for.
+  const fresh = useRef({ day: today, at: Date.now() });
   const horizonEnd = useMemo(() => addDays(today, HORIZON_DAYS), [today]);
   const showTz = useMemo(() => deviceNotInBaku(), []);
 
@@ -78,15 +88,9 @@ export function TimeStep({
   const ribbon = useRef<HTMLDivElement>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<'generic' | 'unavailable' | null>(null);
-  const loadingRef = useRef(false);
-  // A late 404 must not navigate once the client has left this step.
-  const mounted = useRef(true);
-  useEffect(() => {
-    mounted.current = true;
-    return () => {
-      mounted.current = false;
-    };
-  }, []);
+  // The load in progress. Aborted by a reload and on leaving the step: a late
+  // answer (a 404 navigates) must change nothing.
+  const loadRef = useRef<AbortController | null>(null);
 
   const allDates = useMemo(() => {
     const out: string[] = [];
@@ -96,14 +100,17 @@ export function TimeStep({
 
   const loadWindow = useCallback(
     async (from: string) => {
-      if (loadingRef.current) return;
-      loadingRef.current = true;
+      if (loadRef.current) return;
+      const load = new AbortController();
+      loadRef.current = load;
       setLoading(true);
       setError(null);
       const to = addDays(from, WINDOW - 1);
       const cappedTo = daysBetween(to, horizonEnd) < 0 ? horizonEnd : to;
       try {
-        const res = await fetchSlots(slug, service.id, from, cappedTo);
+        const res = await fetchSlots(slug, service.id, from, cappedTo, load.signal);
+        if (load.signal.aborted) return;
+        fresh.current.at = Date.now();
         setSlotsByDate((prev) => {
           const next = { ...prev };
           for (let d = from; d <= cappedTo; d = addDays(d, 1)) next[d] = [];
@@ -113,31 +120,59 @@ export function TimeStep({
           return next;
         });
       } catch (err) {
+        if (load.signal.aborted) return;
         const code = err instanceof ApiError ? err.code : undefined;
         if (code === 'SERVICE_NOT_FOUND') {
-          if (mounted.current) onServiceGone(service.id);
+          onServiceGone(service.id);
         } else if (code === 'MASTER_NOT_FOUND' || code === 'BOOKING_UNAVAILABLE') {
           setError('unavailable');
         } else {
           setError('generic');
         }
       } finally {
-        loadingRef.current = false;
-        setLoading(false);
+        if (loadRef.current === load) {
+          loadRef.current = null;
+          setLoading(false);
+        }
       }
     },
     [slug, service.id, horizonEnd, onServiceGone],
   );
 
-  // Initial / service-change / refresh load.
+  // Initial / service-change / refresh / return load.
   useEffect(() => {
     setSlotsByDate({});
     void loadWindow(today);
-  }, [loadWindow, today, refreshToken]);
+    return () => {
+      loadRef.current?.abort();
+      loadRef.current = null;
+    };
+  }, [loadWindow, today, refreshToken, returns]);
+
+  // Back on the page (another app, tab, or the browser's history cache): a new
+  // Baku day or old times are loaded again. The mark is set at once, so quick
+  // switching and both events together make one reload.
+  useEffect(() => {
+    const onReturn = () => {
+      const day = todayInBaku();
+      const { current } = fresh;
+      if (document.hidden || (day === current.day && Date.now() - current.at < FRESH_MS)) return;
+      fresh.current = { day, at: Date.now() };
+      setToday(day);
+      setReturns((n) => n + 1);
+    };
+    document.addEventListener('visibilitychange', onReturn);
+    window.addEventListener('pageshow', onReturn);
+    return () => {
+      document.removeEventListener('visibilitychange', onReturn);
+      window.removeEventListener('pageshow', onReturn);
+    };
+  }, []);
 
   const freeDates = allDates.filter((d) => slotsByDate[d]?.length);
   const unloaded = allDates.filter((d) => slotsByDate[d] === undefined);
-  const selectedDate = day ?? freeDates[0] ?? null;
+  // A picked day that has passed gives way to today.
+  const selectedDate = (day && day < today ? today : day) ?? freeDates[0] ?? null;
   const daySlots = selectedDate ? slotsByDate[selectedDate] : undefined;
 
   // Where to go from a day without free time: the nearest free day, the later
@@ -170,11 +205,14 @@ export function TimeStep({
     if (toLoad && !loading && !error) void loadWindow(toLoad);
   }, [toLoad, loading, error, loadWindow]);
 
-  // Keep the selected day in view (Back from the form, a language switch).
+  // Keep the selected day in view (Back from the form, a language switch). Once
+  // per day: a reload of the same day leaves the ribbon where the client put it.
+  const inView = useRef<string | null>(null);
   useEffect(() => {
     const row = ribbon.current;
     const tile = row?.querySelector('[aria-selected="true"]');
-    if (!row || !tile) return;
+    if (!row || !tile || inView.current === selectedDate) return;
+    inView.current = selectedDate;
     const r = row.getBoundingClientRect();
     const b = tile.getBoundingClientRect();
     if (b.left < r.left || b.right > r.right) {
@@ -183,20 +221,37 @@ export function TimeStep({
   }, [selectedDate]);
 
   // A restored slot (TECH-39) may have passed or been taken: drop it once its
-  // day is loaded, so «Davam et» is not active for a slot that is gone.
+  // day is loaded, so «Davam et» is not active for a slot that is gone. A day
+  // that has passed is never loaded.
   useEffect(() => {
     const day = selectedSlotDate ? slotsByDate[selectedSlotDate] : undefined;
-    if (selectedSlot && day && !day.some((s) => s.startsAt === selectedSlot.startsAt)) {
-      onSlotGone();
+    const passed = !!selectedSlotDate && selectedSlotDate < today;
+    if (
+      selectedSlot &&
+      (passed || (day && !day.some((s) => s.startsAt === selectedSlot.startsAt)))
+    ) {
+      onSlotGone(returns > 0);
     }
-  }, [selectedSlot, selectedSlotDate, slotsByDate, onSlotGone]);
+  }, [selectedSlot, selectedSlotDate, slotsByDate, today, returns, onSlotGone]);
+
+  // The warning is brought into view once, when it appears: after Back the page
+  // is where the client left it, often below the warning.
+  const root = useRef<HTMLDivElement>(null);
+  const warned = useRef(maybeBooked);
+  useEffect(() => {
+    const message = root.current?.querySelector('[data-answer]');
+    if (maybeBooked && !warned.current && message) {
+      bringIntoView(message, root.current!.lastElementChild!);
+    }
+    warned.current = maybeBooked;
+  }, [maybeBooked]);
 
   const emptyHorizon = !unloaded.length && !freeDates.length;
 
   // When a date is tapped: ensure its window is loaded.
   const selectDate = (date: string) => {
     onSelectDay(date);
-    if (slotsByDate[date] === undefined && !loadingRef.current) {
+    if (slotsByDate[date] === undefined && !loadRef.current) {
       void loadWindow(date);
     }
   };
@@ -204,7 +259,7 @@ export function TimeStep({
   const canContinue = !!selectedSlot && error !== 'unavailable';
 
   return (
-    <div className="contents">
+    <div ref={root} className="contents">
       {/* selected service summary with Change */}
       <div className="mt-2 flex flex-wrap items-center gap-3 rounded-lg bg-surface-raised py-2 pl-4 pr-2">
         <span className="flex min-w-[55%] flex-[1_1_min-content] flex-col">
@@ -249,6 +304,8 @@ export function TimeStep({
       {error === 'unavailable' && (
         <Banner icon="alert" text={t('errors.unavailable')} />
       )}
+
+      {maybeBooked && <Banner icon="alert" text={t('errors.maybe_booked')} />}
 
       {error === 'generic' && (
         <div

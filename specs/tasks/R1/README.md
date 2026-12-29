@@ -203,6 +203,8 @@ Not counted in the 32 tasks above and not on the critical path.
 | [TECH-142](TECH-142-booking-page-leftovers.md) | Booking page leftovers: the consent tap is never lost, «Dəyiş» and the consent are off while sending, every 404 page has a tab title and the language switch, a refused phone paste is explained, layout at 320–430 px with text at 100 % and 200 % | Fidan (day tiles: Aleksandra) | M | the choice of Aleksandra (item 6 only) | yes (phone, consent) |
 | [TECH-160](TECH-160-booking-page-after-qa.md) | Booking page, findings of the batch 12 check: the reason of a failed submit is visible without scrolling, no sideways scroll on step 2 with a non-Baku time zone and on the legal pages at 200 % text, a number pasted with dashes other than the hyphen is accepted (D-323) | Fidan | S | TECH-142 | — |
 | [TECH-166](TECH-166-booking-page-screen-from-top.md) | Booking page: after a move forward (service chosen, «Davam et», booking confirmed) the new screen is shown from its top, so the words «Qeydiyyatınız təsdiqləndi» are seen without scrolling (D-328) | Fidan | S | TECH-160 | — |
+| [TECH-167](TECH-167-booking-page-js-headroom.md) | Booking page: win back headroom in the first-load JS (120 kB of 120 kB after TECH-166, goal 117 kB or less) with no change of behaviour or look (D-329) | Fidan | S | TECH-166 | — |
+| [TECH-179](TECH-179-booking-page-timeout-and-return.md) | Booking page, findings of the third flow audit, part C: a request with no answer for 20 s ends with the usual error and retry instead of an endless spinner; on return to the page the time step counts «today» again and reloads the times (D-354) | Fidan | S | TECH-167 | — |
 
 ## Added on 2026-12-28 (batch 13)
 
@@ -219,6 +221,15 @@ Not counted in the 32 tasks above and not on the critical path. All nine tasks a
 | TECH-163 | The two fixes of TECH-153 on the other screens: 23 error and hint lines, 13 texts next to a retry button | Yuri (review Ivan) | M | TECH-153 | — |
 | TECH-164 | Tap zones of the calendar card («Ayı göstər / Yığ», month arrows) are at least 44 pt; done on the BOOK-04 feature branch | Ivan | S | BOOK-04b | — |
 | TECH-168 | A screen that failed to load shows the same error card everywhere: «Profil», «E-poçt», the client card and «Onlayn qeyd»; the header keeps its colour on scroll | Ivan | S | TECH-163 | — |
+
+## Added on 2026-12-28 (batch 14)
+
+Not counted in the 32 tasks above and not on the critical path. Goes into the acceptance build before Tural's acceptance (D-150).
+
+| ID | Task | Owner | Size | Depends on | Leyla |
+|---|---|---|---|---|---|
+| [TECH-175](TECH-175-app-fixes-batch14.md) | Eleven small app fixes after the third flow audit: hours on a date beyond the 30-day booking window, a full link in the link field, limits and address hints of the email change, the real wait at the daily limit on sign-in and account deletion, the date when the link can be changed again, an error after the appointment card is closed, a lost answer to a status change, «Bağlanmamış qeydlər» at a new day and its title, the «Online» badge with large text | Yuri (1–5, 10, 11; review Ivan), Ivan (6–9) | M | — | yes (3, 4, 8, 11) |
+| [TECH-181](TECH-181-limit-screens-one-wait.md) | Screens that show a code limit with a countdown (sign-in, email change, account deletion): the first line names only the reason, the wait is named once, by the countdown line (D-355) | Ivan | S | TECH-175 | — |
 
 ## Order and critical path
 

@@ -4,6 +4,7 @@ import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/core/widgets/one_tap.dart';
+import 'package:sheasy/core/widgets/whole_words.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
@@ -96,10 +97,10 @@ class NewBookingsBlock extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                _WholeWords(title,
+                WholeWords(title,
                     style: AppTextStyles.titleSm()
                         .copyWith(color: t.textPrimary)),
-                _WholeWords(next,
+                WholeWords(next,
                     style: AppTextStyles.labelSmStrong()
                         .copyWith(color: t.textAccent)),
                 Text('$client\u00a0· ${a.serviceName}', // no line starts with «·»
@@ -116,40 +117,6 @@ class NewBookingsBlock extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Wraps between words only. When a part held by no-break spaces is wider than
-/// the line (EN, 320, 200 %), the text gets smaller, or «12» would become «1»
-/// and «2» (M-AC47).
-class _WholeWords extends StatelessWidget {
-  const _WholeWords(this.text, {required this.style});
-
-  final String text;
-  final TextStyle style;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
-        final scaler = MediaQuery.textScalerOf(context);
-        final size = style.fontSize!;
-        var drawn = DefaultTextStyle.of(context).style.merge(style);
-        if (MediaQuery.boldTextOf(context)) {
-          drawn = drawn.copyWith(fontWeight: FontWeight.bold);
-        }
-        final painter = TextPainter(
-            text: TextSpan(text: text, style: drawn),
-            textDirection: Directionality.of(context),
-            textScaler: scaler)
-          ..layout();
-        final part = painter.minIntrinsicWidth;
-        painter.dispose();
-        return Text(text,
-            style: style,
-            textScaler: part <= box.maxWidth
-                ? scaler
-                // 1 less: the width is not quite in proportion to the size.
-                : TextScaler.linear(
-                    scaler.scale(size) / size * (box.maxWidth - 1) / part));
-      });
 }
 
 /// A booking on the screen with all new ones.
@@ -209,7 +176,7 @@ class NewBookingRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: AppTextStyles.bodySm()
                           .copyWith(color: t.textSecondary)),
-                  if (large) _WholeWords(when.line, style: day),
+                  if (large) WholeWords(when.line, style: day),
                 ],
               ),
             ),

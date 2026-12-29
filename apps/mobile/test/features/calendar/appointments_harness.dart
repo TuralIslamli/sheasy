@@ -100,6 +100,9 @@ class AppointmentsApi {
   /// Writes fail with a connection error.
   bool writeOffline = false;
 
+  /// The status is saved, but its answer is lost.
+  bool loseAnswer = false;
+
   /// When set, list requests answer only after it completes (still in flight).
   Completer<void>? hold;
 
@@ -152,6 +155,9 @@ class AppointmentsApi {
       a['status'] = (o.data as Map)['status'];
       final price = (o.data as Map)['priceAmount'];
       if (price != null) a['priceAmount'] = price;
+      if (loseAnswer) {
+        throw DioException.connectionError(requestOptions: o, reason: 'lost');
+      }
       return (200, a);
     }
     if (o.method == 'PATCH' && segs.length == 3) {

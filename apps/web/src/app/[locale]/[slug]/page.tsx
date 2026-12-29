@@ -4,7 +4,7 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { isLocale } from '@/i18n/config';
 import { fetchPublicMaster } from '@/lib/api-server';
 import { isReserved } from '@/lib/slug';
-import { WEB_DOMAIN } from '@/lib/env';
+import { WEB_DOMAIN } from '@/lib/env-server';
 import { generateMetadata as notFoundMetadata } from '../not-found';
 import { BookingFlow } from '@/components/booking/BookingFlow';
 import { UnavailablePage } from '@/components/booking/UnavailablePage';

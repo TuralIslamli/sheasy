@@ -13,6 +13,7 @@ import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/code_field.dart';
 import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
 import 'package:sheasy/features/auth/presentation/widgets/auth_app_bar.dart';
+import 'package:sheasy/features/auth/presentation/widgets/code_limit.dart';
 import 'package:sheasy/features/auth/presentation/widgets/countdown.dart';
 import 'package:sheasy/features/auth/presentation/widgets/resend_code.dart';
 import 'package:sheasy/features/onboarding/presentation/onboarding_flow.dart';
@@ -46,7 +47,10 @@ class _EmailCodeScreenState extends ConsumerState<EmailCodeScreen>
   bool _resending = false;
   bool _cellsError = false;
   _Message? _message;
-  DateTime? _lockedUntil;
+  CodeLimit? _limit;
+
+  /// The limit closed the code field too.
+  bool _locked = false;
   String? _submitted;
 
   @override
@@ -124,14 +128,8 @@ class _EmailCodeScreenState extends ConsumerState<EmailCodeScreen>
         });
       case 'OTP_EXPIRED':
         _expire(l);
-      case 'OTP_ATTEMPTS_EXCEEDED':
-        _pin.clear();
-        _focus.unfocus();
-        setState(() {
-          _lockedUntil =
-              retryDeadline(e.retryAfter, const Duration(minutes: 10));
-          _message = _Message(LucideIcons.lock, l.err_otp_attempts);
-        });
+      case 'OTP_ATTEMPTS_EXCEEDED' || 'RATE_LIMITED':
+        _lock(l, e);
       case 'LEGAL_VERSION_MISMATCH':
         // New account only; the challenge stays valid (UI-21).
         ref.read(legalProvider.notifier).mismatch();
@@ -145,6 +143,26 @@ class _EmailCodeScreenState extends ConsumerState<EmailCodeScreen>
         setState(() => _message =
             _Message(LucideIcons.circleAlert, apiErrorText(l, e.messageKey)));
     }
+  }
+
+  void _lock(AppLocalizations l, ApiError e) {
+    _pin.clear();
+    _submitted = null;
+    _focus.unfocus();
+    setState(() {
+      _limit = codeLimit(l, e);
+      _locked = true;
+      _message = null;
+      _cellsError = false;
+    });
+  }
+
+  void _limitDone(AppLocalizations l) {
+    if (_limit?.attempts ?? false) return _expire(l);
+    setState(() {
+      _limit = null;
+      _locked = false;
+    });
   }
 
   void _expire(AppLocalizations l) {
@@ -161,7 +179,8 @@ class _EmailCodeScreenState extends ConsumerState<EmailCodeScreen>
           resendAt: clock.now());
     }
     setState(() {
-      _lockedUntil = null;
+      if (_limit?.attempts ?? false) _limit = null;
+      _locked = false;
       _message = _Message(LucideIcons.circleAlert, l.err_otp_expired);
     });
   }
@@ -185,10 +204,15 @@ class _EmailCodeScreenState extends ConsumerState<EmailCodeScreen>
         _resending = false;
         _message = null;
         _cellsError = false;
+        _limit = null;
       });
       _focus.requestFocus();
     } on ApiError catch (e) {
       if (!mounted) return;
+      if (e.code == 'OTP_ATTEMPTS_EXCEEDED') {
+        setState(() => _resending = false);
+        return _lock(l, e);
+      }
       final c = _challenge;
       setState(() {
         _resending = false;
@@ -200,6 +224,10 @@ class _EmailCodeScreenState extends ConsumerState<EmailCodeScreen>
               expiresAt: c.expiresAt,
               resendAt:
                   retryDeadline(e.retryAfter, const Duration(seconds: 60)));
+        } else if (e.code == 'OTP_SEND_LIMIT' || e.code == 'RATE_LIMITED') {
+          // The previous code may still work: the field and the digits stay.
+          _limit = codeLimit(l, e);
+          _message = null;
         } else {
           _message = _Message(
               e.isOffline ? LucideIcons.wifiOff : LucideIcons.circleAlert,
@@ -220,7 +248,6 @@ class _EmailCodeScreenState extends ConsumerState<EmailCodeScreen>
     final l = AppLocalizations.of(context);
     final t = context.tokens;
     final challenge = ref.watch(pendingChallengeProvider);
-    final locked = _lockedUntil != null;
     final message = _message;
 
     final pinput = AnimatedBuilder(
@@ -231,7 +258,7 @@ class _EmailCodeScreenState extends ConsumerState<EmailCodeScreen>
       child: CodeField(
         controller: _pin,
         focusNode: _focus,
-        enabled: !locked,
+        enabled: !_locked,
         busy: _verifying || _resending,
         error: _cellsError,
         onChanged: _onChanged,
@@ -301,32 +328,19 @@ class _EmailCodeScreenState extends ConsumerState<EmailCodeScreen>
                                 color: t.statusError),
                             const SizedBox(width: AppSpace.s1),
                             Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Semantics(
-                                    liveRegion: true,
-                                    child: Text(message.text,
-                                        style: AppTextStyles.labelSm()
-                                            .copyWith(color: t.statusError)),
-                                  ),
-                                  if (locked)
-                                    Countdown(
-                                      deadline: _lockedUntil!,
-                                      onDone: () => _expire(l),
-                                      builder: (_, left) => Text(
-                                        formatRetryTime(l, left),
-                                        style: AppTextStyles.labelSmStrong()
-                                            .copyWith(color: t.statusError),
-                                      ),
-                                    ),
-                                ],
+                              child: Semantics(
+                                liveRegion: true,
+                                child: Text(message.text,
+                                    style: AppTextStyles.labelSm()
+                                        .copyWith(color: t.statusError)),
                               ),
                             ),
                           ],
                         ),
                       ),
-                    if (!locked) ...[
+                    if (_limit case final limit?)
+                      CodeLimitNote(limit: limit, onDone: () => _limitDone(l)),
+                    if (_limit == null) ...[
                       const SizedBox(height: AppSpace.s4),
                       ResendCode(
                         resendAt: challenge?.resendAt,

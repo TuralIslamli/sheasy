@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
+import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/core/widgets/delete_dialog.dart';
 import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.dart';
@@ -13,6 +14,10 @@ import 'package:sheasy/features/schedule/presentation/day_editor_sheet.dart';
 import 'package:sheasy/features/schedule/presentation/days_off_text.dart';
 import 'package:sheasy/features/schedule/presentation/schedule_conflicts_sheet.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
+
+/// How far ahead online booking is open. Repeats the server's
+/// `SlotEngine.HORIZON_DAYS`: no response carries it.
+const _bookingHorizonDays = 30;
 
 /// Asks, then deletes [dayOff], or the special day of [date] when it is null.
 /// True when it is gone; the lists are read again.
@@ -148,6 +153,14 @@ Future<bool> showSpecialDayEditor(
   // One date does not open a closed booking page (TECH-138).
   final closed = done.toast == l.special_saved &&
       ref.read(currentMeProvider)?.bookingReadiness.ready != true;
-  showMessage(ScaffoldMessenger.of(context), closed ? l.saved : done.toast);
+  var toast = closed ? l.saved : done.toast;
+  // A later date opens with the horizon, not now (TECH-175 item 1).
+  final today = bakuToday();
+  if (toast == l.special_saved &&
+      date.isAfter(DateTime(
+          today.year, today.month, today.day + _bookingHorizonDays))) {
+    toast = l.special_saved_later;
+  }
+  showMessage(ScaffoldMessenger.of(context), toast);
   return saved;
 }

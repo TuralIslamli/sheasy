@@ -948,6 +948,53 @@ void main() {
     });
   });
 
+  // The card was closed before the answer; the list of its day is held for it.
+  for (final how in ['logout', 'expired', 'deleted']) {
+    for (final next in [false, true]) {
+      testWidgets('175-AC35: $how after the card was closed, then 500'
+          '${next ? ', the next master is in' : ''}: no message, nothing is left',
+          (t) async {
+        final s = _Server()
+          ..answer = (500, err('INTERNAL'))
+          ..hold = Completer<void>();
+        final c = await start(t, s);
+        await t.tap(find.descendant(
+            of: find.byType(UnclosedCard),
+            matching: find.textContaining('Client of A')));
+        await settle(t);
+        final card = find.byType(AppointmentDetailSheet);
+        await t.tap(find.descendant(
+            of: card, matching: find.text(_l.appt_no_show)));
+        await settle(t, 3);
+        expect(s.asked.last, 'POST /v1/appointments/x/status');
+        nav(t).pop();
+        await settle(t);
+        expect(card, findsNothing);
+        if (how != 'expired') await tab(t, 'settings');
+        await leave(t, s, how);
+        await settle(t, 80); // also the message of the expiry
+        expectNothingLeft(c);
+        if (next) await signInAsB(t);
+        final asked = s.asked.length;
+        s.hold!.complete();
+        for (var i = 0; i < 20; i++) {
+          await t.pump(const Duration(milliseconds: 100));
+          expect(find.byType(SnackBar), findsNothing);
+          expect(find.text(_l.error_generic), findsNothing);
+          expect(find.textContaining('of A', skipOffstage: false), findsNothing);
+        }
+        // As before: with a session the day is read again after the error, as the
+        // new master, for nobody.
+        expect(s.asked.skip(asked), next ? ['GET /v1/appointments'] : isEmpty);
+        expect(s.fake.requests.last.headers['Authorization'],
+            next ? 'Bearer acc-b' : anything);
+        if (!next) expectNothingLeft(c);
+        expect(t.takeException(), isNull);
+        await drain(t);
+      });
+    }
+  }
+
   /// «Profil» with a changed name, «Saxla» pressed.
   Future<void> save(WidgetTester t) async {
     await tab(t, 'settings');
@@ -956,6 +1003,93 @@ void main() {
     await t.pump();
     await t.tap(find.text(_l.save));
     await t.pump(const Duration(milliseconds: 100));
+  }
+
+  // Midnight keeps the list of the day before in memory (TECH-175 item 8).
+  for (final (how, where) in [
+    ('logout', 'Home'),
+    ('logout offline', 'Home'),
+    ('logout all', 'Home'),
+    ('deleted', 'Home'),
+    ('expired', 'Home'),
+    ('expired', '«Hamısı»'),
+    ('expired at midnight', 'Home'),
+  ]) {
+    testWidgets('175-AC52: midnight has carried the list over, $where is open, '
+        'then $how: nothing of it is left for the next master', (t) {
+      final from = t.binding.clock.now();
+      // 23:50 in Baku.
+      final evening = DateTime.utc(2026, 12, 23, 19, 50);
+      return withClock(
+          Clock(() => evening.add(t.binding.clock.now().difference(from))),
+          () async {
+        final block = find.byType(UnclosedBlock);
+        final hamisi = find.byType(UnclosedScreen);
+        final s = _Server()..unclosed = 4;
+        final cache = _DaysCache();
+        final c = await start(t, s, cache);
+        expect('${cache.days}', contains('Client of A'));
+        if (where == '«Hamısı»') {
+          await t.tap(find.text(_l.home_unclosed_all(4)));
+          await settle(t);
+          expect(hamisi, findsOneWidget);
+        }
+
+        await t.pump(untilBakuMidnight() - const Duration(milliseconds: 100));
+        // The answers for the new day do not come before the end.
+        how == 'logout offline'
+            ? s.offline = true
+            : s.slowPaths = {'/v1/appointments'};
+        if (how == 'expired at midnight') {
+          // Home is still there, under the coming Sign-in.
+          await c.read(sessionProvider.notifier).expire();
+          for (var i = 0; i < 15; i++) {
+            await t.pump(const Duration(milliseconds: 10));
+          }
+          expect(find.byType(MainShell, skipOffstage: false), findsOneWidget);
+        } else {
+          await settle(t);
+          expect(
+              find.descendant(
+                  of: where == 'Home' ? block : hamisi,
+                  matching: find.textContaining('of A')),
+              findsWidgets,
+              reason: 'carried over');
+          if (how != 'expired') await tab(t, 'settings');
+          await leave(t, s, how);
+        }
+        expect(bakuToday(), DateTime(2026, 12, 24));
+        await settle(t, 80); // also the message of the expiry
+        expect(hamisi, findsNothing);
+        expectNothingLeft(c);
+        expect(cache.days, isEmpty);
+        expect(find.textContaining('of A', skipOffstage: false), findsNothing);
+
+        s
+          ..offline = false
+          ..slowPaths = {'/v1/appointments'};
+        await signInAsB(t);
+        // Before his own lists come there is nothing in their place.
+        expect(find.textContaining('of A', skipOffstage: false), findsNothing);
+        expect(block, findsNothing);
+        // With them come the late answers to the first master.
+        s.slow.complete();
+        for (var i = 0; i < 24; i++) {
+          await t.pump(const Duration(milliseconds: 50));
+          expect(find.textContaining('of A', skipOffstage: false), findsNothing);
+        }
+        await t.tap(find.text(_l.home_unclosed_all(4)));
+        await settle(t);
+        expect(
+            find.descendant(
+                of: hamisi, matching: find.textContaining('of B')),
+            findsNWidgets(4));
+        expect(find.textContaining('of A', skipOffstage: false), findsNothing);
+        expect('${cache.days}', isNot(contains('of A')));
+        expect(t.takeException(), isNull);
+        await drain(t);
+      });
+    });
   }
 
   group('the save of the profile', () {

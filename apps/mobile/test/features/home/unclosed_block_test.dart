@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:clock/clock.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
@@ -19,10 +20,12 @@ import 'package:sheasy/core/navigation/main_shell.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/storage/secure_cache.dart';
 import 'package:sheasy/core/storage/session_store.dart';
+import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/core/widgets/state_message.dart';
 import 'package:sheasy/features/auth/presentation/sign_in_screen.dart';
 import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
+import 'package:sheasy/features/calendar/presentation/widgets/appointment_card.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/price_sheet.dart';
 import 'package:sheasy/features/home/presentation/home_screen.dart';
@@ -39,24 +42,33 @@ import '../calendar/appointments_harness.dart';
 
 class _MemoryCache extends SecureCache {
   final data = <dynamic, Object?>{};
+  int writes = 0;
   @override
-  Future<Box<T>> open<T>(String name) async => _MapBox<T>(data);
+  Future<Box<T>> open<T>(String name) async => _MapBox<T>(data, () => writes++);
   @override
   Future<void> wipe() async => data.clear();
 }
 
 class _MapBox<T> implements Box<T> {
-  _MapBox(this._data);
+  _MapBox(this._data, this._onWrite);
   final Map<dynamic, Object?> _data;
+  final void Function() _onWrite;
   @override
   Iterable<dynamic> get keys => _data.keys;
   @override
   T? get(dynamic key, {T? defaultValue}) => _data[key] as T? ?? defaultValue;
   @override
-  Future<void> putAll(Map<dynamic, T> entries) async => _data.addAll(entries);
+  Future<void> putAll(Map<dynamic, T> entries) async {
+    _onWrite();
+    _data.addAll(entries);
+  }
+
   @override
-  Future<void> deleteAll(Iterable<dynamic> keys) async =>
-      keys.toList().forEach(_data.remove);
+  Future<void> deleteAll(Iterable<dynamic> keys) async {
+    _onWrite();
+    keys.toList().forEach(_data.remove);
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -74,6 +86,10 @@ class UnclosedServer {
   Completer<void>? hold;
   bool failUnclosed = false;
   bool failAll = false;
+  bool offline = false;
+
+  /// Set → the lists wait for it.
+  Completer<void>? holdLists;
 
   /// The session is over: every GET and the refresh of the token get 401.
   bool expired = false;
@@ -83,6 +99,7 @@ class UnclosedServer {
     final q = o.uri.queryParameters;
     Never offline() =>
         throw DioException.connectionError(requestOptions: o, reason: 'x');
+    if (this.offline) offline();
     if (path == '/v1/auth/refresh') return (401, err('INVALID_REFRESH_TOKEN'));
     if (expired && o.method == 'GET') return (401, err('UNAUTHORIZED'));
     if (path == '/v1/me') return (200, onboardedMe.toJson());
@@ -91,6 +108,7 @@ class UnclosedServer {
     }
     if (path == '/v1/me/working-hours') return (200, {'days': closedWeek});
     if (path == '/v1/appointments') {
+      await holdLists?.future;
       if (failAll || failUnclosed && q['status'] != null && q['unseen'] == null) {
         return (500, err('INTERNAL'));
       }
@@ -267,9 +285,77 @@ Future<void> _more(WidgetTester t, String id, String action) async {
 
 const _done = {'status': 'completed', 'priceAmount': '20.00'};
 const _undone = {'status': 'scheduled', 'priceAmount': '20.00'};
-const _title = 'Bağlanmamış qeydlər · ';
+const _title = 'Bağlanmamış qeydlər\u00a0·\u00a0';
 final _toast = find.byType(SnackBar);
 Finder _said(String text) => find.descendant(of: _toast, matching: find.text(text));
+
+/// Starts at 23:58 in Baku, on a Wednesday if no [day] of December is given;
+/// the time goes on with `pump` and [_asleep].
+Future<void> _evening(WidgetTester t, Future<void> Function() body,
+    {int day = 23}) {
+  _asleep = Duration.zero;
+  final from = t.binding.clock.now();
+  final start = DateTime.utc(2026, 12, day, 19, 58);
+  return withClock(
+      Clock(() => start.add(t.binding.clock.now().difference(from) + _asleep)),
+      body);
+}
+
+/// How long the app was in the background: its timers did not run.
+Duration _asleep = Duration.zero;
+
+/// A new day comes: midnight on the open screen or, with [morning], a return
+/// from the background at 09:00. [check] in every frame of the 3 s after it.
+Future<void> _newDay(WidgetTester t, void Function() check,
+    {required bool morning}) async {
+  final next = bakuToday().add(const Duration(days: 1));
+  if (morning) {
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+    ]) {
+      t.binding.handleAppLifecycleStateChanged(state);
+    }
+    _asleep = untilBakuMidnight() + const Duration(hours: 9);
+    for (final state in [
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      t.binding.handleAppLifecycleStateChanged(state);
+    }
+  } else {
+    await t.pump(untilBakuMidnight() - const Duration(milliseconds: 20));
+  }
+  for (var i = 0; i < 60; i++) {
+    await t.pump(const Duration(milliseconds: 50));
+    check();
+  }
+  expect(bakuToday(), next);
+}
+
+Future<void> _minute(WidgetTester t) async {
+  await t.pump(const Duration(seconds: 60));
+  await _settle(t);
+}
+
+/// The lines [text] is painted in. Needs [loadInter].
+List<String> _lines(WidgetTester t, Finder text) {
+  final p = t.renderObject<RenderParagraph>(
+      find.descendant(of: text, matching: find.byType(RichText)));
+  final s = p.text.toPlainText();
+  final lines = <int, String>{};
+  for (var i = 0; i < s.length; i++) {
+    final box = p
+        .getBoxesForSelection(TextSelection(baseOffset: i, extentOffset: i + 1))
+        .first;
+    lines.update(box.top.round(), (l) => l + s[i], ifAbsent: () => s[i]);
+  }
+  return [
+    for (final l in lines.values) l.replaceAll('\u00a0', ' ').trim()
+  ];
+}
 
 void main() {
   setUpAll(() async {
@@ -971,6 +1057,257 @@ void main() {
               of: find.byType(HomeScreen), matching: find.byType(StaleNotice)),
           findsNothing);
     });
+  });
+
+  group('TECH-175 item 8: a new day', () {
+    final l = lookupAppLocalizations(const Locale('az'));
+    final block = find.byType(UnclosedBlock);
+    final screen = find.byType(UnclosedScreen);
+    List<String> notices(WidgetTester t) => [
+          for (final n in t.widgetList<StaleNotice>(find.byType(StaleNotice)))
+            n.text ?? l.home_data_stale
+        ];
+
+    for (final morning in [false, true]) {
+      final when = morning ? 'back in the morning' : 'midnight';
+
+      /// The block is there in every frame but the one while the saved day is
+      /// read from the phone.
+      Future<void> newDayWithBlock(WidgetTester t, List<String> rows) async {
+        var gone = 0;
+        await _newDay(t, morning: morning, () {
+          block.evaluate().isEmpty ? gone++ : expect(_rows(t), rows);
+        });
+        expect(gone, lessThanOrEqualTo(1));
+        expect(_rows(t), rows);
+      }
+
+      testWidgets('175-AC45, AC53: $when, no network: the block stays, nothing '
+          'is written to the phone', (t) => _evening(t, () async {
+                final s = UnclosedServer([past('a', 23, 12), past('b', 22, 9)]);
+                await _open(t, s);
+                expect(_in('a', find.text('Bu gün, 12:00')), findsOneWidget);
+                final saved = Map.of(s.cache.data);
+                expect(saved.keys, contains('2026-12-24'));
+                final writes = s.cache.writes;
+                s.offline = true;
+                await newDayWithBlock(t, ['a', 'b']);
+                await _minute(t);
+                expect(_rows(t), ['a', 'b']);
+                expect(find.text('${_title}2'), findsOneWidget);
+                expect(_in('a', find.text('Dünən, 12:00')), findsOneWidget);
+                expect(notices(t), [l.home_data_stale]);
+                expect(s.cache.writes, writes);
+                expect(s.cache.data, saved);
+
+                s.offline = false;
+                await _minute(t);
+                expect(_rows(t), ['a', 'b']);
+                expect(notices(t), isEmpty);
+              }));
+
+      testWidgets('175-AC46: $when, a slow answer: the rows stay until it',
+          (t) => _evening(t, () async {
+                // The first day of the period: the next one is without it.
+                final s = UnclosedServer([past('a', 23, 12), past('z', -7, 10)]);
+                await _open(t, s);
+                expect(_rows(t), ['a', 'z']);
+                final hold = s.holdLists = Completer();
+                await newDayWithBlock(t, ['a', 'z']);
+                expect(notices(t), isEmpty);
+                s.holdLists = null;
+                hold.complete();
+                await _settle(t);
+                expect(_rows(t), ['a']);
+                expect(find.text('${_title}1'), findsOneWidget);
+              }));
+
+      for (final offline in [true, false]) {
+        for (final saved in [true, false]) {
+          testWidgets('175-AC47: $when, «Hamısı», '
+              '${offline ? 'no network' : 'a slow answer'}, the new day is '
+              'saved: $saved: the rows stay until the answer',
+              (t) => _evening(t, day: saved ? 23 : 27, () async {
+                    final s = UnclosedServer(many(5));
+                    await _open(t, s);
+                    expect(s.cache.data.containsKey('2026-12-${saved ? 24 : 28}'),
+                        saved);
+                    await _tap(t, find.text(l.home_unclosed_all(5)));
+                    final hold = s.holdLists = offline ? null : Completer();
+                    s.offline = offline;
+                    void five() {
+                      expect(_rows(t), ['m0', 'm1', 'm2', 'm3', 'm4']);
+                      expect(
+                          find.descendant(
+                              of: screen, matching: find.text('${_title}5')),
+                          findsOneWidget);
+                    }
+
+                    await _newDay(t, five, morning: morning);
+                    if (offline) await _minute(t);
+                    five();
+                    expect(notices(t), [if (offline) l.home_data_stale]);
+                    s
+                      ..offline = false
+                      ..holdLists = null
+                      ..items = many(4);
+                    hold?.complete();
+                    await (offline ? _minute(t) : _settle(t));
+                    expect(_rows(t), ['m0', 'm1', 'm2', 'm3']);
+                    expect(notices(t), isEmpty);
+                  }));
+        }
+      }
+    }
+
+    for (final offline in [true, false]) {
+      testWidgets('175-AC49: the new day is not saved, '
+          '${offline ? 'no network: the error' : 'a slow answer: the skeleton'},'
+          ' nothing of yesterday in «Bu gün»',
+          (t) => _evening(t, day: 27, () async {
+                final today = find.byType(AppointmentCard);
+                final skeleton = find.byWidgetPredicate(
+                    (w) => w.runtimeType.toString() == '_HomeSkeleton');
+                // The first ends after midnight.
+                final s = UnclosedServer(
+                    [past('p', 27, 23, minute: 50), past('a', 27, 12)]);
+                await _open(t, s);
+                expect(today, findsOneWidget);
+                expect(_rows(t), ['a']);
+                final hold = s.holdLists = offline ? null : Completer();
+                s.offline = offline;
+                await _newDay(t, morning: false, () {
+                  if (bakuToday().day == 28) expect(today, findsNothing);
+                  expect(find.byType(StaleNotice), findsNothing);
+                });
+                expect(skeleton, findsNWidgets(offline ? 0 : 1));
+                expect(find.byType(StateMessage), findsNWidgets(offline ? 1 : 0));
+                expect(find.text(l.cal_retry), findsNWidgets(offline ? 1 : 0));
+                s
+                  ..offline = false
+                  ..holdLists = null;
+                hold?.complete();
+                await (offline ? _minute(t) : _settle(t));
+                expect(_rows(t), ['a']);
+                expect(find.byType(TodaySummaryCard), findsOneWidget);
+                expect(today, findsNothing);
+              }));
+    }
+
+    testWidgets('175-AC50: «Hamısı», the new list is empty: the screen closes',
+        (t) => _evening(t, () async {
+              final s = UnclosedServer(many(5));
+              await _open(t, s);
+              await _tap(t, find.text(l.home_unclosed_all(5)));
+              final hold = s.holdLists = Completer();
+              s.items = [];
+              await _newDay(t, () => expect(screen, findsOneWidget),
+                  morning: false);
+              hold.complete();
+              await _settle(t, 25);
+              expect(screen, findsNothing);
+              expect(block, findsNothing);
+            }));
+
+    testWidgets('175-AC51: «Tamamlandı» in a kept row before the answer',
+        (t) => _evening(t, () async {
+              final s = UnclosedServer([past('a', 23, 12), past('b', 22, 9)]);
+              await _open(t, s);
+              final hold = s.holdLists = Completer();
+              await _newDay(t, () {}, morning: false);
+              await _tap(t, _close('a'));
+              expect(s.writes, [_done]);
+              expect(_rows(t), ['b']);
+              expect(_said('Müştəri a · Tamamlandı · +20\u00a0₼'), findsOneWidget);
+              hold.complete();
+              await _settle(t);
+              expect(_rows(t), ['b']);
+            }));
+  });
+
+  group('TECH-175 item 9: the title', () {
+    final block = find.byType(UnclosedBlock);
+    final screen = find.byType(UnclosedScreen);
+    RenderParagraph paragraph(WidgetTester t, Finder title) =>
+        t.renderObject<RenderParagraph>(
+            find.descendant(of: title, matching: find.byType(RichText)));
+
+    for (final (lang, right) in [('az', 259.2), ('ru', 254.4), ('en', 275.2)]) {
+      final l = lookupAppLocalizations(Locale(lang));
+      for (final width in [320.0, 393.0]) {
+        for (final scale in [1.0, 1.3, 2.0]) {
+          _test('175-AC55, AC56: $lang, ${width.toInt()} × $scale: the number '
+              'never stands alone and is whole, smaller only if it must be',
+              (t) async {
+            useTextScale(t, scale);
+            void check(Finder where, int n) {
+              final title = find.descendant(
+                  of: where, matching: find.text(l.home_unclosed_title(n)));
+              final what = '$n ${_lines(t, title)}';
+              expect(_lines(t, title).last, matches('[^ ] · $n\$'), reason: what);
+              final p = paragraph(t, title);
+              expect(p.didExceedMaxLines, isFalse);
+              expect(p.overflow, isNot(TextOverflow.ellipsis));
+              final line = p.constraints.maxWidth;
+              final part = p.getMinIntrinsicWidth(double.infinity);
+              expect(part, lessThanOrEqualTo(line), reason: what);
+              final style = where == block
+                  ? AppTextStyles.titleSm()
+                  : AppTextStyles.titleLg();
+              final usual = TextPainter(
+                  text: TextSpan(text: l.home_unclosed_title(n), style: style),
+                  textDirection: TextDirection.ltr,
+                  textScaler: TextScaler.linear(scale))
+                ..layout();
+              final size = style.fontSize!;
+              if (usual.minIntrinsicWidth > line) {
+                expect(p.textScaler.scale(size), lessThan(size * scale));
+                expect(part, greaterThanOrEqualTo(line - 2), reason: what);
+              } else {
+                expect(p.textScaler.scale(size), size * scale, reason: what);
+              }
+              usual.dispose();
+            }
+
+            for (final n in [1, 5, 12, 100]) {
+              await _open(t, UnclosedServer(many(n)),
+                  size: Size(width, 1600), locale: Locale(lang));
+              await loadInter(t);
+              await _settle(t);
+              check(block, n);
+              if (n > 1) {
+                await _tap(t, find.text(l.home_unclosed_all(n)));
+                check(screen, n);
+              }
+              await t.pumpWidget(const SizedBox());
+            }
+          });
+        }
+      }
+
+      _test('175-AC57: $lang, 393 × 1: the size and the place as before, read '
+          'whole', (t) async {
+        final semantics = t.ensureSemantics();
+        await _open(t, UnclosedServer(many(5)),
+            size: const Size(393, 1600), locale: Locale(lang));
+        await loadInter(t);
+        await _settle(t);
+        final title = find.text(l.home_unclosed_title(5));
+        // As on 87d1f94. The reader hears the title first in the block.
+        void check(Rect rect) {
+          expect(t.getRect(title), rectMoreOrLessEquals(rect, epsilon: .1));
+          expect(paragraph(t, title).textScaler.scale(10), 10);
+          expect(t.getSemantics(title).label,
+              startsWith(l.home_unclosed_title(5)));
+        }
+
+        check(Rect.fromLTRB(85, 109, right, 132));
+        expect(t.getSemantics(title).flagsCollection.isHeader, isTrue);
+        await _tap(t, find.text(l.home_unclosed_all(5)));
+        check(const Rect.fromLTRB(56, 14, 373, 42));
+        semantics.dispose();
+      });
+    }
   });
 
   _test('B20: the filtered answer does not touch the days on the phone',

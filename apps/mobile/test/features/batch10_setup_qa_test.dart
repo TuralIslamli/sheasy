@@ -76,7 +76,7 @@ void main() {
 
       await _smallAndLarge(t);
       await send();
-      expect(find.text(l.err_rate_limited), findsNothing);
+      expect(find.text(l.limit_requests), findsNothing);
       expectNotCut(t, find.byType(ListView));
       answer = (
         400,

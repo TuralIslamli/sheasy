@@ -9,11 +9,12 @@ import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
 import 'package:sheasy/core/widgets/text_context_menu.dart';
 import 'package:sheasy/features/auth/domain/email_format.dart';
+import 'package:sheasy/features/auth/domain/email_reason.dart';
 import 'package:sheasy/features/auth/domain/sign_in_providers.dart';
 import 'package:sheasy/features/auth/presentation/email_code_screen.dart';
 import 'package:sheasy/features/auth/presentation/widgets/auth_app_bar.dart';
 import 'package:sheasy/features/auth/presentation/widgets/auth_banner.dart';
-import 'package:sheasy/features/auth/presentation/widgets/countdown.dart';
+import 'package:sheasy/features/auth/presentation/widgets/code_limit.dart';
 import 'package:sheasy/features/auth/presentation/widgets/email_maybe_changed_hint.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
@@ -86,26 +87,6 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
     if (_canSend) _send();
   }
 
-  String _reason(AppLocalizations l) {
-    final issue = emailIssue(_controller.text);
-    return switch (issue?.kind) {
-      null => l.email_example(exampleEmail),
-      EmailIssueKind.empty => l.email_need_input(exampleEmail),
-      EmailIssueKind.badChar => issue!.char!.trim().isEmpty
-          ? l.email_bad_char(l.email_char_space)
-          : isInvisibleChar(issue.char!)
-              ? l.email_bad_char_invisible
-              : l.email_bad_char(issue.char!),
-      EmailIssueKind.noAt => l.email_need_at,
-      EmailIssueKind.manyAt => l.email_one_at,
-      EmailIssueKind.noName => l.email_need_name,
-      EmailIssueKind.noDomain => l.email_need_domain,
-      EmailIssueKind.tooLong => l.email_too_long,
-      EmailIssueKind.invalid => l.err_email_invalid,
-      EmailIssueKind.example => l.email_is_example,
-    };
-  }
-
   Future<void> _send() async {
     if (_sending) return; // two taps in one frame: one request
     final l = AppLocalizations.of(context);
@@ -135,28 +116,21 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
   }
 
   _Banner? _bannerFor(AppLocalizations l, ApiError e, String email) {
-    DateTime until(Duration fallback) => retryDeadline(e.retryAfter, fallback);
+    if (e.code == 'OTP_RESEND_TOO_EARLY') {
+      // A code for this address was just sent: go to the Code screen of
+      // that challenge if we have it (A2 open question 2).
+      final pending = ref.read(pendingChallengeProvider);
+      if (pending != null && pending.email == email && !pending.isExpired) {
+        Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => EmailCodeScreen(email: email)));
+        return null;
+      }
+    }
+    if (codeLimit(l, e) case final limit?) {
+      return _Banner(limit.icon, limit.text,
+          until: limit.until, perDevice: e.code == 'RATE_LIMITED');
+    }
     switch (e.code) {
-      case 'OTP_SEND_LIMIT':
-        return _Banner(LucideIcons.clock, l.err_otp_send_limit,
-            until: until(const Duration(hours: 1)));
-      case 'RATE_LIMITED':
-        return _Banner(LucideIcons.clock, l.err_rate_limited,
-            until: until(const Duration(minutes: 1)), perDevice: true);
-      case 'OTP_ATTEMPTS_EXCEEDED':
-        return _Banner(LucideIcons.lock, l.err_otp_attempts,
-            until: until(const Duration(minutes: 10)));
-      case 'OTP_RESEND_TOO_EARLY':
-        // A code for this address was just sent: go to the Code screen of
-        // that challenge if we have it (A2 open question 2).
-        final pending = ref.read(pendingChallengeProvider);
-        if (pending != null && pending.email == email && !pending.isExpired) {
-          Navigator.of(context).push(MaterialPageRoute<void>(
-              builder: (_) => EmailCodeScreen(email: email)));
-          return null;
-        }
-        return _Banner(LucideIcons.clock, l.err_rate_limited,
-            until: until(const Duration(minutes: 1)));
       case 'VALIDATION_ERROR':
         return _Banner(LucideIcons.circleAlert, l.err_email_invalid);
       case ApiError.network:
@@ -171,7 +145,7 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
     final l = AppLocalizations.of(context);
     final t = context.tokens;
     final showError = _serverRejected || (_touched && !_valid);
-    final hint = _serverRejected ? l.err_email_invalid : _reason(l);
+    final hint = _serverRejected ? l.err_email_invalid : emailReason(l, _controller.text);
     final hintColor = showError ? t.statusError : t.textSecondary;
     final banner = _banner;
 
@@ -209,15 +183,9 @@ class _EmailEntryScreenState extends ConsumerState<EmailEntryScreen> {
                         text: banner.text,
                         extra: banner.until == null
                             ? null
-                            : Countdown(
-                                deadline: banner.until!,
-                                onDone: () => setState(() => _banner = null),
-                                builder: (_, left) => Text(
-                                  l.retry_in(formatRetryTime(l, left)),
-                                  style: AppTextStyles.labelSmStrong()
-                                      .copyWith(color: t.textPrimary),
-                                ),
-                              ),
+                            : RetryIn(
+                                until: banner.until!,
+                                onDone: () => setState(() => _banner = null)),
                       ),
                       const SizedBox(height: AppSpace.s4),
                     ],
