@@ -29,7 +29,9 @@ class WholeWords extends StatelessWidget {
         final less = (box.maxWidth - 1) / part;
         return Text(text,
             // The scaler does not touch the space between letters.
-            style: style.apply(letterSpacingFactor: less),
+            style: style.letterSpacing == null
+                ? style
+                : style.apply(letterSpacingFactor: less),
             textScaler: TextScaler.linear(scaler.scale(size) / size * less));
       });
 }
