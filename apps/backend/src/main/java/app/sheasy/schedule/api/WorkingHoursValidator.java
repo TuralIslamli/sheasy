@@ -15,7 +15,8 @@ import java.util.Set;
 import org.springframework.http.HttpStatus;
 
 /**
- * Business rules of {@code PUT /v1/me/working-hours} (PROFILE-03 rules 1–5, release-1 §6.9.1). The format of every time
+ * Business rules of {@code PUT /v1/me/working-hours} (PROFILE-03 rules 1–5, release-1 §6.9.1) and, through
+ * {@link #validateHours}, of {@code PUT /v1/me/special-days/{date}} (FB-10 rules 5–6). The format of every time
  * ({@code HH:mm}) and the weekday range are already checked by Bean Validation ({@code VALIDATION_ERROR}), so parsing
  * cannot fail here. Check order per day: weekday duplicate → day off / hours required → grid → period → breaks
  * (count, then per break sorted by start: grid, start before end, inside the period, overlap with the previous break).
@@ -55,18 +56,23 @@ final class WorkingHoursValidator {
         if (day.start() == null || day.end() == null) {
             throw invalid(weekday, "hours_required", null);
         }
-        LocalTime start = LocalTime.parse(day.start());
-        LocalTime end = LocalTime.parse(day.end());
+        return validateHours(weekday, day.start(), day.end(), day.breaks());
+    }
+
+    /** Hours of one working day (a weekday or a special date); {@code weekday} goes into the error details. */
+    static DaySchedule validateHours(int weekday, String startTime, String endTime, List<WorkingBreak> breaks) {
+        LocalTime start = LocalTime.parse(startTime);
+        LocalTime end = LocalTime.parse(endTime);
         if (!onGrid(start) || !onGrid(end)) {
             throw invalid(weekday, "not_on_grid", null);
         }
         if (!start.isBefore(end) || end.isAfter(LAST_END)) {
             throw invalid(weekday, "start_not_before_end", null);
         }
-        if (day.breaks().size() > MAX_BREAKS) {
+        if (breaks.size() > MAX_BREAKS) {
             throw invalid(weekday, "too_many_breaks", null);
         }
-        return new DaySchedule(weekday, start, end, validateBreaks(day.breaks(), weekday, start, end));
+        return new DaySchedule(weekday, start, end, validateBreaks(breaks, weekday, start, end));
     }
 
     private static List<TimeRange> validateBreaks(List<WorkingBreak> breaks, int weekday, LocalTime start, LocalTime end) {

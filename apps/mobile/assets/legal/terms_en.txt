@@ -1,0 +1,64 @@
+@version 2026-12-01
+@status draft
+Draft. This text has not yet been reviewed by a lawyer and may change before the public release.
+## 1. General
+These Terms of Use govern the use of the Sheasy mobile app and the website sheasy.az ("Sheasy", "the service").
+The service is provided by [Company legal name], tax ID (VÖEN) [number], address [legal address] ("we").
+By tapping a sign-in button on the first screen of the app you accept these Terms and the Privacy Policy. If you do not accept them, do not use the service.
+## 2. What Sheasy does
+Sheasy helps self-employed masters (barbers, hairdressers, nail, eyelash and makeup artists, cosmetologists, massage therapists, tattoo artists and others) run their work:
+- a calendar of appointments and working hours;
+- a list of services with prices and durations;
+- a client list that is filled from appointments;
+- a public page sheasy.az/<link> where clients book free time slots themselves;
+- notifications about new online bookings;
+- other tools for the master's business, such as income and expense tracking, when they become available.
+Sheasy is a tool for the master. We are not a party to the agreement between the master and the client and do not provide the master's services.
+## 3. Account
+- You must be 18 years or older.
+- You sign in with a one-time code sent to your email, or with Google or Apple. Keep access to your email and phone safe: whoever has it can sign in to your account.
+- You are responsible for actions in your account. If you think someone else has access, use "Log out on all devices" in Settings and write to [support email].
+- One account belongs to one person. Do not create accounts in the name of other people.
+## 4. Price
+The features of Sheasy are currently free of charge. If paid features appear, we will announce their conditions in advance, and the use of them will be optional. Features that were free before will not become paid without notice.
+## 5. Client data
+- You enter clients' data (name, phone, notes) yourself or receive it through your online booking page.
+- You may record client data only for your work with that client, and you must have a lawful reason for it under the law of the Republic of Azerbaijan.
+- Do not use client data for advertising messages without the client's consent, and do not pass it to other people.
+- If a client asks you to show, correct or delete their data, you handle the request. We will help if needed.
+- How we process the data is described in the Privacy Policy.
+## 6. Public page and online booking
+- On your public page clients see your name, services, prices and free time slots. After booking, the client sees your contact phone.
+- An online booking is confirmed automatically if the time is free according to your working hours. The client cannot cancel or move the booking online; to do so they contact you.
+- You can turn online booking off in Settings at any time.
+- Keep services, prices and working hours up to date. You are responsible for the services you provide and for the prices you show.
+- Payment for your services is made between you and the client, outside Sheasy.
+## 7. Public link
+- The link sheasy.az/<link> must not mislead clients: do not use other people's names, other brands, the names of banks, state bodies or Sheasy itself.
+- Some words are reserved and cannot be used. We may change a link that breaks these rules and will inform you about it.
+- After an account is deleted, its link stays reserved and is never given to another person.
+## 8. What is not allowed
+- breaking the law of the Republic of Azerbaijan or the rights of other people;
+- fake bookings, spam, sending advertising through the service;
+- offering illegal services or publishing offensive, false or misleading information;
+- trying to get access to other accounts or data, interfering with the service, overloading it or collecting data from it automatically;
+- copying, reselling or reverse engineering the app.
+We may limit or suspend an account that breaks these rules. Where possible we warn you first and explain the reason.
+## 9. Your data and our rights
+- The data you enter belongs to you. You give us the right to store and process it only to provide the service to you.
+- The app, its design, name and logo belong to us. You may use the app only as described in these Terms.
+## 10. Availability
+We work to keep the service available but cannot promise that it will always work without interruptions or errors. Planned maintenance may make the service unavailable for a short time.
+We keep encrypted backups to restore the service after a failure. We recommend that you keep your own record of important information as well.
+## 11. Liability
+The service is provided "as is". To the extent the law of the Republic of Azerbaijan allows, we are not liable for indirect losses, lost income, missed appointments or disputes between the master and the client.
+Nothing in these Terms limits the rights of consumers that cannot be limited by law.
+## 12. Ending the use
+- You can delete your account at any time: Settings → Account → Delete account. The account and all its data are deleted at once and cannot be restored. Encrypted backups are kept up to 30 days.
+- We may close an account for serious or repeated breaches of these Terms. Before closing we inform you to the account email, except where the law or the safety of other people does not allow it.
+## 13. Changes to these Terms
+The version of the Terms is the date at the top of the screen. When the Terms change, we publish a new version and inform you in the app before it takes effect. If you do not agree with the new version, you can delete your account.
+## 14. Governing law
+These Terms are governed by the law of the Republic of Azerbaijan. Disputes are first settled by negotiation; otherwise by the courts of the Republic of Azerbaijan in [city].
+## 15. Contact
+[Company legal name], [legal address], [support email].

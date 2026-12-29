@@ -51,7 +51,7 @@ class LogbackConfigurationTest {
 
     @Test
     void sensitiveFieldsIncludeProfile06Additions() {
-        assertThat(MaskingMessageJsonProvider.SENSITIVE_FIELDS).contains("email", "newEmail", "idToken", "identityToken",
+        assertThat(MaskingMessageJsonProvider.SENSITIVE_FIELDS).contains("address", "email", "newEmail", "idToken", "identityToken",
                 "authorizationCode", "rawNonce", "apple_refresh_token_enc", "deviceId");
     }
 

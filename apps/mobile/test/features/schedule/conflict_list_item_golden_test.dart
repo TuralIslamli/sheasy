@@ -7,7 +7,7 @@ import 'package:sheasy/features/schedule/domain/days_off_models.dart';
 import 'package:sheasy/features/schedule/presentation/conflict_list_item.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
-ScheduleConflict _c(String reason, {String? phone}) => ScheduleConflict.fromJson({
+ScheduleConflict _c(String reason, {String? phone, bool deleted = false}) => ScheduleConflict.fromJson({
       'appointmentId': 'a1',
       'startsAt': '2026-12-15T08:00:00Z',
       'endsAt': '2026-12-15T08:45:00Z',
@@ -15,7 +15,9 @@ ScheduleConflict _c(String reason, {String? phone}) => ScheduleConflict.fromJson
       'localTime': '12:00',
       'serviceName': 'Manikür + gel-lak',
       'source': 'manual',
-      'client': {'id': 'c1', 'name': 'Səbinə Quliyeva', 'phoneNumber': phone},
+      'client': deleted
+          ? null
+          : {'id': 'c1', 'name': 'Səbinə Quliyeva', 'phoneNumber': phone},
       'reason': reason,
     });
 
@@ -24,7 +26,7 @@ void main() {
 
   for (final mode in [ThemeMode.light, ThemeMode.dark]) {
     testWidgets('ConflictListItem golden — ${mode.name}', (tester) async {
-      await tester.binding.setSurfaceSize(const Size(390, 360));
+      await tester.binding.setSurfaceSize(const Size(390, 480));
       addTearDown(() => tester.binding.setSurfaceSize(null));
       await tester.pumpWidget(MaterialApp(
         debugShowCheckedModeBanner: false,
@@ -50,7 +52,9 @@ void main() {
                     onOpen: () {},
                     onCall: () {}),
                 ConflictListItem(
-                    conflict: _c('outside_working_hours'), onOpen: () {}, last: true),
+                    conflict: _c('outside_working_hours'), onOpen: () {}),
+                ConflictListItem(
+                    conflict: _c('day_off', deleted: true), onOpen: () {}, last: true),
               ]),
             ),
           ),

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import 'package:clock/clock.dart';
 import 'package:dio/dio.dart';
 
 /// Debug-only fake backend (`--dart-define=USE_MOCKS=true`), shapes from
@@ -103,6 +104,8 @@ class MockAdapter implements HttpClientAdapter {
       for (final k in [
         'displayName',
         'contactPhone',
+        'address',
+        'addressVisibility',
         'sectors',
         'bookingEnabled',
         'bufferMinutes',
@@ -110,44 +113,48 @@ class MockAdapter implements HttpClientAdapter {
         if (b.containsKey(k)) profile[k] = b[k];
       }
       if (b['onboardingCompleted'] == true) {
-        profile['onboardingCompletedAt'] ??= DateTime.now().toUtc().toIso8601String();
+        profile['onboardingCompletedAt'] ??= clock.now().toUtc().toIso8601String();
       }
       return (200, _me, null);
     },
     'GET /v1/me/working-hours': (_) => (200, _workingHours(), null),
     // UI-28 slug management. A few reserved/taken examples for manual QA.
     'GET /v1/me/profile/slug-availability': (o) {
-      final value = (o.uri.queryParameters['value'] ?? '').toLowerCase();
-      if (value.length < 3 || value.length > 30 ||
-          !RegExp(r'^[a-z0-9-]+$').hasMatch(value)) {
-        return (200, {'available': false, 'reason': 'invalid'}, null);
-      }
-      if (['admin', 'sheasy', 'api', 'www'].contains(value)) {
-        return (200, {'available': false, 'reason': 'reserved'}, null);
-      }
-      if (value == 'taken') {
-        return (200, {'available': false, 'reason': 'taken'}, null);
-      }
-      return (200, {'available': true}, null);
+      final value = o.uri.queryParameters['slug']?.toLowerCase();
+      if (value == null) return (400, _error('VALIDATION_ERROR'), null);
+      final reason = _slugProblem(value);
+      return (200, {
+        'slug': value,
+        'available': reason == null,
+        if (reason != null) 'reason': reason,
+      }, null);
     },
     'PUT /v1/me/profile/slug': (o) {
-      final slug = (o.data as Map)['slug'] as String;
+      final slug = ((o.data as Map)['slug'] as String).toLowerCase();
       final profile = _me['profile'] as Map<String, Object?>;
+      if (slug == profile['slug']) return (200, _me, null);
+      final problem = _slugProblem(slug);
+      if (problem != null) {
+        return (problem == 'taken' ? 409 : 400,
+            _error('SLUG_${problem.toUpperCase()}'), null);
+      }
       profile
         ..['slug'] = slug
         ..['slugCustomized'] = true
         ..['publicUrl'] = 'https://sheasy.az/$slug';
-      return (200, {'slug': slug}, null);
+      return (200, _me, null);
     },
     'PUT /v1/me/working-hours': (o) => (200, o.data as Object, null),
     // UI-31: one ongoing vacation + one single day; conflicts are fixtures.
     'GET /v1/me/days-off': (_) => (200, {'items': _daysOff}, null),
     'POST /v1/me/days-off': (o) {
       final b = Map<String, Object?>.from(o.data as Map);
+      final invalid = _dayOffInvalid(b['startDate'] as String, b['endDate'] as String);
+      if (invalid != null) return (400, invalid, null);
       if (_dayOffOverlaps(b['startDate'] as String, b['endDate'] as String, null)) {
         return (409, _error('DAY_OFF_OVERLAP'), null);
       }
-      final now = DateTime.now().toUtc().toIso8601String();
+      final now = clock.now().toUtc().toIso8601String();
       final d = <String, Object?>{
         'id': '00000000-0000-0000-0001-${(++_dayOffSeq).toString().padLeft(12, '0')}',
         'startDate': b['startDate'],
@@ -159,6 +166,7 @@ class MockAdapter implements HttpClientAdapter {
       _daysOff
         ..add(d)
         ..sort((x, y) => (x['startDate'] as String).compareTo(y['startDate'] as String));
+      _dropSpecialDays(b['startDate'] as String, b['endDate'] as String);
       return (201, d, null);
     },
     'PATCH /v1/me/days-off/{id}': (o) {
@@ -167,12 +175,15 @@ class MockAdapter implements HttpClientAdapter {
       final b = Map<String, Object?>.from(o.data as Map);
       final start = (b['startDate'] ?? d['startDate']) as String;
       final end = (b['endDate'] ?? d['endDate']) as String;
+      final invalid = _dayOffInvalid(start, end, startKept: start == d['startDate']);
+      if (invalid != null) return (400, invalid, null);
       if (_dayOffOverlaps(start, end, d['id'] as String)) {
         return (409, _error('DAY_OFF_OVERLAP'), null);
       }
       d
         ..addAll(b)
-        ..['updatedAt'] = DateTime.now().toUtc().toIso8601String();
+        ..['updatedAt'] = clock.now().toUtc().toIso8601String();
+      _dropSpecialDays(start, end);
       return (200, d, null);
     },
     'DELETE /v1/me/days-off/{id}': (o) {
@@ -181,17 +192,93 @@ class MockAdapter implements HttpClientAdapter {
       _daysOff.removeWhere((x) => x['id'] == id);
       return (204, <String, Object>{}, null);
     },
-    'GET /v1/me/schedule-conflicts': (_) => (200, _scheduleConflicts(), null),
+    // FB-10: rules and their order as in `SpecialDayController` / `-Service`.
+    'GET /v1/me/special-days': (_) => (
+          200,
+          {
+            'items': [
+              for (final d in _specialDays)
+                if ((d['date'] as String).compareTo(_bakuDay()) >= 0) d,
+            ],
+          },
+          null
+        ),
+    'PUT /v1/me/special-days/{date}': (o) {
+      final date = o.uri.pathSegments.last;
+      if (!_isYmd(date)) return (400, _invalidFields({'date': 'format'}), null);
+      if (date.compareTo(_bakuDay()) < 0) {
+        return (400, _invalidFields({'date': 'min'}), null);
+      }
+      if (date.compareTo(_bakuDay(365)) > 0) {
+        return (400, _invalidFields({'date': 'max'}), null);
+      }
+      final b = Map<String, Object?>.from(o.data as Map);
+      final shape = _hoursShape(b);
+      if (shape.isNotEmpty) return (400, _invalidFields(shape), null);
+      final breaks = [
+        for (final p in b['breaks'] as List) Map<String, Object?>.from(p as Map),
+      ]..sort((x, y) => (x['start'] as String).compareTo(y['start'] as String));
+      final invalid = _hoursInvalid(b['start'] as String, b['end'] as String, breaks);
+      if (invalid != null) {
+        return (400, {
+          ..._error('WORKING_HOURS_INVALID'),
+          'details': {'weekday': DateTime.parse(date).weekday, ...invalid},
+        }, null);
+      }
+      final dayOff = _daysOff
+          .where((x) =>
+              (x['startDate'] as String).compareTo(date) <= 0 &&
+              (x['endDate'] as String).compareTo(date) >= 0)
+          .firstOrNull;
+      if (dayOff != null && dayOff['startDate'] != dayOff['endDate']) {
+        return (409, {
+          ..._error('DAY_OFF_OVERLAP'),
+          'details': {'conflictingDayOffId': dayOff['id']},
+        }, null);
+      }
+      _daysOff.remove(dayOff);
+      final now = clock.now().toUtc().toIso8601String();
+      final d = <String, Object?>{
+        'date': date,
+        'start': b['start'],
+        'end': b['end'],
+        'breaks': breaks,
+        'createdAt': now,
+        'updatedAt': now,
+      };
+      _dropSpecialDays(date, date);
+      _specialDays
+        ..add(d)
+        ..sort((x, y) => (x['date'] as String).compareTo(y['date'] as String));
+      return (200, d, null);
+    },
+    'DELETE /v1/me/special-days/{date}': (o) {
+      final date = o.uri.pathSegments.last;
+      if (!_isYmd(date)) return (400, _invalidFields({'date': 'format'}), null);
+      if (date.compareTo(_bakuDay()) < 0 ||
+          !_specialDays.any((d) => d['date'] == date)) {
+        return (404, _error('NOT_FOUND'), null);
+      }
+      _dropSpecialDays(date, date);
+      return (204, <String, Object>{}, null);
+    },
+    'GET /v1/me/schedule-conflicts': (o) => (
+          200,
+          _scheduleConflicts(o.uri.queryParameters['from'] ?? _bakuDay(),
+              o.uri.queryParameters['to'] ?? _bakuDay(365)),
+          null
+        ),
     'POST /v1/auth/refresh': (_) => (200, _tokens, null),
     'GET /v1/services': (_) => (200, {'items': _services}, null),
     'POST /v1/services': (o) {
       final b = Map<String, Object?>.from(o.data as Map);
       if (_nameTaken(b['name'] as String)) return (409, _error('SERVICE_NAME_EXISTS'), null);
-      final now = DateTime.now().toUtc().toIso8601String();
+      final now = clock.now().toUtc().toIso8601String();
       final s = <String, Object?>{
         'id': '00000000-0000-0000-0000-${(++_serviceSeq).toString().padLeft(12, '0')}',
         'currency': 'AZN',
         'isActive': true,
+        'publicVisible': true,
         ...b,
         'createdAt': now,
         'updatedAt': now,
@@ -208,7 +295,7 @@ class MockAdapter implements HttpClientAdapter {
       }
       s
         ..addAll(b)
-        ..['updatedAt'] = DateTime.now().toUtc().toIso8601String();
+        ..['updatedAt'] = clock.now().toUtc().toIso8601String();
       return (200, s, null);
     },
     'DELETE /v1/services/{id}': (o) {
@@ -218,10 +305,12 @@ class MockAdapter implements HttpClientAdapter {
     'GET /v1/appointments': (o) {
       final from = o.uri.queryParameters['from'];
       final to = o.uri.queryParameters['to'];
+      final status = o.uri.queryParameters['status'];
       final items = _appointments.where((a) {
         final d = (a['startsAt'] as String).substring(0, 10);
         return (from == null || d.compareTo(from) >= 0) &&
-            (to == null || d.compareTo(to) <= 0);
+            (to == null || d.compareTo(to) <= 0) &&
+            (status == null || a['status'] == status);
       }).toList()
         ..sort((a, b) =>
             (a['startsAt'] as String).compareTo(b['startsAt'] as String));
@@ -243,8 +332,8 @@ class MockAdapter implements HttpClientAdapter {
       final size = int.tryParse(o.uri.queryParameters['size'] ?? '') ?? 20;
       final seen = <String>{};
       final all = [
-        for (final a in _appointments)
-          if (seen.add((a['client'] as Map)['id'] as String)) a['client'] as Map,
+        for (final c in _clients)
+          if (seen.add(c['id'] as String)) c,
       ]
           .where((c) =>
               (c['name'] as String).toLowerCase().contains(q) ||
@@ -273,23 +362,34 @@ class MockAdapter implements HttpClientAdapter {
       final b = Map<String, Object?>.from(o.data as Map);
       final phone = b['phoneNumber'];
       if (phone != null &&
-          _appointments.any((a) {
-            final other = a['client'] as Map;
-            return other['id'] != c['id'] && other['phoneNumber'] == phone;
-          })) {
+          _clients.any((other) =>
+              other['id'] != c['id'] && other['phoneNumber'] == phone)) {
         return (409, _error('CLIENT_PHONE_EXISTS'), null);
       }
       // The same map is embedded in every appointment of the client.
-      for (final a in _appointments) {
-        final cl = a['client'] as Map;
+      for (final cl in _clients) {
         if (cl['id'] == c['id']) cl.addAll(b);
       }
       return (200, _clientJson(c), null);
     },
+    // CLIENT-02: the appointments stay without the client.
+    'DELETE /v1/clients/{id}': (o) {
+      final id = o.uri.pathSegments.last;
+      final c = _clientById(id);
+      if (c == null) return (404, _error('NOT_FOUND'), null);
+      if (_clientJson(c)['nextAppointmentAt'] != null) {
+        return (409, _error('CLIENT_HAS_APPOINTMENTS'), null);
+      }
+      for (final a in _appointments) {
+        if ((a['client'] as Map?)?['id'] != id) continue;
+        a.addAll({'client': null, 'bookedName': null, 'notes': null});
+      }
+      return (204, <String, Object>{}, null);
+    },
     'GET /v1/clients/{id}/appointments': (o) {
       final id = o.uri.pathSegments[o.uri.pathSegments.length - 2];
       final items = _appointments
-          .where((a) => (a['client'] as Map)['id'] == id)
+          .where((a) => (a['client'] as Map?)?['id'] == id)
           .toList()
         ..sort((a, b) =>
             (b['startsAt'] as String).compareTo(a['startsAt'] as String));
@@ -308,11 +408,11 @@ class MockAdapter implements HttpClientAdapter {
       final conflict = b['allowOverlap'] == true ? null : _overlap(start, end, null);
       if (conflict != null) return (409, conflict, null);
       final newClient = b['client'] as Map?;
-      final existing = _appointments
-          .map((a) => a['client'] as Map)
-          .where((c) => c['id'] == b['clientId'])
-          .firstOrNull;
-      final now = DateTime.now().toUtc().toIso8601String();
+      if (b['clientId'] != null && _clientById(b['clientId']) == null) {
+        return (404, _error('CLIENT_NOT_FOUND'), null);
+      }
+      final existing = _linkedClient(b);
+      final now = clock.now().toUtc().toIso8601String();
       final a = <String, Object?>{
         'id': '00000000-0000-0000-0000-${(900000 + _appointments.length).toString().padLeft(12, '0')}',
         'client': existing ??
@@ -343,8 +443,22 @@ class MockAdapter implements HttpClientAdapter {
           .where((x) => x['id'] == o.uri.pathSegments.last)
           .firstOrNull;
       if (a == null) return (404, _error('NOT_FOUND'), null);
-      if (a['status'] != 'scheduled') return (409, _error('APPOINTMENT_NOT_EDITABLE'), null);
       final b = Map<String, Object?>.from(o.data as Map);
+      // FB-13a: the price alone can be corrected on a completed appointment.
+      if (a['status'] == 'completed' &&
+          b['priceAmount'] != null &&
+          b.keys.every({'priceAmount', 'allowOverlap'}.contains)) {
+        final problem = _priceProblem(b['priceAmount']);
+        if (problem != null) return (400, problem, null);
+        a
+          ..['priceAmount'] = _money(b['priceAmount'] as String)
+          ..['updatedAt'] = clock.now().toUtc().toIso8601String();
+        return (200, a, null);
+      }
+      if (a['status'] != 'scheduled') return (409, _error('APPOINTMENT_NOT_EDITABLE'), null);
+      if (b['clientId'] != null && _clientById(b['clientId']) == null) {
+        return (404, _error('CLIENT_NOT_FOUND'), null);
+      }
       final start = DateTime.parse((b['startsAt'] ?? a['startsAt']) as String);
       final dur = (b['durationMinutes'] ?? a['durationMinutes']) as int;
       final end = start.add(Duration(minutes: dur));
@@ -354,11 +468,24 @@ class MockAdapter implements HttpClientAdapter {
       for (final k in ['serviceId', 'serviceName', 'priceAmount', 'notes']) {
         if (b.containsKey(k)) a[k] = b[k];
       }
+      // shortcut: a client left without appointments leaves the mock list
+      // (built from appointments), keep a client list when that matters.
+      final newClient = b['client'] as Map?;
+      final client = _linkedClient(b);
+      if (client != null) {
+        a['client'] = client;
+      } else if (newClient != null) {
+        a['client'] = {
+          'id': 'c-edit-${++_clientSeq}',
+          'name': newClient['name'],
+          'phoneNumber': newClient['phoneNumber'],
+        };
+      }
       a
         ..['durationMinutes'] = dur
         ..['startsAt'] = start.toIso8601String()
         ..['endsAt'] = end.toIso8601String()
-        ..['updatedAt'] = DateTime.now().toUtc().toIso8601String();
+        ..['updatedAt'] = clock.now().toUtc().toIso8601String();
       return (200, a, null);
     },
     'POST /v1/appointments/{id}/status': (o) {
@@ -366,6 +493,14 @@ class MockAdapter implements HttpClientAdapter {
       final a = _appointments.where((x) => x['id'] == id).firstOrNull;
       if (a == null) return (404, _error('NOT_FOUND'), null);
       final next = (o.data as Map)['status'] as String;
+      final price = (o.data as Map)['priceAmount'];
+      // Checked before the transition, as the server does.
+      if (price != null) {
+        final problem = next == 'completed' || next == 'scheduled'
+            ? _priceProblem(price)
+            : _priceError('format');
+        if (problem != null) return (400, problem, null);
+      }
       final current = a['status'] as String;
       if (!_statusAllowed(current, next, a['startsAt'] as String)) {
         return (
@@ -377,22 +512,118 @@ class MockAdapter implements HttpClientAdapter {
           null
         );
       }
+      if (price != null) a['priceAmount'] = _money(price as String);
       a
         ..['status'] = next
-        ..['updatedAt'] = DateTime.now().toUtc().toIso8601String();
+        ..['updatedAt'] = clock.now().toUtc().toIso8601String();
       return (200, a, null);
     },
   };
 
   late final List<Map<String, Object?>> _daysOff = _seedDaysOff();
   int _dayOffSeq = 2;
+  final List<Map<String, Object?>> _specialDays = [];
+  int _clientSeq = 0;
 
   static String _ymd(DateTime d) =>
       '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
 
+  /// Today + [days] in Asia/Baku.
+  static String _bakuDay([int days = 0]) =>
+      _ymd(clock.now().toUtc().add(Duration(days: days, hours: 4)));
+
+  /// `DateTime` rolls 2026-02-30 over to March: the text must survive.
+  static bool _isYmd(String s) =>
+      RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(s) &&
+      _ymd(DateTime.parse('${s}T00:00:00Z')) == s;
+
+  static Map<String, Object> _invalidFields(Map<String, String> fields) => {
+        ..._error('VALIDATION_ERROR'),
+        'details': {
+          'fields': [
+            for (final e in fields.entries) {'field': e.key, 'code': e.value},
+          ],
+        },
+      };
+
+  /// `SpecialDayRequest.checkShape`: every wrong field with its code.
+  static Map<String, String> _hoursShape(Map<String, Object?> b) {
+    String? time(Object? v) => v == null
+        ? 'required'
+        : RegExp(r'^([01][0-9]|2[0-3]):[0-5][0-9]$').hasMatch('$v')
+            ? null
+            : 'pattern';
+    final breaks = b['breaks'] as List?;
+    final codes = {
+      'start': time(b['start']),
+      'end': time(b['end']),
+      'breaks': breaks == null ? 'required' : null,
+      for (final (i, p) in (breaks ?? const []).indexed) ...{
+        'breaks[$i]': p == null ? 'required' : null,
+        if (p is Map) ...{
+          'breaks[$i].start': time(p['start']),
+          'breaks[$i].end': time(p['end']),
+        },
+      },
+    };
+    return {
+      for (final e in codes.entries)
+        if (e.value != null) e.key: e.value!,
+    };
+  }
+
+  /// `WorkingHoursValidator.validateHours`: the first error as `details`.
+  /// [breaks] are sorted by start; `HH:mm` compares as text.
+  static Map<String, Object>? _hoursInvalid(
+      String start, String end, List<Map<String, Object?>> breaks) {
+    bool onGrid(String t) => int.parse(t.substring(3)) % 15 == 0;
+    if (!onGrid(start) || !onGrid(end)) return {'reason': 'not_on_grid'};
+    if (start.compareTo(end) >= 0) return {'reason': 'start_not_before_end'};
+    if (breaks.length > 3) return {'reason': 'too_many_breaks'};
+    for (final (i, p) in breaks.indexed) {
+      final from = p['start'] as String, to = p['end'] as String;
+      final reason = !onGrid(from) || !onGrid(to)
+          ? 'not_on_grid'
+          : from.compareTo(to) >= 0
+              ? 'break_start_not_before_end'
+              : from.compareTo(start) <= 0 || to.compareTo(end) >= 0
+                  ? 'break_outside_hours'
+                  : i > 0 && (breaks[i - 1]['end'] as String).compareTo(from) > 0
+                      ? 'break_overlap'
+                      : null;
+      if (reason != null) return {'reason': reason, 'breakIndex': i};
+    }
+    return null;
+  }
+
+  /// `DayOffService.checkRange`.
+  static Map<String, Object>? _dayOffInvalid(String start, String end,
+      {bool startKept = false}) {
+    final days = DateTime.parse('${end}T00:00:00Z')
+        .difference(DateTime.parse('${start}T00:00:00Z'))
+        .inDays;
+    final reason = !startKept && start.compareTo(_bakuDay()) < 0
+        ? 'start_in_past'
+        : days < 0
+            ? 'end_before_start'
+            : days > 365
+                ? 'too_long'
+                : end.compareTo(_bakuDay(365)) > 0
+                    ? 'beyond_horizon'
+                    : null;
+    return reason == null
+        ? null
+        : {..._error('DAY_OFF_INVALID'), 'details': {'reason': reason}};
+  }
+
+  /// A day off or a new special day replaces the special days of its dates.
+  void _dropSpecialDays(String from, String to) => _specialDays.removeWhere((d) =>
+      (d['date'] as String).compareTo(from) >= 0 &&
+      (d['date'] as String).compareTo(to) <= 0);
+
   /// Ongoing vacation «Məzuniyyət» (started 3 days ago) and a single day.
   static List<Map<String, Object?>> _seedDaysOff() {
-    final n = DateTime.now().toUtc().add(const Duration(hours: 4)); // Baku
+    final n = clock.now().toUtc().add(const Duration(hours: 4)); // Baku
     final today = DateTime.utc(n.year, n.month, n.day);
     Map<String, Object?> make(int i, DateTime start, DateTime end, String? label) => {
           'id': '00000000-0000-0000-0001-${i.toString().padLeft(12, '0')}',
@@ -415,13 +646,20 @@ class MockAdapter implements HttpClientAdapter {
       (x['startDate'] as String).compareTo(end) <= 0 &&
       (x['endDate'] as String).compareTo(start) >= 0);
 
-  /// The first two future scheduled appointments, one per reason.
-  Map<String, Object?> _scheduleConflicts() {
-    final now = DateTime.now().toUtc();
+  /// The first two future scheduled appointments of the dates, one per reason.
+  /// shortcut: not compared with the hours; do it when a demo needs real ones.
+  Map<String, Object?> _scheduleConflicts(String from, String to) {
+    final now = clock.now().toUtc();
     final next = _appointments
         .where((a) =>
             a['status'] == 'scheduled' &&
             DateTime.parse(a['startsAt'] as String).isAfter(now))
+        .where((a) {
+          final day = _ymd(DateTime.parse(a['startsAt'] as String)
+              .toUtc()
+              .add(const Duration(hours: 4)));
+          return day.compareTo(from) >= 0 && day.compareTo(to) <= 0;
+        })
         .take(2)
         .toList();
     final items = <Object>[
@@ -429,7 +667,7 @@ class MockAdapter implements HttpClientAdapter {
         () {
           final a = next[i];
           final startsAt = DateTime.parse(a['startsAt'] as String).toUtc();
-          final c = a['client'] as Map;
+          final c = a['client'] as Map?;
           final baku = startsAt.add(const Duration(hours: 4));
           String hhmm(DateTime t) =>
               '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}';
@@ -441,18 +679,20 @@ class MockAdapter implements HttpClientAdapter {
             'localTime': hhmm(baku),
             'serviceName': a['serviceName'],
             'source': a['source'],
-            'client': {
-              'id': c['id'],
-              'name': c['name'],
-              'phoneNumber': c['phoneNumber'],
-            },
+            'client': c == null
+                ? null
+                : {
+                    'id': c['id'],
+                    'name': c['name'],
+                    'phoneNumber': c['phoneNumber'],
+                  },
             'reason': i == 0 ? 'day_off' : 'outside_working_hours',
           };
         }(),
     ];
     return {
-      'from': _ymd(DateTime.now().toUtc().add(const Duration(hours: 4))),
-      'to': _ymd(DateTime.now().toUtc().add(const Duration(days: 365, hours: 4))),
+      'from': from,
+      'to': to,
       'total': items.length,
       'items': items,
     };
@@ -475,12 +715,32 @@ class MockAdapter implements HttpClientAdapter {
     };
   }
 
+  static Map<String, Object> _priceError(String code) => {
+        ..._error('VALIDATION_ERROR'),
+        'details': {
+          'fields': [
+            {'field': 'priceAmount', 'code': code}
+          ]
+        },
+      };
+
+  /// OpenAPI `Money`, 0.00–10000.00; null when fine.
+  static Map<String, Object>? _priceProblem(Object? price) {
+    if (price is! String) return _priceError('format');
+    if (!RegExp(r'^\d{1,5}(\.\d{1,2})?$').hasMatch(price)) {
+      return _priceError('pattern');
+    }
+    return double.parse(price) > 10000 ? _priceError('max') : null;
+  }
+
+  static String _money(String price) => double.parse(price).toStringAsFixed(2);
+
   // scheduled→completed|no_show (only if started), scheduled→cancelled,
   // completed↔no_show, completed|no_show→scheduled; cancelled terminal;
   // same status is a no-op (OpenAPI changeAppointmentStatus).
   static bool _statusAllowed(String from, String to, String startsAt) {
     if (from == to) return true;
-    final started = !DateTime.parse(startsAt).isAfter(DateTime.now().toUtc());
+    final started = !DateTime.parse(startsAt).isAfter(clock.now().toUtc());
     return switch (from) {
       'scheduled' => to == 'cancelled' ||
           ((to == 'completed' || to == 'no_show') && started),
@@ -494,16 +754,27 @@ class MockAdapter implements HttpClientAdapter {
   // debug. Today = two scheduled (one online) in the future, one started.
   late final List<Map<String, Object?>> _appointments = _seedAppointments();
 
-  Map? _clientById(String id) => _appointments
-      .map((a) => a['client'] as Map)
-      .where((c) => c['id'] == id)
-      .firstOrNull;
+  /// One per appointment that still has a client.
+  Iterable<Map> get _clients => _appointments.map((a) => a['client']).whereType<Map>();
+
+  /// The existing client of a create or edit body. TECH-56: a known number is
+  /// that client, its name stays.
+  Map? _linkedClient(Map body) {
+    final phone = (body['client'] as Map?)?['phoneNumber'];
+    return _clients
+        .where((c) =>
+            c['id'] == body['clientId'] ||
+            (phone != null && c['phoneNumber'] == phone))
+        .firstOrNull;
+  }
+
+  Map? _clientById(Object? id) => _clients.where((c) => c['id'] == id).firstOrNull;
 
   /// OpenAPI `Client`: visits = completed, next = earliest future scheduled.
   Map<String, Object?> _clientJson(Map c) {
-    final mine = _appointments.where((a) => (a['client'] as Map)['id'] == c['id']);
+    final mine = _appointments.where((a) => (a['client'] as Map?)?['id'] == c['id']);
     final done = mine.where((a) => a['status'] == 'completed').toList();
-    final now = DateTime.now().toUtc().toIso8601String();
+    final now = clock.now().toUtc().toIso8601String();
     final upcoming = mine
         .where((a) => a['status'] == 'scheduled' && (a['startsAt'] as String).compareTo(now) > 0)
         .map((a) => a['startsAt'] as String)
@@ -528,7 +799,7 @@ class MockAdapter implements HttpClientAdapter {
   }
 
   static List<Map<String, Object?>> _seedAppointments() {
-    final now = DateTime.now().toUtc();
+    final now = clock.now().toUtc();
     final today = DateTime.utc(now.year, now.month, now.day);
     String at(int dayOffset, int h, int m) =>
         today.add(Duration(days: dayOffset, hours: h, minutes: m))
@@ -632,7 +903,8 @@ class MockAdapter implements HttpClientAdapter {
         'durationMinutes': s.$2,
         'priceAmount': s.$3,
         'currency': 'AZN',
-        'isActive': s.$4,
+        'isActive': true,
+        'publicVisible': s.$4,
         'createdAt': '2026-12-01T08:0$i:00Z',
         'updatedAt': '2026-12-01T08:0$i:00Z',
       }
@@ -667,6 +939,7 @@ class MockAdapter implements HttpClientAdapter {
             'bookingEnabled': true,
             'bufferMinutes': 0,
             'onboardingCompletedAt': '2026-12-01T08:05:00Z',
+            'onlineBookingCount': 0,
           };
 
   /// Right after sign-up: nothing filled, onboarding not done (UI-22).
@@ -711,6 +984,15 @@ class MockAdapter implements HttpClientAdapter {
         ],
       };
 
+  /// `SlugService`: the format, then a few reserved / taken examples.
+  static String? _slugProblem(String slug) {
+    if (!RegExp(r'^[a-z0-9](?:[a-z0-9]|-(?!-)){1,28}[a-z0-9]$').hasMatch(slug)) {
+      return 'invalid';
+    }
+    if (['admin', 'sheasy', 'api', 'www'].contains(slug)) return 'reserved';
+    return slug == 'taken' ? 'taken' : null;
+  }
+
   static Map<String, Object> _error(String code) =>
       {'code': code, 'message': code, 'traceId': 'mock'};
 
@@ -721,6 +1003,8 @@ class MockAdapter implements HttpClientAdapter {
     final path = options.uri.path
         .replaceFirst(RegExp(r'^/v1/services/[^/]+$'), '/v1/services/{id}')
         .replaceFirst(RegExp(r'^/v1/me/days-off/[^/]+$'), '/v1/me/days-off/{id}')
+        .replaceFirst(
+            RegExp(r'^/v1/me/special-days/[^/]+$'), '/v1/me/special-days/{date}')
         .replaceFirst(
             RegExp(r'^/v1/appointments/[^/]+/status$'),
             '/v1/appointments/{id}/status')

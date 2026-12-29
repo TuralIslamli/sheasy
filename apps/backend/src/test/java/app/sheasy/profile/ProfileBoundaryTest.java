@@ -190,10 +190,10 @@ class ProfileBoundaryTest extends IntegrationTest {
     // ───────────── sectors, buffer, locale ─────────────
 
     @Test
-    void emptySectorsAndExactlyTenAreAccepted() throws Exception {
+    void emptySectorsAndAllThirteenAreAccepted() throws Exception {
         assertThat(ok(patchProfile("{\"sectors\":[]}")).path("profile").path("sectors").size()).isZero();
         String all = "[\"manicure\",\"hair_cut\",\"hair_color\",\"eyelash\",\"cosmetology\",\"massage\",\"makeup\",\"barber\","
-                + "\"tattoo\",\"other\"]";
+                + "\"tattoo\",\"fitness\",\"yoga\",\"pilates\",\"other\"]";
         assertThat(ok(patchProfile("{\"sectors\":" + all + "}")).path("profile").path("sectors").toString()).isEqualTo(all);
     }
 

@@ -1,7 +1,15 @@
+import type { Metadata } from 'next';
 import { Search } from 'lucide-react';
 import { useTranslations } from 'next-intl';
+import { getTranslations } from 'next-intl/server';
 import { LocaleSwitch } from '@/components/LocaleSwitch';
 import { Footer } from '@/components/Footer';
+
+/** Neutral title: never the master's name (TECH-62). */
+export async function generateMetadata(): Promise<Metadata> {
+  const t = await getTranslations('notFound');
+  return { title: `${t('not_found')} — Sheasy` };
+}
 
 export default function LocaleNotFound() {
   const t = useTranslations();
@@ -9,7 +17,7 @@ export default function LocaleNotFound() {
     <main className="mx-auto max-w-[480px] px-5 pb-10 pt-8">
       <div className="flex min-h-[56px] items-center justify-between">
         <span
-          className="font-wordmark text-xl text-accent"
+          className="font-wordmark text-xl text-accent [-webkit-text-size-adjust:100%] [text-size-adjust:100%]"
           aria-label={t('common.wordmark')}
         >
           {t('common.wordmark')}

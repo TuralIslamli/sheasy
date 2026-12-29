@@ -1,13 +1,13 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
-import 'package:sheasy/core/api/api_config.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/features/legal/domain/legal_document.dart';
+import 'package:sheasy/features/legal/presentation/legal_document_screen.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
-import 'package:url_launcher/url_launcher.dart';
 
 /// «Davam etməklə İstifadə şərtləri və Məxfilik siyasəti ilə razılaşırsınız»
-/// with two inline links to the in-app browser (A2 §3.5).
+/// with two inline links to the in-app documents (A2 §3.5, FB-02).
 class LegalAcceptLine extends StatefulWidget {
   const LegalAcceptLine({super.key});
 
@@ -26,18 +26,12 @@ class _LegalAcceptLineState extends State<LegalAcceptLine> {
     super.dispose();
   }
 
-  static Uri legalUri(String locale, String doc) =>
-      Uri.https(webDomain, '/$locale/legal/$doc');
-
   @override
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final t = context.tokens;
-    final locale = Localizations.localeOf(context).languageCode;
-    _terms.onTap = () => launchUrl(legalUri(locale, 'terms'),
-        mode: LaunchMode.inAppBrowserView);
-    _privacy.onTap = () => launchUrl(legalUri(locale, 'privacy'),
-        mode: LaunchMode.inAppBrowserView);
+    _terms.onTap = () => LegalDocumentScreen.open(context, LegalDoc.terms);
+    _privacy.onTap = () => LegalDocumentScreen.open(context, LegalDoc.privacy);
 
     // Placeholders are split out of the localized sentence, so word order
     // stays per language.

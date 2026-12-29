@@ -24,6 +24,20 @@ class ShareLinkCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final t = context.tokens;
     final l10n = AppLocalizations.of(context);
+    // Large text: the buttons go one under another, or the labels do not fit.
+    final stacked = MediaQuery.textScalerOf(context).scale(14) > 14 * 1.3;
+    final copy = _ActionButton(
+      icon: LucideIcons.copy,
+      label: l10n.ob_copy,
+      onTap: onCopy,
+      primary: false,
+    );
+    final share = _ActionButton(
+      icon: LucideIcons.share2,
+      label: l10n.ob_share,
+      onTap: onShare,
+      primary: true,
+    );
     return Container(
       decoration: BoxDecoration(
         color: t.bgSurface,
@@ -41,7 +55,6 @@ class ShareLinkCard extends StatelessWidget {
                   publicUrl,
                   style: AppTextStyles.labelLg()
                       .copyWith(color: t.textAccent),
-                  overflow: TextOverflow.ellipsis,
                 ),
               ),
               const SizedBox(width: AppSpace.s2),
@@ -54,27 +67,19 @@ class ShareLinkCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: AppSpace.s3),
-          Row(
-            children: [
-              Expanded(
-                child: _ActionButton(
-                  icon: LucideIcons.copy,
-                  label: l10n.ob_copy,
-                  onTap: onCopy,
-                  primary: false,
-                ),
-              ),
-              const SizedBox(width: AppSpace.s2),
-              Expanded(
-                child: _ActionButton(
-                  icon: LucideIcons.share2,
-                  label: l10n.ob_share,
-                  onTap: onShare,
-                  primary: true,
-                ),
-              ),
-            ],
-          ),
+          if (stacked)
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [copy, const SizedBox(height: AppSpace.s2), share],
+            )
+          else
+            Row(
+              children: [
+                Expanded(child: copy),
+                const SizedBox(width: AppSpace.s2),
+                Expanded(child: share),
+              ],
+            ),
         ],
       ),
     );
@@ -107,15 +112,23 @@ class _ActionButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(AppRadius.md),
         onTap: onTap,
         child: Container(
-          height: AppSize.buttonHeight,
-          alignment: Alignment.center,
+          // At least the usual height; grows with large text.
+          constraints: const BoxConstraints(minHeight: AppSize.buttonHeight),
+          padding: const EdgeInsets.symmetric(
+              horizontal: AppSpace.s1, vertical: AppSpace.s2),
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               Icon(icon, size: AppSize.iconMd, color: fg),
               const SizedBox(width: AppSpace.s2),
-              Text(label,
-                  style: AppTextStyles.buttonLabel().copyWith(color: fg)),
+              // Narrow screen: shrink rather than break the word.
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text(label,
+                      style: AppTextStyles.buttonLabel().copyWith(color: fg)),
+                ),
+              ),
             ],
           ),
         ),

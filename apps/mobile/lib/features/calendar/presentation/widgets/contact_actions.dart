@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -5,6 +6,7 @@ import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/providers/launcher_provider.dart';
 import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
+import 'package:sheasy/core/widgets/message.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
 import 'package:sheasy/features/calendar/domain/contact_links.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
@@ -20,10 +22,15 @@ class ContactActions extends ConsumerWidget {
   final Appointment appointment;
   final ContactActionsLayout layout;
 
+  /// Set by a bottom sheet: it shows the failure itself, because the SnackBar
+  /// is drawn under it (ACC-D1).
+  final ValueChanged<bool>? onResult;
+
   const ContactActions({
     super.key,
     required this.appointment,
     this.layout = ContactActionsLayout.icons,
+    this.onResult,
   });
 
   Future<void> _run(BuildContext context, Future<bool> Function() open) async {
@@ -33,32 +40,39 @@ class ContactActions extends ConsumerWidget {
     try {
       ok = await open();
     } catch (_) {}
-    if (!ok) messenger.showSnackBar(SnackBar(content: Text(failed)));
+    if (onResult != null) return onResult!(ok);
+    if (!ok) showMessage(messenger, failed);
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final phone = appointment.clientPhone;
-    if (phone == null || phone.isEmpty) return const SizedBox.shrink();
+    final name = appointment.clientName;
+    if (phone == null || phone.isEmpty || name == null) {
+      return const SizedBox.shrink();
+    }
     final l = AppLocalizations.of(context);
     final locale = Localizations.localeOf(context).languageCode;
     // Watched so the name is loaded by tap time; select: a card rebuilds only
     // when the name changes, not on every /me reload.
     final master = ref.watch(
-        meProvider.select((me) => me.valueOrNull?.profile.displayName));
+        currentMeProvider.select((me) => me?.profile.displayName));
 
     void call() => _run(context,
         () => ref.read(telLauncherProvider)(Uri(scheme: 'tel', path: phone)));
     void message() => _run(context, () {
-          final text = appointment.status == AppointmentStatus.scheduled
-              ? ReminderText.build(
-                  locale: locale,
-                  clientName: appointment.clientName,
-                  serviceName: appointment.serviceName,
-                  startsAt: appointment.startsAt,
-                  masterName: master,
-                )
-              : null;
+          // At tap time: once started, a reminder is out of date (TECH-135).
+          final text = appointment.status != AppointmentStatus.scheduled
+              ? null
+              : appointment.hasStarted(clock.now())
+                  ? ReminderText.greeting(locale, name)
+                  : ReminderText.build(
+                      locale: locale,
+                      clientName: name,
+                      serviceName: appointment.serviceName,
+                      startsAt: appointment.startsAt,
+                      masterName: master,
+                    );
           return ref.read(externalLauncherProvider)(
               WhatsAppLink.build(phone, text), LaunchMode.externalApplication);
         });
@@ -77,7 +91,6 @@ class ContactActions extends ConsumerWidget {
         onTap: message
       ),
     ];
-    final name = appointment.clientName;
     return layout == ContactActionsLayout.icons
         ? Row(mainAxisSize: MainAxisSize.min, children: [
             for (final (i, it) in items.indexed) ...[

@@ -1,3 +1,4 @@
+import 'package:clock/clock.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -58,6 +59,11 @@ class _Spy {
             profile: onboardedMe.profile.copyWith(displayName: 'Aynur'))),
       ];
 }
+
+/// A tap before the appointment starts: the reminder, not the greeting
+/// (TECH-135 item 6).
+Future<void> _tapBefore(WidgetTester t, Finder f) =>
+    withClock(Clock.fixed(DateTime.utc(2026, 12, 1)), () => t.tap(f));
 
 void main() {
   setUpAll(initBakuTime);
@@ -136,7 +142,7 @@ void main() {
         (tester) async {
       final spy = _Spy();
       await pumpCard(tester, spy, _appt());
-      await tester.tap(message);
+      await _tapBefore(tester, message);
       await tester.pump();
       expect(spy.ext, hasLength(1));
       expect(spy.ext.single.$1.toString(),
@@ -148,7 +154,7 @@ void main() {
     testWidgets('AC5: RU and EN use the RU / EN template and date', (tester) async {
       var spy = _Spy();
       await pumpCard(tester, spy, _appt(), locale: const Locale('ru'));
-      await tester.tap(message);
+      await _tapBefore(tester, message);
       await tester.pump();
       var text = spy.ext.single.$1.queryParameters['text']!;
       expect(text, contains('Здравствуйте, Aysel!'));
@@ -157,7 +163,7 @@ void main() {
 
       spy = _Spy();
       await pumpCard(tester, spy, _appt(), locale: const Locale('en'));
-      await tester.tap(message);
+      await _tapBefore(tester, message);
       await tester.pump();
       text = spy.ext.single.$1.queryParameters['text']!;
       expect(text, startsWith('Hi Aysel!'));
@@ -170,7 +176,7 @@ void main() {
         meProvider.overrideWith((ref) async => onboardedMe.copyWith(
             profile: onboardedMe.profile.copyWith(displayName: null))),
       ]);
-      await tester.tap(message);
+      await _tapBefore(tester, message);
       await tester.pump();
       expect(spy.ext.single.$1.queryParameters['text'],
           _reminderAz.substring(0, _reminderAz.length - ' Aynur'.length));
@@ -186,7 +192,7 @@ void main() {
         final spy = _Spy();
         await pumpCard(tester, spy, _appt(status: st));
         expect(call, findsOneWidget);
-        await tester.tap(message);
+        await _tapBefore(tester, message);
         await tester.pump();
         expect(spy.ext.single.$1.toString(), 'https://wa.me/994501234567');
         expect(spy.ext.single.$2, LaunchMode.externalApplication);
@@ -198,7 +204,7 @@ void main() {
       var opened = 0;
       await pumpCard(tester, _Spy(), _appt(), onTap: () => opened++);
       await tester.tap(call);
-      await tester.tap(message);
+      await _tapBefore(tester, message);
       await tester.pump();
       expect(opened, 0);
       await tester.tap(find.text('Manikür'));
@@ -208,7 +214,7 @@ void main() {
     testWidgets('launch failure → toast error_generic', (tester) async {
       final spy = _Spy()..ok = false;
       await pumpCard(tester, spy, _appt());
-      await tester.tap(message);
+      await _tapBefore(tester, message);
       await tester.pump();
       expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsOneWidget);
     });
@@ -255,11 +261,27 @@ void main() {
       await tester.tap(call);
       await tester.pump();
       expect(spy.tel.single.toString(), 'tel:+994501234567');
-      await tester.tap(message);
+      await _tapBefore(tester, message);
       await tester.pump();
       expect(spy.ext.single.$1.toString(),
           'https://wa.me/994501234567?text=${Uri.encodeComponent(_reminderAz)}');
       expect(spy.ext.single.$2, LaunchMode.externalApplication);
+    });
+
+    testWidgets('ACC-D1: launch failure → error visible in the sheet, gone after '
+        'a successful retry', (tester) async {
+      final spy = await open(tester);
+      final error = find.text('Xəta baş verdi. Yenidən cəhd edin');
+      for (final button in [call, message]) {
+        spy.ok = false;
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        expect(error.hitTestable(), findsOneWidget);
+        spy.ok = true;
+        await tester.tap(button);
+        await tester.pumpAndSettle();
+        expect(error, findsNothing);
+      }
     });
 
     testWidgets('AC2: no phone → neither button in the detail', (tester) async {

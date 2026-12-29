@@ -56,6 +56,15 @@ class JsonInputConfigTest {
         assertRejectedAt(() -> MAPPER.readValue(json, Strict.class), property);
     }
 
+    /** SUP-T0 S-SEC-1c: a key twice in one object is rejected, at any depth and for raw values too. */
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"name\":\"a\",\"name\":\"b\"}", "{\"active\":false,\"active\":true}",
+            "{\"labels\":{\"k\":\"a\",\"k\":\"b\"}}"})
+    void duplicateKeysAreRejected(String json) {
+        assertThatThrownBy(() -> MAPPER.readValue(json, Strict.class)).isInstanceOf(tools.jackson.core.JacksonException.class);
+        assertThatThrownBy(() -> MAPPER.readValue(json, Raw.class)).isInstanceOf(tools.jackson.core.JacksonException.class);
+    }
+
     @Test
     void valuesOfTheRightTypeAreRead() throws Exception {
         assertThat(MAPPER.readValue("{\"locale\":\"ru\",\"sectors\":[\"en\"],\"minutes\":15,\"count\":2,\"active\":false,"

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +9,29 @@ import 'package:hive/hive.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/storage/secure_cache.dart';
 import 'package:sheasy/core/storage/session_store.dart';
+
+/// The Keychain / Keystore refuses to delete the access token.
+class _StuckStorage extends FlutterSecureStorage {
+  const _StuckStorage();
+  @override
+  Future<void> delete({
+    required String key,
+    IOSOptions? iOptions,
+    AndroidOptions? aOptions,
+    LinuxOptions? lOptions,
+    WebOptions? webOptions,
+    MacOsOptions? mOptions,
+    WindowsOptions? wOptions,
+  }) async {
+    if (key == SessionStore.accessTokenKey) throw PlatformException(code: 'stuck');
+    await super.delete(key: key);
+  }
+}
+
+class _BrokenCache extends SecureCache {
+  @override
+  Future<void> wipe() async => throw HiveError('disk');
+}
 
 void main() {
   late Directory dir;
@@ -89,4 +113,43 @@ void main() {
     expect(dir.listSync(), isEmpty);
     expect(await secureStorage.read(key: SecureCache.keyName), isNull);
   });
+
+  // TECH-65 (Leyla, N-2): one failed cleanup does not cancel the other.
+  for (final (name, run) in <(String, Future<void> Function(SessionNotifier))>[
+    ('expire', (s) => s.expire()),
+    ('logout', (s) => expectLater(s.signOutLocally(), throwsA(anything))),
+    (
+      'account deletion',
+      (s) => expectLater(s.signOutLocally(forgetEmail: true), throwsA(anything))
+    ),
+  ]) {
+    group('$name:', () {
+      setUp(() => FlutterSecureStorage.setMockInitialValues({
+            SessionStore.accessTokenKey: 'a',
+            SessionStore.refreshTokenKey: 'r',
+            SessionStore.lastEmailKey: 'aynur@gmail.com',
+          }));
+
+      test('secure storage fails → the cache and the refresh token still go',
+          () async {
+        final box = await SecureCache().open<String>('appointments_cache');
+        await box.put('a1', 'Aysel');
+
+        await run(SessionNotifier(SessionStore(const _StuckStorage()), SecureCache()));
+
+        expect(dir.listSync(), isEmpty);
+        // Without it the next start opens Sign-in, not the old account.
+        expect(await SessionStore().refreshToken(), isNull);
+        if (name == 'account deletion') {
+          expect(await SessionStore().lastEmail(), isNull);
+        }
+      });
+
+      test('the cache wipe fails → the tokens still go', () async {
+        await run(SessionNotifier(SessionStore(), _BrokenCache()));
+        expect(await SessionStore().accessToken(), isNull);
+        expect(await SessionStore().refreshToken(), isNull);
+      });
+    });
+  }
 }

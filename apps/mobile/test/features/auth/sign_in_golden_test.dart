@@ -21,17 +21,17 @@ void main() {
             child: Column(children: [
               SocialSignInButton(
                   variant: SocialSignInVariant.email,
-                  label: 'E-poçt ilə davam et',
+                  label: 'E\u2011poçt ilə davam et',
                   onPressed: () {}),
               const SizedBox(height: 12),
               const SocialSignInButton(
                   variant: SocialSignInVariant.email,
-                  label: 'E-poçt ilə davam et',
+                  label: 'E\u2011poçt ilə davam et',
                   onPressed: null),
               const SizedBox(height: 12),
               SocialSignInButton(
                   variant: SocialSignInVariant.email,
-                  label: 'E-poçt ilə davam et',
+                  label: 'E\u2011poçt ilə davam et',
                   onPressed: () {},
                   busy: true),
             ]),

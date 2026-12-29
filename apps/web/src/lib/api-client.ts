@@ -6,28 +6,73 @@ import type {
   CreatePublicBookingRequest,
   ErrorResponse,
   PublicBookingConfirmation,
+  PublicMaster,
   PublicSlotsResponse,
 } from './types';
 
 export class ApiError extends Error {
   readonly httpStatus: number;
   readonly code: string;
+  readonly details?: Record<string, unknown>;
 
-  constructor(httpStatus: number, code: string, message?: string) {
+  constructor(
+    httpStatus: number,
+    code: string,
+    message?: string,
+    details?: Record<string, unknown>,
+  ) {
     super(message ?? code);
     this.name = 'ApiError';
     this.httpStatus = httpStatus;
     this.code = code;
+    this.details = details;
   }
 }
 
 async function parseError(res: Response): Promise<ApiError> {
   try {
     const body = (await res.json()) as ErrorResponse;
-    return new ApiError(res.status, body.code ?? 'INTERNAL_ERROR', body.message);
+    return new ApiError(
+      res.status,
+      body.code ?? 'INTERNAL_ERROR',
+      body.message,
+      body.details,
+    );
   } catch {
     return new ApiError(res.status, 'INTERNAL_ERROR');
   }
+}
+
+/** How long a request may take, from its start to the end of the answer. */
+export const REQUEST_LIMIT_MS = 20_000;
+
+/** fetch + JSON. Past the limit it is aborted and rejects like a network error. */
+async function request<T>(url: string, init: RequestInit): Promise<T> {
+  // By hand: AbortSignal.timeout needs Safari 16 and AbortSignal.any 17.4.
+  const controller = new AbortController();
+  const abort = () => controller.abort();
+  const timer = setTimeout(abort, REQUEST_LIMIT_MS);
+  if (init.signal?.aborted) abort();
+  init.signal?.addEventListener('abort', abort);
+  try {
+    const res = await fetch(url, { ...init, signal: controller.signal });
+    if (!res.ok) {
+      const error = await parseError(res);
+      // Cut off inside the error body: that is no answer, not a refusal.
+      throw controller.signal.aborted ? new Error('aborted') : error;
+    }
+    return (await res.json()) as T;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Browser → API. Current profile and services, past the 60 s cache of the profile. */
+export async function fetchMaster(slug: string): Promise<PublicMaster> {
+  return request(`${API_BASE_URL}/public/masters/${slug}`, {
+    headers: { Accept: 'application/json' },
+    cache: 'no-store',
+  });
 }
 
 /** Browser → API. Fetch free slots for a service over a date window (≤ 7 days). */
@@ -43,13 +88,11 @@ export async function fetchSlots(
   url.searchParams.set('from', from);
   url.searchParams.set('to', to);
 
-  const res = await fetch(url.toString(), {
+  return request(url.toString(), {
     headers: { Accept: 'application/json' },
     cache: 'no-store',
     signal,
   });
-  if (!res.ok) throw await parseError(res);
-  return (await res.json()) as PublicSlotsResponse;
 }
 
 /**
@@ -61,7 +104,7 @@ export async function createBooking(
   body: CreatePublicBookingRequest,
   idempotencyKey: string,
 ): Promise<PublicBookingConfirmation> {
-  const res = await fetch(`${API_BASE_URL}/public/masters/${slug}/bookings`, {
+  return request(`${API_BASE_URL}/public/masters/${slug}/bookings`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -71,6 +114,4 @@ export async function createBooking(
     },
     body: JSON.stringify(body),
   });
-  if (!res.ok) throw await parseError(res);
-  return (await res.json()) as PublicBookingConfirmation;
 }

@@ -14,4 +14,14 @@ void main() {
     expect(f('ru'), '26 ноября');
     expect(f('en'), '26 November');
   });
+
+  test('cal_count_unit: RU plural forms (TECH-76)', () {
+    String f(String locale, int n) =>
+        lookupAppLocalizations(Locale(locale)).cal_count_unit(n);
+    expect([for (final n in [0, 1, 2, 5, 11, 21]) f('ru', n)], [
+      '0 записей', '1 запись', '2 записи', '5 записей', '11 записей', '21 запись',
+    ]);
+    expect(f('az', 1), '1 qeyd');
+    expect(f('en', 5), '5 appt.');
+  });
 }

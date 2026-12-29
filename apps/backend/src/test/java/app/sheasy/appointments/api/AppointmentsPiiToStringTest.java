@@ -29,9 +29,10 @@ class AppointmentsPiiToStringTest {
     @Test
     void commands() {
         NewAppointment created = new NewAppointment(null, NAME, PHONE, null, "Manikür", 60, new BigDecimal("30.00"), SOON, NOTES, false);
-        AppointmentChanges changes = new AppointmentChanges(UUID.randomUUID(), true, null, "Manikür", 60, null, SOON, true, NOTES, false);
+        AppointmentChanges changes = new AppointmentChanges(null, NAME, PHONE, true, null, "Manikür", 60, null, SOON, true, NOTES, false);
 
         assertThat(created.clientName()).isEqualTo(NAME); // the marker really is inside the object
+        assertThat(changes.clientName()).isEqualTo(NAME);
         assertThat(changes.notes()).isEqualTo(NOTES);
         assertNoPii(created);
         assertNoPii(changes);
@@ -57,11 +58,16 @@ class AppointmentsPiiToStringTest {
 
     @Test
     void updateRequest() {
+        CreateAppointmentRequest.NewClientInput client = new CreateAppointmentRequest.NewClientInput();
+        client.setName(NAME);
+        client.setPhoneNumber(PHONE);
         UpdateAppointmentRequest request = new UpdateAppointmentRequest();
+        request.setClient(client);
         request.setNotes(NOTES);
 
         assertThat(request.getNotes()).isEqualTo(NOTES);
         assertNoPii(request);
+        assertThat(request.toChanges(NOW).clientPhone()).isEqualTo(PHONE);
         assertNoPii(request.toChanges(NOW));
     }
 

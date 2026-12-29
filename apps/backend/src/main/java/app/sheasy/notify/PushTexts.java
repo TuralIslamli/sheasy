@@ -1,6 +1,7 @@
 package app.sheasy.notify;
 
 import app.sheasy.auth.AppLocale;
+import java.text.BreakIterator;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.time.format.DateTimeFormatter;
@@ -33,9 +34,11 @@ final class PushTexts {
         return cut(clientName) + " · " + cut(serviceName) + " · " + date + ", " + TIME.format(startsAt);
     }
 
-    /** First 30 characters + {@code …}; counts code points, so a surrogate pair is never split. */
+    /** First 30 visible characters (grapheme clusters, TECH-69) + {@code …}: a flag, a joined emoji or a letter with its marks is never split. */
     static String cut(String text) {
-        return text.codePointCount(0, text.length()) <= MAX_CHARS ? text
-                : text.substring(0, text.offsetByCodePoints(0, MAX_CHARS)) + "…";
+        BreakIterator characters = BreakIterator.getCharacterInstance(Locale.ROOT);
+        characters.setText(text);
+        int end = characters.next(MAX_CHARS);
+        return end == BreakIterator.DONE || end == text.length() ? text : text.substring(0, end) + "…";
     }
 }

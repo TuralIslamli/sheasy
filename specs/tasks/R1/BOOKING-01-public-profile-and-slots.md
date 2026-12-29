@@ -12,14 +12,14 @@ Clients open `https://sheasy.az/<slug>` (`{WEB_DOMAIN}`, D-47) and must see only
 - `captchaRequired` flag in the public profile (Turnstile itself is verified in BOOKING-02).
 
 ### Flow
-1. Web SSR: `GET /public/masters/aynur-nails` + `X-Internal-Key` (cached 60 s) → name, sectors, services, `bookingAvailable`, `captchaRequired`.
+1. Web SSR: `GET /public/masters/aynur-nails` + `X-Internal-Key` (not cached, TECH-62) → name, sectors, services, `bookingAvailable`, `captchaRequired`.
 2. Browser: `GET /public/masters/aynur-nails/slots?serviceId=…&from=2026-12-02&to=2026-12-08` → 7 days with slots.
 
 ### Business Rules
 1. Slug resolution: lower-case; current or historical slug → master; deleted (`business_id NULL`) or unknown → `404 MASTER_NOT_FOUND`. Response `slug` = current slug.
 2. Readiness (release-1 §6.7): `bookingAvailable = displayName ≠ null ∧ contactPhone ≠ null ∧ ≥1 active service ∧ ≥1 weekday with isWorking=true ∧ bookingEnabled`. Days off do not affect readiness. If false → `services = []`, `displayName` may be null.
 3. Profile exposes only: `slug, displayName, sectors, timezone, bookingAvailable, captchaRequired, services[{id, name, durationMinutes, priceAmount, currency}]` (active, not deleted, sorted `createdAt` asc). Never phone, ids of users, counts, clients, breaks, days off or labels. `captchaRequired` = config `BOOKING_CAPTCHA_ENABLED` (default `false`).
-4. Profile headers: `Cache-Control: public, max-age=60`. Slots: `Cache-Control: no-store`.
+4. Profile and slots: `Cache-Control: no-store` (profile: TECH-65).
 5. Slots params: `serviceId` (active, not deleted, of this master → else `404 SERVICE_NOT_FOUND`); `from` ≥ today (Asia/Baku) → else `400 VALIDATION_ERROR`; `to ≥ from`, `to − from ≤ 6` → else `400 VALIDATION_ERROR`. Master not ready → `409 BOOKING_UNAVAILABLE`.
 6. Response: `days[]` — one entry per date in `[from, to]`, each with `slots[{startsAt (UTC Z), localTime (HH:mm)}]`; `horizonEndDate = today + 30`; `timezone = Asia/Baku`.
 7. Algorithm (release-1 §6.12; constants: step 15 min, lead time 60 min, horizon today..today+30; `b = bufferMinutes`; `d = service.durationMinutes`):

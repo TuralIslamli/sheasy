@@ -5,8 +5,8 @@ import java.util.Map;
 
 /**
  * Lower-case Latin folding of Azerbaijani and Russian letters (PROFILE-02 rule 5; AZ part = D-70). Shared by the slug
- * from the name and, later, by the case- and diacritics-insensitive search of TECH-07. Other characters are kept as they
- * are (lower-cased).
+ * from the name and the slug brand check. The search and service-name uniqueness of TECH-07 fold in SQL instead
+ * ({@code az_fold}, V6: AZ letters only, no RU transliteration). Other characters are kept as they are (lower-cased).
  */
 public final class TextFold {
 

@@ -38,7 +38,8 @@ Not drawn (M9). HTML prototype by Aleksandra `docs/design/prototypes/mobile-r1/`
 | `client_last_visit` | son: {date} | последний: {date} | last: {date} |
 | `client_total` | Ümumi məbləğ | Общая сумма | Total spent |
 | `client_next` | Növbəti qeyd | Следующая запись | Next appointment |
-| `client_notes` | Qeydlər | Заметки | Notes |
+| `client_notes` | Şərh (D-179; «Qeyd» stays the word for an appointment) | Заметки | Notes |
+| `client_notes_empty` | Şərh yoxdur (D-179) | Заметок нет | No notes |
 | `err_client_phone_exists` | Bu nömrə ilə başqa müştəri var | Клиент с этим номером уже есть | Another client has this number |
 
 ### ✅ Acceptance Criteria

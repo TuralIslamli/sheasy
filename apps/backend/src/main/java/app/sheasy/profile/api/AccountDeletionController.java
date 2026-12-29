@@ -43,6 +43,8 @@ public class AccountDeletionController {
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "401", description = "UNAUTHORIZED",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "409", description = "DELETE_LOCKED_RECENT_EMAIL_CHANGE (details.lockedUntil)",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "429", description = "OTP_RESEND_TOO_EARLY | OTP_SEND_LIMIT | RATE_LIMITED",
             headers = @Header(name = "Retry-After", description = "Seconds until the request may be retried",
                     schema = @Schema(type = "integer", minimum = "1")),
@@ -68,6 +70,8 @@ public class AccountDeletionController {
     @ApiResponse(responseCode = "400", description = "VALIDATION_ERROR | OTP_INVALID | OTP_EXPIRED | REAUTH_FAILED",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "401", description = "UNAUTHORIZED",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
+    @ApiResponse(responseCode = "409", description = "DELETE_LOCKED_RECENT_EMAIL_CHANGE (details.lockedUntil)",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "429", description = "OTP_ATTEMPTS_EXCEEDED | RATE_LIMITED",
             headers = @Header(name = "Retry-After", description = "Seconds until the request may be retried",

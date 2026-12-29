@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/features/onboarding/presentation/name_step.dart';
 import 'package:sheasy/features/onboarding/presentation/onboarding_flow.dart';
 import 'package:sheasy/features/profile/presentation/profile_edit_screen.dart';
@@ -36,8 +37,10 @@ void main() {
       await pumpAuth(tester, nameError(code),
           home: const OnboardingFlow(),
           me: testMe.copyWith(
-              profile:
-                  testMe.profile.copyWith(displayName: null, contactPhone: null)),
+              profile: testMe.profile.copyWith(
+                  displayName: null, contactPhone: null, sectors: const []),
+              bookingReadiness: const BookingReadiness(
+                  ready: false, missing: ['working_hours'])),
           size: const Size(390, 1000));
       await tester.tap(find.text('Keç'));
       await settle(tester, 6);

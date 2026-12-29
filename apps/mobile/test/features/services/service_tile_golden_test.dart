@@ -6,13 +6,14 @@ import 'package:sheasy/core/theme/app_theme.dart';
 import 'package:sheasy/features/services/presentation/widgets/service_tile.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
-Service _s(String name, {required bool active}) => Service(
+Service _s(String name, {required bool visible}) => Service(
       id: name,
       name: name,
       durationMinutes: 45,
       priceAmount: '30.50',
       currency: 'AZN',
-      isActive: active,
+      isActive: true,
+      publicVisible: visible,
       createdAt: DateTime.utc(2026, 12, 1),
       updatedAt: DateTime.utc(2026, 12, 1),
     );
@@ -37,8 +38,8 @@ Future<void> _pump(WidgetTester tester, ThemeMode mode) async {
       builder: (context) => Scaffold(
         backgroundColor: Theme.of(context).scaffoldBackgroundColor,
         body: Column(children: [
-          ServiceTile(service: _s('Manikür', active: true), onTap: () {}),
-          ServiceTile(service: _s('Gel-lak örtük', active: false), onTap: () {}, last: true),
+          ServiceTile(service: _s('Manikür', visible: true), onTap: () {}),
+          ServiceTile(service: _s('Gel-lak örtük', visible: false), onTap: () {}, last: true),
         ]),
       ),
     ),

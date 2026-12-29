@@ -63,7 +63,7 @@ For Leyla: (1) iOS `selectPhoneNumber` also returns **all** numbers of the chose
 1. **Button.** Text button «Kontaktlardan seç» (`appt_pick_contact`) with a contacts icon, min height 44, directly under the client search field, visible only in the search state (no client chosen). Hidden on web (not a target) — mobile only. Same for Free and Pro (D-45).
 2. **Picker call.** Only `selectPhoneNumber()` (one person + one number). No `selectContact()`/`selectContacts()`, no multi-select, no import. While the picker is open the button is disabled (a second tap does nothing).
 3. **Cancel.** `null` result → no change, no message.
-4. **Picker failure.** `PlatformException` (for example Android `intent_error` when no contacts app exists) → snackbar `contacts_pick_error`; form unchanged.
+4. **Picker failure.** `PlatformException` (for example Android `intent_error` when no contacts app exists) → error line `contacts_pick_error` (icon + text, live region) right under «Kontaktlardan seç», inside the form sheet; form unchanged. Not a snackbar: a snackbar is drawn under the open sheet (ACC-D1, `b2ac51e`). The line disappears at the next tap on the button and when the search text changes.
 5. **Name.** `fullName` trimmed, inner whitespace collapsed to one space, cut to the first 60 characters (UI-26 name limit). `null`/empty → name field empty; the existing rule then asks for it on save (`err_appt_client`, name 2–60).
 6. **Phone normalisation** `azPhoneFromContact(raw) → String? (9 digits)`:
    - Remove spaces, `-`, `(`, `)`, `.` and Unicode direction marks; keep digits and one leading `+`. Any other character (letters, `*`, `#`, `,`, `;`, `/`) → invalid.
@@ -72,6 +72,7 @@ For Leyla: (1) iOS `selectPhoneNumber` also returns **all** numbers of the chose
 7. **Valid phone → lookup.** `GET /v1/clients?query=<9 digits>` (existing `searchClients`). The first item with `phoneNumber == "+994" + N` → `ExistingClient` with that item (its stored `name` and `phoneNumber`). No such item → `NewClient(name, N)`.
 8. **Lookup failure** (`err_network`, `5xx`, timeout) → `NewClient(name, N)` without a message. On save, backend find-or-create links the existing client by phone (CLIENT-01 rule 1), so no duplicate is created; the stored client name is kept.
 9. **Invalid phone** → `NewClient(name, "")` and the hint `contacts_phone_not_az` under the phone field («Nömrə +994 formatında deyil — əl ilə yazın»). The hint disappears when the phone field is edited. The master can save without a phone (phone is optional, UI-26).
+   The hint: replaced by [TECH-75](R1/TECH-75-client-phone-and-new-client.md) rule 39 (D-221) — the same field explanation `err_phone_not_az` as for a refused paste; the key `contacts_phone_not_az` is removed.
 10. **After pick** the result behaves exactly like a manual choice: ✕ on `ExistingClient` clears it; the `NewClient` card fields are editable; «Mövcuddan seç» returns to search.
 11. **Duplicates.** A pick never creates a client by itself. A client is created only on «Saxla», and only by the backend's find-or-create by `(business_id, phone_number)`. Two picks of the same contact for two appointments → one client.
 12. **Existing client name wins.** When the phone matches an existing client, the contact's name is not sent and the client is not renamed (CLIENT-01 rule 1).
@@ -117,7 +118,7 @@ Format Given / When / Then. Picker results are faked through the plugin's platfo
 - [ ] AC-C10 Given the button was tapped and the picker is open, When it is tapped again, Then `selectPhoneNumber` is called once.
 
 **Error handling**
-- [ ] AC-E1 Given the plugin throws `PlatformException(code: "intent_error")`, Then the snackbar `contacts_pick_error` is shown and the form is unchanged.
+- [ ] AC-E1 Given the plugin throws `PlatformException(code: "intent_error")`, Then the error line `contacts_pick_error` is shown under «Kontaktlardan seç» inside the sheet, no snackbar is shown, and the form is unchanged; When the master types in the search field, Then the line disappears.
 - [ ] AC-E2 Given a pick produced `NewClient` and save fails with `err_network`, Then the form stays open with the prefilled values (existing UI-26 behaviour).
 
 **Security / privacy**

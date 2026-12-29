@@ -28,7 +28,7 @@ public class UpdateClientRequest {
     private String phoneNumber;
     private String notes;
 
-    @Schema(minLength = 2, maxLength = 60, description = "Trimmed, inner whitespace collapsed; letters, spaces, - ' . (as the master's displayName).")
+    @Schema(minLength = 2, maxLength = 60, description = "Trimmed, inner whitespace collapsed; any visible characters (letters, digits, brackets, punctuation, emoji), 2–60 code points (Tural 22.12).")
     public String getName() {
         return name;
     }
@@ -70,7 +70,7 @@ public class UpdateClientRequest {
                 error(errors, "name", "required");
             } else {
                 validName = PersonName.normalize(name);
-                String violation = PersonName.violation(validName);
+                String violation = PersonName.clientViolation(validName);
                 if (violation != null) {
                     error(errors, "name", violation);
                 }

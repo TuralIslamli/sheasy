@@ -45,6 +45,9 @@ class PublicBookingApiTest extends BookingTestBase {
     @Autowired
     PublicBookingService service;
 
+    @Autowired
+    BookingLimits limits;
+
     // ───────────── validation ─────────────
 
     @Test
@@ -61,10 +64,44 @@ class PublicBookingApiTest extends BookingTestBase {
     @Test
     void invalidNamesAreValidationErrorsOfClientName() throws Exception {
         Master m = master();
-        for (String name : List.of("A", "Ali123", "http://x.az", "a@b.az", "A".repeat(61))) {
+        for (String name : List.of("A", "   ", "A\u200BB", "A".repeat(61))) {
             JsonNode json = error(book(m, body(m, WEDNESDAY_10, name, phone())), 400, "VALIDATION_ERROR");
             assertThat(json.path("details").path("fields").findValuesAsText("field")).as(name).containsExactly("clientName");
         }
+    }
+
+    /** Tural 22.12 (AUD-02): the booked name is free text, like a client name. */
+    @Test
+    void digitsBracketsAndEmojiInTheNameAreAccepted() throws Exception {
+        Master m = master();
+        String phone = phone();
+        JsonNode json = created(book(m, body(m, WEDNESDAY_10, "Nərmin 🌸 (2)", phone)));
+        assertThat(json.path("clientName").asText()).isEqualTo("Nərmin 🌸 (2)");
+    }
+
+    /** PO 22.12 (PR #200): the public name reaches push and WhatsApp texts, so links and addresses are format. */
+    @Test
+    void aLinkOrAnAddressInThePublicNameIsFormat() throws Exception {
+        Master m = master();
+        for (String name : List.of("http://x.az", "Aysel hxxps://x.az", "www.x.az", "Aysel WWW.X.AZ", "a@b.az", "Aysel \uFF20x",
+                "\uFF57\uFF57\uFF57\uFF0Ex")) {
+            JsonNode json = error(book(m, body(m, WEDNESDAY_10, name, phone())), 400, "VALIDATION_ERROR");
+            assertThat(json.path("details").path("fields").findValuesAsText("field")).as(name).containsExactly("clientName");
+            assertThat(json.path("details").path("fields").findValuesAsText("code")).as(name).containsExactly("format");
+        }
+        assertThat(count("SELECT count(*) FROM appointments WHERE business_id = ?", m.business())).isZero();
+    }
+
+    /** Leyla (PR #200): a lone surrogate used to be stored as «?». Sent as a JSON escape, as a client would. */
+    @Test
+    void aLoneSurrogateInThePublicNameIsFormat() throws Exception {
+        Master m = master();
+        String json = JSON.writeValueAsString(body(m, WEDNESDAY_10, "NAME", phone())).replace("NAME", "Aysel\\ud83d");
+
+        JsonNode error = error(book(m.slug(), json, uniqueKey(), uniqueKey(), randomIp()), 400, "VALIDATION_ERROR");
+
+        assertThat(error.path("details").path("fields").findValuesAsText("code")).containsExactly("format");
+        assertThat(count("SELECT count(*) FROM appointments WHERE business_id = ?", m.business())).isZero();
     }
 
     @Test
@@ -120,7 +157,8 @@ class PublicBookingApiTest extends BookingTestBase {
         assertThat(json.fieldNames()).toIterable().containsExactlyInAnyOrder("bookingId", "status", "master", "serviceName",
                 "durationMinutes", "priceAmount", "currency", "startsAt", "endsAt", "localDate", "localTime", "clientName");
         assertThat(json.path("status").asText()).isEqualTo("confirmed");
-        assertThat(json.path("master").toString()).isEqualTo("{\"displayName\":\"Aynur Nails\",\"phoneNumber\":\"+994557771234\"}");
+        assertThat(json.path("master").toString()).isEqualTo(
+                "{\"displayName\":\"Aynur Nails\",\"phoneNumber\":\"+994557771234\",\"address\":null}");
         assertThat(json.path("serviceName").asText()).isEqualTo("Manikür");
         assertThat(json.path("durationMinutes").asInt()).isEqualTo(60);
         assertThat(json.path("priceAmount").asText()).isEqualTo("20.00");
@@ -189,6 +227,18 @@ class PublicBookingApiTest extends BookingTestBase {
                 + "VALUES (?, ?, 'Pedikür', 60, 20, true)", UUID.randomUUID(), m.business());
         jdbc.update("UPDATE services SET is_active = false WHERE id = ?", m.service());
         error(book(m, body(m, WEDNESDAY_10)), 404, "SERVICE_NOT_FOUND");
+    }
+
+    @Test
+    void decomposedClientNameIsStoredInNfc() throws Exception {
+        Master m = master();
+        String phone = phone();
+
+        JsonNode json = created(book(m, body(m, WEDNESDAY_10, "Ce\u0301mile", phone)));
+
+        assertThat(json.path("clientName").asText()).isEqualTo("C\u00E9mile");
+        assertThat(jdbc.queryForObject("SELECT name FROM clients WHERE business_id = ? AND phone_number = ?", String.class,
+                m.business(), phone)).isEqualTo("C\u00E9mile");
     }
 
     @Test
@@ -355,6 +405,18 @@ class PublicBookingApiTest extends BookingTestBase {
 
     // ───────────── limits ─────────────
 
+    /** TECH-137: without environment variables the limits are those of the spec. Overrides: ConfiguredBookingLimitsTest. */
+    @Test
+    void defaultLimitsMatchTheSpec() {
+        assertThat(limits.l1PhoneMasterFuture).isEqualTo(2);
+        assertThat(limits.l2PhoneDaily).isEqualTo(5);
+        assertThat(limits.l3DeviceDaily).isEqualTo(5);
+        assertThat(limits.l4IpHourly).isEqualTo(30);
+        assertThat(limits.l4IpDaily).isEqualTo(100);
+        assertThat(limits.l5MasterDaily).isEqualTo(20);
+        assertThat(limits.l7IpMasterDaily).isEqualTo(8);
+    }
+
     @Test
     void l1ThirdFutureBookingOfOnePhoneWithOneMaster() throws Exception {
         Master m = master();
@@ -390,18 +452,18 @@ class PublicBookingApiTest extends BookingTestBase {
     }
 
     @Test
-    void l4EleventhPostFromOneIpInAnHour() throws Exception {
+    void l4ThirtyFirstPostFromOneIpInAnHour() throws Exception {
         Master m = master();
         String ip = randomIp();
         Map<String, Object> honeypot = body(m, WEDNESDAY_10);
         honeypot.put("website", "x");
-        for (int i = 0; i < 10; i++) {
+        for (int i = 0; i < 30; i++) {
             error(book(m.slug(), honeypot, uniqueKey(), uniqueKey(), ip), 422, "BOOKING_REJECTED");
         }
         limit(book(m.slug(), body(m, WEDNESDAY_10), uniqueKey(), uniqueKey(), ip));
         // IPv6 addresses of one /64 share the bucket.
         String v6 = "2001:db8:" + Integer.toHexString(1 + (int) (Math.random() * 60000)) + ":1::";
-        for (int i = 0; i < 10; i++) {
+        for (int i = 0; i < 30; i++) {
             error(book(m.slug(), honeypot, uniqueKey(), uniqueKey(), v6 + Integer.toHexString(i + 1)), 422, "BOOKING_REJECTED");
         }
         limit(book(m.slug(), body(m, WEDNESDAY_10), uniqueKey(), uniqueKey(), v6 + "ff"));
@@ -440,14 +502,14 @@ class PublicBookingApiTest extends BookingTestBase {
     }
 
     @Test
-    void l7FourthBookingFromOneIpWithOneMasterButNotWithAnother() throws Exception {
+    void l7NinthBookingFromOneIpWithOneMasterButNotWithAnother() throws Exception {
         Master m = master();
         Master other = master();
         String ip = randomIp();
-        for (String time : List.of("10:00", "12:00", "14:00")) {
+        for (String time : List.of("10:00", "11:00", "12:00", "13:00", "14:00", "15:00", "16:00", "17:00")) {
             created(book(m.slug(), body(m, "2026-12-02T" + time), uniqueKey(), uniqueKey(), ip));
         }
-        limit(book(m.slug(), body(m, "2026-12-02T16:00"), uniqueKey(), uniqueKey(), ip));
+        limit(book(m.slug(), body(m, "2026-12-03T10:00"), uniqueKey(), uniqueKey(), ip));
         created(book(other.slug(), body(other, WEDNESDAY_10), uniqueKey(), uniqueKey(), ip));
     }
 
@@ -479,14 +541,14 @@ class PublicBookingApiTest extends BookingTestBase {
                                 future.plusSeconds(3600L * i));
                     }
                 }
-                case "L4" -> redis.opsForValue().set("rl:public:post:" + hasher.hash(ip) + ":h", "10", Duration.ofMinutes(5));
+                case "L4" -> redis.opsForValue().set("rl:public:post:" + hasher.hash(ip) + ":h", "30", Duration.ofMinutes(5));
                 case "L5" -> {
                     for (int i = 0; i < 20; i++) {
                         seed(m.business(), hasher.hash(phone()), null, null, now.minusSeconds(60), future.plusSeconds(3600L * i));
                     }
                 }
                 default -> {
-                    for (int i = 0; i < 3; i++) {
+                    for (int i = 0; i < 8; i++) {
                         seed(m.business(), hasher.hash(phone()), null, hasher.hash(ip), now.minusSeconds(60), future.plusSeconds(3600L * i));
                     }
                 }
@@ -557,5 +619,28 @@ class PublicBookingApiTest extends BookingTestBase {
     private double honeypots() {
         var counter = service.registry().find(PublicBookingService.HONEYPOT_METRIC).counter();
         return counter == null ? 0 : counter.count();
+    }
+
+    /** TECH-65: nothing about a master or a booking may stay in a shared cache (a deleted page, a hidden address). */
+    @Test
+    void noPublicMasterResponseIsCacheable() throws Exception {
+        Master m = master();
+        String profile = "/v1/public/masters/" + m.slug();
+        String slots = profile + "/slots?serviceId=" + m.service() + "&from=2026-12-02&to=";
+
+        notCacheable(mvc.perform(get(profile)).andReturn(), 200);
+        notCacheable(mvc.perform(get(slots + "2026-12-02")).andReturn(), 200);
+        notCacheable(book(m, body(m, WEDNESDAY_10)), 201);
+        notCacheable(book(m, Map.of()), 400);
+        notCacheable(mvc.perform(get(slots + "2026-12-01")).andReturn(), 400);
+        notCacheable(mvc.perform(get("/v1/public/masters/no-such-master")).andReturn(), 404);
+        jdbc.update("UPDATE businesses SET booking_enabled = false WHERE id = ?", m.business());
+        notCacheable(mvc.perform(get(profile)).andReturn(), 200);
+        notCacheable(mvc.perform(get(slots + "2026-12-02")).andReturn(), 409);
+    }
+
+    private static void notCacheable(MvcResult result, int status) {
+        assertThat(result.getResponse().getStatus()).isEqualTo(status);
+        assertThat(result.getResponse().getHeader(HttpHeaders.CACHE_CONTROL)).contains("no-store").doesNotContain("public");
     }
 }

@@ -1,12 +1,12 @@
 # Release 1 (R1) — Specification
 
-Status: draft for review · Author: Sergei (System & Business Analyst) · Created 2026-11-28 · Updated 2026-11-29 (D-56…D-60; security review of passwordless sign-in F-01…F-14, `docs/security/R1-auth-passwordless-review.md`, accepted by Nigar) · Updated 2026-12-22 (§6.4 rule 5a D-83 and rule 8 as built; §6.5 rule 1, §6.11 rules 4 and 9, §6.13 rule 1 — person-name rule D-123; §6.9.2–§6.9.3 days-off PATCH and conflicts range; §6.15 rule 4 as built; §6.20 rule 4 and diagram — D-84; §9 keys of A2-sign-in, A-onboarding, `weekday_full_names`, key notes)
+Status: draft for review · Author: Sergei (System & Business Analyst) · Created 2026-11-28 · Updated 2026-11-29 (D-56…D-60; security review of passwordless sign-in F-01…F-14, `docs/security/R1-auth-passwordless-review.md`, accepted by Nigar) · Updated 2026-12-22 (§6.4 rule 5a D-83 and rule 8 as built; §6.5 rule 1, §6.11 rules 4 and 9, §6.13 rule 1 — person-name rule D-123; §6.9.2–§6.9.3 days-off PATCH and conflicts range; §6.15 rule 4 as built; §6.20 rule 4 and diagram — D-84; §9 keys of A2-sign-in, A-onboarding, `weekday_full_names`, key notes) · Updated 2026-12-23 (DOC-04, decisions D-136…D-184: special hours on a date §3, §6.9, §6.12; onboarding break §4 US-M-02, §6.9.1 rule 6; price of a completed appointment §6.10 rule 7; client-name rule 9b after TECH-64; master address §3.1; public page without cache §6.6 rule 10, §7 E12, §8 rule 2, diagram §5.2) · Updated 2026-12-23 (batch 5, TECH-69: §6.20 rule 8 and §9 `email_change_maybe_done`, TECH-68) · Updated 2026-12-23 (CLIENT-02: §6.11 rule 10, API 0.9.2)
 Backlog: `docs/product/backlog.md` → R1-01 · Product vision: `docs/product/vision.md`
 Decisions applied: D-20, D-25, D-28…D-35, D-41, D-43 (schedule), D-44 (client never cancels), D-45 (no commercial limits), D-46 (immediate deletion), D-47 (domain `sheasy.az`), D-48 (security review R1-02), **D-56 (sign-in by email code, Google, Apple; no SMS, no password), D-57 + D-60 («Zəng et» / «Mesaj» → WhatsApp with a reminder text), D-58 (no closed beta, iOS + Android at once), D-59 (business workspace, entitlements, events)** — `docs/product/decisions.md`. D-22 (password rules) and D-03 (SMS OTP 5 min) no longer apply (replaced by D-56). Security requirements: `docs/SECURITY.md`, reviews `docs/security/R1-spec-review.md` and `docs/security/R1-auth-passwordless-review.md`.
 
 Related contracts (must stay consistent with this document):
 
-- API: `specs/api.openapi.yaml` (version 0.5.0)
+- API: `specs/api.openapi.yaml` (version 0.9.2)
 - Data model: `specs/data-models.md`
 - Push: `specs/push-matrix.md`
 - Tasks: `specs/tasks/R1/README.md`
@@ -55,12 +55,12 @@ Paid features will be switched on per business through **entitlements** (`busine
 |---|---|
 | Auth (D-56) | One flow for sign-in and sign-up: 6-digit code to email, Google Sign-In (iOS, Android), Sign in with Apple (iOS); automatic linking by verified email for trusted addresses (§6.3 rule 5); acceptance of Terms and Privacy Policy on the sign-in screen; 30-day sliding session; logout; log out on all devices; change of email confirmed by both addresses; no password, no SMS |
 | Onboarding (D-20) | After the account is created: sector (multi-select, skippable) → name «Adınız» + contact phone (skippable) → working hours «İş saatları» (skippable) → welcome |
-| Profile | Display name, contact phone (not verified, shown to clients, D-56), sectors, language, public slug, online booking on/off, buffer between online bookings, account deletion (confirmed by an email code) |
+| Profile | Display name, contact phone (not verified, shown to clients, D-56), address (optional; by default shown only on the confirmation after an online booking, the master may show it on the booking page; FB-11, D-137, D-138), sectors, language, public slug, online booking on/off, buffer between online bookings, account deletion (confirmed by an email code) |
 | Services | Create / edit / deactivate / delete; name, duration, price in AZN; no count limit (D-45) |
-| Work schedule (D-43) | Weekly working hours per weekday; 0–3 breaks per working day; days off by date (single date or date range, e.g. vacation); list of existing appointments that fall outside the schedule (never auto-cancelled) |
+| Work schedule (D-43) | Weekly working hours per weekday; 0–3 breaks per working day; special hours on one date — own working period and 0–3 breaks that replace the weekly hours of that date, shorter or longer (FB-10, D-136, D-152); days off by date (single date or date range, e.g. vacation); list of existing appointments that fall outside the schedule (never auto-cancelled) |
 | Calendar | Master creates, edits, cancels appointments, changes status (scheduled / completed / cancelled / no_show); week and month view (existing UI); days off marked; «Zəng et» and «Mesaj» (WhatsApp with a reminder text) on cards and in the detail (D-57, D-60) |
 | Architecture (D-59) | Business workspace + memberships (owner only), entitlements table (empty), domain events — schema and service layer only; the API stays one-master |
-| Public booking | Web page `{WEB_DOMAIN}/<slug>`: master name, services, free slots, form (name + phone, no OTP), consent, auto-confirmation, confirmation screen with the master's phone |
+| Public booking | Web page `{WEB_DOMAIN}/<slug>`: master name, services, free slots, form (name + phone, no OTP), consent, auto-confirmation, confirmation screen with the master's phone and, if set, the master's address with a map link (FB-11) |
 | Clients | Auto-created from appointments (dedup by phone); list with search; detail with history; edit name / phone / notes |
 | Push | FCM push to all master devices on a new online booking; Android lock screen shows content only after unlock (D-48) |
 
@@ -71,7 +71,7 @@ Paid features will be switched on per business through **entitlements** (`busine
 - Voice / STT, SHEASY long-press voice widget behaviour beyond the existing Free stub.
 - SMS, email or push to clients; automated client reminders of any kind, incl. WhatsApp Business Platform (D-32, D-61 pending). The master sends WhatsApp messages himself (D-57, D-60).
 - Client self-cancel / reschedule of any kind — the client calls the master (D-44).
-- Special working hours on a specific date (e.g. a short Saturday): R1 supports only full non-working dates — ⚠️ Assumption (Nigar), Q-57. Partial-day blocks: the master switches online booking off or adds a manual appointment.
+- Special hours on several dates at once, repeating special days, «copy to other dates», working past midnight (FB-10 Out of Scope). Special hours on one date are in scope since D-136 (§6.9).
 - Automatic cancellation or moving of appointments when the schedule changes (D-43: conflicts are shown, the master decides).
 - Showing the reason for unavailable dates on the public page (vacation, day off) — dates are simply disabled.
 - Manual client creation without an appointment; client deletion; client merge.
@@ -112,7 +112,7 @@ As a new master, I want a short optional setup, so that the app and my booking p
 - [ ] The Name step has two fields: «Adınız» and «Telefon nömrəniz» (`+994`, optional) with the hint «Müştərilər qeydiyyatdan sonra bu nömrəyə zəng edəcək»; the phone is not verified by SMS.
 - [ ] Given I signed in with Google or Apple and the provider gave a name, then «Adınız» is pre-filled with it (not saved until I tap «Davam et»).
 - [ ] Given I entered a name, then the welcome screen and Home greet me by the first word of the name; given I skipped it, then Home greets without a name («Sabahınız xeyir!»).
-- [ ] Given I set working hours, then they are saved as my weekly schedule (no breaks; breaks and days off are set later in Settings).
+- [ ] Given I set working hours, then they are saved as my weekly schedule with the common break «Ümumi fasilə» 13:00–14:00 on every chosen working day; the break is on by default, and I can change its times or switch it off before saving (D-147, FB-12). Other breaks and days off are set later in Settings.
 - [ ] Given I close the app during onboarding, when I open it again, then onboarding resumes from the Sector step; after Welcome it never shows again.
 
 ### US-M-03 Stay signed in / log out / change email (D-56)
@@ -174,7 +174,7 @@ As a new master, I want a short optional setup, so that the app and my booking p
 ### US-M-08 Share my booking link
 
 - [ ] Settings → «Online qeyd» shows my link `https://sheasy.az/<slug>` (from `{WEB_DOMAIN}`), buttons «Kopyala» and «Paylaş» (system share sheet).
-- [ ] Given any prerequisite is missing (display name, contact phone, at least 1 active service, at least 1 working day, switch ON), then the screen shows a checklist of missing items with shortcuts, and the public page shows «Usta hazırda online qeyd qəbul etmir».
+- [ ] Given any prerequisite is missing (display name, contact phone, at least 1 active service shown online (`isActive` and `publicVisible`, D-107), at least 1 working day, switch ON), then the screen shows a checklist of missing items with shortcuts, and the public page shows «Usta hazırda online qeyd qəbul etmir».
 - [ ] The screen shows «Nömrəniz qeydiyyatdan sonra müştəriyə göstərilir» and the contact phone (D-44: the client calls the master to cancel or reschedule).
 - [ ] I can change my slug (3–30 chars, `a–z`, `0–9`, `-`); availability is checked as I type; the old link keeps working and redirects to the new one.
 - [ ] I can switch online booking OFF and ON.
@@ -213,14 +213,14 @@ As a master, I want to call a client or open WhatsApp with a ready reminder in o
 
 As a client, I want to book a master through their link without an app or account.
 
-- [ ] Opening `https://sheasy.az/<slug>` shows the master's name, sectors, and active services with duration and price («45 dəq · 30 ₼»).
+- [ ] Opening `https://sheasy.az/<slug>` shows the master's name, sectors, and active services shown online (`publicVisible`, D-107) with duration and price («45 dəq · 30 ₼»).
 - [ ] After choosing a service, I see dates for the next 30 days; dates without free slots (incl. the master's days off, fully booked days, non-working weekdays) are disabled without a reason; for a chosen date I see free start times; times inside the master's breaks are never offered.
 - [ ] I enter name and phone (`+994`), tick consent (which says that data goes to the master and is stored by Sheasy on servers in the EU), and tap «Qeydiyyatı təsdiqlə».
 - [ ] Given the slot is still free, then I see the confirmation: «Qeydiyyatınız təsdiqləndi», master name, service, date, time, price, and the master's phone with the hint «Ləğv etmək və ya vaxtı dəyişmək üçün ustaya zəng edin».
 - [ ] There is no cancel or reschedule button or link anywhere for the client (D-44).
 - [ ] Given someone took the slot in the meantime, then I see «Bu vaxt artıq tutulub. Başqa vaxt seçin» and the slot list refreshes.
 - [ ] Given the master switched booking off or has no prerequisites, then I see «Usta hazırda online qeyd qəbul etmir» and no form.
-- [ ] Given any booking limit is reached, then I see one generic message «Qeyd limiti keçilib. Əlavə qeyd üçün ustaya zəng edin», whatever the limit (D-48).
+- [ ] Given any booking limit is reached, then I see one generic message «İndi online yazılmaq alınmadı. Ustaya özünüz bildiyiniz yolla yazın» (TECH-136), whatever the limit (D-48).
 - [ ] Times are shown in Baku time; if my device time zone is not Asia/Baku, the label «Bakı vaxtı ilə» is shown next to times.
 - [ ] Page language: AZ by default, switch AZ / RU / EN.
 
@@ -278,11 +278,11 @@ sequenceDiagram
   M->>API: GET /v1/me → bookingReadiness.ready=true, publicUrl
   M-->>C: shares https://sheasy.az/<slug> (WhatsApp / Instagram)
   C->>W: GET /<slug>
-  W->>API: GET /v1/public/masters/{slug} + X-Internal-Key (SSR, revalidate 60 s)
+  W->>API: GET /v1/public/masters/{slug} + X-Internal-Key (SSR, no cache: no-store)
   C->>API: GET /v1/public/masters/{slug}/slots?serviceId&from&to (browser)
   C->>API: POST /v1/public/masters/{slug}/bookings + Idempotency-Key + X-Device-Id (+ captchaToken if captchaRequired)
   API->>API: per-business lock, re-check slot vs schedule, limits → appointment(source=online, status=scheduled), client find-or-create, event booking.created
-  API-->>C: 201 confirmation (with master phone)
+  API-->>C: 201 confirmation (with master phone and address, if set)
   API-)FCM: push to all master devices (async, after commit)
   FCM-)M: «Yeni online qeyd»
   M->>API: GET /v1/appointments/{id} (tap on push)
@@ -382,14 +382,15 @@ Rules:
 
 ### 6.5 Profile and onboarding
 
-1. `displayName`: optional; when set, it follows the person-name rule (§6.11 rule 9: NFC, whitespace collapse and trim, invisible characters → `400 VALIDATION_ERROR {field: displayName, code: format}`, 2–60 code points, letters, spaces, `-`, `'`, `.`). Empty string → `null` (cleared). The name is shown on the public booking page, so it must not contain a brand token (TECH-17, anti-impersonation): the name is folded as in §6.6 rule 6 (AZ and RU letters to Latin, lower case), then decomposed (Unicode NFKD) with combining marks removed (`é → e`, fullwidth `Ｓ → s`), split into words at every character other than `a–z`, `0–9`, and checked with the brand-token rule of the slug (`sheasy`, `birbank`, `kapitalbank`, `birpay`; D-78, D-79, `docs/SECURITY.md` «Public slug»). A match → `400 VALIDATION_ERROR` with `{field: displayName, code: reserved}`, nothing is saved. Blocked: «Kapital Bank», «Sheasy Support», «Bir Bank», «Kapital Banka», «S.h.e.a.s.y», «Шеасы» (folds to `sheasy`). Allowed: «Lash Easy», «Polish Easy», «Ayshe Asya», «Sabir Bank». The check runs only when `displayName` is set by `PATCH /v1/me/profile`; names saved before this rule are not checked or changed (no migration).
+1. `displayName`: optional; when set, it follows the master-name rule (§6.11 rule 9a: NFC, whitespace collapse and trim, invisible characters → `400 VALIDATION_ERROR {field: displayName, code: format}`, 2–60 code points, letters, spaces, `-`, `'`, `.`). Empty string → `null` (cleared). The name is shown on the public booking page, so it must not contain a brand token (TECH-17, anti-impersonation): the name is folded as in §6.6 rule 6 (AZ and RU letters to Latin, lower case), then decomposed (Unicode NFKD) with combining marks removed (`é → e`, fullwidth `Ｓ → s`), split into words at every character other than `a–z`, `0–9`, and checked with the brand-token rule of the slug (`sheasy`, `birbank`, `kapitalbank`, `birpay`; D-78, D-79, `docs/SECURITY.md` «Public slug»). A match → `400 VALIDATION_ERROR` with `{field: displayName, code: reserved}`, nothing is saved. Blocked: «Kapital Bank», «Sheasy Support», «Bir Bank», «Kapital Banka», «S.h.e.a.s.y», «Шеасы» (folds to `sheasy`). Allowed: «Lash Easy», «Polish Easy», «Ayshe Asya», «Sabir Bank». The check runs only when `displayName` is set by `PATCH /v1/me/profile`; names saved before this rule are not checked or changed (no migration).
 2. `contactPhone`: optional; `^\+994[0-9]{9}$`; empty string or `null` → `null` (cleared); not verified (§6.1 rule 2).
-3. `sectors`: array of 0–10 unique codes: `manicure, hair_cut, hair_color, eyelash, cosmetology, massage, makeup, barber, tattoo, other` (D-41).
+3. `sectors`: array of 0–13 unique codes: `manicure, hair_cut, hair_color, eyelash, cosmetology, massage, makeup, barber, tattoo, fitness, yoga, pilates, other` (D-41).
 4. `locale`: `az | ru | en`, default `az`; set at account creation from the sign-in request `locale`, changed in Settings via `PATCH /v1/me`. Used for push and emails.
 5. `timezone`: always `Asia/Baku` in R1 (not editable).
 6. `onboardingCompletedAt`: `null` until the client sends `onboardingCompleted=true`; cannot be reset.
 7. Greeting rule (D-20): Home uses the first word of `displayName`; if `null`, greeting without a name.
 8. Onboarding name pre-fill: from the Google account name or the Apple full name (first Apple sign-in only), on the device only; nothing is saved until the master confirms.
+9. `address` (FB-11, D-137): optional; NFC, every run of whitespace → one space, trim; empty or `null` → `null`. 5–200 code points (`too_short` / `too_long`; more than 1000 raw UTF-16 units → `too_long`). Invisible characters → `format` with the same emoji exceptions as a client name (§6.11 rule 9b step 4, one shared check); no letter or digit at all → `format`; `://`, `www.` (any case), `@` or 9 or more digits separated only by spaces, hyphens, dashes or round brackets → `pattern` (D-166). `addressVisibility`: `after_booking` (default, D-138) — the address is only in the `201` of an online booking; `public` — also on the booking page while online booking is available. Clearing the address in the app sends `after_booking` (D-162). The address is never logged. Full rules: `specs/tasks/FB-11-master-address.md`.
 
 ### 6.6 Slug and public link
 
@@ -402,7 +403,8 @@ Rules:
 7. Manual change: `PUT /v1/me/profile/slug`; sets `slugCustomized=true`; max **3 changes per rolling 30 days** (`429 SLUG_CHANGE_LIMIT`); auto-regeneration does not count.
 8. Old slugs keep working: public API returns the master with `slug` = current; web issues 308 redirect from old to current slug.
 9. Availability check: `GET /v1/me/profile/slug-availability?slug=` → `{slug, available, reason}`; rate limit 30 requests / min / user.
-10. Public page cache: after account deletion or switching booking off, the page may still be served from cache for up to 60 s (ISR revalidate); accepted (D-48 review, low). Booking POST always re-checks and fails correctly.
+10. Public page without cache (TECH-62, TECH-65): the API answers `GET /v1/public/masters/{slug}` with `Cache-Control: no-store`, and the web server fetches the profile, slots and bookings with `cache: 'no-store'`, `404` included. After account deletion, a support block, switching booking off, a hidden service or a hidden or removed address, the next page load shows the new state. Search engines may keep their own copy for a while (D-170). Booking POST always re-checks and fails correctly.
+11. Support block (SUP-T5, D-76): for impersonation or someone else's phone, support has an engineer set `businesses.blocked_at` via SQL (support runbook). A blocked master's current and historical slugs answer on `GET /v1/public/masters/{slug}`, `GET …/slots` and `POST …/bookings` with `404 MASTER_NOT_FOUND`, the same body as an unknown slug (no hint of the block); no new online bookings. The master's app keeps working (own data, email change, account deletion); `PATCH /v1/me/profile` (including `bookingEnabled`) cannot lift the block, and the master is not shown that the page is blocked. The slugs stay reserved and cannot be taken by another master. The next page load shows the block (no page cache, rule 10). Clearing `blocked_at` makes the page public again.
 
 ### 6.7 Booking readiness
 
@@ -432,23 +434,26 @@ When not ready: public profile returns `200` with `bookingAvailable=false` and `
 
 ### 6.9 Work schedule (D-43)
 
-The schedule has three parts: weekly working hours, breaks inside working hours, and days off by date. Effective working time of a local date `D`:
+The schedule has four parts: weekly working hours, breaks inside working hours, special hours on one date (FB-10, D-136, D-152), and days off by date. Effective working time of a local date `D`:
 
 ```
 if D is inside any day-off range of the master → no working time
+else if D has a special day S → [S.start, S.end) minus every break of S
 else if weekday(D) is not a working day → no working time
 else → [start, end) of weekday(D) minus every break [bStart, bEnd) of weekday(D)
        = 1 to 4 disjoint working intervals
 ```
 
+A special day is always a working day: its own working period and 0–3 breaks, with the same time rules as a weekday (§6.9.1 rules 2–3). On its date it replaces the weekly hours completely, so it can shorten the day, lengthen it or open a weekly non-working day. A closed date is a day off (§6.9.2). A date never has both: `PUT /v1/me/special-days/{date}` on a single-date day off deletes that day off, inside a longer day off → `409 DAY_OFF_OVERLAP`; creating or changing a day off deletes the special days of its dates. `today ≤ date ≤ today + 365`. Full rules: `specs/tasks/FB-10-partial-working-day.md`.
+
 #### 6.9.1 Weekly working hours and breaks
 
 1. Weekday `1`=Monday … `7`=Sunday; local time Asia/Baku. Each weekday is either non-working (`isWorking=false`) or working with one working period `start–end` and 0–3 breaks.
 2. All times `HH:mm` on a 15-minute grid (`mm ∈ {00,15,30,45}`), `00:00 ≤ start < end ≤ 23:45`. No overnight periods.
-3. Breaks: each `bStart < bEnd`; strictly inside the working period: `start < bStart` and `bEnd < end`; breaks of one day do not overlap (`prev.bEnd ≤ next.bStart` after sorting; touching breaks are allowed and stored separately). Max **3** breaks per day — ⚠️ Assumption (Nigar) Q-58.
+3. Breaks: each `bStart < bEnd`; strictly inside the working period: `start < bStart` and `bEnd < end`; breaks of one day do not overlap (`prev.bEnd ≤ next.bStart` after sorting; touching breaks are allowed and stored separately). Max **3** breaks per day (D-49).
 4. Non-working day carries no times and no breaks.
 5. `PUT /v1/me/working-hours` replaces the whole week atomically, under the per-business lock; weekdays missing from `days` = non-working. Response always has 7 days sorted, breaks sorted by start.
-6. Onboarding default proposal shown in UI (not saved until the master confirms): Mon–Sat 10:00–19:00, no breaks, Sunday non-working.
+6. Onboarding default proposal shown in UI (not saved until the master confirms): Mon–Sat 10:00–19:00 with the common break 13:00–14:00 on each of these days (on by default, the master may change or switch it off; D-147, FB-12), Sunday non-working.
 7. Errors: `400 WORKING_HOURS_INVALID` with `details.weekday`, `details.reason`, and `details.breakIndex` (0-based, after sorting by start) for break errors. `reason ∈ {duplicate_weekday, not_on_grid, start_not_before_end, hours_required, hours_on_day_off, too_many_breaks, break_start_not_before_end, break_outside_hours, break_overlap}`.
 
 #### 6.9.2 Days off
@@ -468,7 +473,7 @@ else → [start, end) of weekday(D) minus every break [bStart, bEnd) of weekday(
 2. A **conflict** is an appointment with `status = scheduled`, `startsAt ≥ now`, whose local start date `D` is in the requested range, and which:
    - `reason = day_off` — `D` is inside a day-off range; or else
    - `reason = outside_working_hours` — the appointment `[startsAt, endsAt)` is not fully inside one effective working interval of `D` (non-working weekday, before start, after end, or overlapping a break).
-3. Conflicts are computed on request by `GET /v1/me/schedule-conflicts?from&to` (default `from = today`, `to = today + 365`; `today ≤ from ≤ today + 365`, `to ≥ from`, `to − from ≤ 365`; violations → `400 VALIDATION_ERROR` with `{field: from|to, code: min|max}`, PROFILE-05 rule 12). Any source (manual and online) is included: manual appointments created on purpose outside working hours also appear — the list is informational, it has no "dismiss" in R1 (⚠️ Assumption, Nigar, Q-59).
+3. Conflicts are computed on request by `GET /v1/me/schedule-conflicts?from&to` (default `from = today`, `to = today + 365`; `today ≤ from ≤ today + 365`, `to ≥ from`, `to − from ≤ 365`; violations → `400 VALIDATION_ERROR` with `{field: from|to, code: min|max}`, PROFILE-05 rule 12). Any source (manual and online) is included: manual appointments created on purpose outside working hours also appear — the list is informational, it has no "dismiss" in R1 (D-49).
 4. Response: `total` (all conflicts in range) and `items` — the first 100 sorted by `startsAt` asc, each with appointment id, times, service name, source, client (id, name, phone) and `reason`.
 5. Mobile calls it after a successful `PUT /v1/me/working-hours` (default range), after a successful create/update of a day off (range = the day off, `from` clipped to today), and when the Work schedule screen opens (default range, to show the banner).
 6. No push and no message to clients about conflicts (D-32). Client contact is by the master («Zəng et»).
@@ -491,7 +496,7 @@ else → [start, end) of weekday(D) minus every break [bStart, bEnd) of weekday(
 4. `endsAt = startsAt + durationMinutes`; `startsAt` must be on a 5-minute boundary (manual) and 15-minute grid (online).
 5. Manual create / edit: overlap with any non-cancelled appointment of the master → `409 APPOINTMENT_OVERLAP` with `details.conflicts[]`, unless the request has `allowOverlap=true`. Outside working hours, inside a break or on a day off is allowed without warning.
 6. Manual `startsAt` range: from now − 365 days to now + 365 days (`400 VALIDATION_ERROR`).
-7. Edit (`PATCH`) only for `scheduled` (`409 APPOINTMENT_NOT_EDITABLE`).
+7. Edit (`PATCH`) only for `scheduled` (`409 APPOINTMENT_NOT_EDITABLE`), with one exception (D-146): a `completed` appointment accepts `PATCH` with `priceAmount` only — the price changes, nothing else, no event; any other field in the body → `409 APPOINTMENT_NOT_EDITABLE`. `no_show` and `cancelled` are not editable. The price may also be sent with the status change to `completed`: `POST /v1/appointments/{id}/status {"status":"completed","priceAmount":"25.00"}`; `priceAmount` with any other status → `400 VALIDATION_ERROR {field: priceAmount, code: format}`. Full rules: `specs/tasks/FB-13-unclosed-appointments-and-completed-price.md` rules 1–8.
 8. Client on create: either `clientId` (must belong to the master) or `client {name, phoneNumber?}` → find-or-create (§6.11). Exactly one of them (`400 VALIDATION_ERROR`).
 9. `notes`: 0–500 chars. Never included in push or logs.
 10. `source`: `manual` (created in app) or `online` (created by public booking); immutable.
@@ -504,19 +509,43 @@ else → [start, end) of weekday(D) minus every break [bStart, bEnd) of weekday(
 1. Client = person in one master's book. Uniqueness: `(business_id, phone_number)` when phone is present.
 2. Find-or-create on appointment create (manual and online): if phone given and a client with this phone exists → link it; **the existing client name is not overwritten**; for online bookings the entered name is stored on the appointment as `bookedName` when it differs. Otherwise create a client (name, phone or `null`).
 3. Without phone: always a new client (no dedup by name).
-4. Edit: `name` (person-name rule 9), `phoneNumber` (nullable, `+994` + 9 digits, unique per master → `409 CLIENT_PHONE_EXISTS`), `notes` (0–1000 chars). A phone cleared with `phoneNumber: null` stays free: the next appointment with that phone creates a **new** client (rule 2 finds no client), so the visit history of that person is split between two clients; Merging two clients is not in R1.
+4. Edit: `name` (client-name rule 9b), `phoneNumber` (nullable, `+994` + 9 digits, unique per master → `409 CLIENT_PHONE_EXISTS`), `notes` (0–1000 chars). A phone cleared with `phoneNumber: null` stays free: the next appointment with that phone creates a **new** client (rule 2 finds no client), so the visit history of that person is split between two clients; Merging two clients is not in R1.
 5. Derived fields: `visitsCount` = number of `completed` appointments; `lastVisitAt` = max `startsAt` of `completed`; `nextAppointmentAt` = min `startsAt` of `scheduled` in the future; `totalSpentAmount` = sum of `priceAmount` of `completed`.
 6. List order: `lastActivityAt` desc = max(`lastVisitAt`, latest appointment `createdAt`). Search `query` (1–60 UTF-16 code units, NFC-normalized): fewer than 3 digits (after dropping one leading `0`) → case-insensitive substring of name; ≥ 3 digits and no letter → substring of name OR substring of phone digits; ≥ 3 digits **and** a letter → the letters must match the name AND the digits must match the phone (D-128: `Aysel 551` narrows the list to Aysels whose phone contains `551`). Exact parsing: CLIENT-01 rule 5. Pagination `page` (0-based), `size` default 20, max 100.
 7. The query string of `GET /v1/clients` is never written to application access logs (it contains names / phone digits) (D-48).
 8. No limit on the number of clients (D-45).
-9. **Person-name rule** (D-123, TECH-06, TECH-47). Applies to every name of a person: the master's `displayName` (§6.5 rule 1), the client `name` (`PATCH /v1/clients/{clientId}`), `client.name` (`POST /v1/appointments`) and `clientName` (public booking, §6.13 rule 1). Steps, in this order:
-   1. Unicode normalization **NFC** (so `s` + U+0327 combining cedilla becomes `ş`; without NFC the combining mark would fail step 6).
+9. **Person-name rules** (D-123, D-139, D-140; TECH-06, TECH-47, AUD-02). The master's own name is strict (rule 9a). A client name is the master's own note and accepts any visible characters (rule 9b). The public booking page adds rule 9c. Free and Pro: identical.
+   Normalization, the same for every person name, in this order:
+   1. Unicode normalization **NFC** (so `s` + U+0327 combining cedilla becomes `ş`; without NFC the combining mark would fail the letter pattern of rule 9a).
    2. Every run of whitespace (including NBSP U+00A0 and line breaks) becomes one space; then leading and trailing spaces are removed.
    3. Apostrophes U+2018, U+2019, U+02BC become `'` (iOS Smart Punctuation, D-81).
-   4. Any **invisible character** → `400 VALIDATION_ERROR {field, code: format}`: every Unicode format character (category `Cf`, e.g. U+00AD soft hyphen, U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+2066–U+2069, U+FEFF) and the Hangul fillers U+115F, U+1160, U+3164, U+FFA0. Nothing is removed silently.
+
+   The normalized value (after steps 1–3) is what is stored and returned. `field` is the request property: `displayName`, `name`, `client.name`, `clientName`. Control characters (U+0000–U+001F except tab/LF/CR, U+007F–U+009F) are rejected earlier for every string (`code: format`, TECH-10). **Invisible characters** are every Unicode format character (category `Cf`, e.g. U+00AD soft hyphen, U+200B–U+200F, U+202A–U+202E, U+2060–U+2064, U+2066–U+2069, U+FEFF) and the Hangul fillers U+115F, U+1160, U+3164, U+FFA0. Nothing is removed silently. Notes are not names: `notes` accept U+200D (emoji joiner) and other `Cf` characters. Service names follow their own rule (§6.8).
+
+   **9a. Master name**: `displayName` (§6.5 rule 1; D-123, kept strict by D-139). After steps 1–3, in this order:
+   4. Any invisible character → `400 VALIDATION_ERROR {field: displayName, code: format}`.
    5. Length in Unicode code points: < 2 → `code: too_short`; > 60 → `code: too_long`.
    6. Pattern `^[\p{L}][\p{L} .'-]*$` (first a letter; then letters, space, `.`, `'`, `-`) → else `code: pattern`. Digits, `@`, `/`, `:`, emoji are rejected by this step.
-   The normalized value (after steps 1–3) is what is stored and returned. `field` is the request property: `displayName`, `name`, `client.name`, `clientName`. Control characters (U+0000–U+001F except tab/LF/CR, U+007F–U+009F) are rejected earlier for every string (`code: format`, TECH-10). Notes are not names: `notes` accept U+200D (emoji joiner) and other `Cf` characters. Service names follow their own rule (§6.8). Free and Pro: identical.
+
+   **9b. Client name**: the client `name` (`PATCH /v1/clients/{clientId}`), `client.name` (`POST /v1/appointments`) and `clientName` (public booking, §6.13 rule 1) (D-139, D-140). Any visible characters are allowed: letters, digits, brackets, punctuation, symbols, emoji («Kamran 2», «Leyla (salon)», «Nərmin 🌸»). A **visible character** is a letter, digit, punctuation mark or symbol (`\p{L}`, `\p{N}`, `\p{P}`, `\p{S}`, emoji included); the blank symbols U+2800, U+FFFC, U+303F, U+1D159, U+13441 and U+13442 are not (TECH-64 B-3; the list is not guaranteed complete for R1, TECH-66). After steps 1–3, in this order:
+   4. `400 VALIDATION_ERROR {field, code: format}` when the name has an invisible character, five or more combining marks in a row (`\p{M}{5}`), a lone surrogate, or not a single visible character in a non-empty name (only combining marks, variation selectors or blank symbols). Two exceptions inside emoji (TECH-64 B-1, B-2; the same check applies to the master address, §6.5 rule 9): U+200D between two emoji — after an emoji (`\p{IsExtended_Pictographic}`), a skin-tone modifier U+1F3FB–U+1F3FF or U+FE0F and before an emoji, e.g. 👩‍👧, 🙂‍↔️; tag characters only in the flags of England, Scotland and Wales (U+1F3F4 + tags `gbeng` / `gbsct` / `gbwls` + U+E007F), any other tag sequence → `format`.
+   5. Fewer than 2 visible characters → `code: too_short` (also an empty or whitespace-only name).
+   6. More than 60 code points of any kind → `code: too_long`.
+
+   There is no pattern step: a client name never gets `code: pattern`.
+
+   **9c. Public booking only**: `clientName` (D-140; the name reaches the master's push and the WhatsApp reminder text). Checked only when rule 9b passed, on the name after Unicode **NFKC** (so the full-width forms `＠`, `ｗｗｗ．`, `７` count too). The name contains `://`, `www.` (any case), `@` or a phone number → `400 VALIDATION_ERROR {field: clientName, code: format}`. A phone number is 7 or more decimal digits with only whitespace or dashes between them: regex `\p{Nd}(?:[\s\p{Pd}]*\p{Nd}){6,}` (D-154). Dots, brackets, colons and letters break the sequence; such numbers are accepted for R1, a second number rule is TECH-66 (D-178).
+   - Rejected: «Leyla 050 123 45 67», «Leyla 050-123-45-67», «(050) 123-45-67» (the part `123-45-67` has 7 digits), «Aysel 1234567», «Aysel 123 4567».
+   - Allowed: «Leyla 15.30-16.00», «Aysel 12 34 56», «Leyla (3-cü mərtəbə) 2».
+   - In the master's app (rule 9b alone) every name in both lists is allowed.
+10. **Delete a client** (CLIENT-02, D-211, D-219; full rules in `specs/tasks/R1/CLIENT-02-delete-client.md`). Free and Pro: identical. `DELETE /v1/clients/{clientId}` → `204`; permanent, no trash.
+    1. The client row is removed: name, phone, notes. The client's appointments stay with service, duration, price, time and status, so day and month amounts do not change. Their `client` becomes `null`, `bookedName` and `notes` are erased; the phone hash of the client's online bookings is erased, the consent record stays.
+    2. At least one `scheduled` appointment with `startsAt > now` → `409 CLIENT_HAS_APPOINTMENTS`, nothing changes. `completed`, `no_show`, `cancelled` and past `scheduled` appointments do not block.
+    3. Unknown or another master's `clientId` → `404 NOT_FOUND`.
+    4. The phone is free at once: the next appointment with it creates a new client (rule 2). `clientId` of a deleted client in an appointment → `404 CLIENT_NOT_FOUND`.
+    5. `Appointment.client` and `ScheduleConflict.client` are nullable. An appointment without a client keeps its time busy, can be completed, edited and given a client. The app shows `client_deleted` («Silinmiş müştəri») instead of the name, without phone and contact buttons.
+    6. One `client.deleted` event with `entity_id` = `clientId` and no client data; name, phone and notes never go to logs.
+    7. The app treats `204` and `404 NOT_FOUND` as success and clears the appointment cache on the phone. A `404` without the code `NOT_FOUND` is an error (PO decision, security review pending).
 
 ### 6.12 Free slot calculation (online booking)
 
@@ -533,7 +562,7 @@ Algorithm for service `s` (duration `d`) and local date `D` in master timezone `
 
 1. If `D` is outside the horizon → no slots.
 2. If `D` is inside any day-off range of the master → no slots.
-3. If weekday(`D`) is non-working → no slots. Otherwise take the **effective working intervals** of `D` = working period minus breaks (§6.9).
+3. If `D` has a special day → its working period minus its breaks (FB-10). Else, if weekday(`D`) is non-working → no slots; otherwise the working period of the weekday minus its breaks. These are the **effective working intervals** of `D` (§6.9).
 4. Take **blocking appointments**: all master appointments with `status ≠ cancelled` that intersect day `D` (any source, inside or outside working hours).
 5. For each effective interval `[S, E)`: candidates `t = S, S+15, S+30, …` while `t + d ≤ E` (service must fit fully inside one interval — it never spans a break; buffer does not need to fit before `E` or before a break).
 6. Candidate `t` is free iff `t ≥ now + MIN_LEAD_TIME` and for every blocking appointment `A`: **not** (`t < A.endsAt + b` and `A.startsAt < t + d + b`), where `b = bufferMinutes`. Breaks are not appointments: the buffer is not applied around breaks.
@@ -548,7 +577,7 @@ Example 2: hours 10:00–18:00, break 13:00–14:00, service 60 min, no appointm
 
 Request fields: `serviceId`, `startsAt`, `clientName`, `clientPhone`, `consentAccepted`, `locale`, `website` (honeypot), `captchaToken` (when required). Headers: `Idempotency-Key` (UUID, required), `X-Device-Id` (UUID, required; generated by the web page, kept in `localStorage` key `sheasy_device_id`).
 
-1. `clientName`: the person-name rule §6.11 rule 9 (NFC, invisible characters → `code: format`, 2–60 code points, Unicode letters, spaces, `-`, `'`, `.`; no digits, no `http`, no `@`).
+1. `clientName`: required (missing or `null` → `400 VALIDATION_ERROR {field: clientName, code: required}`); the client-name rule §6.11 rule 9b (NFC, any visible characters, 2–60: at least 2 visible characters, at most 60 code points), then the public-booking rule §6.11 rule 9c (`://`, `www.`, `@` or a phone number of 7 or more digits → `code: format`).
 2. `clientPhone`: §6.1 rule 3 (mobile prefixes).
 3. `consentAccepted` must be `true` (`400 CONSENT_REQUIRED`); backend stores consent time, `privacyPolicyVersion` (config `PRIVACY_POLICY_VERSION`) and the page `locale` (which language version of the text was shown). One version id covers the AZ, RU and EN texts of the policy. Consent text states: data goes to the master, the operator is Sheasy, data is stored on servers in the EU, with a link to the Privacy Policy (§9 `web_consent`; final wording by the lawyer, Q-56).
 4. Honeypot `website` non-empty → `422 BOOKING_REJECTED`, nothing created, event counted in metrics.
@@ -560,10 +589,12 @@ Request fields: `serviceId`, `startsAt`, `clientName`, `clientPhone`, `consentAc
    | L1 | Active future online bookings per client phone (hash) per master | 2 | successful bookings, `status = scheduled`, `startsAt > now` |
    | L2 | Online bookings per client phone (hash), all masters, rolling 24 h | 5 | successful bookings |
    | L3 | Online bookings per `X-Device-Id` (hash), all masters, rolling 24 h | 5 | successful bookings |
-   | L4 | Booking POSTs per IP | 10 / 60 min and 30 / 24 h | all attempts |
+   | L4 | Booking POSTs per IP | **30** / 60 min and **100** / 24 h | every submission that reaches the booking service, failed ones included; an idempotent replay and a request with a wrong format are not counted. A submission refused by the hourly limit does not spend the daily one |
    | L5 | Online bookings per master, rolling 24 h | **20** | successful bookings; reaching it raises a `WARN` event `booking_master_daily_limit` (master id only) routed to the team alert channel |
    | L6 | Public GET (profile, slots) per IP | 120 / min | all requests (SSR requests with a valid internal key are counted separately, rule 11) |
-   | L7 | Online bookings per (IP hash, master), rolling 24 h | **3** | successful bookings |
+   | L7 | Online bookings per (IP hash, master), rolling 24 h | **8** | successful bookings |
+
+   The values are defaults (L4 and L7 raised 23.12.2026, TECH-137; were 10 / 30 and 3). L1–L5 and L7 are backend settings (seven variables, `specs/tasks/R1/TECH-137-booking-limits-config.md`): each is an integer ≥ 1 and L7 is lower than L5, otherwise the application does not start. L7 = 10 and L4 = 60 / 300 are allowed only while the captcha is on (rule 9, TECH-63); when it is switched off, they are set back to the defaults by hand.
 
 7. **One public answer for any booking limit**: L1, L2, L3, L4, L5, L7 and the future appointments cap (§6.10 rule 13) on `POST …/bookings` → `429 BOOKING_LIMIT_REACHED`, **no `details`**, `Retry-After: 3600` (constant, so the header does not reveal the limit type), one generic text `web_limit_generic`. The limit type goes only to logs and metric `booking_limit_total{limit=L1…L7}`. L6 on GET → `429 RATE_LIMITED` with real `Retry-After`.
 8. The client phone used for limits is stored only as `client_phone_hash` = HMAC-SHA256(`HMAC_SECRET`, E.164 phone), 64 hex chars; the raw phone is stored only in the master's `clients` row. IP and device id are stored only as HMAC-SHA256 hashes (`ip_hash`, `device_hash`), nulled after 90 days.
@@ -585,6 +616,7 @@ Request fields: `serviceId`, `startsAt`, `clientName`, `clientPhone`, `consentAc
 
 1. Confirmation by a code to the account email: `POST /v1/me/deletion-code {locale}` → `202` challenge (purpose `account_deletion`, TTL 600 s; limits of §6.2 rules 4–7 plus **5** requests per user per rolling 24 h → `429 OTP_SEND_LIMIT`), then `DELETE /v1/me {challengeId, code}` → `204`. Wrong / expired code and attempts exactly as §6.2 rule 8 (`400 OTP_INVALID`, `400 OTP_EXPIRED`, `429 OTP_ATTEMPTS_EXCEEDED`). The challenge must belong to the caller (other user's challenge → `400 OTP_EXPIRED`). One confirmation in the UI (warning + code + button), no second dialog.
 1a. **Alternative confirmation by Apple (F-07)** for a caller with a linked Apple identity: `DELETE /v1/me {appleIdentityToken, authorizationCode, rawNonce}`. The token is verified exactly as §6.3 rule 3; failure, nonce mismatch, `sub` ≠ the caller's Apple identity, or no Apple identity → `400 REAUTH_FAILED`, nothing deleted; Apple JWKS unavailable → `503 PROVIDER_UNAVAILABLE`; counts in the `SOCIAL_IP_15MIN` bucket. The fresh `authorizationCode` is exchanged (§6.3 rule 4) and the token from that exchange is revoked in rule 2; if the exchange fails, the stored token (if any) is revoked instead. Both variants in one request, or neither → `400 VALIDATION_ERROR`. On iOS the app offers this variant first to users with an Apple identity; it also solves the relay address with forwarding turned off. On Android only the code is offered.
+1b. **Lock after a change of email (SUP-T8, support runbook §8):** while the last confirmed change of the account email (§6.20, `email_change_log`) is less than **7 days** old, `POST /v1/me/deletion-code` and `DELETE /v1/me` (both variants) answer `409 DELETE_LOCKED_RECENT_EMAIL_CHANGE` with `details.lockedUntil` = last `changed_at` + 7 days (UTC). Checked before anything else of the request except the rate limits (user daily limit of rule 1, `SOCIAL_IP_15MIN` of rule 1a): no code is sent, the challenge of a `DELETE` is not consumed, nothing is deleted. Reason: a thief who took the mailbox changes the email and then deletes the account irreversibly before support can react. Logged `INFO deletion_locked reason=recent_email_change` with the user id only. Mobile text for the code: follow-up task (until then the generic error).
 2. Before deleting: for each Apple identity with a stored token → `POST https://appleid.apple.com/auth/revoke` (`token`, `token_type_hint=refresh_token`, `client_id = APPLE_BUNDLE_ID`, client secret as §6.3 rule 4), timeout 5 s, 1 retry after 1 s. Failure or missing token does not block deletion; logged as `WARN apple_revoke_failed` (no token values) and counted in `apple_revoke_total{result}` (`revoked | no_token | failed`) with the alert of §6.3 rule 4.
 3. Then in one transaction: delete the business(es) where the user is `owner` (R1: exactly one) — cascades remove `working_days`, `working_breaks`, `days_off`, `services`, `clients`, `appointments`, `online_bookings`, `business_members`, `business_entitlements`, `domain_events`; `business_slugs.business_id` set to `NULL` (slugs stay reserved forever) — then delete the user (cascades `auth_identities`, `devices`, remaining memberships).
 4. After commit: delete `rt:user:{userId}` (all refresh families become invalid; the `rt:{hash}` entries expire by their TTL) and the limit keys keyed by the user id (`otp:user:account_deletion:`, `otp:user:email_change:`, `logoutall:user:`); 3 retries after 100 ms, 500 ms, 2 s; if Redis still fails, the answer is still `204` (the user row is gone, so every token is already rejected) and `ERROR account_deletion_redis_cleanup_failed` is logged (PROFILE-04 rule 5). No grace period, no restore, no export.
@@ -595,9 +627,9 @@ Request fields: `serviceId`, `startsAt`, `clientName`, `clientPhone`, `consentAc
 
 ### 6.16 Master acceptance of Terms and Privacy Policy (D-48)
 
-1. Documents: Terms of Use and Privacy Policy, published at `https://{WEB_DOMAIN}/{locale}/legal/terms` and `/{locale}/legal/privacy` before public release (Q-56). Versions are backend config `TERMS_VERSION` and `PRIVACY_POLICY_VERSION`, format `YYYY-MM-DD`, one version id per document for all three languages.
+1. Documents: Terms of Use and Privacy Policy. The app shows them on its own screen from texts bundled in the app (FB-02, D-104); the same texts are published at `https://{WEB_DOMAIN}/{locale}/legal/terms` and `/{locale}/legal/privacy` before public release for the stores and the booking page (Q-56, REL-01). Versions are backend config `TERMS_VERSION` and `PRIVACY_POLICY_VERSION`, format `YYYY-MM-DD`, one version id per document for all three languages.
 2. The sign-in screen loads `GET /v1/public/legal` and shows «Davam etməklə İstifadə şərtləri və Məxfilik siyasəti ilə razılaşırsınız» under the sign-in buttons, with links (in-app browser). If the versions cannot be loaded, the sign-in buttons are disabled and the screen shows `err_network` with «Yenidən cəhd et».
-3. Every sign-in request (`/auth/email/verify`, `/auth/google`, `/auth/apple`) carries `acceptedTermsVersion` and `acceptedPrivacyPolicyVersion`. They are checked **only when the request creates an account**: they must equal the current config values, else `400 LEGAL_VERSION_MISMATCH` with `details.termsVersion`, `details.privacyPolicyVersion` (current); mobile shows `err_legal_version`, updates the line, and the master repeats the action (for email, the same challenge and code stay valid). For existing users they are ignored.
+3. Every sign-in request (`/auth/email/verify`, `/auth/google`, `/auth/apple`) carries `acceptedTermsVersion` and `acceptedPrivacyPolicyVersion`. They are checked **only when the request creates an account**: they must equal the current config values, else `400 LEGAL_VERSION_MISMATCH` with `details.termsVersion`, `details.privacyPolicyVersion` (current); mobile always sends the versions bundled with its texts and on mismatch shows `err_legal_version` («update the app», FB-02 rules 10–12); after the update the master repeats (for email, the same challenge and code stay valid within TTL). For existing users they are ignored.
 4. Stored on `users` at creation: `terms_accepted_at`, `terms_version`, `privacy_policy_version`. Never changed in R1 (re-acceptance flow is out of scope).
 
 ### 6.17 «Zəng et» and «Mesaj» (WhatsApp) for a client (D-57, D-60)
@@ -633,10 +665,11 @@ The email is the key to the account (sign-in codes, deletion). A session alone (
 1. **Step 1** `POST /v1/me/email/change {newEmail, locale}`: normalization §6.2 rule 1; equal to the current email → `400 VALIDATION_ERROR` (`details.fields[0] = {field: newEmail, code: same_as_current}`); used by another user → `409 EMAIL_TAKEN` (no email sent); otherwise a code (purpose `email_change_current`, TTL 600 s) is sent to the **current** `users.email` with `email_change_current_*` (§9) → `202 OtpChallengeResponse`. The challenge keeps `userId`, `newEmail`, `locale`. Limits §6.2 rules 4–7 (per-address limits on the current address) plus `OTP_USER_DAILY` (**5**) step-1 requests per user per rolling 24 h → `429 OTP_SEND_LIMIT`. Repeating step 1 after the 60 s cooldown is the resend of the step-1 code.
 2. **Step 2** `POST /v1/me/email/verify-current {challengeId, code}`: only an `email_change_current` challenge of the caller (else `400 OTP_EXPIRED`). First, without touching the challenge: `newEmail` taken by another user → `409 EMAIL_TAKEN`; any send limit for the new address (§6.2 rules 4–7) → its `429`. Then verification as §6.2 rule 8 (atomic). Correct code → challenge deleted → new challenge (purpose `email_change_new`, TTL 600 s, same `userId`, `newEmail`, `locale`) → code to `newEmail` with `email_change_*` → `202` with the new `challengeId`. Provider failure → `503 EMAIL_SEND_FAILED` and the step-1 challenge is restored (same id, code, attempts, remaining TTL).
 3. **Resend in step 3** `POST /v1/me/email/resend-new {challengeId}`: only a live `email_change_new` challenge of the caller (else `400 OTP_EXPIRED`) → replaced by a new `email_change_new` challenge (new id, new code, attempts 0, TTL 600 s) → code to `newEmail` → `202`; cooldown and limits §6.2 rules 4–7 on the new address.
-4. **Step 3** `POST /v1/me/email/confirm {challengeId, code, refreshToken, deviceId?}`: only an `email_change_new` challenge of the caller (else `400 OTP_EXPIRED`). `refreshToken` must be an active refresh token of the caller (not rotated, not superseded), else `401 INVALID_REFRESH_TOKEN` — checked before the code, the challenge stays untouched. Then verification as §6.2 rule 8. Success, in one transaction → `users.email = newEmail`, `email_verified_at = now()`, `email_is_private_relay` recomputed, `tokens_valid_after = now()`, all `devices` of the user except `deviceId` (if it is the caller's) deleted; unique violation → `409 EMAIL_TAKEN`, nothing changed. After commit, in this order: (a) the notice of rule 5 is sent; (b) **every** refresh family of the user is revoked, including the caller's (`rt:user:{userId}` deleted, D-84); (c) a new token pair is issued in a **new** family, started after `tokens_valid_after`, so it passes §6.4 rule 5a → `200 {me: MeResponse, tokens: AuthTokensResponse}`. The caller's family is not rotated: it started before `tokens_valid_after = now()` and §6.4 rule 5a would reject it. Steps (b) and (c) are each retried 3 times (100 ms, 500 ms, 2 s); if one still fails → `500 INTERNAL_ERROR`, `ERROR email_change_revoke_failed` (user id only); the email change stays, every old access and refresh token is already rejected (§6.4 rules 2 and 5a), and the master signs in again with the new email. Mobile stores the new tokens at once (the access token and refresh token used for the call no longer work).
+4. **Step 3** `POST /v1/me/email/confirm {challengeId, code, refreshToken, deviceId?}`: only an `email_change_new` challenge of the caller (else `400 OTP_EXPIRED`). `refreshToken` must be an active refresh token of the caller (not rotated, not superseded), else `401 INVALID_REFRESH_TOKEN` — checked before the code, the challenge stays untouched. Then verification as §6.2 rule 8. Success, in one transaction → `users.email = newEmail`, `email_verified_at = now()`, `email_is_private_relay` recomputed, `tokens_valid_after = now()`, all `devices` of the user except `deviceId` (if it is the caller's) deleted; a row in `email_change_log` (`changed_at = now()`, HMAC of the old and of the new address, `data-models.md` §11a; SUP-T7) is written in the same transaction; unique violation → `409 EMAIL_TAKEN`, nothing changed. After commit, in this order: (a) the notice of rule 5 is sent; (b) **every** refresh family of the user is revoked, including the caller's (`rt:user:{userId}` deleted, D-84); (c) a new token pair is issued in a **new** family, started after `tokens_valid_after`, so it passes §6.4 rule 5a → `200 {me: MeResponse, tokens: AuthTokensResponse}`. The caller's family is not rotated: it started before `tokens_valid_after = now()` and §6.4 rule 5a would reject it. Steps (b) and (c) are each retried 3 times (100 ms, 500 ms, 2 s); if one still fails → `500 INTERNAL_ERROR`, `ERROR email_change_revoke_failed` (user id only); the email change stays, every old access and refresh token is already rejected (§6.4 rules 2 and 5a), and the master signs in again with the new email. Mobile stores the new tokens at once (the access token and refresh token used for the call no longer work).
 5. A notice (`email_changed_*`, §9) is sent to the **old** address with the new address masked and `{supportEmail}`; send failure of the notice does not fail the change. Logged `INFO email_changed` with the user id only.
 6. Linked Google / Apple identities stay linked (they are found by `sub`, not by email). (Q-68 g closed with this change.)
 7. No access to the current address → no in-app change; the master writes to support (hint `email_change_no_access`, §9); support follows the runbook with identity check (§8.2, F-09).
+8. **Uncertain result of step 3 in the app (TECH-68, D-187, D-190, D-193).** The change is one transaction, and after it the server answers only `200` or `500` (rule 4), so a `4xx` with an error code means nothing changed. When step 3 was sent and ended with no answer (no connection, a timeout), a status ≥ 500, an answer without a known error code, or a failure in the app after the answer, the result is unknown: the change may have happened. The app then shows, under the usual error, the persistent hint `email_change_maybe_done` (§9). It stays on the email-change screen until the screen is closed or a confirmation succeeds, and the screen reader announces it. Until the end of the app session the app also remembers the uncertain result, in memory only (D-193): the sign-in leaves the email field empty, shows the same hint and never pre-fills the new address, because a sign-in with an address that did not change would create a new empty account. The mark clears on a successful sign-in, a successful change and an app restart. A clear refusal (`OTP_INVALID`, `OTP_EXPIRED`, `EMAIL_TAKEN`, `OTP_ATTEMPTS_EXCEEDED` or any other `4xx` with a code) shows no hint. The server and the contract do not change. Mobile rules: UI-30; criteria: `specs/tasks/R1/TECH-69-batch5-tails.md`.
 
 ```mermaid
 sequenceDiagram
@@ -673,7 +706,8 @@ sequenceDiagram
 | E9 | Service edited, deactivated or deleted after booking | Appointment snapshot unchanged; booking with an inactive/deleted service → `404 SERVICE_NOT_FOUND`. |
 | E10 | Master switches booking off between page load and submit | `409 BOOKING_UNAVAILABLE`; page shows «Usta hazırda online qeyd qəbul etmir». |
 | E11 | Slug changed after link was shared | Old link redirects (308) to new slug. |
-| E12 | Account deleted | Public page and API: `404 MASTER_NOT_FOUND`; web page «Səhifə tapılmadı» (cached page may live ≤ 60 s, §6.6 rule 10). |
+| E12 | Account deleted | Public page and API: `404 MASTER_NOT_FOUND`; web page «Səhifə tapılmadı» at the next page load (no page cache, §6.6 rule 10). A client who already has the page open gets «Usta hazırda online qeyd qəbul etmir» on the time step or on submit (W1, TECH-64 W-8). |
+| E12a | Page blocked by support (§6.6 rule 11) | Same as E12 for the public page and API; the master's app is unchanged. |
 | E13 | Online client phone already in master's book with another name | Client name kept; appointment `bookedName` = entered name; app shows «Online adı: …» in detail. |
 | E14 | Client books with the master's contact phone (testing) | Allowed; counts in limits. |
 | E15 | Manual appointment crossing midnight | Allowed; shown on the start date only in calendar. Online slots never cross midnight (periods end ≤ 23:45). |
@@ -715,7 +749,7 @@ sequenceDiagram
 ## 8. Non-functional and security requirements (D-48, `docs/SECURITY.md`)
 
 1. API p95 latency ≤ 300 ms for reads, ≤ 500 ms for booking POST at 10 rps (R1 load target).
-2. Public profile response cacheable: `Cache-Control: public, max-age=60`; slots: `no-store`; schedule conflicts: `no-store`.
+2. Public profile, slots and booking responses: `Cache-Control: no-store` (profile since TECH-65; a cached copy would outlive a deleted or blocked page or a hidden address); schedule conflicts: `no-store`.
 3. CORS for public endpoints: `https://{WEB_DOMAIN}` (prod `https://sheasy.az`), the staging web host, `http://localhost:3000` (dev only). Allowed headers: `Content-Type, Idempotency-Key, X-Device-Id`. Authenticated endpoints: no CORS (mobile only).
 4. All errors use `ErrorResponse` `{code, message, details?, traceId}`; no stack traces.
 5. All IDs are UUIDv4.
@@ -795,12 +829,13 @@ sequenceDiagram
 | `err_reauth_failed` | Təsdiq alınmadı. Yenidən cəhd edin və ya kodu e-poçta göndərin | Подтверждение не удалось. Попробуйте снова или получите код на e-mail | Confirmation failed. Try again or get a code by email |
 | `logout_all` | Bütün cihazlardan çıx | Выйти на всех устройствах | Log out on all devices |
 | `logout_all_confirm` | Bütün cihazlardan çıxılsın? | Выйти на всех устройствах? | Log out on all devices? |
-| `logout_all_body` | Bu telefon daxil olmaqla bütün telefonlarda hesabdan çıxış ediləcək. Yenidən daxil olmaq üçün e-poçt, Google və ya Apple istifadə edin. | Вы выйдете из аккаунта на всех телефонах, включая этот. Чтобы войти снова, используйте e-mail, Google или Apple. | You will be logged out on every phone, including this one. To sign in again, use email, Google or Apple. |
+| `logout_all_body` | Bu telefon daxil olmaqla bütün telefonlarda hesabdan çıxış ediləcək. Yenidən daxil olmaq üçün e‑poçtunuza kod göndəriləcək. | Вы выйдете из аккаунта на всех телефонах, включая этот. Чтобы войти снова, понадобится код из письма на e‑mail. | You will be logged out on every phone, including this one. To sign in again, you'll need a code sent to your email. |
 | `logout_all_done` | Bütün cihazlardan çıxış edildi | Выполнен выход на всех устройствах | Logged out on all devices |
 | `email_change_code_current` | Təsdiq kodu hazırkı e-poçtunuza göndərildi: {email} | Код подтверждения отправлен на ваш текущий e-mail: {email} | A confirmation code was sent to your current email: {email} |
 | `email_change_code_new` | İndi yeni e-poçta göndərilən kodu daxil edin: {email} | Теперь введите код, отправленный на новый e-mail: {email} | Now enter the code sent to your new email: {email} |
 | `email_change_no_access` | Köhnə e-poçta girişiniz yoxdur? Dəstək xidmətinə yazın: {supportEmail} | Нет доступа к старому e-mail? Напишите в поддержку: {supportEmail} | No access to your old email? Write to support: {supportEmail} |
 | `email_changed_toast` | E-poçt dəyişdirildi. Digər cihazlarda hesabdan çıxış edildi | E-mail изменён. На других устройствах выполнен выход | Email changed. You were logged out on other devices |
+| `email_change_maybe_done` (§6.20 rule 8) | E-poçt artıq dəyişdirilmiş ola bilər. Tətbiq yenidən giriş istəsə, yeni ünvanla daxil olun | Возможно, e-mail уже изменён. Если приложение попросит войти, используйте новый адрес | Your email may already be changed. If the app asks you to sign in, use the new address |
 | `delete_confirm_apple` | Apple ilə təsdiqlə | Подтвердить через Apple | Confirm with Apple |
 | `delete_send_code_email` | Kodu e-poçta göndər | Отправить код на e-mail | Send code by email |
 | `err_network` | İnternet bağlantısı yoxdur | Нет подключения к интернету | No internet connection |
@@ -808,7 +843,7 @@ sequenceDiagram
 | `legal_accept` | Davam etməklə {terms} və {privacy} ilə razılaşırsınız | Продолжая, вы принимаете {terms} и {privacy} | By continuing, you accept the {terms} and {privacy} |
 | `legal_terms` | İstifadə şərtləri | Условия использования | Terms of Use |
 | `legal_privacy` | Məxfilik siyasəti | Политику конфиденциальности | Privacy Policy |
-| `err_legal_version` | Şərtlər yeniləndi. Zəhmət olmasa yenidən baxın | Условия обновились. Пожалуйста, ознакомьтесь снова | The terms have been updated. Please review them again |
+| `err_legal_version` | Şərtlər yeniləndi. Yeni hesab yaratmaq üçün tətbiqi yeniləyin | Условия обновились. Чтобы создать аккаунт, обновите приложение | The terms have been updated. Update the app to create an account |
 | `email_private_relay` | Apple-ın gizli ünvanı | Скрытый адрес Apple | Apple private address |
 | `onb_phone_label` | Telefon nömrəniz | Ваш номер телефона | Your phone number |
 | `onb_phone_hint` | Müştərilər qeydiyyatdan sonra bu nömrəyə zəng edəcək | Клиенты будут звонить на этот номер после записи | Clients will call this number after booking |
@@ -823,7 +858,9 @@ sequenceDiagram
 | `onb_name_placeholder` | Məs.: Aynur Məmmədova | Напр.: Айнур Мамедова | E.g.: Aynur Mammadova |
 | `onb_name_hint` | Müştərilər sizi bu adla görəcək | Клиенты увидят вас под этим именем | Clients will see you by this name |
 | `err_name_invalid` | Ad 2–60 hərfdən ibarət olmalıdır | Имя: от 2 до 60 букв | Name must be 2–60 letters |
-| `err_phone_incomplete` | Nömrə 9 rəqəmdən ibarət olmalıdır | Номер должен состоять из 9 цифр | The number must have 9 digits |
+| `err_phone_incomplete` (text changed by TECH-107) | Nömrə tam deyil. Nümunə: 50 123-45-67 | Номер неполный. Пример: 50 123-45-67 | The number is incomplete. Example: 50 123-45-67 |
+| `phone_format_hint` (TECH-107) | 9 rəqəm yazın. Nümunə: 50 123-45-67 | Введите 9 цифр. Пример: 50 123-45-67 | Enter 9 digits. Example: 50 123-45-67 |
+| `onb_name_or_phone` (TECH-107) | Adınızı və ya nömrənizi yazın, ya da «Keç» düyməsinə basın | Введите имя или номер либо нажмите «Пропустить» | Enter your name or number, or tap “Skip” |
 | `err_phone_invalid` | Bu nömrəni yadda saxlamaq olmur. Yoxlayıb yenidən cəhd edin | Не удаётся сохранить этот номер. Проверьте и попробуйте снова | This number can't be saved. Check it and try again |
 | `onb_continue` | Davam et | Продолжить | Continue |
 | `onb_hours_title` | İş saatları | Рабочие часы | Working hours |
@@ -833,7 +870,9 @@ sequenceDiagram
 | `onb_hours_start` / `onb_hours_end` | Başlama / Bitmə | Начало / Конец | Start / End |
 | `err_no_days` | Ən azı 1 iş günü seçin | Выберите хотя бы 1 рабочий день | Choose at least 1 working day |
 | `err_hours_order` | Başlama vaxtı bitmə vaxtından əvvəl olmalıdır | Начало должно быть раньше окончания | Start must be before end |
-| `onb_hours_later` | Fasilələri və istirahət günlərini sonra Ayarlar → İş qrafiki bölməsində əlavə edə bilərsiniz. | Перерывы и выходные можно добавить позже: Настройки → График работы. | You can add breaks and days off later in Settings → Work schedule. |
+| `onb_hours_later` (value changed 22.12.2026, FB-12) | İstirahət günlərini və ayrı günlər üçün fasiləni sonra Ayarlar → İş qrafiki bölməsində dəyişə bilərsiniz. | Выходные и перерыв для отдельных дней можно изменить позже: Настройки → График работы. | You can change days off and breaks for single days later in Settings → Work schedule. |
+| `onb_break_label` (FB-12) | Ümumi fasilə | Общий перерыв | Common break |
+| `onb_break_hint` (FB-12) | Bütün iş günlərinə tətbiq olunur. Bu vaxt online qeyd bağlıdır | Применяется ко всем рабочим дням. В это время онлайн-запись закрыта | Applies to all working days. Online booking is closed at this time |
 | `onb_hours_save` | Saxla | Сохранить | Save |
 | `welcome_named` | Xoş gəlmisiniz, {firstName}! | Добро пожаловать, {firstName}! | Welcome, {firstName}! |
 | `welcome_no_name` | Xoş gəlmisiniz! | Добро пожаловать! | Welcome! |
@@ -872,7 +911,7 @@ Key notes: `err_phone_not_allowed` is only for a **client** phone (`PHONE_NOT_AL
 | `web_slot_taken` | Bu vaxt artıq tutulub. Başqa vaxt seçin | Это время уже занято. Выберите другое | This time is already taken. Choose another |
 | `web_booking_unavailable` | Usta hazırda online qeyd qəbul etmir | Мастер сейчас не принимает онлайн-записи | The master is not accepting online bookings right now |
 | `web_no_slots_horizon` | Yaxın 30 gündə boş vaxt yoxdur | В ближайшие 30 дней свободного времени нет | No free time in the next 30 days |
-| `web_limit_generic` | Qeyd limiti keçilib. Əlavə qeyd üçün ustaya zəng edin | Превышен лимит записей. Для новой записи позвоните мастеру | Booking limit reached. Call the master to book |
+| `web_limit_generic` | İndi online yazılmaq alınmadı. Ustaya özünüz bildiyiniz yolla yazın | Сейчас записаться онлайн не получилось. Свяжитесь с мастером привычным способом | Online booking didn't work this time. Contact the master the way you usually do |
 | `web_captcha_failed` | Yoxlama alınmadı. Yenidən cəhd edin | Проверка не пройдена. Попробуйте снова | Verification failed. Try again |
 | `web_baku_time` | Bakı vaxtı ilə | По бакинскому времени | Baku time |
 | `web_not_found` | Səhifə tapılmadı | Страница не найдена | Page not found |
@@ -921,14 +960,13 @@ Email texts (backend resources, by `users.locale` or the request `locale`; plain
 | Q-65 | Tural, 2026-11-29 | No company / sole proprietorship → **personal** Google Play developer account → mandatory closed test ≥ 12 testers × 14 consecutive days before production access, as a separate release stage (§11 rule 4) |
 | Q-66 | Tural, 2026-11-29 | Apple Developer Program — **personal** account. Apple Developer, Google Cloud OAuth clients and the email provider account are created in advance, when the first task needs them (Nigar warns Tural beforehand); hosting accounts at the end (D-39) |
 | Q-60 (a–f) | Same review | All accepted; a and e with refinements: superseded refresh pairs (§6.4 rule 4); Keychain `first_unlock_this_device` (§8 rule 9) |
+| Q-57 | D-49 (29.11.2026), changed by D-136 (Tural, 22.12.2026) and D-152 | Special hours on one date are in R1: own working period and breaks, shorter or longer than the week; a closed date stays a day off (§3.1, §6.9, §6.12; FB-10). D-136 replaces the «no special hours in R1» part of D-49 |
+| Q-58 | D-49 | 0–3 breaks per working day, strictly inside working hours, 15-min grid, no buffer around breaks (§6.9.1 rule 3, §6.12 rule 6) |
+| Q-59 | D-49 | Conflicts are never auto-cancelled; list after save + banner; manual appointments outside hours included; no «dismiss»; manual appointments on days off allowed without warning (§6.9.3) |
 
 ### 10.2 Open (from 2026-11-29, D-43…D-48)
 
-| # | Topic | Chosen (recommended) | Confirms |
-|---|---|---|---|
-| Q-57 | Special hours on a specific date (e.g. short Saturday) | Not in R1: only full non-working dates; partial day → switch booking off or manual appointment | Nigar |
-| Q-58 | Breaks: max per day, position | 0–3 breaks per working day, strictly inside working hours, 15-min grid, no buffer around breaks | Nigar |
-| Q-59 | Schedule conflicts | Never auto-cancel; list after save + banner on the schedule screen; includes manual appointments created on purpose outside hours; no "dismiss"; manual appointments on days off allowed without warning | Nigar |
+None: Q-57…Q-59 were closed by D-49; Q-57 was changed by D-136 (§10.1).
 
 ### 10.3 Open (added 2026-11-29 with D-56…D-60)
 
@@ -963,3 +1001,8 @@ Email texts (backend resources, by `users.locale` or the request `locale`; plain
 | 2026-11-29 | Schedule, no limits, immediate deletion, domains, security review (D-43…D-48) |
 | 2026-11-29 | Security review of passwordless sign-in (F-01…F-14): email change by both addresses + other sessions revoked; atomic code check; trusted-domain linking + `EMAIL_SIGN_IN_REQUIRED`; limits as config + metric + runtime cap; superseded refresh pairs; log out on all devices; Apple re-auth for deletion; Apple token AAD/version; support runbook and store privacy checklist (§8.2); Keychain accessibility; no mocks in release; `azp`; OpenAPI 0.5.0; Q-64 security ✅, Q-68 closed; new Q-71, Q-72. Tural decisions: Q-64 (no password), Q-65 (personal Google Play → closed test stage §11 rule 4), Q-66 (accounts in advance, Apple personal); new Q-73 |
 | 2026-11-29 | **Sign-in reworked (D-56):** registration by phone with SMS OTP, phone + password login, password policy (D-22), login lockout, password reset by SMS and the global SMS cap were removed; replaced by email code / Google / Apple, email cap, change of email, deletion by email code. Master phone is now an unverified contact field. WhatsApp quick actions (D-57, D-60), launch without beta (D-58), business workspace + entitlements + events (D-59). |
+| 2026-12-22 | Support runbook SUP-T7, SUP-T8 (Rufat, on Leyla's review of `docs/ops/support-runbook.md`): every change of email is recorded in `email_change_log` (§6.20 rule 4); account deletion is locked for 7 days after a change of email — `409 DELETE_LOCKED_RECENT_EMAIL_CHANGE` (§6.15 rule 1b). OpenAPI 0.5.1. |
+| 2026-12-22 | Name rules (D-139, D-140; AUD-02, PR #200): §6.11 rule 9 split into 9a master `displayName` (strict, unchanged), 9b client names (any visible characters, 2 visible characters to 60 code points) and 9c public booking (`://`, `www.`, `@`, phone number `\p{Nd}(?:[\s\p{Pd}]*\p{Nd}){6,}` after NFKC → `format`); §6.5 rule 1, §6.11 rule 4, §6.13 rule 1 updated |
+| 2026-12-23 | DOC-04, synchronisation with decisions D-136…D-184 (Sergei): special hours on one date in scope (§3.1, §3.2, §6.9, §6.12; D-136, D-152; Q-57 closed); onboarding common break 13:00–14:00 (US-M-02, §6.9.1 rule 6; D-147); master address (§3.1, §6.5 rule 9; D-137, D-138, D-162, D-166); price of a completed appointment (§6.10 rule 7; D-146); client-name rule 9b after TECH-64 B-1…B-3 (U+200D between emoji, three tag flags, blank symbols) and 9c note (D-154, D-178); public page without cache (§5.2, §6.6 rules 10–11, §7 E12, §8 rule 2; TECH-62, TECH-65); API version 0.9.0 |
+| 2026-12-23 | Batch 5 (TECH-69, Sergei): §6.20 rule 8 — the app shows the hint `email_change_maybe_done` after an uncertain result of step 3, and the empty sign-in field, no server change (TECH-68, D-187, D-190, D-193); §9 key `email_change_maybe_done` (EN «email», as built). |
+| 2026-12-23 | CLIENT-02 (Sergei): §6.11 rule 10 — a master deletes a client, appointments and amounts stay (D-211, D-219); API version 0.9.2 (`DELETE /v1/clients/{clientId}`, `CLIENT_HAS_APPOINTMENTS`, nullable `client`) |

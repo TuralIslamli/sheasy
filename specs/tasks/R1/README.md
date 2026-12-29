@@ -1,7 +1,7 @@
 # Release 1 — task breakdown
 
-Source spec: `specs/release-1.md` · API: `specs/api.openapi.yaml` 0.5.0 · Data: `specs/data-models.md` · Push: `specs/push-matrix.md` · Security: `docs/SECURITY.md`
-Author: Sergei · Created 2026-11-28 · Updated 2026-11-29 (D-43…D-48, D-56…D-60; security review F-01…F-14; Tural Q-64/65/66) · **32 tasks** (18 backend, 1 web, 13 mobile)
+Source spec: `specs/release-1.md` · API: `specs/api.openapi.yaml` 0.9.2 · Data: `specs/data-models.md` · Push: `specs/push-matrix.md` · Security: `docs/SECURITY.md`
+Author: Sergei · Created 2026-11-28 · Updated 2026-11-29 (D-43…D-48, D-56…D-60; security review F-01…F-14; Tural Q-64/65/66) · **32 tasks** (+ FB-02, 18.12.2026) (18 backend, 1 web, 13 mobile)
 
 Complexity: **S** ≤ 1 day · **M** 2–3 days · **L** 4–6 days (agent-days, estimate; midpoints S = 1, M = 2.5, L = 5 used for the path below). Every junior task is reviewed by the senior of the same direction. Tasks marked with Leyla need security review before merge.
 
@@ -99,6 +99,137 @@ Recommended Rufat order: TECH-01 → PROFILE-06 → AUTH-01 → AUTH-02 → PROF
 | [UI-30](UI-30-mobile-settings-account.md) | Settings: profile (+ phone), email + three-step change, language sync, legal links, logout, log out on all devices, delete account by code or Apple (wipe cache) | Yuri | L | UI-20, UI-21 (code input), PROFILE-01/04, AUTH-03, AUTH-04, **updated settings prototype (Aleksandra)** | yes |
 | [UI-31](UI-31-mobile-days-off-and-conflicts.md) | Days off, vacations, conflicts sheet, calendar day-off marks | Yuri | M | UI-24, UI-25, PROFILE-05, prototype `schedule/` | — |
 | [UI-32](UI-32-mobile-call-and-whatsapp.md) | **New.** «Zəng et» / «Mesaj» (WhatsApp + reminder text) on cards and in the detail | Yuri | S | UI-25, **updated card prototype (Aleksandra, D-60)** | — |
+
+## Added on 2026-12-23
+
+Not counted in the 32 tasks above and not on the critical path.
+
+| ID | Task | Owner | Size | Depends on | Leyla |
+|---|---|---|---|---|---|
+| [CLIENT-02](CLIENT-02-delete-client.md) | Delete a client: personal data erased, appointments and amounts stay (`client: null`), migration V10, OpenAPI 0.9.2 (D-211, D-219). Server and app done, review in progress | Rufat (server), Ivan (app) | L | CLIENT-01, TECH-56, TECH-77 | yes |
+| [AUD-08](AUD-08-small-view-fixes.md) | Service chips by text width, one «+» in the Calendar, hint in the card before the start, button labels not cut, «tap +» only on «Hamısı» (D-218, D-220) | Yuri (review Ivan) | S | CLIENT-02 | — |
+| [TECH-75](TECH-75-client-phone-and-new-client.md) | Taken phone shown before saving, new client from the typed name, one phone rule for all four phone fields (search, `00994…`, refused paste) (D-218, D-220) | Ivan | M | CLIENT-02, AUD-08 | yes |
+| [TECH-88](TECH-88-appointments-auto-reload.md) | Open app re-reads appointments once a minute, a stale answer never returns a deleted client (D-217, D-220) | Ivan | S | CLIENT-02, AUD-08 | — |
+| [TECH-89](TECH-89-load-error-looks-empty.md) | A load error must not look like «empty»: five places get a message with retry (D-218, D-220) | Yuri (review Ivan) | M | TECH-75, TECH-88 | — |
+| [TECH-96](TECH-96-client-gone-elsewhere.md) | A client deleted elsewhere or after a lost answer: the card closes with a message, the list and the cache are cleaned (D-222) | Ivan | S | TECH-75, TECH-88 | — |
+| [TECH-101](TECH-101-delete-account-resend-code.md) | Account deletion: resend the code with a countdown; the three screens with an emailed code behave the same, dead end in the email change fixed (D-225) | Yuri (review Ivan) | S–M | — | yes |
+| [TECH-102](TECH-102-online-booking-switched-off.md) | «Online qeyd» with bookings switched off: the switch and the link stay, the screen says what clients see; no «turn it on» card on Home (D-226) | Yuri (review Ivan) | M | TECH-89 | — |
+| [TECH-103](TECH-103-delete-asks-first.md) | Every deletion sent to the server asks first: a question for the common break; service and day off delete inside the dialog, like a client (D-225, D-226) | Yuri (review Ivan) | S–M | — | — |
+| [TECH-105](TECH-105-off-day-hours-text.md) | Two texts on «İş qrafiki» promised what the server does not do: hours of a switched-off day, deleting a day off; new texts only (D-226) | Yuri (review Ivan) | S | — | — |
+| [TECH-106](TECH-106-snackbar-position.md) | All bottom messages: one place clear of the «+» and pinned buttons, one at a time, the changed row stays visible (D-226) | Ivan (checked by Idrak and Aleksandra, no code review) | M | TECH-101, 102, 103, 107 | — |
+| [TECH-107](TECH-107-phone-hint-and-inactive-button.md) | One look and one line of help for the four phone fields; a tap on the inactive main button shows what is missing (D-226) | Ivan (checked by Idrak and Aleksandra, no code review) | M | TECH-75, TECH-89 | — |
+| [TECH-111](TECH-111-reload-pause-and-profile-probe.md) | Back online: screens reload with a 10 s pause; the background profile check never overlaps itself (D-228) | Ivan (a look by Leyla) | S | TECH-89 | yes |
+| [TECH-113](TECH-113-clients-next-page-after-reload.md) | «Müştərilər»: the next page loads when the end of the list was reached during a reload (D-228) | Yuri (review Ivan) | S | TECH-89 | — |
+| [TECH-114](TECH-114-repeat-tap-guard.md) | Every button with a write request: a repeated tap sends one request; inventory of 29 actions (D-228, D-230) | Ivan | M | TECH-107 | — |
+| [TECH-116](TECH-116-unexpected-response-body.md) | A body outside the contract is an ordinary error, never an endless spinner or a false «saved» (D-230) | Ivan (a look by Leyla) | S–M | — | yes |
+| [TECH-117](TECH-117-inactive-primary-button.md) | The label of the inactive main button is readable: two colour tokens, three places | Ivan (checked by Idrak and Aleksandra) | S | TECH-107 | — |
+| [TECH-119](TECH-119-example-email-not-accepted.md) | The example address from the email hint is not accepted as input: sign-in and email change (Tural, 2026-12-23) | Ivan (a look by Leyla) | S | TECH-101, TECH-107 | yes |
+| [TECH-122](TECH-122-portrait-only.md) | On phones the app is portrait only: iOS plists, Android manifest, CI checks; the iOS build is for iPhone only, no iPad (D-241, D-243) | Yuri (review Ivan) | S | TECH-121 (order only) | — |
+| [FB-16](../../screens/C-bottom-bar-fab.md) | The «+» button of the bottom bar: «Linza», without a rim in the dark theme (D-229) | Ivan (checked by Idrak and Aleksandra) | S–M | — | — |
+| [FB-10](../FB-10-partial-working-day.md), mobile | Custom hours for one date, opened from the Calendar (D-227). Code ready, branch `feat/FB-10-special-days-mobile` | Ivan | M | FB-10 backend | — |
+| [FB-13b](../FB-13-unclosed-appointments-and-completed-price.md) | Home block «Bağlanmamış qeydlər», variant A «List» (D-227, D-230) | Ivan | M | FB-13a, TECH-114 | — |
+
+Batch 8 order (D-220, D-222): AUD-08 → TECH-75 and TECH-88 in parallel → TECH-89 and TECH-96 in parallel.
+
+### Batch 9: order and shared files
+
+Base: `chore/acceptance-candidate-9` (`06319d8`): batch 8, TECH-101 and TECH-107 merged; TECH-103 with TECH-105 ready, in review. Yuri has one line, Ivan three parallel lines (PO, 2026-12-23, 15:06):
+
+| Line | Order |
+|---|---|
+| Yuri | TECH-113 → TECH-102 → TECH-122 (after TECH-121) |
+| Ivan 1 | TECH-114 → TECH-111 → FB-13b → **TECH-106, last of all** |
+| Ivan 2 | review of TECH-103 → visual fixes → merge of FB-10 mobile → TECH-116 |
+| Ivan 3 | FB-16 → TECH-117 → rule 23 of TECH-101 together with TECH-119 |
+
+Shared files (`apps/mobile/lib/`; ● = the task changes the file):
+
+| File | 101 | 102 | 103 | 105 | 106 | 107 |
+|---|---|---|---|---|---|---|
+| `l10n/intl_{az,ru,en}.arb` | | ● | ● | ● | | ● |
+| `features/settings/presentation/email_change_screen.dart` | ● | | | | ● | |
+| `features/online_booking/presentation/online_booking_screen.dart` | | ● | | | ● | |
+| `features/home/presentation/home_screen.dart` | | ● | | | ● | |
+| `features/schedule/presentation/day_off_editor_sheet.dart` | | | ● | | ● | |
+| `features/onboarding/presentation/widgets/onboarding_shell.dart` | | | | | ● | ● |
+| `features/profile/presentation/profile_edit_screen.dart` | | | | | ● | ● |
+| `features/appointment_form/presentation/appointment_form_sheet.dart` | | | | | ● | ● |
+| `test/features/schedule/days_off_test.dart` | | | ● | ● | ● | |
+| `test/features/settings/account_test.dart` | ● | | ● | | | |
+
+- Between the two parallel lines (101, 103, 105, 102 against 107) the only shared files are `intl_*.arb`: different keys, conflicts are resolved by keeping both sides, then `flutter gen-l10n`.
+- TECH-107 also changes the shared `core/widgets/primary_button.dart`. The sheets of TECH-103 only use it: new parameters are optional, no conflict.
+- TECH-111 and TECH-116 share `core/providers/api_providers.dart`; TECH-116 also changes `core/api/api_client.dart`, `core/api/api_error.dart` and all nine repositories.
+- TECH-114 changes the shared `core/widgets/primary_button.dart`, `core/widgets/confirm_dialog.dart` and the forms of TECH-103 and FB-10: whichever merges second adds the tests for the new buttons.
+- FB-13b rewrites the block in `home_screen.dart` (also TECH-102 and TECH-106) and adds a message with «Geri al». TECH-106 counts 17 calls without it: recount before the start.
+- TECH-113 and TECH-114 both edit `test/features/batch8_qa_test.dart`: different tests.
+- TECH-117 changes `core/theme/tokens.dart`, `core/widgets/primary_button.dart` (also TECH-114), `features/schedule/presentation/sheet_helpers.dart` (also TECH-114) and `features/settings/presentation/delete_account_screen.dart`.
+- FB-16 changes `core/navigation/sheasy_fab.dart`, `core/navigation/main_shell.dart` (also TECH-111) and `core/theme/colors.dart`.
+- TECH-119 changes `features/auth/domain/email_format.dart`, `features/auth/presentation/email_entry_screen.dart`, `features/settings/presentation/email_change_screen.dart` (also TECH-106) and `intl_*.arb`; it removes the key `email_placeholder`.
+- TECH-122 changes `ios/Runner/Info.plist`, `ios/Runner/Info-Debug.plist`, `android/app/src/main/AndroidManifest.xml` (from `apps/mobile/`) and `.github/workflows/mobile-ci.yml`: no shared files with the other tasks of batch 9. Tural chose «iPhone only» (D-243), so also `ios/Runner.xcodeproj/project.pbxproj`.
+- TECH-111 (line 1) and TECH-116 (line 2) now run in different lines: whichever merges second takes the other's `api_providers.dart` first.
+- TECH-106 touches 14 files that call a message, so it goes last. If Ivan is free earlier, he can check assumption A1 of TECH-106 (test renders, no code to merge).
+- Files changed by one task only are in the «Files» section of each spec.
+
+## Added on 2026-12-24 (batch 10)
+
+Not counted in the 32 tasks above and not on the critical path. Status and the build of each task are in its file.
+
+| ID | Task | Owner | Size | Depends on | Leyla |
+|---|---|---|---|---|---|
+| [TECH-133](TECH-133-schedule-week-reload.md) | «İş qrafiki» never overwrites newer hours: the week is re-read before editing | Ivan | M | — | — |
+| [TECH-134](TECH-134-sheet-height.md) | The appointment card and the other bottom sheets fit the screen and can always be closed | Ivan (frames checked by Aleksandra) | M | — | — |
+| [TECH-135](TECH-135-audit2-app-small-fixes.md) | Small app fixes from the second scenario audit | Yuri (review Ivan) | — | — | yes |
+| [TECH-136](TECH-136-booking-page-audit2.md) | Booking page: phone field, own number on the confirmation, chosen day, nearest free day | Fidan | M | — | yes |
+| [TECH-137](TECH-137-booking-limits-config.md) | Limits of online booking become settings with new values | Rufat | S | — | yes |
+| [TECH-138](TECH-138-audit2-round2-app-small-fixes.md) | Small app fixes from the second round of the audit | Yuri (review Ivan) | — | — | yes |
+
+## Added on 2026-12-25 (batch 11)
+
+Not counted in the 32 tasks above and not on the critical path. TECH-140 and TECH-130 of the same batch have no file of their own: their rules are in [TECH-75](TECH-75-client-phone-and-new-client.md) (rules 36–38), [TECH-102](TECH-102-online-booking-switched-off.md) (rules 17–18) and [TECH-96](TECH-96-client-gone-elsewhere.md) (rule 9).
+
+| ID | Task | Owner | Size | Depends on | Leyla |
+|---|---|---|---|---|---|
+| [TECH-143](TECH-143-clients-refresh-search-hint.md) | «Müştərilər»: pull to refresh, a silent re-read on return to the app, a notice instead of an error screen when the reload fails; the client search of the appointment form says when only the first matches are shown (D-293, D-297, D-300) | Yuri (review Ivan) | S | — | — |
+| [TECH-149](TECH-149-status-filter-large-text.md) | Labels of the status filter in the Calendar and of «Gün / Tarix aralığı» stay on one line and share one size with large text (D-299, D-302) | Yuri (review Ivan) | S | TECH-143 (order only) | — |
+| [TECH-150](TECH-150-clients-search-clear.md) | «Müştərilər»: clearing a search that found nothing never shows «no clients yet» while the answer is on its way (D-301) | set by the PO | S | TECH-143 | — |
+
+## Added on 2026-12-25 (batch 12)
+
+Not counted in the 32 tasks above and not on the critical path.
+
+| ID | Task | Owner | Size | Depends on | Leyla |
+|---|---|---|---|---|---|
+| [TECH-142](TECH-142-booking-page-leftovers.md) | Booking page leftovers: the consent tap is never lost, «Dəyiş» and the consent are off while sending, every 404 page has a tab title and the language switch, a refused phone paste is explained, layout at 320–430 px with text at 100 % and 200 % | Fidan (day tiles: Aleksandra) | M | the choice of Aleksandra (item 6 only) | yes (phone, consent) |
+| [TECH-160](TECH-160-booking-page-after-qa.md) | Booking page, findings of the batch 12 check: the reason of a failed submit is visible without scrolling, no sideways scroll on step 2 with a non-Baku time zone and on the legal pages at 200 % text, a number pasted with dashes other than the hyphen is accepted (D-323) | Fidan | S | TECH-142 | — |
+| [TECH-166](TECH-166-booking-page-screen-from-top.md) | Booking page: after a move forward (service chosen, «Davam et», booking confirmed) the new screen is shown from its top, so the words «Qeydiyyatınız təsdiqləndi» are seen without scrolling (D-328) | Fidan | S | TECH-160 | — |
+| [TECH-167](TECH-167-booking-page-js-headroom.md) | Booking page: win back headroom in the first-load JS (120 kB of 120 kB after TECH-166, goal 117 kB or less) with no change of behaviour or look (D-329) | Fidan | S | TECH-166 | — |
+| [TECH-179](TECH-179-booking-page-timeout-and-return.md) | Booking page, findings of the third flow audit, part C: a request with no answer for 20 s ends with the usual error and retry instead of an endless spinner; on return to the page the time step counts «today» again and reloads the times (D-354) | Fidan | S | TECH-167 | — |
+
+## Added on 2026-12-28 (batch 13)
+
+Not counted in the 32 tasks above and not on the critical path. All nine tasks are in one file, [TECH-151](TECH-151-app-fixes-batch13.md) (D-325, D-326, D-331, D-332, D-335, D-337, D-338). Eight of them are in the acceptance build since 28.12.2026 (PR #271); TECH-164 goes with BOOK-04.
+
+| ID | Task | Owner | Size | Depends on | Leyla |
+|---|---|---|---|---|---|
+| TECH-151 | Switches: the status filter of the Calendar and «Gün / Tarix aralığı» get readable labels and a tap zone of at least 44 pt; the buffer chips tell the screen reader which one is selected | Yuri (review Ivan) | S | — | — |
+| TECH-153 | «Müştərilər» and shared lines with large text: the name wraps, the search hint is shown in full, the icon grows with the text, the text next to a retry button names only the cause | Yuri (review Ivan) | S | TECH-155 (same file) | — |
+| TECH-154 | Session data: nothing of an account is left on the screens or in the app's memory after sign-out, session expiry and account deletion | Ivan | S | — | yes |
+| TECH-155 | A search after an error never shows the rows of an earlier search | Ivan | S | — | — |
+| TECH-159 | A saved day never shows the old version of a changed appointment, nor the old name or phone of an edited client | Ivan | S | — | yes (data kept on the phone) |
+| TECH-161 | A phone number pasted with dashes other than the hyphen is accepted in the app | Yuri (review Ivan) | S | — | — |
+| TECH-163 | The two fixes of TECH-153 on the other screens: 23 error and hint lines, 13 texts next to a retry button | Yuri (review Ivan) | M | TECH-153 | — |
+| TECH-164 | Tap zones of the calendar card («Ayı göstər / Yığ», month arrows) are at least 44 pt; done on the BOOK-04 feature branch | Ivan | S | BOOK-04b | — |
+| TECH-168 | A screen that failed to load shows the same error card everywhere: «Profil», «E-poçt», the client card and «Onlayn qeyd»; the header keeps its colour on scroll | Ivan | S | TECH-163 | — |
+
+## Added on 2026-12-28 (batch 14)
+
+Not counted in the 32 tasks above and not on the critical path. Goes into the acceptance build before Tural's acceptance (D-150).
+
+| ID | Task | Owner | Size | Depends on | Leyla |
+|---|---|---|---|---|---|
+| [TECH-175](TECH-175-app-fixes-batch14.md) | Eleven small app fixes after the third flow audit: hours on a date beyond the 30-day booking window, a full link in the link field, limits and address hints of the email change, the real wait at the daily limit on sign-in and account deletion, the date when the link can be changed again, an error after the appointment card is closed, a lost answer to a status change, «Bağlanmamış qeydlər» at a new day and its title, the «Online» badge with large text | Yuri (1–5, 10, 11; review Ivan), Ivan (6–9) | M | — | yes (3, 4, 8, 11) |
+| [TECH-181](TECH-181-limit-screens-one-wait.md) | Screens that show a code limit with a countdown (sign-in, email change, account deletion): the first line names only the reason, the wait is named once, by the countdown line (D-355) | Ivan | S | TECH-175 | — |
 
 ## Order and critical path
 

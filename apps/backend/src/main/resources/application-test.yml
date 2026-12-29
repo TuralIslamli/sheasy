@@ -36,3 +36,8 @@ sheasy:
     turnstile-secret-key: ""
   push:
     fcm-credentials: ""
+  # Off in tests; SupportPortTestBase switches it on with a random port.
+  support:
+    enabled: false
+    port: 0
+    actors: tural,rufat

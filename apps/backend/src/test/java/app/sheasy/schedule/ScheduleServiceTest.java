@@ -20,7 +20,7 @@ class ScheduleServiceTest {
 
     private final WorkingHoursRepository repository = mock(WorkingHoursRepository.class);
     private final DayOffRepository daysOff = mock(DayOffRepository.class);
-    private final ScheduleService service = new ScheduleService(repository, daysOff);
+    private final ScheduleService service = new ScheduleService(repository, daysOff, mock(SpecialDayRepository.class));
 
     private static LocalTime t(String time) {
         return LocalTime.parse(time);

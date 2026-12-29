@@ -8,6 +8,8 @@ part 'api_models.g.dart';
 
 @freezed
 class AuthTokensResponse with _$AuthTokensResponse {
+  const AuthTokensResponse._();
+
   const factory AuthTokensResponse({
     required String accessToken,
     required String refreshToken,
@@ -18,10 +20,16 @@ class AuthTokensResponse with _$AuthTokensResponse {
 
   factory AuthTokensResponse.fromJson(Map<String, dynamic> json) =>
       _$AuthTokensResponseFromJson(json);
+
+  /// Tokens: never in a log.
+  @override
+  String toString() => 'AuthTokensResponse(***)';
 }
 
 @freezed
 class MeResponse with _$MeResponse {
+  const MeResponse._();
+
   const factory MeResponse({
     required String id,
     required String email,
@@ -36,13 +44,23 @@ class MeResponse with _$MeResponse {
 
   factory MeResponse.fromJson(Map<String, dynamic> json) =>
       _$MeResponseFromJson(json);
+
+  /// The email and the profile are personal data: never in a log.
+  @override
+  String toString() => 'MeResponse(***)';
 }
 
 @freezed
 class MasterProfile with _$MasterProfile {
+  const MasterProfile._();
+
   const factory MasterProfile({
     String? displayName,
     String? contactPhone,
+
+    /// FB-11; both are absent on a server that does not know them yet.
+    String? address,
+    @Default('after_booking') String addressVisibility,
     required List<String> sectors,
     required String slug,
     required bool slugCustomized,
@@ -51,10 +69,15 @@ class MasterProfile with _$MasterProfile {
     required bool bookingEnabled,
     required int bufferMinutes,
     DateTime? onboardingCompletedAt,
+    @Default(0) int onlineBookingCount,
   }) = _MasterProfile;
 
   factory MasterProfile.fromJson(Map<String, dynamic> json) =>
       _$MasterProfileFromJson(json);
+
+  /// Name, phone and address are personal data: never in a log.
+  @override
+  String toString() => 'MasterProfile(***)';
 }
 
 @freezed
@@ -77,6 +100,7 @@ class Service with _$Service {
     required String priceAmount,
     required String currency,
     required bool isActive,
+    required bool publicVisible,
     required DateTime createdAt,
     required DateTime updatedAt,
   }) = _Service;
@@ -87,6 +111,8 @@ class Service with _$Service {
 
 @freezed
 class ClientRef with _$ClientRef {
+  const ClientRef._();
+
   const factory ClientRef({
     required String id,
     required String name,
@@ -95,11 +121,17 @@ class ClientRef with _$ClientRef {
 
   factory ClientRef.fromJson(Map<String, dynamic> json) =>
       _$ClientRefFromJson(json);
+
+  /// Name and phone are personal data: never in a log.
+  @override
+  String toString() => 'ClientRef(***)';
 }
 
 /// `GET /v1/clients[/{id}]` (OpenAPI `Client`). Money stays a String.
 @freezed
 class Client with _$Client {
+  const Client._();
+
   const factory Client({
     required String id,
     required String name,
@@ -115,10 +147,16 @@ class Client with _$Client {
   }) = _Client;
 
   factory Client.fromJson(Map<String, dynamic> json) => _$ClientFromJson(json);
+
+  /// Name, phone and notes are personal data: never in a log.
+  @override
+  String toString() => 'Client(***)';
 }
 
 @freezed
 class ClientPage with _$ClientPage {
+  const ClientPage._();
+
   const factory ClientPage({
     required List<Client> items,
     required int page,
@@ -128,13 +166,19 @@ class ClientPage with _$ClientPage {
 
   factory ClientPage.fromJson(Map<String, dynamic> json) =>
       _$ClientPageFromJson(json);
+
+  /// Holds clients (personal data): never in a log.
+  @override
+  String toString() => 'ClientPage(***)';
 }
 
 @freezed
 class Appointment with _$Appointment {
+  const Appointment._();
+
   const factory Appointment({
     required String id,
-    required ClientRef client,
+    ClientRef? client, // null: the client was deleted (CLIENT-02)
     String? serviceId,
     required String serviceName,
     required int durationMinutes,
@@ -153,6 +197,10 @@ class Appointment with _$Appointment {
 
   factory Appointment.fromJson(Map<String, dynamic> json) =>
       _$AppointmentFromJson(json);
+
+  /// Client, booked name and notes are personal data: never in a log.
+  @override
+  String toString() => 'Appointment(***)';
 }
 
 @freezed
@@ -202,4 +250,8 @@ class AuthSessionResponse with _$AuthSessionResponse {
         expiresInSeconds: expiresInSeconds,
         refreshExpiresInSeconds: refreshExpiresInSeconds,
       );
+
+  /// Tokens: never in a log.
+  @override
+  String toString() => 'AuthSessionResponse(***)';
 }

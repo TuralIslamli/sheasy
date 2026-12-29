@@ -17,57 +17,56 @@ class OnlineBookingRepository {
     final body = <String, Object>{};
     if (bookingEnabled != null) body['bookingEnabled'] = bookingEnabled;
     if (bufferMinutes != null) body['bufferMinutes'] = bufferMinutes;
-    try {
+    return apiCall(() async {
       final r =
           await _dio.patch<Map<String, dynamic>>('/v1/me/profile', data: body);
       return MeResponse.fromJson(r.data!);
-    } on DioException catch (e) {
-      throw ApiError.from(e);
-    }
+    });
   }
 
   /// Updates editable profile fields (name, contact phone). Empty string clears
-  /// a field (API: null or empty). Sends only the keys provided.
+  /// a field (API: null or empty; `address` goes as null). Sends only the keys
+  /// provided.
   Future<MeResponse> updateProfile({
     String? displayName,
     String? contactPhone,
+    String? address,
+    String? addressVisibility,
     List<String>? sectors,
   }) async {
     final body = <String, Object?>{};
     if (displayName != null) body['displayName'] = displayName;
     if (contactPhone != null) body['contactPhone'] = contactPhone;
+    if (address != null) body['address'] = address.isEmpty ? null : address;
+    if (addressVisibility != null) {
+      body['addressVisibility'] = addressVisibility;
+    }
     if (sectors != null) body['sectors'] = sectors;
-    try {
+    return apiCall(() async {
       final r =
           await _dio.patch<Map<String, dynamic>>('/v1/me/profile', data: body);
       return MeResponse.fromJson(r.data!);
-    } on DioException catch (e) {
-      throw ApiError.from(e);
-    }
+    });
   }
 
-  Future<SlugAvailabilityResult> checkSlugAvailability(String value) async {
-    try {
+  Future<SlugAvailabilityResult> checkSlugAvailability(String slug) async {
+    return apiCall(() async {
       final r = await _dio.get<Map<String, dynamic>>(
         '/v1/me/profile/slug-availability',
-        queryParameters: {'value': value},
+        queryParameters: {'slug': slug},
       );
       final data = r.data!;
       return SlugAvailabilityResult(
-        available: data['available'] as bool? ?? false,
+        available: data['available'] as bool,
         reason: data['reason'] as String?,
       );
-    } on DioException catch (e) {
-      throw ApiError.from(e);
-    }
+    });
   }
 
   Future<void> updateSlug(String slug) async {
-    try {
+    return apiCall(() async {
       await _dio.put<Object>('/v1/me/profile/slug', data: {'slug': slug});
-    } on DioException catch (e) {
-      throw ApiError.from(e);
-    }
+    });
   }
 }
 

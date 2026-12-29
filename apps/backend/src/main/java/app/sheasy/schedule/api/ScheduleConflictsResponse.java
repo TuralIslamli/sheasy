@@ -52,7 +52,7 @@ public record ScheduleConflictsResponse(
             ScheduledAppointment a = conflict.appointment();
             ZonedDateTime local = a.startsAt().atZone(TimeConfig.BUSINESS_ZONE);
             return new Item(a.id(), a.startsAt(), a.endsAt(), local.toLocalDate(), local.format(HH_MM), a.serviceName(), a.source(),
-                    new ClientRef(a.clientId(), a.clientName(), a.clientPhone()), conflict.reason());
+                    ClientRef.of(a.clientId(), a.clientName(), a.clientPhone()), conflict.reason());
         }
 
         /** Client name and phone (SECURITY.md): never printed. */

@@ -6,7 +6,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.UUID;
 
-/** {@code Service} of specs/api.openapi.yaml 0.5.0. {@code priceAmount} always has 2 decimals; {@code currency} is always AZN. */
+/** {@code Service} of specs/api.openapi.yaml 0.7.0. {@code priceAmount} always has 2 decimals; {@code currency} is always AZN. */
 @Schema(name = "Service")
 public record ServiceResponse(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) UUID id,
@@ -15,11 +15,12 @@ public record ServiceResponse(
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, pattern = ServiceRequest.MONEY, example = "30.00") String priceAmount,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED, allowableValues = {"AZN"}) String currency,
         @JsonProperty("isActive") @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean isActive,
+        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean publicVisible,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant createdAt,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) Instant updatedAt) {
 
     static ServiceResponse of(ServiceView view) {
         return new ServiceResponse(view.id(), view.name(), view.durationMinutes(), view.priceAmount().toPlainString(), "AZN",
-                view.active(), view.createdAt(), view.updatedAt());
+                view.active(), view.publicVisible(), view.createdAt(), view.updatedAt());
     }
 }

@@ -55,6 +55,29 @@ class AppointmentsIsolationTest extends AppointmentsTestBase {
         assertForeignUntouched();
     }
 
+    /** TECH-56: no client appears at either master, and the caller learns nothing about B's client with that phone. */
+    @Test
+    void aNewClientOnAnotherMastersAppointmentIsNotFoundAndCreatesNoClient() throws Exception {
+        foreignData();
+
+        error(edit(foreignAppointment, "{\"client\":{\"name\":\"Kamran\",\"phoneNumber\":\"+994501234567\"}}"), 404, "NOT_FOUND");
+        assertForeignUntouched();
+        assertThat(count("SELECT count(*) FROM clients WHERE business_id IN (?, ?)", business, otherBusiness)).isEqualTo(1);
+    }
+
+    @Test
+    void anEditWithThePhoneOfAnotherMastersClientCreatesAnOwnClient() throws Exception {
+        String own = appointment(create(body(slot(Duration.ofDays(4)))), 201).path("id").asText();
+        foreignData();
+
+        JsonNode edited = appointment(edit(own, "{\"client\":{\"name\":\"Kamran\",\"phoneNumber\":\"+994709990000\"}}"), 200);
+
+        assertThat(edited.path("client").path("name").asText()).isEqualTo("Kamran");
+        assertThat(edited.toString()).doesNotContain(foreignClient.toString(), "Yad Müştəri");
+        assertThat(count("SELECT count(*) FROM clients WHERE business_id = ? AND phone_number = '+994709990000'", business)).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM clients WHERE id = ? AND name = 'Yad Müştəri'", foreignClient)).isEqualTo(1);
+    }
+
     @Test
     void anotherMastersAppointmentIsNotFoundToChangeStatusAndStaysUnchanged() throws Exception {
         UUID past = row(otherBusiness, client(otherBusiness, "Yad Ad", null), "scheduled", slot(Duration.ofDays(-3)), 60);

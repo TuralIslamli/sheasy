@@ -4,6 +4,7 @@ import app.sheasy.config.SheasyProperties;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.util.HexFormat;
+import java.util.Locale;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.springframework.stereotype.Component;
@@ -21,6 +22,11 @@ public class PiiHasher {
 
     public PiiHasher(SheasyProperties properties) {
         this.key = new SecretKeySpec(properties.hmacSecret().getBytes(StandardCharsets.UTF_8), ALGORITHM);
+    }
+
+    /** {@code email_change_log} hashes: the same normalization (trim, lower case) on write and on search (SUP-T1). */
+    public String hashEmail(String email) {
+        return email == null ? null : hash(email.trim().toLowerCase(Locale.ROOT));
     }
 
     public String hash(String value) {

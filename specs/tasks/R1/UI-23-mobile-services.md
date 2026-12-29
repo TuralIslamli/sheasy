@@ -38,7 +38,8 @@ Not drawn (M11 Settings sub-screen). HTML prototype by Aleksandra `docs/design/p
 | `service_price` | Qiymət | Цена | Price |
 | `service_visible` | Online qeyddə göstər | Показывать в онлайн-записи | Show in online booking |
 | `service_hidden_badge` | Gizli | Скрыта | Hidden |
-| `service_delete_confirm` | Xidmət silinsin? Mövcud qeydlər dəyişməyəcək | Удалить услугу? Существующие записи не изменятся | Delete service? Existing appointments will not change |
+| `service_delete_title` (TECH-103; replaces `service_delete_confirm`) | Xidmət silinsin? | Удалить услугу? | Delete this service? |
+| `service_delete_body` (TECH-103) | Mövcud qeydlər dəyişməyəcək. | Существующие записи не изменятся. | Existing appointments will not change. |
 | `err_service_exists` | Bu adda xidmət artıq var | Услуга с таким названием уже есть | A service with this name already exists |
 
 ### ✅ Acceptance Criteria

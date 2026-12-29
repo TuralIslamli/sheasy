@@ -21,20 +21,23 @@ class ProfilePiiToStringTest {
     private static final String PHONE_DIGITS = "557771234";
     private static final String EMAIL = "qzxmailmarker@example.test";
 
+    private static final String ADDRESS = "Qzxaddressmarker 12";
+
     private static final MeView.Account ACCOUNT =
             new MeView.Account(UUID.randomUUID(), EMAIL, false, AppLocale.az, Instant.parse("2026-12-01T08:00:00Z"));
     private static final MeView.Business BUSINESS = new MeView.Business(NAME + " Əliyeva", PHONE, List.of(Sector.barber),
-            "slug-x", false, "Asia/Baku", true, 0, "free", null);
+            "slug-x", false, "Asia/Baku", true, 0, "free", null,
+            ADDRESS, "public");
     private static final MeView VIEW = new MeView(ACCOUNT, List.of(SignInMethod.email), BUSINESS,
-            List.of(MissingReadiness.services));
+            List.of(MissingReadiness.services), 0);
 
     private static void assertNoPii(Object value) {
-        assertThat(value.toString()).doesNotContain(NAME, PHONE, PHONE_DIGITS, EMAIL, "qzxmailmarker");
+        assertThat(value.toString()).doesNotContain(ADDRESS, NAME, PHONE, PHONE_DIGITS, EMAIL, "qzxmailmarker");
     }
 
     @Test
     void profileChanges() {
-        assertNoPii(new ProfileChanges(true, NAME, true, PHONE, List.of(Sector.barber), true, 5, false));
+        assertNoPii(new ProfileChanges(true, NAME, true, PHONE, true, ADDRESS, "public", List.of(Sector.barber), true, 5, false));
     }
 
     @Test
@@ -50,7 +53,7 @@ class ProfilePiiToStringTest {
 
     @Test
     void masterProfileAndMeResponse() {
-        MasterProfile profile = MasterProfile.of(BUSINESS, "sheasy.az");
+        MasterProfile profile = MasterProfile.of(BUSINESS, 0, "sheasy.az");
         assertThat(profile.displayName()).contains(NAME); // the marker really is inside the object
         assertNoPii(profile);
         MeResponse response = MeResponse.of(VIEW, "sheasy.az");

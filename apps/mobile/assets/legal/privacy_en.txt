@@ -1,0 +1,68 @@
+@version 2026-12-01
+@status draft
+Draft. This text has not yet been reviewed by a lawyer and may change before the public release.
+## 1. Who we are
+Sheasy is a mobile app and the website sheasy.az for self-employed masters in Azerbaijan: appointments, clients, services and the master's public online booking page.
+Sheasy is operated by [Company legal name], tax ID (VÖEN) [number], address [legal address] ("Sheasy", "we").
+Contact for privacy questions: [support email].
+## 2. Whom this policy covers
+Masters: people who use the Sheasy app to run their work.
+Clients: people whose data a master records in Sheasy, and people who book a master through the page sheasy.az/<link>.
+## 3. Data of masters
+- Email address. You sign in with a one-time code sent to it, or with Google or Apple.
+- If you sign in with Google or Apple: your email address and the account identifier from that service. We do not take your name, photo or contacts from them.
+- If you sign in with Apple: an Apple token, stored encrypted only so that we can revoke Sheasy's access in Apple when you delete your account.
+- Profile: the name shown to clients, contact phone, specialities, the public link (sheasy.az/<link>), working hours, breaks and days off (including your private notes for days off).
+- Work data: services, prices and durations, appointments, client list, notes.
+- Device data: push notification token, device platform, app language.
+- Acceptance of these documents: the version of the Terms of Use and of this policy you accepted, and the time.
+- Technical data: IP address and device identifier, used for protection against abuse and stored only in irreversibly hashed form.
+## 4. Data of clients
+- Data entered by the master: name, phone number, notes, history of appointments (service, time, price, status).
+- Data entered by a client on the online booking page: name, phone number, chosen service and time, the time of consent, the version and language of this policy shown to the client.
+- For protection against spam bookings: the phone number, IP address and browser identifier in irreversibly hashed form.
+## 5. Why we use the data
+- To provide the service: sign-in, the calendar, the client list, the public booking page, notifications about new bookings. Basis: the agreement with the master (Terms of Use).
+- To send an online booking to the chosen master. Basis: the client's consent on the booking page.
+- To protect the service and its users from abuse, spam and unauthorised access. Basis: our legitimate interest.
+- To keep records required by the law of the Republic of Azerbaijan. Basis: legal obligation.
+- To improve the product we count events without personal data (for example, "an appointment was created"). They contain no names, phones, emails or notes.
+We do not sell personal data, do not show advertising, do not track you across other apps and websites, and do not use the data of clients to contact them on our own behalf.
+## 6. Roles of the master and Sheasy
+The master decides which client data to record and how to use it. For this data Sheasy stores and processes it on the master's behalf and only to provide the service.
+For the online booking page Sheasy is the operator of the page: the client's data goes to the chosen master and is stored by Sheasy.
+The master is responsible for having a lawful reason to record clients' data and for informing clients about it.
+## 7. Who receives the data
+- The master: receives the data of clients who book them online.
+- Clients: see the master's name, services, prices, free time slots and, after booking, the master's contact phone.
+- Service providers that work for us under contract: hosting and database in the European Union ([hosting provider]); email delivery of sign-in codes ([email provider], [region]); Google Firebase Cloud Messaging for push notifications (notifications never contain notes); Google and Apple, if you choose to sign in with them; Cloudflare Turnstile, an anti-bot check on the booking page, shown only when it is needed; [error monitoring service, if used — without personal data].
+- State bodies, only when the law of the Republic of Azerbaijan requires it.
+## 8. Where the data is stored
+The data is stored on servers in the European Union. By using Sheasy you agree that data is transferred from Azerbaijan to the European Union for this purpose. [Lawyer: check cross-border transfer requirements.]
+On your phone, client and appointment data is kept encrypted and is removed when you sign out.
+## 9. How long we keep the data
+- Account and all its data (profile, services, working hours, clients, appointments, online bookings): until you delete the account. On deletion they are removed from the main database at once.
+- Encrypted database backups: up to 30 days after the deletion.
+- Server logs: up to 30 days. Codes and tokens are never written to logs; emails and phones only in masked form.
+- Sign-in and confirmation codes: 10 minutes, single use.
+- Sign-in session on a device: ends after 30 days without using the app, after sign-out or after "Log out on all devices".
+- Hashed IP address and browser identifier of an online booking: 90 days, then erased.
+- Hashed client phone of an online booking: as long as that booking exists.
+- Technical record of a repeated booking request: up to 24 hours.
+- The public link text of a deleted account stays reserved and is never given to another person, so nobody can pretend to be you. It is not connected to any of your data.
+## 10. Security
+Data is sent only over an encrypted connection (HTTPS). Access to the servers is limited to the people who maintain the service. Identifiers used against abuse are stored hashed. Backups are encrypted.
+No system is fully protected. If a breach affects your data, we will inform you and the competent authority as required by law.
+## 11. Your rights
+- See and correct your data: in the app (Settings).
+- Delete your account and all its data: Settings → Account → Delete account. The deletion is confirmed by a code sent to your email (or with Apple, if you sign in with Apple), happens at once and cannot be undone.
+- Get information about the data we hold about you, or withdraw consent: write to [support email].
+- Clients: to see, correct or delete your data, contact the master first. You can also write to us at [support email]; we will pass the request to the master or answer within 30 days.
+- You can complain to [competent state authority for personal data].
+We answer requests within 30 days. Before acting on a request we check that it comes from the account owner (for example, from the account email).
+## 12. Age
+Sheasy is intended for masters who are 18 years or older.
+## 13. Changes to this policy
+The version of this policy is the date at the top of the screen. When the policy changes we publish a new version and inform masters in the app before it takes effect.
+## 14. Contact
+[Company legal name], [legal address], [support email].

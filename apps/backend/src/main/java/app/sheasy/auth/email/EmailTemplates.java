@@ -56,6 +56,22 @@ public final class EmailTemplates {
             AppLocale.ru, "E-mail вашего аккаунта изменён на {newEmailMasked}. Если это были не вы, срочно напишите нам: {supportEmail}.",
             AppLocale.en, "Your account email was changed to {newEmailMasked}. If this was not you, write to us right away: {supportEmail}.");
 
+    private static final Map<AppLocale, String> SET_BY_SUPPORT_SUBJECT = Map.of(
+            AppLocale.az, "Sheasy hesabınızın e-poçtu bu ünvana dəyişdirildi",
+            AppLocale.ru, "E-mail вашего аккаунта Sheasy изменён на этот адрес",
+            AppLocale.en, "The email of your Sheasy account was changed to this address");
+
+    private static final Map<AppLocale, String> SET_BY_SUPPORT_BODY = Map.of(
+            AppLocale.az, "Dəstək xidmətinə müraciətiniz əsasında Sheasy hesabınızın e-poçtu bu ünvana dəyişdirildi. "
+                    + "Bütün cihazlarda hesabdan çıxış edildi. Tətbiqdə bu ünvana göndərilən kodla daxil olun. "
+                    + "Əgər dəstəyə müraciət etməmisinizsə, dərhal bizə yazın: {supportEmail}.",
+            AppLocale.ru, "По вашему обращению в поддержку e-mail аккаунта Sheasy изменён на этот адрес. "
+                    + "Выполнен выход на всех устройствах. Войдите в приложение по коду, который придёт на этот адрес. "
+                    + "Если вы не обращались в поддержку, срочно напишите нам: {supportEmail}.",
+            AppLocale.en, "Following your request to support, the email of your Sheasy account was changed to this address. "
+                    + "You were signed out on all devices. Sign in to the app with a code sent to this address. "
+                    + "If you did not contact support, write to us right away: {supportEmail}.");
+
     private static final Map<AppLocale, String> DELETE_SUBJECT = Map.of(
             AppLocale.az, "Sheasy hesabının silinməsi",
             AppLocale.ru, "Удаление аккаунта Sheasy",
@@ -100,6 +116,12 @@ public final class EmailTemplates {
         return message(to, CHANGED_SUBJECT.get(locale),
                 CHANGED_BODY.get(locale).replace("{newEmailMasked}", newEmailMasked).replace("{supportEmail}", supportEmail),
                 "email_changed");
+    }
+
+    /** Notice to the NEW address after a change by support (specs/support-tools.md §8, tag {@code email_set_by_support}); no code, no link. */
+    public static EmailMessage emailSetBySupport(String to, AppLocale locale, String supportEmail) {
+        return message(to, SET_BY_SUPPORT_SUBJECT.get(locale), SET_BY_SUPPORT_BODY.get(locale).replace("{supportEmail}", supportEmail),
+                "email_set_by_support");
     }
 
     private static EmailMessage message(String to, String subject, String text, String tag) {

@@ -43,3 +43,5 @@ sheasy:
     turnstile-secret-key: ${TURNSTILE_SECRET_KEY:}
   push:
     fcm-credentials: ${FCM_CREDENTIALS:}
+  support:
+    actors: ${SUPPORT_ACTORS:tural}

@@ -41,7 +41,7 @@ Sheasy has no password (D-56), so there is no «change the password to throw eve
 - [ ] Logs of the call contain no access or refresh token and no email (log-capture test).
 
 **API Contract**
-- [ ] `204` has no body; errors validate against `ErrorResponse` (`specs/api.openapi.yaml` 0.5.2).
+- [ ] `204` has no body; errors validate against `ErrorResponse` (`specs/api.openapi.yaml` 0.9.1, the current contract).
 
 ### 🔗 Endpoints in Scope
 | Method | Endpoint | Auth Required |

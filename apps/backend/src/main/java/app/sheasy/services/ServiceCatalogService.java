@@ -3,6 +3,7 @@ package app.sheasy.services;
 import app.sheasy.common.error.ApiException;
 import app.sheasy.common.error.ErrorCode;
 import app.sheasy.event.DomainEventPublisher;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.util.List;
 import java.util.Map;
@@ -11,11 +12,12 @@ import java.util.UUID;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Services with prices (SERVICE-01). Existing appointments keep their own snapshot of name, duration and price, so
- * nothing here touches {@code appointments}. The unique index on {@code (business_id, lower(name))} among non-deleted
+ * nothing here touches {@code appointments}. The unique index on {@code (business_id, az_fold(name))} (D-70) among non-deleted
  * rows decides name conflicts, so parallel requests cannot both succeed.
  */
 @Service
@@ -44,6 +46,9 @@ public class ServiceCatalogService {
     /** @throws ApiException {@code 409 SERVICE_NAME_EXISTS} */
     @Transactional
     public ServiceView create(UUID businessId, UUID actorUserId, ServiceChanges values) {
+        // FB-05: the appointment's business lock first, as in POST /v1/appointments; else its FK key-share lock on
+        // businesses waits for an appointment that waits for this name in the unique index (deadlock).
+        repository.lockBusiness(businessId);
         UUID id = UUID.randomUUID();
         try {
             repository.insert(businessId, id, values, clock.instant());
@@ -54,6 +59,33 @@ public class ServiceCatalogService {
         events.publish(businessId, actorUserId, "service.created", id, Map.of("durationMinutes", values.durationMinutes(),
                 "priceAmount", values.priceAmount().toPlainString()));
         return repository.find(businessId, id).orElseThrow();
+    }
+
+    /**
+     * FB-05: the id of the non-deleted service with this name (case-insensitive, active or not), created active when
+     * there is none, hidden from the public page (D-107). An existing service is not changed. Runs in the appointment's
+     * transaction, after its business lock. At most 2 attempts of insert → select: the conflicting row can be renamed or
+     * soft-deleted in between (same pattern as {@code ClientResolver.findOrCreate}).
+     *
+     * @throws IllegalStateException both attempts found neither a free name nor the conflicting row ({@code 500}, rolled back)
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public UUID findOrCreateForAppointment(UUID businessId, UUID actorUserId, String name, int durationMinutes, BigDecimal priceAmount) {
+        BigDecimal price = priceAmount.setScale(2);
+        for (int attempt = 0; attempt < 2; attempt++) {
+            UUID id = UUID.randomUUID();
+            if (repository.insertIfAbsent(businessId, id, name, durationMinutes, price, clock.instant())) {
+                // The name is not an event property (D-59).
+                events.publish(businessId, actorUserId, "service.created", id, Map.of("durationMinutes", durationMinutes,
+                        "priceAmount", price.toPlainString()));
+                return id;
+            }
+            Optional<UUID> existing = repository.findIdByName(businessId, name);
+            if (existing.isPresent()) {
+                return existing.get();
+            }
+        }
+        throw new IllegalStateException("Service name conflict did not resolve after 2 attempts");
     }
 
     /** @throws ApiException {@code 404 NOT_FOUND} (another master's or deleted service), {@code 409 SERVICE_NAME_EXISTS} */

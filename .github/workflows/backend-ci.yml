@@ -56,12 +56,21 @@ jobs:
           cache: maven
           cache-dependency-path: apps/backend/pom.xml
 
+      # setup-java caches only ~/.m2/repository; Maven Central rate-limits (429) repeated Maven downloads.
+      - uses: actions/cache@v4
+        if: steps.detect.outputs.present == 'true'
+        with:
+          path: ~/.m2/wrapper/dists
+          key: maven-wrapper-${{ hashFiles('apps/backend/.mvn/wrapper/maven-wrapper.properties') }}
+
       # Unit + integration tests. Testcontainers uses the Docker daemon
       # that is preinstalled on ubuntu-latest runners.
       - name: Maven verify
         if: steps.detect.outputs.present == 'true'
         run: |
           chmod +x mvnw
+          # On a cache miss mvnw downloads Maven: retry once so a network blip does not fail the job.
+          ./mvnw -B -ntp --version || { sleep 20; ./mvnw -B -ntp --version; }
           ./mvnw -B -ntp clean verify
         env:
           TZ: UTC
@@ -79,7 +88,8 @@ jobs:
           if-no-files-found: ignore
 
       # Proves the production image builds; nothing is pushed.
+      # Reuses what «Maven verify» already has in ~/.m2: Maven Central rate-limits (429) repeated downloads (CI-06).
       - name: Build Docker image (no push)
         if: steps.detect.outputs.present == 'true'
         working-directory: .
-        run: docker build -f docker/backend/Dockerfile -t sheasy-backend:ci apps/backend
+        run: docker build --build-context m2="$HOME/.m2" -f docker/backend/Dockerfile -t sheasy-backend:ci apps/backend

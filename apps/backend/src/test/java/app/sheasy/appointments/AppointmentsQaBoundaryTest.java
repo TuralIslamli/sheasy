@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import app.sheasy.config.TimeConfig;
 import com.fasterxml.jackson.databind.JsonNode;
+import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
@@ -11,6 +12,8 @@ import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** QA (Idrak): APPT-01 boundaries through the API and the database constraints, and the product decisions D-73. */
 class AppointmentsQaBoundaryTest extends AppointmentsTestBase {
@@ -142,23 +145,54 @@ class AppointmentsQaBoundaryTest extends AppointmentsTestBase {
         assertThat(appointment(status(noShow, "scheduled"), 200).path("status").asText()).isEqualTo("scheduled");
     }
 
-    @Test
-    void noShowToCompletedRaisesTheActivityAndBackToScheduledDoesNotLowerIt() throws Exception {
+    /** FB-13b, release-1 §6.11 rule 6: a visit that is no longer completed does not keep the client up in the list. */
+    @ParameterizedTest
+    @ValueSource(strings = {"scheduled", "no_show"})
+    void completingRaisesTheActivityAndLeavingCompletedLowersItBack(String to) throws Exception {
         UUID owner = client(business, "Leyla", null);
-        jdbc.update("UPDATE clients SET last_activity_at = now() - interval '30 days' WHERE id = ?", owner);
-        Instant old = lastActivity(owner);
+        Instant created = slot(Duration.ofDays(-20));
         Instant at = slot(Duration.ofDays(-3));
-        UUID id = row(business, owner, "scheduled", at, 60);
+        UUID id = bookedAhead(owner, "scheduled", at, created);
 
         appointment(status(id, "no_show"), 200);
-        assertThat(lastActivity(owner)).isEqualTo(old);
+        assertThat(lastActivity(owner)).isEqualTo(created);
 
         appointment(status(id, "completed"), 200);
         assertThat(lastActivity(owner)).isEqualTo(at);
 
-        // Expected (Rufat, GREATEST): undoing the visit does not roll the activity back.
-        appointment(status(id, "scheduled"), 200);
-        assertThat(lastActivity(owner)).isEqualTo(at);
+        appointment(status(id, to), 200);
+        assertThat(lastActivity(owner)).isEqualTo(created);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"scheduled", "no_show"})
+    void leavingCompletedKeepsTheActivityOfAnotherCompletedVisit(String to) throws Exception {
+        UUID owner = client(business, "Leyla", null);
+        Instant created = slot(Duration.ofDays(-20));
+        Instant other = slot(Duration.ofDays(-5));
+        bookedAhead(owner, "completed", other, created);
+        UUID id = bookedAhead(owner, "scheduled", slot(Duration.ofDays(-3)), created);
+
+        appointment(status(id, "completed"), 200);
+        appointment(status(id, to), 200);
+
+        assertThat(lastActivity(owner)).isEqualTo(other);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"scheduled", "no_show"})
+    void leavingCompletedWorksWithoutAClient(String to) throws Exception {
+        UUID id = row(business, null, "completed", slot(Duration.ofDays(-3)), 60);
+
+        assertThat(appointment(status(id, to), 200).path("status").asText()).isEqualTo(to);
+    }
+
+    /** A past appointment created before its start; the client's activity is that creation. */
+    private UUID bookedAhead(UUID client, String status, Instant startsAt, Instant createdAt) {
+        UUID id = row(business, client, status, startsAt, 60);
+        jdbc.update("UPDATE appointments SET created_at = ? WHERE id = ?", Timestamp.from(createdAt), id);
+        jdbc.update("UPDATE clients SET last_activity_at = ? WHERE id = ?", Timestamp.from(createdAt), client);
+        return id;
     }
 
     /** Idrak (QA) TECH-06: an appointment with a new client whose name has an invisible character → 400 format, no rows. */

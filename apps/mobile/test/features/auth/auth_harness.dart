@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:hive/hive.dart';
 import 'package:sheasy/core/api/api_client.dart';
 import 'package:sheasy/core/api/api_models.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
@@ -27,7 +28,10 @@ const challenge = {
 Map<String, Object> session({bool isNewUser = false}) =>
     {...tokens('acc-1', 'ref-1'), 'isNewUser': isNewUser};
 
+/// Hive is not initialised in widget tests: nothing is saved, nothing is found.
 class NoDiskCache extends SecureCache {
+  @override
+  Future<Box<T>> open<T>(String name) async => throw HiveError('no cache');
   @override
   Future<void> wipe() async {}
 }
@@ -56,6 +60,7 @@ Future<ProviderContainer> pumpAuth(
   MeResponse? me,
   Size size = const Size(390, 844),
   List<Override> overrides = const [],
+  Locale locale = const Locale('az'),
 }) async {
   initBakuTime();
   // A phone-sized surface (the default 800 × 600 is landscape).
@@ -81,7 +86,7 @@ Future<ProviderContainer> pumpAuth(
       theme: AppTheme.light,
       darkTheme: AppTheme.dark,
       themeMode: dark ? ThemeMode.dark : ThemeMode.light,
-      locale: const Locale('az'),
+      locale: locale,
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: home,

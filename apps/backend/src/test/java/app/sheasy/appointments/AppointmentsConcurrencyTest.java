@@ -97,6 +97,19 @@ class AppointmentsConcurrencyTest extends AppointmentsTestBase {
         assertThat(count("SELECT count(*) FROM appointments WHERE business_id = ? AND starts_at = ?", business, java.sql.Timestamp.from(at))).isEqualTo(1);
     }
 
+    /** TECH-56 rule 5: the second edit sees the client of the first one. */
+    @Test
+    void twoParallelEqualEditsWithANewClientWithoutAPhoneCreateOneClient() throws Exception {
+        UUID id = row(business, client(business, "Leyla", null), "scheduled", slot(Duration.ofDays(3)), 60);
+        String replace = "{\"client\":{\"name\":\"Kamran\"}}";
+
+        List<MvcResult> results = parallel(List.of(() -> edit(id, replace), () -> edit(id, replace)));
+
+        assertThat(statuses(results)).containsExactly(200, 200);
+        assertThat(count("SELECT count(*) FROM clients WHERE business_id = ? AND name = 'Kamran'", business)).isEqualTo(1);
+        assertThat(count("SELECT count(*) FROM clients WHERE business_id = ?", business)).isEqualTo(2);
+    }
+
     @Test
     void aStatusChangeAndAnEditRunOneAfterTheOther() throws Exception {
         UUID owner = client(business, "Leyla", null);
@@ -110,5 +123,27 @@ class AppointmentsConcurrencyTest extends AppointmentsTestBase {
         assertThat(statuses(results).get(1)).isIn(200, 409);
         JsonNode stored = appointment(fetch(id), 200);
         assertThat(stored.path("status").asText()).isEqualTo("completed");
+    }
+
+    @Test
+    void parallelCustomServicesOfOneNameAndAServicePostShareOneService() throws Exception {
+        Instant at = slot(Duration.ofDays(3));
+        List<Callable<MvcResult>> calls = new ArrayList<>();
+        for (int i = 0; i < 10; i++) {
+            String payload = "{\"client\":{\"name\":\"Aysel\"},\"serviceName\":\"Yeni\",\"durationMinutes\":30,\"startsAt\":\""
+                    + at.plus(Duration.ofHours(i)) + "\"}";
+            calls.add(() -> create(payload));
+        }
+        calls.add(() -> send(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post("/v1/services")
+                .contentType(org.springframework.http.MediaType.APPLICATION_JSON)
+                .content("{\"name\":\"yeni\",\"durationMinutes\":30,\"priceAmount\":\"10\"}"), token));
+
+        List<MvcResult> results = parallel(calls);
+
+        assertThat(statuses(results.subList(0, 10))).containsOnly(201);
+        assertThat(statuses(results.subList(10, 11)).get(0)).isIn(201, 409);
+        UUID service = jdbc.queryForObject("SELECT id FROM services WHERE business_id = ? AND lower(name) = 'yeni' AND deleted_at IS NULL",
+                UUID.class, business);
+        assertThat(count("SELECT count(*) FROM appointments WHERE business_id = ? AND service_id = ?", business, service)).isEqualTo(10);
     }
 }

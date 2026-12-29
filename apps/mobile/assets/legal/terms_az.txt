@@ -1,0 +1,64 @@
+@version 2026-12-01
+@status draft
+Layihə. Bu mətn hələ hüquqşünas tərəfindən yoxlanılmayıb və ictimai buraxılışa qədər dəyişə bilər.
+## 1. Ümumi müddəalar
+Bu İstifadə şərtləri Sheasy mobil tətbiqindən və sheasy.az saytından («Sheasy», «xidmət») istifadəni tənzimləyir.
+Xidməti [hüquqi şəxsin adı], VÖEN [nömrə], ünvan [hüquqi ünvan] («biz») təqdim edir.
+Tətbiqin ilk ekranında giriş düyməsini basmaqla siz bu Şərtləri və Məxfilik siyasətini qəbul edirsiniz. Onları qəbul etmirsinizsə, xidmətdən istifadə etməyin.
+## 2. Sheasy nə edir
+Sheasy fərdi çalışan ustalara (bərbərlərə, saç ustalarına, manikür, kirpik və makiyaj ustalarına, kosmetoloqlara, masajçılara, tatu ustalarına və başqalarına) işlərini aparmağa kömək edir:
+- qeydlər və iş saatları təqvimi;
+- qiymət və müddətləri ilə xidmətlər siyahısı;
+- qeydlərdən avtomatik yaranan müştəri siyahısı;
+- müştərilərin boş vaxta özləri qeyd olunduğu sheasy.az/<link> ictimai səhifəsi;
+- yeni online qeydlər barədə bildirişlər;
+- ustanın işi üçün digər alətlər, məsələn gəlir və xərclərin uçotu, əlçatan olduqda.
+Sheasy ustanın alətidir. Biz usta ilə müştəri arasındakı razılaşmanın tərəfi deyilik və ustanın xidmətlərini göstərmirik.
+## 3. Hesab
+- 18 yaşınız tamam olmalıdır.
+- Giriş e-poçtunuza göndərilən birdəfəlik kodla və ya Google, yaxud Apple ilə olur. E-poçtunuza və telefonunuza girişi qoruyun: ona sahib olan şəxs hesabınıza daxil ola bilər.
+- Hesabınızdakı hərəkətlərə siz cavabdehsiniz. Başqasının hesabınıza girişi olduğunu düşünürsünüzsə, Ayarlarda «Bütün cihazlardan çıx» seçin və [dəstək e-poçtu] ünvanına yazın.
+- Bir hesab bir şəxsə məxsusdur. Başqa şəxslərin adından hesab yaratmayın.
+## 4. Qiymət
+Hazırda Sheasy-nin imkanları pulsuzdur. Ödənişli imkanlar yaranarsa, onların şərtlərini əvvəlcədən elan edəcəyik və onlardan istifadə könüllü olacaq. Pulsuz olan imkanlar xəbərdarlıq edilmədən ödənişli olmayacaq.
+## 5. Müştərilərin məlumatları
+- Müştərilərin məlumatlarını (ad, telefon, qeyd-şərhlər) özünüz daxil edirsiniz və ya online qeyd səhifəniz vasitəsilə alırsınız.
+- Müştərinin məlumatlarını yalnız həmin müştəri ilə işiniz üçün qeyd edə bilərsiniz və bunun üçün Azərbaycan Respublikasının qanunvericiliyinə görə qanuni əsasınız olmalıdır.
+- Müştərinin razılığı olmadan onun məlumatlarından reklam mesajları üçün istifadə etməyin və onları başqa şəxslərə verməyin.
+- Müştəri məlumatlarını göstərməyi, düzəltməyi və ya silməyi xahiş edərsə, sorğunu siz icra edirsiniz. Lazım olduqda kömək edəcəyik.
+- Məlumatları necə emal etdiyimiz Məxfilik siyasətində təsvir olunub.
+## 6. İctimai səhifə və online qeyd
+- İctimai səhifənizdə müştərilər adınızı, xidmətlərinizi, qiymətləri və boş vaxtları görür. Qeyddən sonra müştəri əlaqə telefonunuzu görür.
+- Vaxt iş saatlarınıza görə boşdursa, online qeyd avtomatik təsdiqlənir. Müştəri qeydi online ləğv edə və ya köçürə bilməz — bunun üçün sizinlə əlaqə saxlayır.
+- Online qeydi istənilən vaxt Ayarlarda söndürə bilərsiniz.
+- Xidmətləri, qiymətləri və iş saatlarını aktual saxlayın. Göstərdiyiniz xidmətlərə və qiymətlərə siz cavabdehsiniz.
+- Xidmətlərinizin ödənişi Sheasy-dən kənarda, sizinlə müştəri arasında aparılır.
+## 7. İctimai link
+- sheasy.az/<link> müştəriləri çaşdırmamalıdır: başqa şəxslərin adlarından, başqa brendlərdən, bankların, dövlət orqanlarının və ya Sheasy-nin adından istifadə etməyin.
+- Bəzi sözlər rezerv olunub və istifadə edilə bilməz. Bu qaydaları pozan linki dəyişə bilərik və bu barədə sizə xəbər verəcəyik.
+- Hesab silindikdən sonra onun linki rezerv olaraq qalır və heç vaxt başqa şəxsə verilmir.
+## 8. Nəyə icazə verilmir
+- Azərbaycan Respublikasının qanunvericiliyini və ya başqa şəxslərin hüquqlarını pozmaq;
+- saxta qeydlər, spam, xidmət vasitəsilə reklam göndərmək;
+- qanunsuz xidmətlər təklif etmək və ya təhqiramiz, yalan və ya çaşdırıcı məlumat dərc etmək;
+- başqa hesablara və ya məlumatlara giriş əldə etməyə cəhd etmək, xidmətin işinə mane olmaq, onu yükləmək və ya ondan avtomatik məlumat toplamaq;
+- tətbiqi kopyalamaq, yenidən satmaq və ya dekompilyasiya etmək.
+Bu qaydaları pozan hesabı məhdudlaşdıra və ya dayandıra bilərik. Mümkün olduqda əvvəlcə sizə xəbərdarlıq edir və səbəbini izah edirik.
+## 9. Sizin məlumatlarınız və bizim hüquqlarımız
+- Daxil etdiyiniz məlumatlar sizə məxsusdur. Siz bizə onları yalnız sizə xidmət göstərmək üçün saxlamaq və emal etmək hüququ verirsiniz.
+- Tətbiq, onun dizaynı, adı və loqosu bizə məxsusdur. Tətbiqdən yalnız bu Şərtlərdə təsvir olunduğu kimi istifadə edə bilərsiniz.
+## 10. Əlçatanlıq
+Xidmətin əlçatan olması üçün çalışırıq, lakin onun həmişə fasiləsiz və xətasız işləyəcəyinə zəmanət verə bilmərik. Planlı işlər zamanı xidmət qısa müddət əlçatan olmaya bilər.
+Nasazlıqdan sonra xidməti bərpa etmək üçün şifrələnmiş ehtiyat nüsxələr saxlayırıq. Vacib məlumatların öz uçotunu da aparmağınızı tövsiyə edirik.
+## 11. Məsuliyyət
+Xidmət «olduğu kimi» təqdim olunur. Azərbaycan Respublikasının qanunvericiliyinin icazə verdiyi həddə biz dolayı zərərlərə, əldən çıxmış gəlirə, buraxılmış qeydlərə və usta ilə müştəri arasındakı mübahisələrə görə məsuliyyət daşımırıq.
+Bu Şərtlərdə heç nə qanunla məhdudlaşdırıla bilməyən istehlakçı hüquqlarını məhdudlaşdırmır.
+## 12. İstifadənin dayandırılması
+- Hesabınızı istənilən vaxt silə bilərsiniz: Ayarlar → Hesab → Hesabı sil. Hesab və onun bütün məlumatları dərhal silinir və bərpa olunmur. Şifrələnmiş ehtiyat nüsxələr 30 günədək saxlanılır.
+- Bu Şərtlərin ciddi və ya təkrar pozulmasına görə hesabı bağlaya bilərik. Bağlamazdan əvvəl hesabın e-poçtuna xəbər veririk, qanunun və ya başqa şəxslərin təhlükəsizliyinin buna imkan vermədiyi hallar istisna olmaqla.
+## 13. Şərtlərdə dəyişikliklər
+Şərtlərin versiyası ekranın yuxarısındakı tarixdir. Şərtlər dəyişdikdə yeni versiyanı dərc edir və qüvvəyə minməzdən əvvəl tətbiqdə sizə bildiririk. Yeni versiya ilə razı deyilsinizsə, hesabınızı silə bilərsiniz.
+## 14. Tətbiq olunan hüquq
+Bu Şərtlər Azərbaycan Respublikasının qanunvericiliyi ilə tənzimlənir. Mübahisələr əvvəlcə danışıqlar yolu ilə, əks halda [şəhər] şəhərində Azərbaycan Respublikasının məhkəmələrində həll edilir.
+## 15. Əlaqə
+[Hüquqi şəxsin adı], [hüquqi ünvan], [dəstək e-poçtu].

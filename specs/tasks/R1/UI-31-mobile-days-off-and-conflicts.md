@@ -24,11 +24,12 @@ Not drawn. **New prototype required from Aleksandra**: `docs/design/prototypes/s
 ### Business rules
 1. Create: `POST /v1/me/days-off {startDate, endDate, label}`; single day sends `startDate = endDate`. Edit: `PATCH` with changed fields only. Delete: `DELETE`.
 2. Client-side validation equals PROFILE-05: start ≥ today (except unchanged start of an ongoing range), end ≥ start, end − start ≤ 365 days, end ≤ today + 365; label ≤ 60 chars.
-3. Server errors: `DAY_OFF_OVERLAP` → `err_day_off_overlap`; `DAY_OFF_INVALID` by `details.reason` → `err_day_off_past` / `err_hours_order` (end_before_start) / `err_day_off_too_long` (too_long, beyond_horizon); `DAY_OFF_LIMIT` → `err_day_off_limit`; `404 NOT_FOUND` on edit/delete → refresh list + `error_generic`.
+3. Server errors: `DAY_OFF_OVERLAP` → `err_day_off_overlap`; `DAY_OFF_INVALID` by `details.reason` → `err_day_off_past` / `err_hours_order` (end_before_start) / `err_day_off_too_long` (too_long, beyond_horizon); `DAY_OFF_LIMIT` → `err_day_off_limit`; `404 NOT_FOUND` on edit/delete → refresh list + `error_generic`. No connection → `err_network`. Another server code → its text (`apiErrorText`); any other failure (an unexpected answer, a storage error) → `error_generic` (TECH-64 M-19). After every error the sheet is unlocked: dates and label kept, «Saxla», «Sil» and ✕ active. After a create, edit or delete failure that is not an `ApiError` the list of days off is requested again once (`GET /v1/me/days-off`), because the day off may have been saved or deleted; the sheet stays open with `error_generic` (TECH-69 M-4). While saving the month arrows of the picker are inactive, like its days (TECH-69 M-3). Nothing is written to the log.
 4. After a successful create or date change → `GET /v1/me/schedule-conflicts?from=max(startDate, today)&to=endDate`; if `total > 0` → conflicts sheet. After delete → no conflicts call.
 5. `ScheduleScreen` open → `GET /v1/me/schedule-conflicts` (default range) → banner when `total > 0`.
 6. Conflicts are informational: no cancel/move from the sheet itself; actions happen in the appointment detail (UI-25). After returning from the detail, the sheet re-fetches conflicts.
 7. Calendar day-off marking uses `GET /v1/me/days-off`, cached for the session and refreshed after any day-off write and on pull-to-refresh.
+   Load errors: replaced by [TECH-89](TECH-89-load-error-looks-empty.md) rules 13–17 (D-220 п. 5) — a failed load is shown, not silent.
 8. Dates are shown in the app locale: AZ `20 dekabr`, RU `20 декабря`, EN `20 December`; ranges «20 dekabr – 5 yanvar»; times `HH:mm` in Asia/Baku.
 9. Labels and client data in this feature are never logged (release builds have no network logging, UI-20).
 

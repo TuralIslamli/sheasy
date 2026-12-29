@@ -6,6 +6,7 @@ import io.swagger.v3.oas.models.media.Schema;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.context.annotation.Bean;
@@ -50,6 +51,12 @@ public class OpenApiConfig {
         return openApi -> {
             if (openApi.getComponents() != null && openApi.getComponents().getSchemas() != null) {
                 openApi.getComponents().getSchemas().values().forEach(OpenApiConfig::normalize);
+                // CLIENT-02: springdoc drops nullable next to a $ref, the spec wraps the $ref in allOf.
+                for (String name : List.of("Appointment", "ScheduleConflict")) {
+                    openApi.getComponents().getSchemas().computeIfPresent(name, (key, schema) -> schema.addProperty("client",
+                            new Schema<>().addAllOfItem(new Schema<>().$ref("#/components/schemas/ClientRef")).nullable(true)
+                                    .description("null when the client was deleted (CLIENT-02).")));
+                }
             }
         };
     }

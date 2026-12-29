@@ -17,7 +17,10 @@ import '../auth/auth_harness.dart';
 
 /// A master right after sign-up: no name, no phone, onboarding not done.
 final blankMe = testMe.copyWith(
-    profile: testMe.profile.copyWith(displayName: null, contactPhone: null));
+    profile: testMe.profile
+        .copyWith(displayName: null, contactPhone: null, sectors: const []),
+    bookingReadiness: const BookingReadiness(
+        ready: false, missing: ['working_hours']));
 
 FakeBackend api() => FakeBackend((o) async => switch ('${o.method} ${o.path}') {
       'PATCH /v1/me/profile' => (200, blankMe.toJson()),
@@ -68,17 +71,119 @@ void main() {
     await drain(tester);
   });
 
-  testWidgets('Sector: none selected → disabled; save sends codes', (tester) async {
-    final fake = await pumpFlow(tester);
-    expect(enabled(tester, 'Saxla və davam et'), isFalse);
-    await tapText(tester, 'Bərbər');
-    await tapText(tester, 'Manikür / Pedikür');
-    await tapText(tester, 'Saxla və davam et');
-    expect(bodies(fake, 'PATCH', '/v1/me/profile'), [
-      {'sectors': ['manicure', 'barber']}
-    ]);
-    expect(find.byType(NameStep), findsOneWidget);
-    await drain(tester);
+  group('Sector step', () {
+    Finder chip(String label) => find.widgetWithText(SectorChip, label);
+    Future<void> pick(WidgetTester tester, String label) async {
+      await tester.tap(chip(label));
+      await settle(tester, 6);
+    }
+
+    List<String?> previewTexts(WidgetTester tester) => [
+          for (final w in tester.widgetList<Text>(find.descendant(
+              of: find.byType(BookingPagePreview), matching: find.byType(Text))))
+            w.data
+        ];
+
+    testWidgets('none selected → placeholder, disabled «Ən azı birini seçin»',
+        (tester) async {
+      await pumpFlow(tester);
+      expect(enabled(tester, 'Ən azı birini seçin'), isFalse);
+      expect(find.text('Çoxlu seçim'), findsOneWidget);
+      expect(previewTexts(tester), contains('İxtisas seçin — burada görünəcək'));
+      expect(find.text('Keç'), findsOneWidget);
+    });
+
+    testWidgets('2 selected → tags in fixed order, button «Davam et · 2 seçilib», '
+        'save sends codes in display order', (tester) async {
+      final fake = await pumpFlow(tester);
+      await pick(tester, 'Bərbər');
+      await pick(tester, 'Manikür / Pedikür');
+      expect(previewTexts(tester).skip(2), ['Manikür / Pedikür', 'Bərbər']);
+      expect(find.text('2 seçilib'), findsOneWidget);
+      expect(enabled(tester, 'Davam et · 2 seçilib'), isTrue);
+      await tapText(tester, 'Davam et · 2 seçilib');
+      expect(bodies(fake, 'PATCH', '/v1/me/profile'), [
+        {'sectors': ['manicure', 'barber']}
+      ]);
+      expect(find.byType(NameStep), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('deselect removes the tag', (tester) async {
+      await pumpFlow(tester);
+      await pick(tester, 'Bərbər');
+      await pick(tester, 'Bərbər');
+      expect(previewTexts(tester), contains('İxtisas seçin — burada görünəcək'));
+      expect(enabled(tester, 'Ən azı birini seçin'), isFalse);
+    });
+
+    testWidgets('chip semantics: button + selected', (tester) async {
+      final h = tester.ensureSemantics();
+      await pumpFlow(tester);
+      Object node() => tester.getSemantics(chip('Bərbər'));
+      expect(node(), containsSemantics(isButton: true, isSelected: false));
+      await pick(tester, 'Bərbər');
+      expect(node(), containsSemantics(isButton: true, isSelected: true));
+      h.dispose();
+    });
+
+    testWidgets('disableAnimations → chip and tag are final on the first frame',
+        (tester) async {
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+      await pumpFlow(tester);
+      await tester.tap(chip('Bərbər'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1));
+      final box = tester.widget<DecoratedBox>(
+          find.descendant(of: chip('Bərbər'), matching: find.byType(DecoratedBox)).first);
+      expect((box.decoration as BoxDecoration).color, const Color(0xFF1A56DB));
+      final scale = tester.widget<Transform>(find
+          .descendant(
+              of: find.byType(BookingPagePreview), matching: find.byType(Transform))
+          .last);
+      expect(scale.transform.getMaxScaleOnAxis(), 1.0);
+    });
+
+    for (final scale in [1.3, 2.0]) {
+      testWidgets('320 pt, text scale $scale: all 13 selected, no overflow',
+          (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await pumpAuth(tester, api(),
+            home: const OnboardingFlow(), me: blankMe, size: const Size(320, 640));
+        for (final label in [
+          'Manikür / Pedikür', 'Saç kəsmə / Düzəltmə', 'Saç boyama', //
+          'Kirpik / Qaş', 'Kosmetologiya', 'Masaj / SPA', 'Makiyaj / Vizaj',
+          'Bərbər', 'Döymə / Piersinq', 'Fitnes', 'Yoqa', 'Pilates', 'Digər',
+        ]) {
+          await tester.ensureVisible(chip(label));
+          await pick(tester, label);
+        }
+        expect(find.text('13 seçilib'), findsOneWidget);
+        expect(enabled(tester, 'Davam et · 13 seçilib'), isTrue);
+        for (final c in tester.widgetList<SectorChip>(find.byType(SectorChip))) {
+          expect(c.selected, isTrue);
+        }
+      });
+    }
+
+    testWidgets('network/5xx error keeps the selection and re-enables the button',
+        (tester) async {
+      final fake = FakeBackend((o) async => (503, err('UNAVAILABLE')));
+      await pumpAuth(tester, fake,
+          home: const OnboardingFlow(), me: blankMe, size: const Size(390, 1000));
+      await pick(tester, 'Bərbər');
+      await pick(tester, 'Kosmetologiya');
+      await tapText(tester, 'Davam et · 2 seçilib');
+      expect(find.byType(SectorStep), findsOneWidget);
+      expect(find.byType(SnackBar), findsOneWidget);
+      expect(enabled(tester, 'Davam et · 2 seçilib'), isTrue);
+      expect(find.text('2 seçilib'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 10));
+    });
   });
 
   group('Name step', () {
@@ -118,11 +223,11 @@ void main() {
       await tester.enterText(field(NameStep, 1), '50 123 45');
       await settle(tester, 2);
       expect(enabled(tester, 'Davam et'), isFalse);
-      expect(find.text('Nömrə 9 rəqəmdən ibarət olmalıdır'), findsNothing,
+      expect(find.text('Nömrə tam deyil. Nümunə: 50\u00a0123-45-67'), findsNothing,
           reason: 'no error while typing');
       await tester.tap(field(NameStep, 0));
       await settle(tester, 2);
-      expect(find.text('Nömrə 9 rəqəmdən ibarət olmalıdır'), findsOneWidget);
+      expect(find.text('Nömrə tam deyil. Nümunə: 50\u00a0123-45-67'), findsOneWidget);
       await drain(tester);
     });
 
@@ -176,7 +281,7 @@ void main() {
       await pumpAuth(tester, fake,
           home: const OnboardingFlow(), me: blankMe, size: const Size(390, 1000));
       await tapText(tester, 'Keç');
-      await tester.enterText(field(NameStep, 1), '000000000');
+      await tester.enterText(field(NameStep, 1), '501234567');
       await settle(tester, 2);
       await tapText(tester, 'Davam et');
       expect(find.text('Bu nömrəni yadda saxlamaq olmur. Yoxlayıb yenidən cəhd edin'),
@@ -189,7 +294,7 @@ void main() {
       await toName(tester);
       await tester.enterText(field(NameStep, 0), 'Aynur');
       await tester.tap(find.byTooltip('Geri'));
-      await settle(tester, 4);
+      await settle(tester, 6);
       expect(find.byType(SectorStep), findsOneWidget);
       await tapText(tester, 'Keç');
       expect(tester.widget<TextField>(field(NameStep, 0)).controller!.text, 'Aynur');
@@ -207,10 +312,16 @@ void main() {
     }
 
     Future<void> wheelHours(WidgetTester tester, String field, int steps) async {
-      await tapText(tester, field);
+      // The first pair is the hours, the second the break.
+      Future<void> tapField() async {
+        await tester.tap(find.text(field).first);
+        await settle(tester, 6);
+      }
+
+      await tapField();
       await tester.drag(find.byType(CupertinoPicker).first, Offset(0, -36.0 * steps));
       await settle(tester, 8);
-      await tapText(tester, field); // close
+      await tapField(); // close
     }
 
     testWidgets('Mon–Fri 09:00–18:00 → PUT has 5 days', (tester) async {
@@ -220,6 +331,7 @@ void main() {
       await wheelHours(tester, 'Bitmə', -1); // 19 → 18
       expect(find.text('09:00'), findsOneWidget);
       expect(find.text('18:00'), findsOneWidget);
+      await tapText(tester, 'Ümumi fasilə'); // break off
       await tapText(tester, 'Saxla');
 
       final body = bodies(fake, 'PUT', '/v1/me/working-hours').single as Map;
@@ -283,7 +395,8 @@ void main() {
   });
 
   test('WorkHours.toWorkingDays: Mon–Fri 09:00–18:00', () {
-    const h = WorkHours(weekdays: {5, 1, 3, 2, 4}, start: 540, end: 1080);
+    const h = WorkHours(
+        weekdays: {5, 1, 3, 2, 4}, start: 540, end: 1080, breakOn: false);
     expect(h.toWorkingDays(), [
       for (var d = 1; d <= 5; d++)
         {'weekday': d, 'isWorking': true, 'start': '09:00', 'end': '18:00', 'breaks': []}

@@ -63,6 +63,13 @@ jobs:
           cache: maven
           cache-dependency-path: apps/backend/pom.xml
 
+      # setup-java caches only ~/.m2/repository; Maven Central rate-limits (429) repeated Maven downloads.
+      - uses: actions/cache@v4
+        if: steps.key.outputs.present == 'true'
+        with:
+          path: ~/.m2/wrapper/dists
+          key: maven-wrapper-${{ hashFiles('apps/backend/.mvn/wrapper/maven-wrapper.properties') }}
+
       # NVD data (~hundreds of MB). Restored from the latest cache, then updated incrementally by the plugin.
       - name: Cache NVD data
         if: steps.key.outputs.present == 'true'
@@ -80,6 +87,8 @@ jobs:
           NVD_API_KEY: ${{ secrets.NVD_API_KEY }}
         run: |
           chmod +x mvnw
+          # On a cache miss mvnw downloads Maven: retry once so a network blip does not fail the job.
+          ./mvnw -B -ntp --version || { sleep 20; ./mvnw -B -ntp --version; }
           ./mvnw -B -ntp "org.owasp:dependency-check-maven:${DEPENDENCY_CHECK_VERSION}:check" \
             -DnvdApiKeyEnvironmentVariable=NVD_API_KEY \
             -DdataDirectory="${{ runner.temp }}/dependency-check-data" \

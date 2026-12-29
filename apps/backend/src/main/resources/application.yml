@@ -120,6 +120,16 @@ sheasy:
     otp-verify-ip-hourly: ${OTP_VERIFY_IP_HOURLY:30}
     otp-user-daily: ${OTP_USER_DAILY:5}
     social-ip-15min: ${SOCIAL_IP_15MIN:20}
+  # Public booking limits (release-1 §6.13, TECH-137). Each value must be an integer >= 1 (BookingLimits fails startup
+  # naming the environment variable).
+  booking-limits:
+    phone-master-future: ${BOOKING_PHONE_MASTER_FUTURE:2} # L1
+    phone-daily: ${BOOKING_PHONE_DAILY:5} # L2
+    device-daily: ${BOOKING_DEVICE_DAILY:5} # L3
+    ip-hourly: ${BOOKING_IP_HOURLY:30} # L4
+    ip-daily: ${BOOKING_IP_DAILY:100} # L4
+    master-daily: ${BOOKING_MASTER_DAILY:20} # L5
+    ip-master-daily: ${BOOKING_IP_MASTER_DAILY:8} # L7, must be lower than L5
   # PROFILE-02 rule 2: reserved slugs and anti-impersonation prefixes (D-48, Leyla PROFILE-02 F-2). An env value REPLACES
   # the whole list; entries are lower-cased at startup, and startup fails if the list lacks the brand tokens or
   # admin/api/support (F-3). Brand tokens (sheasy, birbank, kapitalbank, birpay) are also blocked anywhere in a slug (F-1, code).
@@ -129,14 +139,15 @@ sheasy:
   # L6 bucket of public GET routes (release-1 §6.13): requests per IP per minute.
   public-get-per-minute: 120
   support-email: ${SUPPORT_EMAIL}
+  # Optional until Google/Apple sign-in (AUTH-02) is in the code; AUTH-02 makes them required (RequiredConfigGuard).
   google:
-    client-ids: ${GOOGLE_CLIENT_IDS}
+    client-ids: ${GOOGLE_CLIENT_IDS:}
   apple:
-    bundle-id: ${APPLE_BUNDLE_ID}
-    team-id: ${APPLE_TEAM_ID}
-    key-id: ${APPLE_KEY_ID}
-    private-key: ${APPLE_PRIVATE_KEY}
-    token-enc-key: ${APPLE_TOKEN_ENC_KEY}
+    bundle-id: ${APPLE_BUNDLE_ID:}
+    team-id: ${APPLE_TEAM_ID:}
+    key-id: ${APPLE_KEY_ID:}
+    private-key: ${APPLE_PRIVATE_KEY:}
+    token-enc-key: ${APPLE_TOKEN_ENC_KEY:}
   legal:
     terms-version: ${TERMS_VERSION}
     privacy-policy-version: ${PRIVACY_POLICY_VERSION}
@@ -146,3 +157,9 @@ sheasy:
     turnstile-secret-key: ${TURNSTILE_SECRET_KEY:}
   push:
     fcm-credentials: ${FCM_CREDENTIALS}
+  # Support tools (specs/support-tools.md §2.4): loopback-only port 127.0.0.1:${SUPPORT_PORT}, never published.
+  # SUPPORT_ACTORS (comma list, required in stg/prod): `tural` while only Tural has a Render login (S1, Hobby).
+  support:
+    enabled: ${SUPPORT_ENABLED:true}
+    port: ${SUPPORT_PORT:8081}
+    actors: ${SUPPORT_ACTORS:}

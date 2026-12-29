@@ -8,13 +8,12 @@ class WorkingHoursRepository {
 
   final Dio _dio;
 
-  Future<WeekState> get() => _call(() async {
+  Future<WeekState> get() => apiCall(() async {
         final r = await _dio.get<Map<String, dynamic>>('/v1/me/working-hours');
-        final items = r.data!['days'] as List? ?? r.data!['items'] as List? ?? [];
-        return parseWeekFromApi(items);
+        return parseWeekFromApi(r.data!['days'] as List);
       });
 
-  Future<void> put(WeekState week) => _call(() async {
+  Future<void> put(WeekState week) => apiCall(() async {
         final days = [
           for (var i = 0; i < week.length; i++) week[i].toApiDay(i + 1),
         ];
@@ -23,12 +22,4 @@ class WorkingHoursRepository {
           data: {'days': days},
         );
       });
-
-  Future<T> _call<T>(Future<T> Function() f) async {
-    try {
-      return await f();
-    } on DioException catch (e) {
-      throw ApiError.from(e);
-    }
-  }
 }

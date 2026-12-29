@@ -26,9 +26,23 @@ public class UpdateProfileRequest {
     private static final Pattern PHONE = Pattern.compile("^\\+994[0-9]{9}$");
     private static final Set<Integer> BUFFERS = Set.of(0, 5, 10, 15, 20, 30);
 
+    // FB-11 rule 2: NFC is quadratic on long runs of combining marks, so the raw length is limited before it.
+    private static final int MAX_RAW_ADDRESS = 1000;
+    // FB-11 rule 3: invisible marks (category Mn, so not in invisiblePresent); U+FE0F stays, emoji need it.
+    private static final Pattern INVISIBLE_MARK = Pattern.compile("[\\u034F\\x{E0100}-\\x{E01EF}]");
+    // U+13441, U+13442: letters by category, drawn blank (TECH-64, as in PersonName).
+    private static final Pattern LETTER_OR_DIGIT = Pattern.compile("[\\p{L}\\p{N}&&[^\\x{13441}\\x{13442}]]");
+    // FB-11 rule 4: the address is on a public page, so no links, emails, phone or card numbers.
+    private static final Pattern CONTACT = Pattern.compile("://|www\\.|@|\\p{Nd}(?:[\\s\\p{Pd}()]*\\p{Nd}){8,}",
+            Pattern.CASE_INSENSITIVE);
+    private static final Pattern MARKS = Pattern.compile("\\p{M}+");
+    private static final Set<String> ADDRESS_VISIBILITIES = Set.of("after_booking", "public");
+
     private final Set<String> present = new HashSet<>();
     private String displayName;
     private String contactPhone;
+    private String address;
+    private String addressVisibility;
     private List<Sector> sectors;
     private Boolean bookingEnabled;
     private Integer bufferMinutes;
@@ -54,8 +68,28 @@ public class UpdateProfileRequest {
         present.add("contactPhone");
     }
 
-    @ArraySchema(maxItems = 10, uniqueItems = true)
-    @Size(max = 10)
+    @Schema(nullable = true, description = "Optional master address (FB-11), one line, 5-200 code points, at least one letter or digit, no links, @ or numbers of 9+ digits; null or empty clears.")
+    public String getAddress() {
+        return address;
+    }
+
+    public void setAddress(String address) {
+        this.address = address;
+        present.add("address");
+    }
+
+    @Schema(allowableValues = {"after_booking", "public"})
+    public String getAddressVisibility() {
+        return addressVisibility;
+    }
+
+    public void setAddressVisibility(String addressVisibility) {
+        this.addressVisibility = addressVisibility;
+        present.add("addressVisibility");
+    }
+
+    @ArraySchema(maxItems = 13, uniqueItems = true)
+    @Size(max = 13)
     public List<@NotNull Sector> getSectors() {
         return sectors;
     }
@@ -109,6 +143,15 @@ public class UpdateProfileRequest {
         String name = setName ? normalizedName(errors) : null;
         boolean setPhone = present.contains("contactPhone");
         String phone = setPhone ? normalizedPhone(errors) : null;
+        boolean setAddress = present.contains("address");
+        String normalizedAddress = setAddress ? normalizedAddress(errors) : null;
+        if (present.contains("addressVisibility")) {
+            if (addressVisibility == null) {
+                errors.add("addressVisibility", "required");
+            } else if (!ADDRESS_VISIBILITIES.contains(addressVisibility)) {
+                errors.add("addressVisibility", "enum");
+            }
+        }
         List<Sector> sectorList = null;
         if (present.contains("sectors")) {
             if (sectors == null) {
@@ -139,7 +182,7 @@ public class UpdateProfileRequest {
         if (!errors.isEmpty()) {
             throw errors.toException();
         }
-        return new ProfileChanges(setName, name, setPhone, phone, sectorList, bookingEnabled, bufferMinutes,
+        return new ProfileChanges(setName, name, setPhone, phone, setAddress, normalizedAddress, addressVisibility, sectorList, bookingEnabled, bufferMinutes,
                 present.contains("onboardingCompleted"));
     }
 
@@ -152,7 +195,7 @@ public class UpdateProfileRequest {
         if (displayName == null) {
             return null;
         }
-        String name = PersonName.normalize(Normalizer.normalize(displayName, Normalizer.Form.NFC));
+        String name = PersonName.normalize(displayName);
         if (name.isEmpty()) {
             return null;
         }
@@ -164,6 +207,37 @@ public class UpdateProfileRequest {
             errors.add("displayName", "reserved");
         }
         return name;
+    }
+
+    /**
+     * FB-11 rules 1-4: NFC, whitespace to one space, trim; empty or {@code null} → {@code null}; no invisible characters
+     * or Zalgo (as client names), at least one letter or digit; 5–200 code points; no link, {@code @} or number of 9+
+     * digits (checked on NFKC without marks, so full-width {@code ｗｗｗ．} and keycap digits count).
+     */
+    private String normalizedAddress(RequestErrors.Fields errors) {
+        if (address == null) {
+            return null;
+        }
+        if (address.length() > MAX_RAW_ADDRESS) {
+            errors.add("address", "too_long");
+            return null;
+        }
+        String value = PersonName.singleSpaced(Normalizer.normalize(address, Normalizer.Form.NFC));
+        if (value.isEmpty()) {
+            return null;
+        }
+        int length = value.codePointCount(0, value.length());
+        if (PersonName.invisibleOutsideEmoji(value) || INVISIBLE_MARK.matcher(value).find()
+                || PersonName.NOT_TEXT.matcher(value).find() || !LETTER_OR_DIGIT.matcher(value).find()) {
+            errors.add("address", "format");
+        } else if (length < 5) {
+            errors.add("address", "too_short");
+        } else if (length > 200) {
+            errors.add("address", "too_long");
+        } else if (CONTACT.matcher(MARKS.matcher(Normalizer.normalize(value, Normalizer.Form.NFKC)).replaceAll("")).find()) {
+            errors.add("address", "pattern");
+        }
+        return value;
     }
 
     /** Rule 2: trim; empty or {@code null} → {@code null}; else {@code ^\+994[0-9]{9}$}. */

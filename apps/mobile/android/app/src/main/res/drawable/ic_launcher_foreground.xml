@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- FB-01: Sheasy «Two Anchors» mark (docs/BRAND_GUIDELINES.md §4). The 1024 icon square sits in the
+     middle 72dp of the 108dp layer (viewport 1536 = 1024 + 2 x 256), so the mark stays inside the
+     66dp safe zone of any launcher mask. Also used as the Android 13 monochrome layer. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="1536"
+    android:viewportHeight="1536">
+    <group android:translateX="256" android:translateY="256">
+        <path
+            android:pathData="M 720 320 C 720 240, 280 240, 280 460 C 280 540, 720 540, 720 660 C 720 780, 280 780, 280 700"
+            android:strokeColor="#FFFFFF"
+            android:strokeWidth="88"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round" />
+        <path
+            android:pathData="M 652 320 A 68 68 0 1 0 788 320 A 68 68 0 1 0 652 320 Z"
+            android:fillColor="#FFFFFF" />
+        <path
+            android:pathData="M 212 700 A 68 68 0 1 0 348 700 A 68 68 0 1 0 212 700 Z"
+            android:fillColor="#FFFFFF" />
+    </group>
+</vector>

@@ -31,11 +31,6 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 class OnlineBookingWriter {
 
-    static final int L1 = 2;
-    static final int L2 = 5;
-    static final int L3 = 5;
-    static final int L5 = 20;
-    static final int L7 = 3;
     private static final DateTimeFormatter HH_MM = DateTimeFormatter.ofPattern("HH:mm");
 
     private final AppointmentService appointments;
@@ -44,10 +39,11 @@ class OnlineBookingWriter {
     private final SlotEngine engine;
     private final OnlineBookingRepository repository;
     private final DomainEventPublisher events;
+    private final BookingLimits limits;
     private final String privacyPolicyVersion;
 
     OnlineBookingWriter(AppointmentService appointments, ProfileService profiles, ServiceCatalogService services, SlotEngine engine,
-                        OnlineBookingRepository repository, DomainEventPublisher events,
+                        OnlineBookingRepository repository, DomainEventPublisher events, BookingLimits limits,
                         @Value("${sheasy.legal.privacy-policy-version}") String privacyPolicyVersion) {
         this.appointments = appointments;
         this.profiles = profiles;
@@ -55,6 +51,7 @@ class OnlineBookingWriter {
         this.engine = engine;
         this.repository = repository;
         this.events = events;
+        this.limits = limits;
         this.privacyPolicyVersion = privacyPolicyVersion;
     }
 
@@ -70,7 +67,7 @@ class OnlineBookingWriter {
         if (!profile.bookingAvailable()) {
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.BOOKING_UNAVAILABLE, "Online booking is unavailable");
         }
-        ServiceView service = services.find(businessId, booking.serviceId()).filter(ServiceView::active)
+        ServiceView service = services.find(businessId, booking.serviceId()).filter(ServiceView::isPublic)
                 .orElseThrow(() -> new ApiException(HttpStatus.NOT_FOUND, ErrorCode.SERVICE_NOT_FOUND, "Service not found"));
         LocalDate date = LocalDate.ofInstant(booking.startsAt(), TimeConfig.BUSINESS_ZONE);
         List<Instant> free = engine.freeSlots(businessId, service.durationMinutes(), profile.bufferMinutes(), date, date, now).get(date);
@@ -78,8 +75,9 @@ class OnlineBookingWriter {
             throw new ApiException(HttpStatus.CONFLICT, ErrorCode.SLOT_UNAVAILABLE, "The time is not available");
         }
         OnlineBookingRepository.Counts counts = repository.counts(businessId, phoneHash, deviceHash, ipHash, now);
-        String limit = counts.l1() >= L1 ? "L1" : counts.l2() >= L2 ? "L2" : counts.l3() >= L3 ? "L3"
-                : counts.l5() >= L5 ? "L5" : counts.l7() >= L7 ? "L7"
+        String limit = counts.l1() >= limits.l1PhoneMasterFuture ? "L1" : counts.l2() >= limits.l2PhoneDaily ? "L2"
+                : counts.l3() >= limits.l3DeviceDaily ? "L3" : counts.l5() >= limits.l5MasterDaily ? "L5"
+                : counts.l7() >= limits.l7IpMasterDaily ? "L7"
                 : appointments.futureLimitReached(businessId, now) ? "future" : null;
         if (limit != null) {
             throw new BookingLimitReached(limit);
@@ -91,7 +89,8 @@ class OnlineBookingWriter {
                 "durationMinutes", service.durationMinutes(), "leadTimeMinutes", Duration.between(now, booking.startsAt()).toMinutes()));
         Instant endsAt = booking.startsAt().plus(Duration.ofMinutes(service.durationMinutes()));
         return new PublicBookingConfirmation(id, "confirmed",
-                new PublicBookingConfirmation.Master(profile.displayName(), profile.contactPhone()), service.name(),
+                new PublicBookingConfirmation.Master(profile.displayName(), profile.contactPhone(), profile.address()),
+                service.name(),
                 service.durationMinutes(), service.priceAmount().toPlainString(), "AZN", booking.startsAt(), endsAt, date,
                 HH_MM.format(booking.startsAt().atZone(TimeConfig.BUSINESS_ZONE)), booking.clientName());
     }

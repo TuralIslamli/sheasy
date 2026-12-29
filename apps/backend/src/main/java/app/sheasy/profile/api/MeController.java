@@ -109,6 +109,8 @@ public class MeController {
             description = "Rate limit 30 requests per minute per user. The current slug of the caller is reported as available.")
     @ApiResponse(responseCode = "200", description = "Result",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = SlugAvailabilityResponse.class)))
+    @ApiResponse(responseCode = "400", description = "VALIDATION_ERROR",
+            content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "401", description = "UNAUTHORIZED",
             content = @Content(mediaType = MediaType.APPLICATION_JSON_VALUE, schema = @Schema(implementation = ErrorResponse.class)))
     @ApiResponse(responseCode = "429", description = "RATE_LIMITED",

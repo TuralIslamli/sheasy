@@ -28,3 +28,7 @@ final onboardedMe = testMe.copyWith(
 
 /// Screens with the home header read `GET /v1/me`; tests never hit the network.
 final meOverride = meProvider.overrideWith((ref) async => onboardedMe);
+
+/// A master with an online booking: Home hides the share banner (BOOK-03).
+final bookedMe = meProvider.overrideWith((ref) async => onboardedMe.copyWith(
+    profile: onboardedMe.profile.copyWith(onlineBookingCount: 1)));

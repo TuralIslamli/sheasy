@@ -1,6 +1,6 @@
 # Push Matrix
 
-Status: R1 (Release 1) · Updated 2026-12-22 by Sergei (TECH-25: two latency metrics, dedupe before send, truncation in code points)
+Status: R1 (Release 1) · Updated 2026-12-22 by Sergei (TECH-25: two latency metrics, dedupe before send, truncation in code points) · Updated 2026-12-23 by Sergei (TECH-69 B-1: truncation in visible characters, a flag or a joined emoji is never split)
 Decisions: D-25 (Free only now), D-32 (master gets a push about a new online booking; no SMS to the client in R1), D-40 (closes Q-10), D-43 (no push about schedule conflicts), D-44 (client never cancels), D-48 (Android private notifications; client name + service accepted).
 Channel: Firebase Cloud Messaging (FCM) for iOS and Android. Device registration: `POST /v1/devices` (`specs/api.openapi.yaml`).
 
@@ -47,9 +47,9 @@ FCM message (HTTP v1 API):
 
 Formatting:
 
-- `clientName` = name entered by the client (`bookedName` if present, else the client name), truncated to 30 code points + `…`.
-- `serviceName` truncated to 30 code points + `…`.
-- Truncation counts Unicode code points (a surrogate pair is never split): text of ≤ 30 code points is sent as is; longer text = first 30 code points + `…`. An emoji built from several code points (family, flag, skin tone, joined by U+200D) may be cut between its parts; the text stays valid and only looks incomplete. Accepted (TECH-25).
+- `clientName` = name entered by the client (`bookedName` if present, else the client name), at most 30 visible characters + `…`.
+- `serviceName` at most 30 visible characters + `…`.
+- Truncation counts visible characters, that is extended grapheme clusters (Unicode UAX #29; `java.text.BreakIterator.getCharacterInstance(Locale.ROOT)` on Java 21). Text of ≤ 30 visible characters is sent as is; longer text = the first 30 visible characters + `…`. A flag (🇦🇿, also the tag flag of England), an emoji joined by U+200D (👩‍🦰, 👨‍👩‍👧, 🙂‍↔️), an emoji with a skin tone (👍🏽) or with U+FE0F (❤️) and a letter with combining marks (s + U+0327) are one visible character: kept or dropped whole, never split. Flags in a row are cut between flags (TECH-69 B-1, `0444020`; replaces the code-point rule of TECH-25).
 - `date` in master locale, Asia/Baku: AZ `2 dekabr`, RU `2 декабря`, EN `2 December`; if the date is today — AZ «bu gün» · RU «сегодня» · EN «today»; tomorrow — «sabah» · «завтра» · «tomorrow».
 - `time` = `HH:mm` (24 h).
 - Example AZ: «Aysel · Manikür + Örtük · sabah, 14:30».

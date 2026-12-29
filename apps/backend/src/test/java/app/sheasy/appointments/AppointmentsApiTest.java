@@ -1,6 +1,7 @@
 package app.sheasy.appointments;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 
 import app.sheasy.config.TimeConfig;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -89,7 +90,7 @@ class AppointmentsApiTest extends AppointmentsTestBase {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"{\"name\":null}", "{}", "{\"name\":\"A\"}", "{\"name\":\"Aysel 7\"}", "{\"name\":[\"Aysel\"]}", "{\"name\":{}}",
+    @ValueSource(strings = {"{\"name\":null}", "{}", "{\"name\":\"A\"}", "{\"name\":\"   \"}", "{\"name\":\"A\\u034F\"}", "{\"name\":\"\\uFE0F\\uFE0F\"}", "{\"name\":[\"Aysel\"]}", "{\"name\":{}}",
             "{\"name\":\"Aysel\",\"phoneNumber\":\"+99450123456\"}", "{\"name\":\"Aysel\",\"phoneNumber\":\"0501234567\"}",
             "{\"name\":\"Aysel\",\"phoneNumber\":[]}", "{\"name\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}"})
     void aBadNewClientIs400Not500(String client) throws Exception {
@@ -97,6 +98,18 @@ class AppointmentsApiTest extends AppointmentsTestBase {
 
         error(create("{\"client\":" + client + ",\"serviceName\":\"X\",\"durationMinutes\":30,\"startsAt\":\"" + at + "\"}"), 400, "VALIDATION_ERROR");
         assertThat(count("SELECT count(*) FROM clients WHERE business_id = ?", business)).isZero();
+    }
+
+    /** Tural 22.12 (AUD-02): a client name is the master's note, any visible characters. */
+    @ParameterizedTest
+    @ValueSource(strings = {"Aysel 2", "Leyla (salon)", "Nərmin 🌸", "Ana 👩‍👧", "07", "http://x.az", "www.x.az", "a@b.az"})
+    void aNewClientNameMayHoldDigitsBracketsAndEmoji(String name) throws Exception {
+        String at = slot(Duration.ofDays(2)).toString();
+
+        JsonNode created = appointment(create("{\"client\":{\"name\":" + json(" " + name + " ") + "},\"serviceName\":\"X\","
+                + "\"durationMinutes\":30,\"startsAt\":\"" + at + "\"}"), 201);
+
+        assertThat(created.path("client").path("name").asText()).isEqualTo(name);
     }
 
     @Test
@@ -118,6 +131,14 @@ class AppointmentsApiTest extends AppointmentsTestBase {
 
         assertThat(created.path("client").path("name").asText()).isEqualTo("Aysel Məmmədova");
         assertThat(created.path("serviceName").asText()).isEqualTo("Man ikür");
+    }
+
+    @Test
+    void aDecomposedClientNameIsStoredInNfc() throws Exception {
+        String body = "{\"client\":{\"name\":\"Ce\\u0301mile\"},\"serviceName\":\"X\",\"durationMinutes\":30,\"startsAt\":\""
+                + slot(Duration.ofDays(2)) + "\"}";
+
+        assertThat(appointment(create(body), 201).path("client").path("name").asText()).isEqualTo("C\u00E9mile");
     }
 
     // ───────────── create: core logic ─────────────
@@ -172,10 +193,12 @@ class AppointmentsApiTest extends AppointmentsTestBase {
     }
 
     @Test
-    void aCustomServiceHasNoServiceIdAndTheDefaultPriceIsZero() throws Exception {
+    void aCustomServiceIsSavedToTheServicesAndTheDefaultPriceIsZero() throws Exception {
         JsonNode created = appointment(create(body(slot(Duration.ofDays(3)))), 201);
 
-        assertThat(created.path("serviceId").isNull()).isTrue();
+        // FB-05: the custom service is saved to «Xidmətlər» and linked.
+        assertThat(created.path("serviceId").asText()).isEqualTo(jdbc.queryForObject(
+                "SELECT id::text FROM services WHERE business_id = ? AND name = 'Manikür' AND price_amount = 0", String.class, business));
         assertThat(created.path("priceAmount").asText()).isEqualTo("0.00");
         assertThat(created.path("client").path("name").asText()).isEqualTo("Aysel Məmmədova");
         assertThat(created.path("client").path("phoneNumber").asText()).isEqualTo("+994501112233");
@@ -433,6 +456,51 @@ class AppointmentsApiTest extends AppointmentsTestBase {
             error(edit(id, "{\"notes\":\"x\"}"), 409, "APPOINTMENT_NOT_EDITABLE");
             assertThat(count("SELECT count(*) FROM appointments WHERE id = ? AND notes IS NULL", id)).isEqualTo(1);
         }
+    }
+
+    /** Tural 22.12 (AUD-02): the price of a completed appointment can be corrected, and only the price; totals follow. */
+    @Test
+    void theOnlyEditOfACompletedAppointmentIsItsPriceAndTheClientTotalsFollow() throws Exception {
+        UUID owner = client(business, "Leyla", null);
+        UUID id = row(business, owner, "completed", slot(Duration.ofDays(-3)), 60);
+
+        JsonNode edited = appointment(edit(id, "{\"priceAmount\":\"35\",\"allowOverlap\":false}"), 200);
+
+        assertThat(edited.path("priceAmount").asText()).isEqualTo("35.00");
+        assertThat(edited.path("status").asText()).isEqualTo("completed");
+        JsonNode client = JSON.readTree(send(get("/v1/clients/" + owner), token).getResponse().getContentAsString());
+        assertThat(client.path("visitsCount").asInt()).isEqualTo(1);
+        assertThat(client.path("totalSpentAmount").asText()).isEqualTo("35.00");
+
+        error(edit(id, "{\"priceAmount\":\"40.00\",\"notes\":\"x\"}"), 409, "APPOINTMENT_NOT_EDITABLE");
+        error(edit(id, "{\"durationMinutes\":30}"), 409, "APPOINTMENT_NOT_EDITABLE");
+        assertInvalid(edit(id, "{\"priceAmount\":\"10000.01\"}"), "priceAmount");
+        assertThat(count("SELECT count(*) FROM appointments WHERE id = ? AND price_amount = 35 AND notes IS NULL "
+                + "AND duration_minutes = 60", id)).isEqualTo(1);
+        for (String state : List.of("no_show", "cancelled")) {
+            UUID other = row(business, owner, state, slot(Duration.ofDays(-4)), 60);
+            error(edit(other, "{\"priceAmount\":\"35.00\"}"), 409, "APPOINTMENT_NOT_EDITABLE");
+        }
+    }
+
+    @Test
+    void completingMayCarryTheFinalPriceAndOtherStatusesMayNot() throws Exception {
+        UUID owner = client(business, "Leyla", null);
+        UUID id = row(business, owner, "scheduled", slot(Duration.ofDays(-3)), 60);
+
+        assertInvalid(statusRaw(id, "{\"status\":\"no_show\",\"priceAmount\":\"30.00\"}"), "priceAmount");
+        assertInvalid(statusRaw(id, "{\"status\":\"completed\",\"priceAmount\":\"3,5\"}"), "priceAmount");
+        assertThat(count("SELECT count(*) FROM appointments WHERE id = ? AND status = 'scheduled' AND price_amount = 20", id)).isEqualTo(1);
+
+        JsonNode done = appointment(statusRaw(id, "{\"status\":\"completed\",\"priceAmount\":\"25.5\"}"), 200);
+        assertThat(done.path("status").asText()).isEqualTo("completed");
+        assertThat(done.path("priceAmount").asText()).isEqualTo("25.50");
+
+        // Already completed: only the price changes, no second status event.
+        JsonNode again = appointment(statusRaw(id, "{\"status\":\"completed\",\"priceAmount\":\"30\"}"), 200);
+        assertThat(again.path("priceAmount").asText()).isEqualTo("30.00");
+        assertThat(count("SELECT count(*) FROM domain_events WHERE entity_id = ? AND event_type = 'appointment.status_changed'", id))
+                .isEqualTo(1);
     }
 
     @Test

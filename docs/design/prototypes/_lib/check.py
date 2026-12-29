@@ -10,6 +10,7 @@ fails on console errors / page errors, and runs two in-page audits on the phone 
   * text contrast: WCAG AA (4.5:1, 3:1 for large text) against the effective background; gradients are
     checked against their lightest stop (#3B82F6); disabled / placeholder text is skipped (WCAG 1.4.3 exception).
 Writes screenshots of the first (default) state of every screen, dark + light, to <folder>/screenshots/.
+--states=<screen>[,<screen>] (before the files): only these screens, with a <screen>_<state>[_light].png for every state.
 """
 import sys
 from pathlib import Path
@@ -75,6 +76,7 @@ AUDIT = r"""
 
 
 def main(files):
+    only = files.pop(0).split("=", 1)[1].split(",") if files[0].startswith("--states=") else []
     problems = 0
     with sync_playwright() as p:
         b = p.chromium.launch()
@@ -91,6 +93,8 @@ def main(files):
             meta = page.evaluate("() => window.__proto.screens")
             n = 0
             for sc in meta:
+                if only and sc["id"] not in only:
+                    continue
                 for st in sc["states"]:
                     for th in ("dark", "light"):
                         page.goto(f"{f.as_uri()}?screen={sc['id']}&state={st}&theme={th}")
@@ -101,8 +105,8 @@ def main(files):
                             for item in res[kind]:
                                 problems += 1
                                 print(f"  [{kind}] {f.parent.name}/{f.name} {sc['id']}:{st}:{th} -> {item}")
-                        if st == sc["states"][0]:
-                            name = f"{(tag + '_') if tag else ''}{sc['id']}{'_light' if th == 'light' else ''}.png"
+                        if only or st == sc["states"][0]:
+                            name = f"{(tag + '_') if tag else ''}{sc['id']}{('_' + st) if only else ''}{'_light' if th == 'light' else ''}.png"
                             page.locator("#phone").screenshot(path=str(shots / name))
             for e in errors:
                 problems += 1

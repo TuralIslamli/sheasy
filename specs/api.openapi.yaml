@@ -1,9 +1,9 @@
 openapi: 3.0.3
 info:
   title: Sheasy API
-  version: 0.5.3
+  version: 0.9.2
   description: |
-    Source-of-truth API contract for Sheasy. Version 0.5.x = Release 1 (R1) scope, see `specs/release-1.md`.
+    Source-of-truth API contract for Sheasy. Version 0.9.x = Release 1 (R1) scope, see `specs/release-1.md`.
 
     Conventions:
     - All paths are prefixed with `/v1`. Base URL: `https://{API_DOMAIN}/v1` (see server variables). Domains (D-47): `{API_DOMAIN}` default `api.sheasy.az`, `{WEB_DOMAIN}` default `sheasy.az`; both are configuration (`API_DOMAIN`, `WEB_DOMAIN`), never hard-coded. `sheasy.com` redirects (308) to `sheasy.az`; there is no API on `sheasy.com`.
@@ -37,7 +37,7 @@ info:
     - Auth (D-48): `OtpVerificationResponse.legal`; `RegisterRequest.acceptedTermsVersion` + `acceptedPrivacyPolicyVersion`; `LEGAL_VERSION_MISMATCH`;
       `PASSWORD_POLICY_VIOLATION.details.reason`; global daily SMS cap (`RATE_LIMITED`).
     - Public booking (D-48): unified `429 BOOKING_LIMIT_REACHED` without `details` and with `Retry-After: 3600` for every booking limit (L1–L5, L7);
-      new limit L7 (3 per IP per master per 24 h); L5 = 20; `PublicMaster.captchaRequired`; `CreatePublicBookingRequest.captchaToken`; `CAPTCHA_INVALID`;
+      new limit L7 (per IP per master per 24 h; 8 since TECH-137, was 3); L5 = 20; `PublicMaster.captchaRequired`; `CreatePublicBookingRequest.captchaToken`; `CAPTCHA_INVALID`;
       optional `X-Internal-Key` on `GET /v1/public/masters/{slug}` (server-side web requests).
     - Domains fixed (D-47).
 
@@ -52,6 +52,53 @@ info:
     - `MeResponse`: `phoneNumber` removed; `email`, `emailIsPrivateRelay`, `signInMethods` added. `MasterProfile.contactPhone` (not verified) and
       `UpdateProfileRequest.contactPhone`; readiness item `contact_phone` (D-56, D-44).
     - `PHONE_NOT_ALLOWED` now applies only to the client phone of an online booking.
+
+    Changes vs 0.9.1 (2026-12-23, CLIENT-02):
+    - New `DELETE /v1/clients/{clientId}` (`204`, `404 NOT_FOUND`, `409 CLIENT_HAS_APPOINTMENTS`). New error code `CLIENT_HAS_APPOINTMENTS`.
+    - `Appointment.client` and `ScheduleConflict.client` are nullable: `null` when the client was deleted. Not additive for a consumer that
+      treats `client` as non-null; no consumer is published yet, the mobile app ships together with this change.
+    - Description update 2026-12-23 (TECH-101; documentation of existing server behaviour, no schema change, no new codes): `429` of
+      `POST /v1/me/deletion-code` lists `OTP_ATTEMPTS_EXCEEDED`; `429` of `POST /v1/me/email/confirm` and of the code variant of
+      `DELETE /v1/me` lists `RATE_LIMITED` (wrong codes per IP).
+    - Behaviour update 2026-12-23 (FB-13b; no schema change, no new codes): `ChangeStatusRequest.priceAmount` is also accepted with
+      `status: scheduled`, so undo restores the price in one request. With `cancelled` or `no_show` it stays `400`.
+
+    Changes vs 0.9.0 (2026-12-23, TECH-56; additive, clients generated from 0.9.0 stay valid):
+    - `UpdateAppointmentRequest.client` (`NewClientInput`, optional): `PATCH /v1/appointments/{appointmentId}` replaces the client of a scheduled
+      appointment with a new one, found by phone or created as in `POST /v1/appointments`. At most one of `clientId` / `client`; both →
+      `400 VALIDATION_ERROR` with `{field: client, code: format}`. No new error codes.
+
+    Changes vs 0.8.0 (2026-12-22, FB-10 and FB-11 — Tural's decisions at the R1 acceptance, D-136, D-137, D-138, D-152; additive, clients
+    generated from 0.8.0 stay valid):
+    - FB-10 special hours on a date: new `GET /v1/me/special-days`, `PUT` / `DELETE /v1/me/special-days/{date}`, schemas `SpecialDay`,
+      `SpecialDayRequest`. A special day replaces the weekly hours of its date (shorter, longer, or a non-working weekday opened); a closed date
+      stays a day off. A date never has both: `PUT` on a single-date day off replaces it, `PUT` inside a longer day off → `409 DAY_OFF_OVERLAP`,
+      `POST` / `PATCH /v1/me/days-off` deletes the special days of the resulting range. Slots, the booking re-check and schedule conflicts use the
+      effective hours of the date. No new error codes, no new `ScheduleConflictReason` values.
+    - FB-11 master address: `MasterProfile.address` / `addressVisibility`, `UpdateProfileRequest.address` / `addressVisibility`,
+      `PublicMaster.address` (only when `addressVisibility = public`), `PublicBookingConfirmation.master.address` (any visibility).
+    - Description update 2026-12-23 (TECH-64 B-1…B-3, PO decision 23.12; no schema change, no new codes): in client names and the master
+      address U+200D is allowed between two emoji also before an emoji outside the category So, such as ↔ U+2194 (🙂‍↔️), the tag flags of England, Scotland and
+      Wales are allowed, and U+FFFC, U+303F, U+1D159, U+13441, U+13442 do not count as visible characters, like U+2800.
+    - Response update 2026-12-23 (SLUG-01, D-194; documentation of existing server behaviour, no schema change, no new codes):
+      `GET /v1/me/profile/slug-availability` lists `400 VALIDATION_ERROR` for a request without the `slug` parameter.
+
+    Changes vs 0.5.3 (2026-12-22, one contract for the R1 feature branches merged together):
+    - `Sector` gained `fitness`, `yoga`, `pilates` (before `other`); `sectors` of `MasterProfile` and `UpdateProfileRequest`: `maxItems: 13`
+      (was 10). Clients built on 0.5.x must tolerate the new enum values in responses (FB-09).
+    - `Service.publicVisible` (required), `CreateServiceRequest.publicVisible` (default `true`), `UpdateServiceRequest.publicVisible`; public booking
+      and the readiness item `services` use only services with `isActive` and `publicVisible`. `POST /v1/appointments` without `serviceId`
+      saves the custom service to the master's services (FB-05, D-107).
+    - `MasterProfile.onlineBookingCount` (required, integer ≥ 0): appointments with `source = online`, any status (BOOK-03, D-95).
+    - `POST /v1/me/deletion-code` and `DELETE /v1/me`: new `409 DELETE_LOCKED_RECENT_EMAIL_CHANGE` with `details.lockedUntil` (UTC date-time) —
+      account deletion is refused for 7 days after a change of the account email (release-1 §6.15 rule 1b, SUP-T8).
+    - `GET /v1/clients` `query`: names are compared ignoring case and Azerbaijani letters (D-70, TECH-07); a query with ≥ 3 digits and a letter must
+      match both name and phone (D-128, TECH-48; replaces the OR of 0.5.2).
+    - Client names (`NewClientInput.name`, `UpdateClientRequest.name`, `CreatePublicBookingRequest.clientName`): NFC first, then any visible characters
+      (Tural 22.12, AUD-02; replaces the letters-only rule of 0.5.2); links, `@` and phone numbers (7 or more digits with only
+      spaces or dashes between them, D-140) are refused only in public booking.
+    - Price of a completed appointment: `PATCH /v1/appointments/{appointmentId}` with `priceAmount` only, and optional `ChangeStatusRequest.priceAmount`
+      with `status: completed` (AUD-02).
 
     Changes vs 0.5.2 (2026-12-22, TECH-44; additive, no schema shape changes):
     - Technical cap (not a tariff limit, D-45) of 2000 scheduled future appointments (`startsAt > now`) per master. `POST /v1/appointments`
@@ -451,8 +498,10 @@ paths:
                 $ref: "#/components/schemas/ErrorResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/DeleteLockedRecentEmailChange"
         "429":
-          description: OTP_ATTEMPTS_EXCEEDED (code variant) | RATE_LIMITED (Apple variant, `SOCIAL_IP_15MIN` bucket)
+          description: OTP_ATTEMPTS_EXCEEDED (code variant) | RATE_LIMITED (code variant, `OTP_VERIFY_IP_HOURLY` wrong codes per IP; Apple variant, `SOCIAL_IP_15MIN` bucket)
           headers:
             Retry-After:
               $ref: "#/components/headers/RetryAfter"
@@ -491,8 +540,10 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "409":
+          $ref: "#/components/responses/DeleteLockedRecentEmailChange"
         "429":
-          description: OTP_RESEND_TOO_EARLY | OTP_SEND_LIMIT | RATE_LIMITED
+          description: OTP_RESEND_TOO_EARLY | OTP_SEND_LIMIT | OTP_ATTEMPTS_EXCEEDED (account address locked for this purpose) | RATE_LIMITED
           headers:
             Retry-After:
               $ref: "#/components/headers/RetryAfter"
@@ -697,7 +748,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "429":
-          description: OTP_ATTEMPTS_EXCEEDED
+          description: OTP_ATTEMPTS_EXCEEDED | RATE_LIMITED (`OTP_VERIFY_IP_HOURLY` wrong codes per IP)
           headers:
             Retry-After:
               $ref: "#/components/headers/RetryAfter"
@@ -795,6 +846,12 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/SlugAvailabilityResponse"
+        "400":
+          description: "VALIDATION_ERROR when the `slug` parameter is missing (`details.fields[] = {field: slug, code: required}`). A value that breaks the slug format is not an error, it is `200` with `available = false` and `reason = invalid`."
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "401":
           $ref: "#/components/responses/Unauthorized"
         "429":
@@ -877,6 +934,7 @@ paths:
         `startDate ≥ today`, `endDate ≥ startDate`, `endDate − startDate ≤ 365`, `endDate ≤ today + 365` (local dates, Asia/Baku).
         Must not overlap another day-off range of the master (adjacent ranges allowed). At most 100 ranges with `endDate ≥ today` (technical cap).
         Existing appointments on these dates are not changed (D-43); online slots on these dates disappear immediately.
+        Special days (FB-10) on dates of the range are deleted in the same transaction: a date is either closed or has special hours.
       requestBody:
         required: true
         content:
@@ -919,6 +977,7 @@ paths:
       operationId: updateDayOff
       description: |
         Same rules as create for the resulting range, except that a `startDate` already in the past may stay unchanged (ongoing vacation).
+        Special days (FB-10) on dates of the resulting range are deleted in the same transaction, as in create.
         `endDate` may be set before today (still ≥ `startDate`): the range ends early, disappears from `GET /v1/me/days-off`, and later
         `PATCH` / `DELETE` of it → 404. `DELETE` is the usual way to end a day off now.
         Ended ranges (`endDate < today`), unknown ids and ids of another master → 404 NOT_FOUND.
@@ -962,6 +1021,98 @@ paths:
           $ref: "#/components/responses/Unauthorized"
         "404":
           $ref: "#/components/responses/NotFound"
+  /v1/me/special-days:
+    get:
+      tags: [Schedule]
+      summary: Current and future special days (date ≥ today), sorted by date asc (FB-10)
+      operationId: listSpecialDays
+      description: |
+        At most 366 items (one per date, `today ≤ date ≤ today + 365`). Past special days are kept but not returned.
+      responses:
+        "200":
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [items]
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/SpecialDay"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+  /v1/me/special-days/{date}:
+    parameters:
+      - name: date
+        in: path
+        required: true
+        description: "Local date (Asia/Baku). Not a valid `YYYY-MM-DD` date → `400 VALIDATION_ERROR {field: date, code: format}`."
+        schema:
+          type: string
+          format: date
+    put:
+      tags: [Schedule]
+      summary: Set the special hours of one date (create or replace) (FB-10)
+      operationId: putSpecialDay
+      description: |
+        `today ≤ date ≤ today + 365` (local dates, Asia/Baku): earlier → `400 VALIDATION_ERROR {field: date, code: min}`, later → `{field: date, code: max}`.
+        Replaces the special day of the date as a whole (hours and every break) in one transaction under the per-business lock; `200` for create
+        and replace. Hour rules as for a working weekday (`WORKING_HOURS_INVALID`, `details.weekday` = ISO weekday of the date). Check order:
+        date → body shape (`VALIDATION_ERROR`, all invalid fields) → hour rules → day off.
+        A single-date day off on this date (`startDate = endDate = date`) is deleted in the same transaction; a longer day off covering the date →
+        `409 DAY_OFF_OVERLAP` and nothing changes. Existing appointments are not changed (D-43); call `GET /v1/me/schedule-conflicts` for this date
+        after saving. Writes the event `special_day.saved`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SpecialDayRequest"
+      responses:
+        "200":
+          description: Saved; breaks sorted by `start`
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/SpecialDay"
+        "400":
+          description: |
+            VALIDATION_ERROR (date: format | min | max; start, end, breaks[i].start, breaks[i].end: required | pattern; breaks: required)
+            | WORKING_HOURS_INVALID (details.weekday; details.breakIndex for break errors; details.reason = not_on_grid | start_not_before_end
+            | too_many_breaks | break_start_not_before_end | break_outside_hours | break_overlap)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "409":
+          description: DAY_OFF_OVERLAP (details.conflictingDayOffId — the day off of two or more dates that covers `date`)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      tags: [Schedule]
+      summary: Remove the special hours of a date; the weekly hours apply again (FB-10)
+      operationId: deleteSpecialDay
+      description: |
+        No special day on this date with `date ≥ today` (also a past date, or a date of another master) → 404 NOT_FOUND. No event.
+      responses:
+        "204":
+          description: Deleted
+        "400":
+          description: VALIDATION_ERROR (date format)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
   /v1/me/schedule-conflicts:
     get:
       tags: [Schedule]
@@ -970,6 +1121,7 @@ paths:
       description: |
         Conflict = appointment with status `scheduled`, `startsAt ≥ now`, local start date in [from, to], and either the date is inside a day off
         (`reason = day_off`) or `[startsAt, endsAt)` is not fully inside one effective working interval of that date (`reason = outside_working_hours`).
+        Effective working intervals of a date = its special day (FB-10) if one exists, else its weekday; minus breaks.
         Any source (manual and online). Computed on request, `Cache-Control: no-store`. Returns `total` and the first 100 items by `startsAt` asc.
       parameters:
         - name: from
@@ -1030,7 +1182,7 @@ paths:
       tags: [Services]
       summary: Create a service
       operationId: createService
-      description: No limit on the number of services (D-45).
+      description: No limit on the number of services (D-45). `publicVisible` defaults to `true`.
       requestBody:
         required: true
         content:
@@ -1061,6 +1213,9 @@ paths:
       tags: [Services]
       summary: Update a service (does not change existing appointments)
       operationId: updateService
+      description: |
+        `publicVisible` (D-107) controls only the public booking page, slots and online bookings; the service stays in
+        `GET /v1/services` and in the appointment form. `isActive=false` hides it from both.
       requestBody:
         required: true
         content:
@@ -1145,6 +1300,14 @@ paths:
       tags: [Appointments]
       summary: Create an appointment manually (status scheduled, source manual)
       operationId: createAppointment
+      description: |
+        Custom service (FB-05): when `serviceId` is absent, the server saves `serviceName` to the master's services in the same
+        transaction, with `durationMinutes` and `priceAmount` of the appointment (`0.00` if not sent), `isActive` true,
+        `publicVisible` false (D-107: hidden from the public booking page until the master turns it on), and returns
+        the appointment with that service's `serviceId`. If a non-deleted service with the same name already exists
+        (ignoring case and Azerbaijani letters, D-70, after whitespace normalization; the rule of `services_business_name_uq`), no service is created: the
+        appointment is linked to the existing one, whose values (including `publicVisible`) stay unchanged. If `durationMinutes` is outside 15–480, no service
+        is saved and `serviceId` is null. No new error codes.
       requestBody:
         required: true
         content:
@@ -1202,6 +1365,14 @@ paths:
       tags: [Appointments]
       summary: Edit a scheduled appointment
       operationId: updateAppointment
+      description: |
+        Only a scheduled appointment can be edited. Exception (Tural 22.12, AUD-02): a completed appointment accepts a body with
+        `priceAmount` only (`allowOverlap` is ignored) to correct the price actually paid; client totals follow it. Any other
+        property on a completed appointment, and any edit of a no_show or cancelled one → 409 APPOINTMENT_NOT_EDITABLE.
+        `client` (TECH-56) replaces the client: a `phoneNumber` that already belongs to a client of the master links that client and keeps its
+        name; otherwise a new client is created. Repeating the request is safe: without `phoneNumber`, when the appointment's current client
+        has no phone and the same name (after normalization), that client stays and no new one is created. If the request fails, no client is
+        created. The previous client stays in the client list.
       requestBody:
         required: true
         content:
@@ -1226,7 +1397,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: APPOINTMENT_NOT_EDITABLE | APPOINTMENT_OVERLAP
+          description: APPOINTMENT_NOT_EDITABLE (not scheduled; on a completed one, anything but `priceAmount`) | APPOINTMENT_OVERLAP
           content:
             application/json:
               schema:
@@ -1247,6 +1418,8 @@ paths:
       description: |
         Allowed: scheduled→completed|no_show (only if startsAt ≤ now), scheduled→cancelled, completed↔no_show, completed|no_show→scheduled.
         cancelled is terminal. Setting the current status again returns 200 without changes.
+        `priceAmount` (only with `status: completed`, Tural 22.12, AUD-02, or `status: scheduled`, FB-13b) sets the price in the same
+        request, also when the appointment already has this status (then only the price changes).
       requestBody:
         required: true
         content:
@@ -1283,7 +1456,7 @@ paths:
         - name: query
           in: query
           required: false
-          description: "1–60 UTF-16 code units (an emoji counts as 2). Substring of name (case-insensitive, the whole query); OR, if it contains ≥ 3 digits after dropping one leading `0`, substring of phone digits — a query with letters and digits matches by either (`Aysel 551` finds every client whose phone contains `551`). Contains PII — the query string of this endpoint is never written to access logs (D-48)."
+          description: "1–60 UTF-16 code units (an emoji counts as 2). NFC-normalized. Names are compared ignoring case and Azerbaijani letters (ə→e, ı/İ→i, ş→s, ç→c, ğ→g, ö→o, ü→u; D-70). Fewer than 3 digits (after dropping one leading `0`): substring of name (the whole query). ≥ 3 digits and no letter: substring of name OR substring of phone digits. ≥ 3 digits and a letter: both must match (D-128) — the name part (query without digits, `+`, `(`, `)`, trimmed of spaces and hyphens) is a substring of name AND the digits are a substring of the phone (`Aysel 551` finds «Aysel Quliyeva» +994551212121, not «Aysel» +994709998877). Contains PII — the query string of this endpoint is never written to access logs (D-48)."
           schema:
             type: string
             minLength: 1
@@ -1344,6 +1517,28 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           description: CLIENT_PHONE_EXISTS (details.clientId of the other client)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
+    delete:
+      tags: [Clients]
+      summary: Permanently delete a client
+      operationId: deleteClient
+      description: |
+        Irreversible (CLIENT-02). The client row (name, phone, notes) is deleted. The client's appointments stay with service, time, price and
+        status, so earned amounts do not change; their `client`, `bookedName` and `notes` become `null`. A client with a future scheduled
+        appointment (`nextAppointmentAt` is not null) is not deleted → 409 CLIENT_HAS_APPOINTMENTS. The phone number is free right away: the
+        next appointment or online booking with it creates a new client. Repeating the request → 404 NOT_FOUND.
+      responses:
+        "204":
+          description: Deleted
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          description: CLIENT_HAS_APPOINTMENTS (a scheduled appointment with startsAt > now; no details)
           content:
             application/json:
               schema:
@@ -1428,8 +1623,9 @@ paths:
       security: []
       description: |
         `slug` may be a historical slug; the response `slug` is always the current one (web redirects with 308 if different).
-        Response is cacheable: `Cache-Control: public, max-age=60`. Rate limit 120 req/min per IP; requests with a valid `X-Internal-Key`
+        `Cache-Control: no-store` (TECH-65): a deleted or blocked page and a hidden address must not live on in a shared cache. Rate limit 120 req/min per IP; requests with a valid `X-Internal-Key`
         (Next.js server only) use a separate bucket of 600 req/min instead. Never returns the master phone or any client data.
+        `address` is returned only when the master chose `addressVisibility = public` and `bookingAvailable = true` (FB-11), otherwise `null`.
       parameters:
         - name: X-Internal-Key
           in: header
@@ -1462,7 +1658,9 @@ paths:
       security: []
       description: |
         Slot step 15 min; lead time 60 min; horizon today..today+30 (local Asia/Baku). Dates beyond the horizon return empty `slots`.
-        Days off, non-working weekdays and breaks produce no slots; a service never overlaps a break (D-43). The response never says why a date or time is unavailable.
+        Days off, non-working weekdays and breaks produce no slots; a service never overlaps a break (D-43). The hours and breaks of a date are its
+        special day (FB-10) if one exists — it may also open a non-working weekday — else the weekly hours. The response never says why a date or
+        time is unavailable.
         `Cache-Control: no-store`. Rate limit 120 req/min per IP.
       parameters:
         - name: serviceId
@@ -1499,7 +1697,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
-          description: MASTER_NOT_FOUND | SERVICE_NOT_FOUND
+          description: MASTER_NOT_FOUND | SERVICE_NOT_FOUND (unknown, deleted, inactive or not `publicVisible` service — one identical response)
           content:
             application/json:
               schema:
@@ -1523,7 +1721,7 @@ paths:
       description: |
         Creates appointment (status scheduled, source online), finds or creates the client by phone, then (after commit) sends push to the master.
         Limits (D-48): L1 2 active future online bookings per phone per master; L2 5 per phone / 24 h; L3 5 per X-Device-Id / 24 h;
-        L4 10 POSTs per IP / 60 min and 30 / 24 h; L5 20 per master / 24 h; L7 3 per (IP, master) / 24 h;
+        L4 30 POSTs per IP / 60 min and 100 / 24 h; L5 20 per master / 24 h; L7 8 per (IP, master) / 24 h (defaults, server settings: TECH-137);
         the master already has 2000 scheduled future appointments (TECH-44, limit `future`).
         Every limit returns the same `429 BOOKING_LIMIT_REACHED` without `details` and with `Retry-After: 3600`; the limit type is only logged.
         When backend flag `BOOKING_CAPTCHA_ENABLED=true` (`PublicMaster.captchaRequired`), `captchaToken` (Cloudflare Turnstile) is required.
@@ -1563,7 +1761,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "404":
-          description: MASTER_NOT_FOUND | SERVICE_NOT_FOUND
+          description: MASTER_NOT_FOUND | SERVICE_NOT_FOUND (unknown, deleted, inactive or not `publicVisible` service — one identical response)
           content:
             application/json:
               schema:
@@ -1685,6 +1883,21 @@ components:
         application/json:
           schema:
             $ref: "#/components/schemas/ErrorResponse"
+    DeleteLockedRecentEmailChange:
+      description: |
+        DELETE_LOCKED_RECENT_EMAIL_CHANGE — the account email was changed less than 7 days ago; deletion is refused until
+        `details.lockedUntil` (UTC, RFC 3339 date-time; = last change + 7 days). Nothing is sent or deleted, a challenge is not consumed
+        (release-1 §6.15 rule 1b, SUP-T8).
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+          example:
+            code: DELETE_LOCKED_RECENT_EMAIL_CHANGE
+            message: Account deletion is locked after a recent email change
+            details:
+              lockedUntil: "2026-12-29T08:15:00Z"
+            traceId: 4bf92f3577b34da6a3ce929d0e0e4736
   schemas:
     # ── common ──
     Locale:
@@ -1714,7 +1927,7 @@ components:
       example: "2026-12-20"
     Sector:
       type: string
-      enum: [manicure, hair_cut, hair_color, eyelash, cosmetology, massage, makeup, barber, tattoo, other]
+      enum: [manicure, hair_cut, hair_color, eyelash, cosmetology, massage, makeup, barber, tattoo, fitness, yoga, pilates, other]
     AppointmentStatus:
       type: string
       enum: [scheduled, completed, cancelled, no_show]
@@ -1732,9 +1945,10 @@ components:
             Stable machine code. Full list: VALIDATION_ERROR, UNAUTHORIZED, NOT_FOUND, RATE_LIMITED, INTERNAL_ERROR,
             PHONE_NOT_ALLOWED, OTP_INVALID, OTP_EXPIRED, OTP_ATTEMPTS_EXCEEDED, OTP_RESEND_TOO_EARLY, OTP_SEND_LIMIT, EMAIL_SEND_FAILED,
             SOCIAL_TOKEN_INVALID, SOCIAL_EMAIL_UNVERIFIED, EMAIL_SIGN_IN_REQUIRED, PROVIDER_UNAVAILABLE, EMAIL_TAKEN, REAUTH_FAILED,
+            DELETE_LOCKED_RECENT_EMAIL_CHANGE,
             INVALID_REFRESH_TOKEN, LEGAL_VERSION_MISMATCH,
             SLUG_INVALID, SLUG_RESERVED, SLUG_TAKEN, SLUG_CHANGE_LIMIT, WORKING_HOURS_INVALID, DAY_OFF_INVALID, DAY_OFF_OVERLAP, DAY_OFF_LIMIT,
-            SERVICE_NAME_EXISTS, SERVICE_NOT_FOUND, CLIENT_NOT_FOUND, CLIENT_PHONE_EXISTS,
+            SERVICE_NAME_EXISTS, SERVICE_NOT_FOUND, CLIENT_NOT_FOUND, CLIENT_PHONE_EXISTS, CLIENT_HAS_APPOINTMENTS,
             APPOINTMENT_OVERLAP, APPOINTMENT_NOT_EDITABLE, APPOINTMENT_LIMIT, INVALID_STATUS_TRANSITION,
             MASTER_NOT_FOUND, BOOKING_UNAVAILABLE, SLOT_UNAVAILABLE, BOOKING_LIMIT_REACHED, BOOKING_REJECTED, CONSENT_REQUIRED, CAPTCHA_INVALID, IDEMPOTENCY_CONFLICT.
         message:
@@ -1954,7 +2168,7 @@ components:
     MissingReadinessItem:
       type: string
       enum: [display_name, contact_phone, services, working_hours, booking_disabled]
-      description: Fixed order display_name, contact_phone, services, working_hours, booking_disabled.
+      description: Fixed order display_name, contact_phone, services, working_hours, booking_disabled. `services` = no non-deleted service with `isActive` and `publicVisible` (D-107).
     BookingReadiness:
       type: object
       required: [ready, missing]
@@ -1968,7 +2182,7 @@ components:
     MasterProfile:
       type: object
       description: The master's business (D-59 — stored as `businesses`; the API keeps the one-master shape).
-      required: [displayName, contactPhone, sectors, slug, slugCustomized, publicUrl, timezone, bookingEnabled, bufferMinutes, onboardingCompletedAt]
+      required: [displayName, contactPhone, address, addressVisibility, sectors, slug, slugCustomized, publicUrl, timezone, bookingEnabled, bufferMinutes, onboardingCompletedAt, onlineBookingCount]
       properties:
         displayName:
           type: string
@@ -1980,9 +2194,18 @@ components:
             - $ref: "#/components/schemas/PhoneNumber"
           nullable: true
           description: Not verified (D-56). Shown to clients on the booking confirmation; required for booking readiness.
+        address:
+          type: string
+          nullable: true
+          minLength: 5
+          maxLength: 200
+          description: Optional master address (FB-11), one line. Personal data — never logged. Not part of booking readiness.
+          example: Təbriz küç. 12, «Gənclik» m/st yanı
+        addressVisibility:
+          $ref: "#/components/schemas/AddressVisibility"
         sectors:
           type: array
-          maxItems: 10
+          maxItems: 13
           uniqueItems: true
           items:
             $ref: "#/components/schemas/Sector"
@@ -2010,6 +2233,18 @@ components:
           type: string
           format: date-time
           nullable: true
+        onlineBookingCount:
+          type: integer
+          minimum: 0
+          description: |
+            Appointments of the business with `source = online`, any status (cancelled included; a deleted appointment is not counted).
+            Mobile hides the Home banner «Online qeyd linkinizi paylaşın» when > 0 (D-95). Computed, not stored.
+    AddressVisibility:
+      type: string
+      enum: [after_booking, public]
+      default: after_booking
+      description: "FB-11. `after_booking` — the address is shown only to a client who booked (booking confirmation); `public` — also on the public
+        master page while `bookingAvailable = true`. Stored even when `address` is null."
     MeResponse:
       type: object
       required: [id, email, emailIsPrivateRelay, signInMethods, locale, subscriptionTier, createdAt, profile, bookingReadiness]
@@ -2061,9 +2296,20 @@ components:
           type: string
           nullable: true
           description: "`^\\+994[0-9]{9}$` (any +994 number, not verified); null or empty clears."
+        address:
+          type: string
+          nullable: true
+          description: "FB-11. NFC, every run of whitespace (line breaks too) → one space, trim; null or empty clears. 5–200 code points
+            (`too_short` / `too_long`; more than 1000 raw UTF-16 units → `too_long`); an invisible character (Unicode Cf, the Hangul fillers U+115F,
+            U+1160, U+3164, U+FFA0, U+034F, U+E0100–U+E01EF; U+200D and the tag flags of England, Scotland and Wales are allowed as in the
+            client-name rule, one shared check), five combining marks in a row, a lone surrogate or no letter or digit at all (U+13441 and U+13442
+            do not count as letters) → `format`; `://` or `www.` in any case, `@`, or 9 or more digits separated only by spaces, hyphens, dashes or
+            round brackets → `pattern`. Errors: 400 VALIDATION_ERROR with `{field: address, code}`."
+        addressVisibility:
+          $ref: "#/components/schemas/AddressVisibility"
         sectors:
           type: array
-          maxItems: 10
+          maxItems: 13
           uniqueItems: true
           items:
             $ref: "#/components/schemas/Sector"
@@ -2237,6 +2483,53 @@ components:
           type: string
           nullable: true
           maxLength: 60
+    SpecialDayRequest:
+      type: object
+      required: [start, end, breaks]
+      description: "FB-10. Hours of one date; the same rules as a working weekday: 15-minute grid, `start < end ≤ 23:45`, 0–3 breaks strictly inside
+        `start–end`, not overlapping (touching allowed)."
+      properties:
+        start:
+          $ref: "#/components/schemas/LocalTime"
+        end:
+          allOf:
+            - $ref: "#/components/schemas/LocalTime"
+          description: Exclusive end of the working period.
+        breaks:
+          type: array
+          maxItems: 3
+          description: 0–3 breaks. 4 or more → `400 WORKING_HOURS_INVALID` reason `too_many_breaks`.
+          items:
+            $ref: "#/components/schemas/WorkingBreak"
+      example:
+        start: "10:00"
+        end: "17:00"
+        breaks:
+          - start: "13:00"
+            end: "15:00"
+    SpecialDay:
+      type: object
+      required: [date, start, end, breaks, createdAt, updatedAt]
+      description: "FB-10. Special hours of one date. Replace the weekly hours of that date in slots, the booking re-check and schedule conflicts."
+      properties:
+        date:
+          $ref: "#/components/schemas/LocalDate"
+        start:
+          $ref: "#/components/schemas/LocalTime"
+        end:
+          $ref: "#/components/schemas/LocalTime"
+        breaks:
+          type: array
+          maxItems: 3
+          description: Sorted by `start`.
+          items:
+            $ref: "#/components/schemas/WorkingBreak"
+        createdAt:
+          type: string
+          format: date-time
+        updatedAt:
+          type: string
+          format: date-time
     ScheduleConflictReason:
       type: string
       enum: [day_off, outside_working_hours]
@@ -2263,7 +2556,10 @@ components:
         source:
           $ref: "#/components/schemas/AppointmentSource"
         client:
-          $ref: "#/components/schemas/ClientRef"
+          allOf:
+            - $ref: "#/components/schemas/ClientRef"
+          nullable: true
+          description: null when the client was deleted (CLIENT-02).
         reason:
           $ref: "#/components/schemas/ScheduleConflictReason"
     ScheduleConflictsResponse:
@@ -2288,7 +2584,7 @@ components:
     # ── services ──
     Service:
       type: object
-      required: [id, name, durationMinutes, priceAmount, currency, isActive, createdAt, updatedAt]
+      required: [id, name, durationMinutes, priceAmount, currency, isActive, publicVisible, createdAt, updatedAt]
       properties:
         id:
           type: string
@@ -2308,6 +2604,13 @@ components:
           $ref: "#/components/schemas/Currency"
         isActive:
           type: boolean
+          description: false → hidden everywhere except `GET /v1/services` (not in the appointment form, not public).
+        publicVisible:
+          type: boolean
+          description: |
+            D-107. Shown on the public booking page (`getPublicMaster`, `getPublicSlots`, `createPublicBooking`) only when
+            `isActive` and `publicVisible` are both true. Does not affect the master side. `false` for a service auto-saved from
+            a custom appointment service (FB-05); `true` by default otherwise.
         createdAt:
           type: string
           format: date-time
@@ -2332,6 +2635,9 @@ components:
         isActive:
           type: boolean
           default: true
+        publicVisible:
+          type: boolean
+          default: true
     UpdateServiceRequest:
       type: object
       minProperties: 1
@@ -2348,6 +2654,8 @@ components:
         priceAmount:
           $ref: "#/components/schemas/Money"
         isActive:
+          type: boolean
+        publicVisible:
           type: boolean
 
     # ── appointments ──
@@ -2372,12 +2680,15 @@ components:
           type: string
           format: uuid
         client:
-          $ref: "#/components/schemas/ClientRef"
+          allOf:
+            - $ref: "#/components/schemas/ClientRef"
+          nullable: true
+          description: null when the client was deleted (CLIENT-02).
         serviceId:
           type: string
           format: uuid
           nullable: true
-          description: null for custom services or when the service was deleted.
+          description: null when the service was deleted, for a custom service that was not saved to the list (duration outside 15–480, FB-05), or after PATCH with `serviceId` null.
         serviceName:
           type: string
           maxLength: 60
@@ -2402,7 +2713,7 @@ components:
         bookedName:
           type: string
           nullable: true
-          description: Name entered by the client online, only if it differs from client.name.
+          description: Name entered by the client online, only if it differs from client.name. null after the client is deleted (CLIENT-02).
         notes:
           type: string
           nullable: true
@@ -2421,7 +2732,7 @@ components:
           type: string
           minLength: 2
           maxLength: 60
-          description: "Person-name rule (release-1 §6.11 rule 9, D-123): NFC first, whitespace collapsed and trimmed, apostrophes U+2018/U+2019/U+02BC → '; an invisible character (Unicode Cf, e.g. U+200B–U+200D, U+2060, U+FEFF, and the Hangul fillers U+115F, U+1160, U+3164, U+FFA0) → 400 VALIDATION_ERROR {code: format}; 2–60 code points (too_short / too_long); letters, spaces, - ' . with a letter first (pattern)."
+          description: "Client-name rule (Tural 22.12, AUD-02; a client name is the master's own note): NFC first (D-123), whitespace collapsed and trimmed, apostrophes U+2018/U+2019/U+02BC → '; any visible characters are allowed (letters, digits, brackets, punctuation, emoji), e.g. «Aysel 2», «Leyla (salon)», «Nərmin 🌸»; 400 VALIDATION_ERROR {code: format} for an invisible character (Unicode Cf, e.g. U+200B, U+200C, U+2060, U+FEFF, and the Hangul fillers U+115F, U+1160, U+3164, U+FFA0; U+200D only between two emoji: after an emoji (Extended_Pictographic), a skin-tone modifier U+1F3FB–U+1F3FF or U+FE0F and before an emoji, e.g. 👩‍👧, 🙂‍↔️; tag characters U+E0020–U+E007F only in the flags of England, Scotland and Wales, U+1F3F4 + tags gbeng / gbsct / gbwls + U+E007F, any other tag sequence → format), five combining marks in a row after NFC, a lone surrogate, or a non-empty name without any visible character (only combining marks, variation selectors or the blank symbols below); at least 2 visible characters (letters, digits, punctuation, symbols and emoji; the blank symbols U+2800, U+FFFC, U+303F, U+1D159, U+13441 and U+13442 do not count), else too_short (also an empty or whitespace-only name); at most 60 code points of any kind, else too_long. Control characters → 400 VALIDATION_ERROR (all request strings, TECH-10)."
         phoneNumber:
           allOf:
             - $ref: "#/components/schemas/PhoneNumber"
@@ -2429,7 +2740,7 @@ components:
     CreateAppointmentRequest:
       type: object
       required: [startsAt]
-      description: Exactly one of `clientId` / `client`. If `serviceId` is absent, `serviceName` and `durationMinutes` are required.
+      description: Exactly one of `clientId` / `client`. If `serviceId` is absent, `serviceName` and `durationMinutes` are required and the custom service is saved to the master's services (FB-05, see `createAppointment`).
       properties:
         clientId:
           type: string
@@ -2463,10 +2774,13 @@ components:
     UpdateAppointmentRequest:
       type: object
       minProperties: 1
+      description: "Partial update: an absent property is unchanged. At most one of `clientId` / `client`; both → 400 VALIDATION_ERROR {field: client, code: format}. `clientId: null` or `client: null` → 400 VALIDATION_ERROR {code: required} on that field."
       properties:
         clientId:
           type: string
           format: uuid
+        client:
+          $ref: "#/components/schemas/NewClientInput"
         serviceId:
           type: string
           format: uuid
@@ -2498,6 +2812,10 @@ components:
       properties:
         status:
           $ref: "#/components/schemas/AppointmentStatus"
+        priceAmount:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: "Optional, replaces priceAmount. Accepted with status completed (the price actually paid) and scheduled (the price that undo restores). With cancelled or no_show → 400 VALIDATION_ERROR {field: priceAmount, code: format}."
     AppointmentPage:
       type: object
       required: [items, page, size, totalItems]
@@ -2562,7 +2880,7 @@ components:
           type: string
           minLength: 2
           maxLength: 60
-          description: "Person-name rule (release-1 §6.11 rule 9, D-123): NFC first, whitespace collapsed and trimmed, apostrophes U+2018/U+2019/U+02BC → '; an invisible character (Unicode Cf, e.g. U+200B–U+200D, U+2060, U+FEFF, and the Hangul fillers U+115F, U+1160, U+3164, U+FFA0) → 400 VALIDATION_ERROR {code: format}; 2–60 code points (too_short / too_long); letters, spaces, - ' . with a letter first (pattern)."
+          description: "Client-name rule (Tural 22.12, AUD-02; a client name is the master's own note): NFC first (D-123), whitespace collapsed and trimmed, apostrophes U+2018/U+2019/U+02BC → '; any visible characters are allowed (letters, digits, brackets, punctuation, emoji), e.g. «Aysel 2», «Leyla (salon)», «Nərmin 🌸»; 400 VALIDATION_ERROR {code: format} for an invisible character (Unicode Cf, e.g. U+200B, U+200C, U+2060, U+FEFF, and the Hangul fillers U+115F, U+1160, U+3164, U+FFA0; U+200D only between two emoji: after an emoji (Extended_Pictographic), a skin-tone modifier U+1F3FB–U+1F3FF or U+FE0F and before an emoji, e.g. 👩‍👧, 🙂‍↔️; tag characters U+E0020–U+E007F only in the flags of England, Scotland and Wales, U+1F3F4 + tags gbeng / gbsct / gbwls + U+E007F, any other tag sequence → format), five combining marks in a row after NFC, a lone surrogate, or a non-empty name without any visible character (only combining marks, variation selectors or the blank symbols below); at least 2 visible characters (letters, digits, punctuation, symbols and emoji; the blank symbols U+2800, U+FFFC, U+303F, U+1D159, U+13441 and U+13442 do not count), else too_short (also an empty or whitespace-only name); at most 60 code points of any kind, else too_long. Control characters → 400 VALIDATION_ERROR (all request strings, TECH-10)."
         phoneNumber:
           allOf:
             - $ref: "#/components/schemas/PhoneNumber"
@@ -2638,7 +2956,7 @@ components:
           $ref: "#/components/schemas/Currency"
     PublicMaster:
       type: object
-      required: [slug, displayName, sectors, timezone, bookingAvailable, captchaRequired, services]
+      required: [slug, displayName, sectors, address, timezone, bookingAvailable, captchaRequired, services]
       properties:
         slug:
           type: string
@@ -2654,6 +2972,10 @@ components:
         timezone:
           type: string
           enum: [Asia/Baku]
+        address:
+          type: string
+          nullable: true
+          description: The master's address (FB-11) only when `addressVisibility = public` and `bookingAvailable = true`; otherwise null. Render as text.
         bookingAvailable:
           type: boolean
         captchaRequired:
@@ -2661,7 +2983,7 @@ components:
           description: Equals backend flag `BOOKING_CAPTCHA_ENABLED` (default false). When true, the page renders Cloudflare Turnstile and sends `captchaToken`.
         services:
           type: array
-          description: Active services sorted by createdAt asc; empty when bookingAvailable=false.
+          description: Services with `isActive` and `publicVisible` (D-107), sorted by createdAt asc; empty when bookingAvailable=false.
           items:
             $ref: "#/components/schemas/PublicService"
     PublicSlot:
@@ -2719,7 +3041,7 @@ components:
           type: string
           minLength: 2
           maxLength: 60
-          description: "Person-name rule (release-1 §6.11 rule 9, D-123): NFC first, whitespace collapsed and trimmed, apostrophes U+2018/U+2019/U+02BC → '; an invisible character (Unicode Cf, e.g. U+200B–U+200D, U+2060, U+FEFF, and the Hangul fillers U+115F, U+1160, U+3164, U+FFA0) → 400 VALIDATION_ERROR {code: format}; 2–60 code points (too_short / too_long); letters, spaces, - ' . with a letter first (pattern)."
+          description: "Client-name rule (Tural 22.12, AUD-02; a client name is the master's own note): NFC first (D-123), whitespace collapsed and trimmed, apostrophes U+2018/U+2019/U+02BC → '; any visible characters are allowed (letters, digits, brackets, punctuation, emoji), e.g. «Aysel 2», «Leyla (salon)», «Nərmin 🌸»; 400 VALIDATION_ERROR {code: format} for an invisible character (Unicode Cf, e.g. U+200B, U+200C, U+2060, U+FEFF, and the Hangul fillers U+115F, U+1160, U+3164, U+FFA0; U+200D only between two emoji: after an emoji (Extended_Pictographic), a skin-tone modifier U+1F3FB–U+1F3FF or U+FE0F and before an emoji, e.g. 👩‍👧, 🙂‍↔️; tag characters U+E0020–U+E007F only in the flags of England, Scotland and Wales, U+1F3F4 + tags gbeng / gbsct / gbwls + U+E007F, any other tag sequence → format), five combining marks in a row after NFC, a lone surrogate, or a non-empty name without any visible character (only combining marks, variation selectors or the blank symbols below); at least 2 visible characters (letters, digits, punctuation, symbols and emoji; the blank symbols U+2800, U+FFFC, U+303F, U+1D159, U+13441 and U+13442 do not count), else too_short (also an empty or whitespace-only name); at most 60 code points of any kind, else too_long. Control characters → 400 VALIDATION_ERROR (all request strings, TECH-10). Public booking only (PO 22.12: the name reaches the master's push and the WhatsApp reminder): a name containing `://`, `www.` (any case), `@` or a phone number (7 or more decimal digits with only spaces or dashes between them, e.g. `Leyla 050 123 45 67`; D-140), also in full-width forms (checked after NFKC), → 400 VALIDATION_ERROR {code: format}. Known limit: a number split by dots, brackets or letters is not caught (`Leyla 050.123.45.67` is accepted)."
         clientPhone:
           $ref: "#/components/schemas/PhoneNumber"
         consentAccepted:
@@ -2748,13 +3070,17 @@ components:
           enum: [confirmed]
         master:
           type: object
-          required: [displayName, phoneNumber]
+          required: [displayName, phoneNumber, address]
           description: The client calls this number to cancel or reschedule (D-44). `phoneNumber` = the business `contactPhone` (never null — readiness requires it).
           properties:
             displayName:
               type: string
             phoneNumber:
               $ref: "#/components/schemas/PhoneNumber"
+            address:
+              type: string
+              nullable: true
+              description: "FB-11. The master's address at the time of booking, for any `addressVisibility`; null when not set. An idempotent replay returns the first response."
         serviceName:
           type: string
         durationMinutes:
