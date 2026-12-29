@@ -22,7 +22,7 @@ class DayCell extends StatelessWidget {
   final int newCount;
   final VoidCallback onTap;
 
-  /// Inside a day off (UI-31, M-schedule): hatched pill, muted number. The
+  /// Inside a day off (UI-31, M-schedule): stripes, the usual number. The
   /// «İstirahət» label lives in the day header, not in the cell (D-98).
   final bool isDayOff;
 
@@ -30,8 +30,9 @@ class DayCell extends StatelessWidget {
   /// screen reader.
   final bool isSpecial;
 
-  /// Could not be loaded: muted number, «Yüklənmədi» for the screen reader,
-  /// so a cell without dots is not taken for a free day.
+  /// Could not be loaded: «Yüklənmədi» for the screen reader and, unless it is
+  /// a day off, a muted number, so a cell without dots is not taken for a free
+  /// day.
   final bool isFailed;
 
   const DayCell({
@@ -56,13 +57,14 @@ class DayCell extends StatelessWidget {
     final Color numberColor;
     if (isSelected) {
       numberColor = AppColors.white;
+    } else if (isDayOff) {
+      // Before «not loaded»: readable over the stripes whatever the day is.
+      numberColor = context.tokens.textPrimary;
     } else if (isFailed) {
       // 0.85: paler than a loaded weekend, still 4.5:1 in both themes.
       numberColor = isWeekend
           ? context.tokens.statusError.withValues(alpha: 0.85)
           : context.tokens.textSecondary;
-    } else if (isDayOff) {
-      numberColor = context.tokens.textSecondary;
     } else if (isWeekend) {
       numberColor = context.tokens.statusError;
     } else {
@@ -153,7 +155,9 @@ class DayCell extends StatelessWidget {
                           shape: BoxShape.circle,
                           color: isSelected
                               ? AppColors.white.withValues(alpha: 0.8)
-                              : AppColors.dayDot,
+                              : isDayOff
+                                  ? context.tokens.textAccent
+                                  : AppColors.dayDot,
                         ),
                       ),
                     ),
