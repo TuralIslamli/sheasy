@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/day_cell.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:lucide_icons_flutter/lucide_icons.dart';
@@ -34,6 +35,9 @@ class CalendarCard extends StatelessWidget {
   final VoidCallback onPrevMonth;
   final VoidCallback onNextMonth;
 
+  /// The empty space under the last row and the legend.
+  static const _below = AppSpace.s2;
+
   const CalendarCard({
     super.key,
     required this.isMonthView,
@@ -57,7 +61,6 @@ class CalendarCard extends StatelessWidget {
     final labels = CalendarLabels(l10n);
 
     return Container(
-      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
         color: context.surface,
         borderRadius: BorderRadius.circular(16),
@@ -80,57 +83,67 @@ class CalendarCard extends StatelessWidget {
             onPrevMonth: onPrevMonth,
             onNextMonth: onNextMonth,
           ),
-          const SizedBox(height: 12),
-          _WeekdayRow(labels: labels.weekdaysShort),
-          AnimatedCrossFade(
-            duration: const Duration(milliseconds: 260),
-            sizeCurve: Curves.easeOut,
-            firstCurve: Curves.easeOut,
-            secondCurve: Curves.easeOut,
-            crossFadeState: isMonthView
-                ? CrossFadeState.showSecond
-                : CrossFadeState.showFirst,
-            // Inside: the fade clips, and the number with its ring stands above
-            // the row, the shadow of the selected day below it.
-            firstChild: Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpace.s2),
-              child: WeekStrip(
-                selectedDay: selectedDay,
-                today: today,
-                dotCounts: dotCounts,
-                newCounts: newCounts,
-                onSelect: onSelectDay,
-                isDayOff: isDayOff,
-                isSpecial: isSpecial,
-                isFailed: isFailed,
-              ),
-            ),
-            secondChild: Padding(
-              padding: const EdgeInsets.symmetric(vertical: AppSpace.s2),
-              child: Column(children: [
-                MonthGrid(
-                  visibleMonth: visibleMonth,
-                  selectedDay: selectedDay,
-                  today: today,
-                  dotCounts: dotCounts,
-                  newCounts: newCounts,
-                  onSelect: onSelectDay,
-                  isDayOff: isDayOff,
-                  isSpecial: isSpecial,
-                  isFailed: isFailed,
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpace.s4),
+            child: Column(children: [
+              _WeekdayRow(labels: labels.weekdaysShort),
+              AnimatedCrossFade(
+                duration: const Duration(milliseconds: 260),
+                sizeCurve: Curves.easeOut,
+                firstCurve: Curves.easeOut,
+                secondCurve: Curves.easeOut,
+                crossFadeState: isMonthView
+                    ? CrossFadeState.showSecond
+                    : CrossFadeState.showFirst,
+                // 8 inside above and below: the fade clips, and the number with
+                // its ring stands above the row, the shadow of the selected day
+                // below it. The 8 above are part of the days.
+                firstChild: Padding(
+                  padding: const EdgeInsets.only(bottom: _below),
+                  child: WeekStrip(
+                    selectedDay: selectedDay,
+                    today: today,
+                    dotCounts: dotCounts,
+                    newCounts: newCounts,
+                    onSelect: onSelectDay,
+                    isDayOff: isDayOff,
+                    isSpecial: isSpecial,
+                    isFailed: isFailed,
+                  ),
                 ),
-                if (isDayOff != null) const _MonthLegend(),
-              ]),
-            ),
+                secondChild: Padding(
+                  padding: const EdgeInsets.only(bottom: _below),
+                  child: Column(children: [
+                    MonthGrid(
+                      visibleMonth: visibleMonth,
+                      selectedDay: selectedDay,
+                      today: today,
+                      dotCounts: dotCounts,
+                      newCounts: newCounts,
+                      onSelect: onSelectDay,
+                      isDayOff: isDayOff,
+                      isSpecial: isSpecial,
+                      isFailed: isFailed,
+                    ),
+                    if (isDayOff != null) const _MonthLegend(),
+                  ]),
+                ),
+              ),
+              _ReachesUp(
+                by: _below,
+                child:
+                    _ToggleButton(isMonthView: isMonthView, onTap: onToggleView),
+              ),
+            ]),
           ),
-          const SizedBox(height: AppSpace.s1),
-          _ToggleButton(isMonthView: isMonthView, onTap: onToggleView),
         ],
       ),
     );
   }
 }
 
+/// The month with its arrows and the empty space around: 16 to the edges of the
+/// card, 12 to the weekdays. In it the zones of the arrows grow (TECH-164).
 class _Header extends StatelessWidget {
   final bool isMonthView;
   final String label;
@@ -152,7 +165,12 @@ class _Header extends StatelessWidget {
     );
 
     if (!isMonthView) {
-      return SizedBox(width: double.infinity, child: text);
+      return Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(
+            AppSpace.s4, AppSpace.s4, AppSpace.s4, AppSpace.s3),
+        child: text,
+      );
     }
 
     final l10n = AppLocalizations.of(context);
@@ -160,16 +178,19 @@ class _Header extends StatelessWidget {
       children: [
         _ArrowButton(
             icon: LucideIcons.chevronLeft,
+            padding: const EdgeInsets.fromLTRB(20, 20, 12, 16),
             label: l10n.a11y_prev_month,
             onTap: onPrevMonth),
         Expanded(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: AppSpace.s2),
+            padding:
+                const EdgeInsets.only(top: AppSpace.s4, bottom: AppSpace.s3),
             child: FittedBox(fit: BoxFit.scaleDown, child: text),
           ),
         ),
         _ArrowButton(
             icon: LucideIcons.chevronRight,
+            padding: const EdgeInsets.fromLTRB(12, 20, 20, 16),
             label: l10n.a11y_next_month,
             onTap: onNextMonth),
       ],
@@ -182,8 +203,14 @@ class _ArrowButton extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
 
+  /// From the icon to the edges of the zone, 50 × 54 in all.
+  final EdgeInsets padding;
+
   const _ArrowButton(
-      {required this.icon, required this.label, required this.onTap});
+      {required this.icon,
+      required this.label,
+      required this.padding,
+      required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -196,7 +223,7 @@ class _ArrowButton extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.all(4),
+          padding: padding,
           child: Icon(icon, size: 18, color: context.textSecondary),
         ),
       ),
@@ -233,6 +260,48 @@ class _WeekdayRow extends StatelessWidget {
   }
 }
 
+/// Reaches [by] over what stands above it in the column, and is hit there first:
+/// the empty space in the clipped calendar is a part of the toggle (TECH-164).
+class _ReachesUp extends SingleChildRenderObjectWidget {
+  const _ReachesUp({required this.by, required super.child});
+
+  final double by;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderReachesUp(by);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderReachesUp renderObject) =>
+      renderObject.by = by;
+}
+
+class _RenderReachesUp extends RenderShiftedBox {
+  _RenderReachesUp(this._by) : super(null);
+
+  double _by;
+  set by(double value) {
+    if (value == _by) return;
+    _by = value;
+    markNeedsLayout();
+  }
+
+  @override
+  void performLayout() {
+    child!.layout(constraints, parentUsesSize: true);
+    (child!.parentData! as BoxParentData).offset = Offset(0, -_by);
+    size = constraints
+        .constrain(Size(child!.size.width, child!.size.height - _by));
+  }
+
+  // Also outside its own box; the child knows its own bounds.
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) =>
+      hitTestChildren(result, position: position);
+}
+
+/// The label and the empty space from the last row (or the legend) to the edge
+/// of the card, 8 + 4 above it and 16 below; at least 44 high (TECH-164).
 class _ToggleButton extends StatelessWidget {
   final bool isMonthView;
   final VoidCallback onTap;
@@ -245,8 +314,9 @@ class _ToggleButton extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
-      child: SizedBox(
-        width: double.infinity,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: 44),
+        padding: const EdgeInsets.only(top: AppSpace.s3, bottom: AppSpace.s4),
         child: Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
