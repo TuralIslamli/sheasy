@@ -36,7 +36,19 @@ void main() {
     final c = await start({});
     await c.read(localeProvider.notifier).adoptAccountLocale('ru');
     expect(c.read(localeProvider).languageCode, 'ru');
-    expect((await SharedPreferences.getInstance()).getString('sheasy_locale'), 'ru');
+    // Remembered for the next start, but not as a choice.
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getString('sheasy_locale'), isNull);
+    final saved = prefs.getString('sheasy_account_locale');
+    final restarted = await start({'sheasy_account_locale': saved!});
+    expect(restarted.read(localeProvider).languageCode, 'ru');
+  });
+
+  test('a stored code outside the list counts as not chosen', () async {
+    final c = await start({'sheasy_locale': 'tr', 'sheasy_account_locale': 'ru'});
+    expect(c.read(localeProvider).languageCode, 'ru');
+    expect(await c.read(localeProvider.notifier).adoptAccountLocale('en'), isNull);
+    expect(c.read(localeProvider).languageCode, 'en');
   });
 
   test('a language chosen on this phone wins over /v1/me; unknown codes are '

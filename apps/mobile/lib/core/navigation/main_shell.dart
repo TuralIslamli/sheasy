@@ -105,12 +105,16 @@ class _MainShellState extends ConsumerState<MainShell>
     // Not through [meProvider]: a failed check must neither put it in error nor
     // blink the error on a screen that waits for the profile.
     ref.read(apiClientProvider).get<Object>('/v1/me').then((_) {
-      if (mounted && !offline) _loadMissingMe();
+      if (mounted && !offline) _reloadMe();
     }).whenComplete(() => _checking = false).ignore();
   }
 
-  void _loadMissingMe() {
-    if (ref.read(currentMeProvider) == null && !ref.read(meProvider).isLoading) {
+  /// The profile is missing, or a language chosen offline may not have reached
+  /// the server: the load sends it (TECH-178).
+  void _reloadMe() {
+    final due = ref.read(currentMeProvider)?.locale !=
+        ref.read(localeProvider).languageCode;
+    if (due && !ref.read(meProvider).isLoading) {
       ref.invalidate(meProvider);
     }
   }
@@ -118,7 +122,6 @@ class _MainShellState extends ConsumerState<MainShell>
   /// What the start would have done with this answer, had it come in time.
   void _onMe(MeResponse? me) {
     if (me == null) return;
-    ref.read(localeProvider.notifier).adoptAccountLocale(me.locale);
     _onboardingDue = me.profile.onboardingCompletedAt == null;
     _openOnboarding();
   }
@@ -137,7 +140,7 @@ class _MainShellState extends ConsumerState<MainShell>
   @override
   Widget build(BuildContext context) {
     ref.listen(currentMeProvider, (_, me) => _onMe(me));
-    onBackOnline(ref, _loadMissingMe);
+    onBackOnline(ref, _reloadMe);
     // Rebuilds when the last route above closes; checked again after the frame,
     // the closing one may have opened another.
     if (ModalRoute.isCurrentOf(context) != false && _onboardingDue) {

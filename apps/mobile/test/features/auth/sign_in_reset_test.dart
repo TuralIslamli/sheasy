@@ -44,6 +44,7 @@ void main() {
   setUpAll(initBakuTime);
   test('sign in as A → logout → sign in as B: working hours are fetched '
       'again with B\'s token, Pro flag reset', () async {
+    SharedPreferences.setMockInitialValues({});
     FlutterSecureStorage.setMockInitialValues({
       SessionStore.accessTokenKey: 'acc-a',
       SessionStore.refreshTokenKey: 'ref-a',

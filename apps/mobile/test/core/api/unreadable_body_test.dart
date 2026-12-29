@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sheasy/core/api/api_client.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
@@ -83,7 +84,7 @@ final _writes = <String, Future<void> Function(Dio)>{
   'PUT week': (d) => WorkingHoursRepository(d).put(mockWeekState()),
   'PUT week, onboarding': (d) => OnboardingRepository(d).replaceWorkingHours([]),
   'PUT slug': (d) => OnlineBookingRepository(d).updateSlug('leyla'),
-  'PATCH locale': (d) => AccountRepository(d).setLocale('az'),
+  'PATCH locale': (d) => AccountRepository(d).setLocale('az', session: 0),
   'POST logout': (d) => AccountRepository(d).logout('r', 'd'),
   'POST logout-all': (d) => AccountRepository(d).logoutAll(),
   'DELETE account': (d) => AccountRepository(d).deleteAccount('c', '123456'),
@@ -109,6 +110,7 @@ void main() {
   setUp(() {
     initBakuTime();
     FlutterSecureStorage.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({});
     offline = [];
     logs = [];
     final old = debugPrint;
