@@ -196,6 +196,7 @@ class _Body extends ConsumerWidget {
                 final changed = await showSlugEditSheet(
                   context,
                   currentSlug: profile.slug,
+                  publicUrl: profile.publicUrl,
                 );
                 if (changed) {
                   await notifier.refresh();

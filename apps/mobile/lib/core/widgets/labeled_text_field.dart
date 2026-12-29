@@ -16,6 +16,7 @@ class LabeledTextField extends StatelessWidget {
     required this.onChanged,
     this.hint,
     this.help,
+    this.helpLive = false,
     this.error,
     this.suffix,
     this.keyboardType,
@@ -34,6 +35,9 @@ class LabeledTextField extends StatelessWidget {
   final ValueChanged<String> onChanged;
   final String? hint;
   final String? help;
+
+  /// [help] changes while typing: a screen reader says it, as [error].
+  final bool helpLive;
   final String? error;
   final Widget? suffix;
   final TextInputType? keyboardType;
@@ -134,7 +138,11 @@ class LabeledTextField extends StatelessWidget {
             ]),
           )
         else if (help != null)
-          Text(help!, style: AppTextStyles.labelSm().copyWith(color: t.textSecondary)),
+          Semantics(
+            liveRegion: helpLive ? true : null,
+            child: Text(help!,
+                style: AppTextStyles.labelSm().copyWith(color: t.textSecondary)),
+          ),
       ],
     );
   }

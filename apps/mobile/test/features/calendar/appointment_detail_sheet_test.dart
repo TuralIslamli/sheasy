@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:sheasy/core/navigation/main_shell.dart';
 import 'package:sheasy/core/widgets/confirm_dialog.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/features/appointment_form/presentation/appointment_form_sheet.dart';
@@ -11,6 +12,7 @@ import 'package:sheasy/features/calendar/domain/appointments_providers.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/appointment_detail_sheet.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
 
+import '../../core/api/fake_backend.dart';
 import 'appointments_harness.dart';
 
 void main() {
@@ -485,5 +487,258 @@ void main() {
       expect(find.byType(AppointmentFormSheet), findsNothing);
       expect(find.byType(AppointmentDetailSheet), findsNothing);
     });
+  });
+
+  group('TECH-175 items 6 and 7: the answer comes late or is lost', () {
+    final sheet = find.byType(AppointmentDetailSheet);
+    final snack = find.byType(SnackBar);
+    final az = lookupAppLocalizations(const Locale('az'));
+
+    Future<void> settle(WidgetTester t, [int n = 12]) async {
+      for (var i = 0; i < n; i++) {
+        await t.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    /// Running now, and four of yesterday that nobody closed.
+    AppointmentsApi server({String source = 'manual', String? client = 'Bugün'}) =>
+        AppointmentsApi([
+          appt(
+              id: 't',
+              startsAt: '2026-12-23T06:30:00Z',
+              endsAt: '2026-12-23T07:30:00Z',
+              clientName: client,
+              source: source),
+          for (var i = 1; i <= 4; i++)
+            appt(
+                id: 'd$i',
+                startsAt: '2026-12-22T0$i:00:00Z',
+                endsAt: '2026-12-22T0$i:45:00Z',
+                clientName: 'Dünən $i'),
+        ]);
+
+    Future<void> tap(WidgetTester t, Finder f) async {
+      await t.ensureVisible(f);
+      await t.pump();
+      await t.tap(f);
+      await settle(t);
+    }
+
+    /// The app with the card of an appointment, opened [from].
+    Future<void> openFrom(WidgetTester t, AppointmentsApi api, String from,
+        {Locale locale = const Locale('az')}) async {
+      final l = lookupAppLocalizations(locale);
+      await pumpScreen(t,
+          api: api,
+          home: const MainShell(),
+          scaffold: false,
+          size: const Size(390, 1600),
+          locale: locale);
+      if (from == 'Təqvim') {
+        await tap(t, find.byKey(const ValueKey('nav_tab_calendar')));
+      }
+      if (from == 'Hamısı') await tap(t, find.text(l.home_unclosed_all(4)));
+      await tap(
+          t,
+          find
+              .textContaining(switch (from) {
+                'block' || 'Hamısı' => 'Dünən 4',
+                _ => 'Bugün',
+              })
+              .hitTestable());
+      expect(sheet, findsOneWidget);
+    }
+
+    Future<void> act(WidgetTester t, String what, AppLocalizations l) async {
+      await tap(t, find.descendant(of: sheet, matching: find.text(what)));
+      if (what == l.appt_cancel) {
+        await tap(
+            t,
+            find.descendant(
+                of: find.byType(ConfirmDialog), matching: find.text(what)));
+      }
+    }
+
+    void close(WidgetTester t) => Navigator.of(t.element(sheet)).pop();
+    int sent(AppointmentsApi api) => api.statusBodies().length;
+
+    for (final lang in ['az', 'ru', 'en']) {
+      final l = lookupAppLocalizations(Locale(lang));
+      for (final cancel in [false, true]) {
+        for (final offline in [false, true]) {
+          testWidgets('175-AC31: $lang, ${cancel ? '«Ləğv et»' : '«Gəlmədi»'}, '
+              'the card is closed, then ${offline ? 'no network' : '500'}: one '
+              'message at the bottom', (t) async {
+            final api = server();
+            await openFrom(t, api, 'Təqvim', locale: Locale(lang));
+            final hold = api.fake.write = Completer();
+            await act(t, cancel ? l.appt_cancel : l.appt_no_show, l);
+            close(t);
+            await settle(t);
+            expect(sheet, findsNothing);
+            expect(snack, findsNothing);
+            api.writeOffline = api.offline = offline;
+            hold.complete(offline ? null : (500, err('INTERNAL')));
+            await settle(t);
+            expect(find.descendant(of: snack, matching: find.text(
+                    offline ? l.err_network : l.error_generic)),
+                findsOneWidget);
+            expect(snack, findsOneWidget);
+            expect(api.items.first['status'], 'scheduled');
+            expect(sent(api), 1);
+            await t.pump(const Duration(seconds: 4));
+            await settle(t);
+            expect(snack, findsNothing);
+          });
+        }
+      }
+    }
+
+    for (final from in ['Home', 'block', 'Hamısı', 'Təqvim']) {
+      testWidgets('175-AC32, AC33: opened from $from, closed before the answer: '
+          'an error is told, a success is not', (t) async {
+        final api = server();
+        await openFrom(t, api, from);
+        final id = from == 'Home' || from == 'Təqvim' ? 't' : 'd4';
+        String status() =>
+            '${api.items.firstWhere((a) => a['id'] == id)['status']}';
+        var hold = api.fake.write = Completer();
+        await act(t, az.appt_no_show, az);
+        close(t);
+        await t.pump(const Duration(milliseconds: 50)); // still on its way down
+        hold.complete((500, err('INTERNAL')));
+        await settle(t);
+        expect(find.descendant(of: snack, matching: find.text(az.error_generic)),
+            findsOneWidget);
+        expect(status(), 'scheduled');
+        await t.pump(const Duration(seconds: 4));
+        await settle(t);
+
+        await tap(t, find.textContaining(id == 't' ? 'Bugün' : 'Dünən 4').hitTestable());
+        hold = api.fake.write = Completer();
+        await act(t, az.appt_no_show, az);
+        close(t);
+        await settle(t);
+        hold.complete(null);
+        await settle(t);
+        expect(status(), 'no_show');
+        expect(snack, findsNothing);
+        expect(t.takeException(), isNull);
+        if (from == 'Təqvim') {
+          expect(find.text(az.cal_status_no_show).hitTestable(), findsWidgets);
+        } else {
+          expect(find.textContaining(id == 't' ? 'Bugün' : 'Dünən 4'), findsNothing);
+        }
+      });
+    }
+
+    testWidgets('175-AC34: the card is open: the error is in it only', (t) async {
+      final api = server();
+      await openFrom(t, api, 'Təqvim');
+      api.fake.write = Completer()..complete((500, err('INTERNAL')));
+      await act(t, az.appt_no_show, az);
+      expect(find.descendant(of: sheet, matching: find.text(az.error_generic)),
+          findsOneWidget);
+      expect(snack, findsNothing);
+    });
+
+    testWidgets('175-AC38, AC44: saved, the answer lost: no error, one request, '
+        'the other lists are read again', (t) async {
+      final api = server();
+      await openFrom(t, api, 'Təqvim');
+      api.loseAnswer = true;
+      int unclosed() => api.fake.requests
+          .where((r) => r.uri.queryParameters['status'] != null)
+          .length;
+      for (final (action, status, label) in [
+        (az.appt_no_show, 'no_show', az.cal_status_no_show),
+        (az.appt_back_to_scheduled, 'scheduled', az.cal_status_scheduled),
+      ]) {
+        final before = (sent(api), unclosed());
+        await act(t, action, az);
+        expect(api.items.first['status'], status);
+        expect(find.descendant(of: sheet, matching: find.text(label)),
+            findsWidgets);
+        // Not the button with the same text.
+        expect(find.text(az.appt_back_to_scheduled),
+            findsNWidgets(status == 'no_show' ? 1 : 0));
+        expect(find.text(az.err_network), findsNothing);
+        expect(snack, findsNothing);
+        expect(sent(api), before.$1 + 1);
+        expect(unclosed(), greaterThan(before.$2));
+      }
+    });
+
+    for (final lang in ['az', 'ru', 'en']) {
+      final l = lookupAppLocalizations(Locale(lang));
+      testWidgets('175-AC39: $lang, an online one is cancelled, the answer lost: '
+          'the hint to tell the client, no error', (t) async {
+        final api = server(source: 'online')..loseAnswer = true;
+        await openFrom(t, api, 'Təqvim', locale: Locale(lang));
+        await act(t, l.appt_cancel, l);
+        expect(find.text(l.appt_cancel_online_hint), findsOneWidget);
+        expect(find.descendant(of: sheet, matching: find.text(l.cal_status_cancelled)),
+            findsOneWidget);
+        expect(find.text(l.err_network), findsNothing);
+      });
+    }
+
+    testWidgets('175-AC40: not an online one: neither the hint nor an error',
+        (t) async {
+      final api = server()..loseAnswer = true;
+      await openFrom(t, api, 'Təqvim');
+      await act(t, az.appt_cancel, az);
+      expect(api.items.first['status'], 'cancelled');
+      expect(find.text(az.appt_cancel_online_hint), findsNothing);
+      expect(find.text(az.err_network), findsNothing);
+    });
+
+    for (final saved in [true, false]) {
+      testWidgets('175-AC41: ${saved ? 'saved, but it cannot be read again' : 'not saved'}'
+          ': the error, the old status, no hint', (t) async {
+        final api = server(source: 'online');
+        await openFrom(t, api, 'Təqvim');
+        saved ? api.loseAnswer = api.offline = true : api.writeOffline = true;
+        await act(t, az.appt_cancel, az);
+        expect(find.descendant(of: sheet, matching: find.text(az.err_network)),
+            findsOneWidget);
+        expect(find.descendant(of: sheet, matching: find.text(az.cal_status_scheduled)),
+            findsOneWidget);
+        expect(find.text(az.appt_cancel_online_hint), findsNothing);
+      });
+    }
+
+    testWidgets('175-AC42: closed, saved, the answer lost: no message', (t) async {
+      final api = server()..loseAnswer = true;
+      await openFrom(t, api, 'Təqvim');
+      final hold = api.fake.write = Completer();
+      await act(t, az.appt_no_show, az);
+      close(t);
+      await settle(t);
+      hold.complete(null);
+      await settle(t);
+      expect(api.items.first['status'], 'no_show');
+      expect(snack, findsNothing);
+    });
+
+    for (final (elsewhere, told) in [('no_show', false), ('cancelled', true)]) {
+      testWidgets('175-AC43: 409, on another phone it became $elsewhere: '
+          'told: $told', (t) async {
+        final api = server();
+        await openFrom(t, api, 'Təqvim');
+        api
+          ..statusError = true
+          ..items.first['status'] = elsewhere;
+        await act(t, az.appt_no_show, az);
+        expect(find.text(az.err_appt_status_changed),
+            told ? findsOneWidget : findsNothing);
+        expect(
+            find.descendant(
+                of: sheet,
+                matching:
+                    find.text(told ? az.cal_status_cancelled : az.cal_status_no_show)),
+            findsWidgets);
+      });
+    }
   });
 }

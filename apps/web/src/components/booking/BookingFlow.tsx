@@ -70,6 +70,9 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
   const [slotDate, setSlotDate] = useState<string | null>(null);
   // The day the client picked; outlives the time when that is taken (TECH-136).
   const [day, setDay] = useState<string | null>(null);
+  // TECH-179: the time that vanished from the time step is the one of an
+  // unanswered attempt, so it may be the client's own booking.
+  const [maybeBooked, setMaybeBooked] = useState(false);
 
   // TECH-39: a language switch changes the [locale] segment, which remounts
   // this component. The selection (no PII) is kept in sessionStorage per slug
@@ -129,6 +132,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
         }
         if (isBookableDate(saved.day)) setDay(saved.day);
         else if (slotOk) setDay(saved.slotDate);
+        setMaybeBooked(saved.maybeBooked === true);
       }
     } catch {
       // storage unavailable or corrupt: start from step 1
@@ -151,12 +155,12 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
     try {
       sessionStorage.setItem(
         storageKey,
-        JSON.stringify({ serviceId: service?.id, slot, slotDate, day }),
+        JSON.stringify({ serviceId: service?.id, slot, slotDate, day, maybeBooked }),
       );
     } catch {
       // private mode / quota: progress is just not kept across a language switch
     }
-  }, [restored, storageKey, service, slot, slotDate, day]);
+  }, [restored, storageKey, service, slot, slotDate, day, maybeBooked]);
 
   const [submitting, setSubmitting] = useState(false);
   const [banner, setBanner] = useState<SubmitBanner>(null);
@@ -191,6 +195,18 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
   //     a client-side restore, not a full reload, and no server request is made.
   const requestedStep = searchParams.get('step');
   const step = resolveStep(requestedStep, !!service, !!(slot && slotDate));
+
+  // TECH-179, rule 13: what the client looks at when the answer of a submit
+  // comes; the browser's Back works while it runs. Nothing after an unmount.
+  const attempt = `${service?.id}|${slot?.startsAt}`;
+  const shown = useRef({ step, attempt });
+  shown.current = { step, attempt };
+  useEffect(
+    () => () => {
+      shown.current = { step: 1, attempt: '' };
+    },
+    [],
+  );
 
   // Leaving or re-entering a step drops the form banner and the server field
   // errors (a reopened form starts clean); the slot-taken toast is kept so it
@@ -246,6 +262,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
 
   const handleSelectService = (s: PublicService) => {
     setServiceGone(false);
+    setMaybeBooked(false);
     setService(s);
     setSlot(null);
     setSlotDate(null);
@@ -259,15 +276,22 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
 
   // FB-08: a tap only highlights the slot; the bottom «Davam et» advances.
   const handleSelectSlot = (s: PublicSlot, date: string) => {
+    setMaybeBooked(false);
     setSlot(s);
     setSlotDate(date);
     setDay(date);
   };
 
-  const handleSlotGone = useCallback(() => {
-    setSlot(null);
-    setSlotDate(null);
-  }, []);
+  const handleSlotGone = useCallback(
+    (returned: boolean) => {
+      setSlot(null);
+      setSlotDate(null);
+      const unanswered = unansweredAttempt.current || submitting;
+      if (unanswered && attemptFor.current === attempt) setMaybeBooked(true);
+      else if (returned) setSlotTakenToast(true);
+    },
+    [attempt, submitting],
+  );
 
   // The service was deleted or hidden meanwhile: step 1 with a fresh list.
   const dropService = useCallback(
@@ -306,7 +330,8 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
     setDay(slotDate); // another day may have been looked at since
     // TECH-45: the same slot again after «maybe booked» is still the same
     // attempt: keep the key (a replay can return the booking) and the flag.
-    if (!(unansweredAttempt.current && attemptFor.current === `${service?.id}|${slot.startsAt}`)) {
+    // While a submit runs they are its own, whatever time is chosen.
+    if (!submitting && !(unansweredAttempt.current && attemptFor.current === attempt)) {
       idempotencyKey.current = newIdempotencyKey();
       unansweredAttempt.current = false;
       attemptFor.current = null;
@@ -327,17 +352,24 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
     captchaToken: string | null;
     website: string;
   }) => {
-    if (!service || !slot) return;
+    // One submit at a time, also from the form of another time.
+    if (!service || !slot || submitting) return;
     const phone = toE164(values.national);
     if (!phone) return;
     const body = JSON.stringify([service.id, slot.startsAt, values.name.trim(), phone, locale]);
+    if (attemptFor.current && attemptFor.current !== attempt) {
+      // Another time was chosen while the earlier submit ran: a new attempt.
+      idempotencyKey.current = null;
+      unansweredAttempt.current = false;
+      keyBodyUnknown.current = false;
+    }
     const bodyUnknown = keyBodyUnknown.current;
     if (!idempotencyKey.current || (keyedBody.current !== body && !bodyUnknown)) {
       idempotencyKey.current = newIdempotencyKey();
     }
     keyedBody.current = body;
     keyBodyUnknown.current = false;
-    attemptFor.current = `${service.id}|${slot.startsAt}`;
+    attemptFor.current = attempt;
 
     setSubmitting(true);
     setBanner(null);
@@ -372,7 +404,16 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
         // ignore
       }
     } catch (err) {
-      handleError(err, bodyUnknown, values);
+      const { step: at, attempt: current } = shown.current;
+      const left = at !== 3 || current !== attempt;
+      handleError(err, bodyUnknown, values, left);
+      if (left) {
+        // Not an error of what is on the screen now.
+        setBanner(null);
+        setServerFieldErrors({});
+        // A definite refusal: there is no booking to warn about.
+        if (!unansweredAttempt.current) setMaybeBooked(false);
+      }
       saveAttempt();
     } finally {
       setSubmitting(false);
@@ -383,6 +424,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
     err: unknown,
     bodyUnknown: boolean,
     values: BookingFormValues,
+    left: boolean,
   ) => {
     const unanswered = !(err instanceof ApiError) || err.httpStatus >= 500;
     if (err instanceof ApiError) {
@@ -392,18 +434,22 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
             // Likely the client's own booking (replay key expired, BOOKING-02
             // QA): stay here and suggest calling the master, not re-booking.
             setBanner('maybe_booked');
+            if (left) setRefreshToken((n) => n + 1);
             return;
           }
           // Slot just taken: back to step 2 with a toast and a fresh fetch.
-          setSlotTakenToast(true);
-          setSlot(null);
-          setSlotDate(null);
+          if (!left || shown.current.step === 2) setSlotTakenToast(true);
+          if (shown.current.attempt === attempt) {
+            setSlot(null);
+            setSlotDate(null);
+          }
           setRefreshToken((n) => n + 1);
           idempotencyKey.current = null;
-          returnTo(2, 1);
+          if (!left) returnTo(2, 1);
           return;
         case 'SERVICE_NOT_FOUND':
           idempotencyKey.current = null;
+          if (left) return;
           if (service) dropService(service.id);
           returnTo(1, 2);
           return;
@@ -600,6 +646,7 @@ export function BookingFlow({ master }: { master: PublicMaster }) {
           onSelectDay={setDay}
           onSelectSlot={handleSelectSlot}
           onSlotGone={handleSlotGone}
+          maybeBooked={maybeBooked}
           onServiceGone={handleServiceGone}
           onContinue={handleContinue}
           refreshToken={refreshToken}

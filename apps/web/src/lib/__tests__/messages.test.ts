@@ -54,3 +54,12 @@ it.each([
 ])('a long word may split in one place: %s', (text, expected) => {
   expect(text).toBe(expected);
 });
+
+// TECH-167: the browser bundle has no ICU skeleton parser (next.config.mjs).
+it.each([
+  ['az', az],
+  ['ru', ru],
+  ['en', en],
+])('%s has no ICU skeletons (`::`)', (_l, m) => {
+  expect(JSON.stringify(m)).not.toContain('::');
+});

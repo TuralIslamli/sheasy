@@ -69,7 +69,10 @@ class ApiError implements Exception {
       code,
       status: res.statusCode,
       details: details,
-      retryAfter: seconds == null ? null : Duration(seconds: seconds),
+      // Capped: added to a date, an impossible number would throw.
+      retryAfter: seconds == null
+          ? null
+          : Duration(seconds: seconds.clamp(0, 31 * 24 * 3600)),
     );
   }
 

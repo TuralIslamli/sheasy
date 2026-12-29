@@ -100,14 +100,7 @@ export function BookingForm({
     const message = form.current?.querySelector('[data-answer]');
     if (!awaitingAnswer.current || submitting || !message) return;
     awaitingAnswer.current = false;
-    const { top, bottom } = message.getBoundingClientRect();
-    const from = document.querySelector('header')?.getBoundingClientRect().bottom ?? 0;
-    const to = form.current!.lastElementChild!.getBoundingClientRect().top; // ActionBar
-    if (top >= from && bottom <= to) return;
-    // 24 px above the bar, as at the end of the page; a message that does not fit
-    // starts at its first line
-    const toFirstLine = top - from;
-    window.scrollBy(0, top < from ? toFirstLine : Math.min(toFirstLine, bottom - to + 24));
+    bringIntoView(message, form.current!.lastElementChild!); // ActionBar
   });
 
   const values: BookingFormValues = { name, national, consent };
@@ -470,6 +463,18 @@ export function BookingForm({
       </form>
     </div>
   );
+}
+
+/** Scrolls a message between the sticky header and the bottom bar, if it is not there. */
+export function bringIntoView(message: Element, bar: Element) {
+  const { top, bottom } = message.getBoundingClientRect();
+  const from = document.querySelector('header')?.getBoundingClientRect().bottom ?? 0;
+  const to = bar.getBoundingClientRect().top;
+  if (top >= from && bottom <= to) return;
+  // 24 px above the bar, as at the end of the page; a message that does not fit
+  // starts at its first line
+  const toFirstLine = top - from;
+  window.scrollBy(0, top < from ? toFirstLine : Math.min(toFirstLine, bottom - to + 24));
 }
 
 export function Banner({ icon, text }: { icon: 'alert' | 'wifi'; text: string }) {

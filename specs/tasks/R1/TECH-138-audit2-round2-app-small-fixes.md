@@ -104,7 +104,7 @@ Free и Pro: одинаково. Сервер, API и arb-файлы не мен
 Правило 29, шаг 4 сценария и критерий в `specs/tasks/FB-10-partial-working-day.md` исправлены вместе с этой спекой.
 
 **Критерии**
-- [ ] 3.1 (авто) Given `ready = true`, When сохранены часы на дату и конфликтов нет, Then `special_saved`.
+- [ ] 3.1 (авто) Given `ready = true` и дата не позже «сегодня + 30 дней» по Баку, When сохранены часы на дату и конфликтов нет, Then `special_saved`. Дата позже — `special_saved_later`: сервер открывает онлайн-запись только на 30 дней вперёд ([TECH-175](TECH-175-app-fixes-batch14.md), пункт 1, 28.12.2026).
 - [ ] 3.2 (авто) Given `missing` = одно из `working_hours`, `services`, `contact_phone`, `display_name`, `booking_disabled`, Then `saved`, слов об онлайн-записи нет.
 - [ ] 3.3 (авто) Given профиль не загружен, Then `saved`.
 - [ ] 3.4 (авто) Given `ready = true`, When дата закрыта или возвращена к обычному графику, Then `saved`, как сейчас.

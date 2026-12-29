@@ -278,9 +278,10 @@ void main() {
     expect(find.text(limit), findsOneWidget);
     expect(color(), t.element(find.byType(TextField)).tokens.statusError);
 
+    // TECH-175 item 5 replaces C-3 after a refusal: it stays, still red.
     await type(t, 'yeni-link-2');
     expect(find.text(limit), findsOneWidget);
-    expect(color(), secondary);
+    expect(color(), t.element(find.byType(TextField)).tokens.statusError);
     await drain(t);
   });
 
