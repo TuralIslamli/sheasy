@@ -7,7 +7,6 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/api/api_error.dart';
 import 'package:sheasy/core/providers/api_providers.dart';
 import 'package:sheasy/core/theme/colors.dart';
-import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/core/widgets/state_message.dart';
 import 'package:sheasy/features/calendar/domain/appointment.dart';
@@ -447,40 +446,18 @@ class _CalendarError extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final e = error;
-    return Column(
-      children: [
-        const SizedBox(height: 24),
-        Icon(LucideIcons.cloudOff, size: 40, color: context.textSecondary),
-        const SizedBox(height: 16),
-        Text(
-          e is ApiError && e.isOffline
-              ? l10n.err_network
-              : e is ApiError && _tooLarge(e)
-                  ? apiErrorText(l10n, e.messageKey)
-                  : l10n.cal_error_title,
-          textAlign: TextAlign.center,
-          style: AppTextStyles.emptyTitle().copyWith(color: context.textPrimary),
-        ),
-        const SizedBox(height: 16),
-        Center(
-          child: GestureDetector(
-            behavior: HitTestBehavior.opaque,
-            onTap: onRetry,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-              decoration: BoxDecoration(
-                color: AppColors.calendarSelectedBg,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Text(
-                l10n.cal_retry,
-                style:
-                    AppTextStyles.buttonLabel().copyWith(color: AppColors.white),
-              ),
-            ),
-          ),
-        ),
-      ],
+    return StateMessage(
+      error: true,
+      icon: LucideIcons.wifiOff,
+      title: e is ApiError && e.isOffline
+          ? l10n.err_network
+          : e is ApiError && _tooLarge(e)
+              ? apiErrorText(l10n, e.messageKey)
+              : l10n.cal_error_title,
+      action: SecondaryButton(
+          label: l10n.cal_retry,
+          icon: LucideIcons.refreshCw,
+          onPressed: onRetry),
     );
   }
 }

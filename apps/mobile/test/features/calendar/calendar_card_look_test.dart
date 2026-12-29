@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:sheasy/core/time/baku_time.dart';
 import 'package:sheasy/features/calendar/presentation/calendar_screen.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/calendar_card.dart';
@@ -20,6 +21,12 @@ Finder _private(String type) =>
     find.byWidgetPredicate((w) => '${w.runtimeType}' == type);
 Finder _cell(DateTime day) =>
     find.byWidgetPredicate((w) => w is DayCell && w.day == day).hitTestable();
+
+/// The drawn circle of a day; the zone around it is larger (TECH-172).
+Rect _circle(WidgetTester t, DateTime day) => t.getRect(find.descendant(
+    of: _cell(day),
+    matching: find.byWidgetPredicate((w) =>
+        w is Container && w.constraints == BoxConstraints.tight(const Size.square(40)))));
 
 /// The size the letters of [text] are painted at, after any scaling down.
 double _size(WidgetTester t, Finder text) {
@@ -105,7 +112,7 @@ void main() {
                   reason: what);
             }
             final fade = t.getRect(_fade);
-            final cell = t.getRect(_cell(day));
+            final cell = _circle(t, day);
             final mark = t.getRect(find.descendant(
                 of: _cell(day), matching: find.byType(NewBookingsMark)));
             expect(mark.top, cell.top - 6, reason: what);
@@ -119,8 +126,8 @@ void main() {
             expect(fade.bottom - bottom, 8, reason: what);
             // The shadow: 4 down, blur 3.
             expect(fade.bottom, greaterThanOrEqualTo(cell.bottom + 4 + 3));
-            expect(t.getRect(_private('_ToggleButton')).top - fade.bottom, 4,
-                reason: what);
+            final label = find.text(month ? 'Yığ' : 'Ayı göstər');
+            expect(t.getRect(label).top - fade.bottom, 4, reason: what);
           }
         });
       }
@@ -148,7 +155,11 @@ void main() {
           final left = find.bySemanticsLabel(l.a11y_prev_month);
           final right = find.bySemanticsLabel(l.a11y_next_month);
           final box = t.getRect(title);
-          final (a, b) = (t.getRect(left), t.getRect(right));
+          // The square of 26 around the icon; the zone is larger (TECH-164).
+          final (a, b) = (
+            t.getRect(find.byIcon(LucideIcons.chevronLeft)).inflate(4),
+            t.getRect(find.byIcon(LucideIcons.chevronRight)).inflate(4)
+          );
           expect(box.left - a.right, greaterThanOrEqualTo(8 - 0.01), reason: name);
           expect(b.left - box.right, greaterThanOrEqualTo(8 - 0.01), reason: name);
           expect(box.center.dx, moreOrLessEquals(t.getRect(_card).center.dx),
@@ -242,7 +253,7 @@ void main() {
                 t.getRect(find.byElementPredicate((x) => x == d))
           ];
           expect(spots, hasLength(dots[day(i)] ?? 0), reason: '${day(i)}');
-          final center = t.getRect(cell).center;
+          final center = _circle(t, day(i)).center;
           for (final s in spots) {
             expect(s.top, greaterThanOrEqualTo(text.bottom - 0.01));
             // The round dot is inside the border of today, 1.5.

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/features/calendar/presentation/widgets/day_cell.dart';
 
-/// Horizontal Mon–Sun strip for the week containing [selectedDay].
+/// Horizontal Mon–Sun strip for the week containing [selectedDay], with the
+/// empty 8 above it: they belong to the zones of the days (TECH-172).
 class WeekStrip extends StatelessWidget {
   final DateTime selectedDay;
   final DateTime today;
@@ -43,6 +45,7 @@ class WeekStrip extends StatelessWidget {
         return Expanded(
           child: DayCell(
             day: day,
+            above: AppSpace.s2,
             isSelected: day == selectedDay,
             isToday: day == today,
             isWeekend: weekday >= 6,

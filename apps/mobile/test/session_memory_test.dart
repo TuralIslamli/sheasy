@@ -809,6 +809,8 @@ void main() {
     for (final (how, where) in [
       ('logout', 'Home'),
       ('logout offline', 'Home'),
+      ('logout all', 'Home'),
+      ('deleted', 'Home'),
       ('expired', 'Home'),
       ('expired', 'the screen of all new bookings'),
       ('expired', '«Hamısı»'),

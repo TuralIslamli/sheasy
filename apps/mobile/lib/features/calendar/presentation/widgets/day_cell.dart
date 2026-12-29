@@ -6,7 +6,8 @@ import 'package:sheasy/features/calendar/presentation/widgets/calendar_labels.da
 import 'package:sheasy/l10n/app_localizations.dart';
 
 /// A single day in the week strip / month grid: a 40×40 circle with the
-/// day number and up to three "has appointments" dots underneath.
+/// day number and up to three "has appointments" dots underneath. Its zone is
+/// the cell and the empty [above] (TECH-172).
 class DayCell extends StatelessWidget {
   final DateTime day;
   final bool isSelected;
@@ -14,11 +15,14 @@ class DayCell extends StatelessWidget {
   final bool isWeekend;
   final int dotCount;
 
+  /// The empty space above the circle, up to the row above.
+  final double above;
+
   /// New online bookings of the day (BOOK-04); 0 = no number.
   final int newCount;
   final VoidCallback onTap;
 
-  /// Inside a day off (UI-31, M-schedule): hatched pill, muted number. The
+  /// Inside a day off (UI-31, M-schedule): stripes, the usual number. The
   /// «İstirahət» label lives in the day header, not in the cell (D-98).
   final bool isDayOff;
 
@@ -26,8 +30,9 @@ class DayCell extends StatelessWidget {
   /// screen reader.
   final bool isSpecial;
 
-  /// Could not be loaded: muted number, «Yüklənmədi» for the screen reader,
-  /// so a cell without dots is not taken for a free day.
+  /// Could not be loaded: «Yüklənmədi» for the screen reader and, unless it is
+  /// a day off, a muted number, so a cell without dots is not taken for a free
+  /// day.
   final bool isFailed;
 
   const DayCell({
@@ -37,6 +42,7 @@ class DayCell extends StatelessWidget {
     required this.isToday,
     required this.isWeekend,
     required this.dotCount,
+    required this.above,
     required this.onTap,
     this.newCount = 0,
     this.isDayOff = false,
@@ -51,13 +57,14 @@ class DayCell extends StatelessWidget {
     final Color numberColor;
     if (isSelected) {
       numberColor = AppColors.white;
+    } else if (isDayOff) {
+      // Before «not loaded»: readable over the stripes whatever the day is.
+      numberColor = context.tokens.textPrimary;
     } else if (isFailed) {
       // 0.85: paler than a loaded weekend, still 4.5:1 in both themes.
       numberColor = isWeekend
           ? context.tokens.statusError.withValues(alpha: 0.85)
           : context.tokens.textSecondary;
-    } else if (isDayOff) {
-      numberColor = context.tokens.textSecondary;
     } else if (isWeekend) {
       numberColor = context.tokens.statusError;
     } else {
@@ -89,6 +96,8 @@ class DayCell extends StatelessWidget {
       child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: onTap,
+      child: Padding(
+      padding: EdgeInsets.only(top: above),
       child: Stack(clipBehavior: Clip.none, children: [
       Center(
         child: CustomPaint(
@@ -146,7 +155,9 @@ class DayCell extends StatelessWidget {
                           shape: BoxShape.circle,
                           color: isSelected
                               ? AppColors.white.withValues(alpha: 0.8)
-                              : AppColors.dayDot,
+                              : isDayOff
+                                  ? context.tokens.textAccent
+                                  : AppColors.dayDot,
                         ),
                       ),
                     ),
@@ -170,6 +181,7 @@ class DayCell extends StatelessWidget {
           ),
         ),
       ]),
+      ),
       ),
     );
   }
