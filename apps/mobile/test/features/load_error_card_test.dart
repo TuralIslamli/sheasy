@@ -489,6 +489,42 @@ void main() {
       await drain(t);
     });
 
+    // The widths and text sizes the criteria leave out.
+    for (final how in ['500', '429', 'offline', 'range']) {
+      for (final (width, scale) in [
+        (360.0, 1.0), (360.0, 1.5), (375.0, .8), (375.0, 1.5), (430.0, 1.0),
+        (430.0, 2.0),
+      ]) {
+        testWidgets('172, QA: $how, ${width.toInt()} × 667, text $scale: the '
+            'card is whole, one press is one request', (t) async {
+          for (final lang in ['az', 'ru', 'en']) {
+            final l = lookupAppLocalizations(Locale(lang));
+            final api = _Api(how);
+            await _open(t, api, const Scaffold(body: CalendarScreen()),
+                lang: lang, width: width, height: 667, scale: scale,
+                dark: lang == 'ru');
+            final title = inCalendar(find.text(_calendarTitle(l, how)));
+            await t.dragFrom(t.getCenter(calendar), const Offset(0, -1500));
+            await settle(t);
+            expect(card, findsOneWidget);
+            expect(t.getRect(card).left, 20);
+            expect(t.getRect(card).right, width - 20);
+            expectNotCut(t, card);
+            _centredLines(t, title, t.getRect(card));
+            expect(t.getSize(button).height, greaterThanOrEqualTo(56));
+            expect(t.getRect(button).bottom, lessThanOrEqualTo(667));
+            final before = api.fake.count(_days);
+            await t.tap(button);
+            await settle(t);
+            expect(api.fake.count(_days), before + 1);
+            expect(card, findsOneWidget);
+            expect(t.takeException(), isNull);
+            await drain(t);
+          }
+        });
+      }
+    }
+
     for (final dark in [false, true]) {
       testWidgets('172-AC21: 375 × 667, month, dark: $dark', (t) async {
         final api = await openMonth(t, const Size(375, 667), dark: dark);
