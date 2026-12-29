@@ -7,6 +7,7 @@ Rejected variants B «Бренд-сцена» and C «Линия дня»: `docs
 
 Behaviour, API calls and error codes: `specs/tasks/R1/UI-21-mobile-auth-integration.md`. This spec defines layout, components, states and texts.
 Updated 23.12.2026 by Sergei (DOC-04): the email field has a hint line with the format example and the reason why «Kodu göndər» is disabled (FB-14, D-165, D-183): §4, §8, §10.
+Updated 29.12.2026 by Sergei (TECH-176): the app closed on the Code screen opens on it again while the code is valid: §1, §5, §7. No new texts, no change of look.
 
 ## 1. Flow
 
@@ -18,6 +19,7 @@ SignInScreen ──Apple / Google──► provider system sheet ──ok──�
                                       ▲                                   │
                                       └────────── «E-poçtu dəyiş» / Back ─┘
 EmailCodeScreen ──LEGAL_VERSION_MISMATCH──► SignInScreen with err_legal_version (challenge stays valid, UI-21)
+App start, no session, a started sign-in with a valid code ──► EmailCodeScreen (below it: EmailEntryScreen, SignInScreen)
 ```
 
 No password field, no phone field, no «Qeydiyyat» / «Daxil ol» choice (UI-21 rule 8). New and returning masters use the same screens.
@@ -108,6 +110,7 @@ Editing the field clears a server error banner (except a running `rate_limited` 
 | State | What changes | `state=` |
 |---|---|---|
 | Entering + resend countdown (`resendAvailableInSeconds`, 60 s) | Cells, focus on the next empty cell; `code_resend_in` counting down | `default` |
+| Opened after an app restart (TECH-176; the sign-in was started before, its code is still valid) | Right after the splash, SignInScreen does not flash. Same as Entering: the same email, empty cells, focus on the first, keyboard open; `code_resend_in` shows the real remaining time, or «Kodu yenidən göndər» if it has passed. No extra message. Back and «E-poçtu dəyiş» → EmailEntryScreen with the same email. Code no longer valid → the app opens on SignInScreen, no message | — |
 | Verifying (`POST /v1/auth/email/verify`) | Cells read-only (`bg.surfaceRaised`, `border.default`); 16 pt spinner under the cells, semantics «Yoxlanılır» | `verifying` |
 | `OTP_INVALID` | All cells `status.error` border + ring; **shake** 400 ms (±8 pt, 2 cycles); haptic `HapticFeedback.heavyImpact`; then cells cleared, focus on the first; message `err_otp_attempts_left` with `details.attemptsLeft`. With «Reduce motion» on: no shake, only colour + message + haptic. The message stays until the next digit is typed | `invalid` |
 | `OTP_EXPIRED` | Cells cleared, no focus; message `err_otp_expired`; resend button enabled at once | `expired` |
@@ -132,7 +135,7 @@ Golden tests: 3 variants × light / dark × default / disabled / busy (UI-21 DoD
 
 ## 7. Countdowns
 
-- Source: `Retry-After` (seconds) or `resendAvailableInSeconds` / 600 for the lock. Count on the device clock from the moment of the response; on app resume recompute from the stored deadline.
+- Source: `Retry-After` (seconds) or `resendAvailableInSeconds` / 600 for the lock. Count on the device clock from the moment of the response; on app resume recompute from the stored deadline. The resend deadline also survives an app restart (TECH-176); the deadlines of limits and of the lock do not: the next request returns the real one.
 - Format of `{time}` in `retry_in`: < 60 min → `m:ss` (`0:42`, `9:59`, `41:20`); ≥ 60 min → `{h} saat {m} dəq` / `{h} ч {m} мин` / `{h} h {m} min` (global cap until midnight).
 - `{seconds}` in `code_resend_in`: whole seconds, no leading zero (`42`).
 - Screen readers: announce the countdown only when it starts and when the action becomes available (not every second).
