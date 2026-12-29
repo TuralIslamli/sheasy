@@ -208,7 +208,7 @@ Not counted in the 32 tasks above and not on the critical path.
 
 ## Added on 2026-12-28 (batch 13)
 
-Not counted in the 32 tasks above and not on the critical path. All nine tasks are in one file, [TECH-151](TECH-151-app-fixes-batch13.md) (D-325, D-326, D-331, D-332, D-335, D-337, D-338). Eight of them are in the acceptance build since 28.12.2026 (PR #271); TECH-164 goes with BOOK-04.
+Not counted in the 32 tasks above and not on the critical path. The nine tasks of the batch are in one file, [TECH-151](TECH-151-app-fixes-batch13.md) (D-325, D-326, D-331, D-332, D-335, D-337, D-338, D-339). Eight of them are in the acceptance build since 28.12.2026 (PR #271). TECH-164 goes with BOOK-04, together with TECH-172, which was added on 28.12.2026 (D-341) and has its own file.
 
 | ID | Task | Owner | Size | Depends on | Leyla |
 |---|---|---|---|---|---|
@@ -219,7 +219,8 @@ Not counted in the 32 tasks above and not on the critical path. All nine tasks a
 | TECH-159 | A saved day never shows the old version of a changed appointment, nor the old name or phone of an edited client | Ivan | S | — | yes (data kept on the phone) |
 | TECH-161 | A phone number pasted with dashes other than the hyphen is accepted in the app | Yuri (review Ivan) | S | — | — |
 | TECH-163 | The two fixes of TECH-153 on the other screens: 23 error and hint lines, 13 texts next to a retry button | Yuri (review Ivan) | M | TECH-153 | — |
-| TECH-164 | Tap zones of the calendar card («Ayı göstər / Yığ», month arrows) are at least 44 pt; done on the BOOK-04 feature branch | Ivan | S | BOOK-04b | — |
+| TECH-164 | Tap zones of the calendar card («Ayı göstər / Yığ», month arrows) are at least 44 pt, the look does not change; built together with TECH-172 on the BOOK-04 feature branch | Sergei → Aleksandra → Ivan → Idrak | S | BOOK-04b | — |
+| [TECH-172](TECH-172-calendar-day-cells.md) | «Təqvim»: the tap zone of a day is at least 44 pt high (the width has a known exception on screens under 382 pt), the load error is the shared card of TECH-168, the number and the dots of a day off are readable over the hatching (D-341, D-344); built together with TECH-164 on the BOOK-04 feature branch | Sergei → Aleksandra → Ivan → Idrak | S | BOOK-04b | — |
 | TECH-168 | A screen that failed to load shows the same error card everywhere: «Profil», «E-poçt», the client card and «Onlayn qeyd»; the header keeps its colour on scroll | Ivan | S | TECH-163 | — |
 
 ## Added on 2026-12-28 (batch 14)

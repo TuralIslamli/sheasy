@@ -73,7 +73,7 @@ Title `conflicts_title`, body `conflicts_body` (ICU plural RU/EN). Item (`Confli
 
 ## Calendar marks — `DayOffCalendarMarker` (UI-25 widgets)
 
-Week strip and month grid: day-off cells get a hatched pill (`border.strong` 2 px stripes, 135°) and `text.secondary` numbers; selected day keeps the `accent.fill` circle. Day header: pill «İstirahət» (`warning`, icon) next to the date; an info banner «İstirahət günü — online qeyd bağlıdır…» when the day still has appointments. Month view: legend «İstirahət günləri». Observation: a text label «İstirahət» does not fit a week cell (≈ 45 px at 390 pt), so the label is in the day header, not in the cell. This is a deviation from the wording of UI-31; Nigar to confirm.
+Week strip and month grid: day-off cells get a hatched pill (`border.strong` 2 px stripes, 135°), numbers in `text.primary` and appointment dots in `text.accent` (TECH-172, D-347: both readable over the stripes), also on a Saturday, a Sunday and a day that did not load. The dots of days without hatching stay `#2B7FFF`; selected day keeps the `accent.fill` circle. Day header: pill «İstirahət» (`warning`, icon) next to the date; an info banner «İstirahət günü — online qeyd bağlıdır…» when the day still has appointments. Month view: legend «İstirahət günləri». Observation: a text label «İstirahət» does not fit a week cell (≈ 45 px at 390 pt), so the label is in the day header, not in the cell. This is a deviation from the wording of UI-31; Nigar to confirm.
 
 ## Texts (AZ in UI; keys from UI-24/UI-31/release-1 §9 apply). New texts proposed here
 
