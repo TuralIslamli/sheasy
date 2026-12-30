@@ -7,8 +7,8 @@ Updated 23.12.2026 by Sergei (batch 5, TECH-69 W-1…W-3, Aleksandra's notes, PO
 Updated 22.12.2026 by Sergei: the client name is required and may contain any visible characters; server-error mapping on submit (Tural's decisions 22.12.2026, FB-15, web PR #199); on this page a name with a link, `@` or a phone number is rejected (D-140). See «Form validation and server errors (step 3)».
 Updated 23.12.2026 by Sergei (DOC-04): the form is kept on Back / Forward and on a language switch (D-177); `BOOKING_REJECTED` has its own text (D-176); the CTA hint names the first missing thing (D-176); a gone master on step 2 (W-8); narrow-screen wrapping (D-182); the 404 tab title (CAND3-1); `data-nosnippet` on the address (D-171).
 Updated 25.12.2026 by Sergei (TECH-142, **not implemented yet**; every such rule is marked «TECH-142»): consent tap, controls that are off while sending, 404 pages, no-break spaces, refused paste of a number, narrow screens and large text.
-Updated 30.12.2026 by Sergei (FB-20, FB-21, TECH-188, TECH-189, **not in the build `56c3944`**): the policy opens over the page; a consent line instead of the checkbox; the header, the master name and the action bar in a narrow window (Safari «aA»); the two fields look the same. Rules and criteria: [FB-18-21-tural-remarks-30-12.md](../tasks/R1/FB-18-21-tural-remarks-30-12.md). The look of the sheet, the two-line header and the consent line: by Aleksandra's variant, to be added here.
-**Visual source:** prototype `docs/design/prototypes/booking-page-fb08/index.html` (screen «После», accepted by Tural for FB-08; screen «Адрес мастера» = `?screen=address` for FB-11). Older prototypes `docs/design/prototypes/booking-page/variant-a.html` / `variant-b.html` are history only. Not in Figma.
+Updated 30.12.2026 by Sergei (FB-20, FB-21, TECH-188, TECH-189, **not in the build `56c3944`**): the policy opens over the page; a consent line instead of the checkbox; the header, the master name and the action bar in a narrow window (Safari «aA»); the two fields look the same. Rules and criteria: [FB-18-21-tural-remarks-30-12.md](../tasks/R1/FB-18-21-tural-remarks-30-12.md). The look (Aleksandra, 30.12.2026, awaiting the PO) is in the parts «Look» of the sections «Consent», «Privacy policy over the page» and «Narrow window».
+**Visual source:** the policy over the page, the consent line, the header in two lines, the narrow window and the look of the two fields (FB-20, FB-21, TECH-188, TECH-189): prototype `docs/design/prototypes/booking-page/fixes-30-12/index.html`. The rest: prototype `docs/design/prototypes/booking-page-fb08/index.html` (screen «После», accepted by Tural for FB-08; screen «Адрес мастера» = `?screen=address` for FB-11). Older prototypes `docs/design/prototypes/booking-page/variant-a.html` / `variant-b.html` are history only. Not in Figma.
 **Code:** `apps/web/src/components/booking/*`, `apps/web/src/components/LocaleSwitch.tsx`, `apps/web/src/lib/format.ts`.
 This file is the screen spec that UI-10 calls `specs/web-pages/master-public-page.md`.
 
@@ -54,7 +54,7 @@ Frame 390 × 844, mobile-first; desktop: same column, max width 480, centred. Li
   - Day title «22 dekabr, çərşənbə axşamı».
   - **Times grouped** Səhər (before 12:00) / Gündüz (12:00–16:59) / Axşam (17:00 and later), Baku time. Each group: icon + name + «n vaxt», then one horizontal row of chips with snap and an edge fade. Chip 48 high, min 84 wide. Empty groups are hidden. Selected time = `accent.fill` + halo ring.
   - **Sticky action bar** above the browser chrome: summary «27 dekabr, bazar · 11:00» + price, then the 56 px button «Davam et». Without a selected time the button is disabled and the hint «Yuxarıdan uyğun vaxtı seçin» is shown under it.
-- **Step 3 «Məlumatlarınız»**: summary chip (`surfaceRaised`): «service · price», «date · time · duration», «Dəyiş» → step 2. Fields «Adınız» (`autocomplete=name`) and «Telefon nömrəsi» with fixed «+994» prefix, mask `XX XXX-XX-XX`, `inputmode=tel`; editing — see «Phone field». No consent checkbox: the consent line in the action bar (see «Consent», D-382). Turnstile 300 × 65 only when `captchaRequired=true`. Honeypot `website` off-screen. Sticky action bar: summary «date · time» + price, 56 px button «Qeydiyyatı təsdiqlə»; while the form is not valid the button is disabled and the hint under it names the first missing thing in field order (D-176, see «CTA hint»); the last line of the bar is always the consent line. Both fields look the same (TECH-189): the focus ring goes around the whole field, with «+994» inside it for the phone; while sending both whole fields are at 50 % opacity.
+- **Step 3 «Məlumatlarınız»**: summary chip (`surfaceRaised`): «service · price», «date · time · duration», «Dəyiş» → step 2. Fields «Adınız» (`autocomplete=name`) and «Telefon nömrəsi» with fixed «+994» prefix, mask `XX XXX-XX-XX`, `inputmode=tel`; editing — see «Phone field». No consent checkbox: the consent line in the action bar (see «Consent», D-382). Turnstile 300 × 65 only when `captchaRequired=true`. Honeypot `website` off-screen. Sticky action bar: summary «date · time» + price, 56 px button «Qeydiyyatı təsdiqlə»; while the form is not valid the button is disabled and the hint under it names the first missing thing in field order (D-176, see «CTA hint»); the last line of the bar is always the consent line. Both fields look the same (TECH-189): the focus ring goes around the whole field, with «+994» inside it for the phone; while sending both whole fields are at 50 % opacity. Look: the ring is 2 `border.focus` with an offset of 2, outside the border and along its corners; with an error the border `status.error` stays inside the ring, so both are seen; the captions above and the error text are not faded, the phone in two lines (large text) has one ring around both.
 - **Confirmation**: success circle 72 (`status.successSubtle` / `status.success`, D-26), «Qeydiyyatınız təsdiqləndi», «Sizi gözləyirik, {name}!». Details card: Usta, Xidmət, Tarix, Vaxt, Qiymət, «Nömrəniz» — the client's own number as it was sent to the master, `+994 XX XXX-XX-XX`, on one line (with large text it may wrap after `+994`, TECH-142), so a mistake is visible (TECH-136). It is taken from the sent request and kept only in the page memory (D-118). Card «Ünvan», if the master has an address (see «Master address»). Card «Ustanın nömrəsi»: the label on its own line, under it the phone + «Zəng et» (`tel:` link styled as a button) + hint `call_to_change`. A phone `+994` + 9 digits is shown as in the app, `+994 XX XXX-XX-XX` (`+994501234567` → «+994 50 123-45-67»); a phone of another form is shown as received; the `tel:` link keeps the compact number, `+` and digits only (`tel:+994501234567`) (D-191, TECH-69 W-2). Narrow screens (D-182, same rule as the title row of step 2): the button label never wraps, the phone wraps only after `+994` and only with large text (TECH-142); the button moves under the phone only when they do not fit side by side, and stays inside the 16 px card padding. With the grouped phone this happens up to 320 px in EN, 350 px in AZ and 375 px in RU; accepted from screenshots (D-191). No cancel or reschedule control (D-44).
 - **Footer** (step 1, confirmation, «not accepting bookings», 404, legal pages): «Online qeyd: Sheasy» + «Məxfilik siyasəti» (44 high); the link opens the policy over the page (see «Privacy policy over the page»).
 - **Pressed state**: everything tappable scales to .97 with a raised background; the CTA uses `accent.fillPressed`.
@@ -65,6 +65,15 @@ Frame 390 × 844, mobile-first; desktop: same column, max width 480, centred. Li
 - The tap on the CTA is the consent. Every submit sends `consentAccepted: true` and `locale`, the language in which the line is shown; the server stores the time, the policy version and that language, as before.
 - For a screen reader the line is the description of the CTA and also plain text with a link.
 
+Look (Aleksandra, 30.12.2026; «measured» here and below = prototype `fixes-30-12`, Chromium, Inter):
+
+- `text-xs` (12) with a line height of 18, weight 400, `text.secondary`, centred, lines of even length (`text-wrap: balance`). 14 px below the CTA or below the hint, the bar keeps its bottom padding (12 or the safe area).
+- Link: `text.accent`, underlined, `underline-offset-2`, the same weight. It is one block (`inline-block`): it moves to the next line whole and splits inside only when it is wider than the line. While sending 50 % opacity, like the other controls that are off.
+- The zone of the link is 44 high: 14 above its line and 12 below. It ends exactly at the CTA or at the hint and does not go out of the bar.
+- Lines at 100 %, measured: AZ and EN one from 375 px and two at 320 and 360 px; RU two on every width from 320 px; at 197 px AZ and EN three, RU four.
+- Height of the bar of step 3 with the line at 100 %, measured, valid form / with a hint of one line: 320 px AZ 179 / 203, RU and EN 159 / 183; 375–430 px AZ and EN 141 / 165, RU 159 / 183. In the windows 390 × 664 and 320 × 568 the button and the line are whole without scrolling, and the bar is below 40 % of the height (227 at 568).
+- Contrast at least 4.5:1 for the line and the link in both themes (measured).
+
 ## Privacy policy over the page (FB-20)
 
 - The link in the form and in the footer of every page, except the policy page itself, opens the policy over the current page: title, version date, full text in the page language, the same as on `/<locale>/legal/privacy`. No navigation, no new tab, no request.
@@ -72,7 +81,28 @@ Frame 390 × 844, mobile-first; desktop: same column, max width 480, centred. Li
 - After closing everything is as before: step, service, day, time, name, phone, messages, confirmation, scroll position. Closing never leaves the booking page, also after a reload or browser Forward. The name and the phone are never put into storage, the address or the history entry.
 - The page under it does not scroll and cannot be tapped or read; the focus goes into the dialog and back to the link.
 - `/<locale>/legal/{privacy|terms}` stay for direct links, without a return button (PO decision, 30.12.2026). The link keeps that address, so «open in a new tab» works, and a browser without dialogs behaves as before FB-20.
-- Look: by Aleksandra's variant.
+
+Look (Aleksandra, 30.12.2026). One component, `<dialog>`; three sizes by the width of the window:
+
+| Window | Place and size |
+|---|---|
+| 320–639 px | a sheet at the bottom: full width, 24 px of the dimmed page stay visible above it (height 100dvh − 24), top corners `radius.2xl` (24) |
+| below 320 px (Safari «aA») | the whole window, no corners, no page around: every pixel is for the text |
+| 640 px and wider | a window in the centre, 560 wide, as high as its text, at most 720 and 48 px from the top and the bottom; corners 24, border 1 `border.default` |
+
+Why a sheet and not a full screen on a phone: the strip of the page above shows that the client has not left the booking, and it is the way the sheets of the app look.
+
+- **Colours:** `bg.surface`, `text.primary`; the page under it is dimmed with `bg.overlay`. Both themes by the same tokens.
+- **Top part**, always visible, does not scroll: title `legal.privacy` on the left (18 / 28, weight 700, wraps, «конфиденци-альности» with its soft hyphen; 16 / 24 below 320 px) and the button on the right. Padding 12, on the left 20 (below 320 px: 4 / 8 / 4 / 16). Height 69 with a title of one line, 81 with two (RU at 375 px), 109 with three (RU at 320 px), measured.
+- **Button `policy.close`:** Lucide `x` 18 and the word «Bağla», both: the cross is known, the word says it without a guess. 14 / 600 `text.primary` on `bg.surfaceRaised`, `radius.md` (12), at least 44 high, padding 12 / 16, gap 6; the word never wraps; pressed as everything tappable. When the longest word of the title and the button do not fit side by side, the button takes the first line, on the right, and the title goes under it: the button is always on top.
+- **Border:** a line 1 `border.default` between the top part and the text, always there, not only while scrolling.
+- **Text:** `legal.version` first (`text-xs`, `text.secondary`), then the text with the sizes of the legal page: paragraphs and lists 14, line height 1.625, headings 16 / 600 with 24 above. Padding 16 / 20 / 24 (16 at the sides below 320 px), at the bottom not less than the safe area. Only this part scrolls and it does not pass the scroll on to the page.
+- **A tap beside it** closes it, also on the 24 px strip; below 320 px there is nothing beside.
+- **Motion:** opens in 200 ms, `ease-out`, from 24 px below with a fade; closes at once. With «reduce motion» it appears at once.
+- **Focus:** on the button at opening, after closing on the link. The ring of focus is the usual one of the page and shows for the keyboard only.
+- **Large text, 200 %:** the same rules; measured at 320 × 568 in RU: the button is on its own line, everything is whole and the text scrolls under it.
+
+The pages `/<locale>/legal/{privacy|terms}` do not change, except their header (TECH-188).
 
 ## Narrow window: page zoom in Safari (TECH-188)
 
@@ -82,6 +112,21 @@ The button «aA» in Safari on iPhone most likely zooms the page, so the window 
 - No page scrolls sideways; below 320 px a long word may break anywhere.
 - **Below 320 px** the action bar and the header of steps 2–3 are not sticky: they stand in the flow of the page, the bar last and whole. From 320 px they are sticky and the bar covers at most 40 % of the window.
 - The message after a failed submit (TECH-160) is brought into the visible part of the window whether the header and the bar are sticky or not.
+
+Look (Aleksandra, 30.12.2026):
+
+- **Header with the wordmark** (step 1, «not accepting bookings», temporary failure, 404, legal pages): a row that wraps, gap 8 between, 4 between the lines, at least 56 high. The wordmark is 20 / 28; the switch keeps its look and stands at the right edge, on the second line too. With the padding of 20 it stands beside from 254 px (measured with Inter 800 in place of Bricolage Grotesque, so the exact width may differ by a few px): at 262 px (150 %) beside, at 197 px (200 %) under.
+- **Compact header of steps 2–3.** Order in the row as now: back 44 × 44 · avatar 36 · name and «Addım n / 3» · switch; all centred by height; gap 4, from 360 px 8; between the lines 4; 8 between the switch on its own line and the progress bar. Name 14 / 20, weight 600, padding 4 above and below the pair of texts; the row is at least 56 high and grows with the name.
+- **Who gives way, in this order:**
+  1. the name wraps between words;
+  2. the avatar disappears when the longest word of the name or «Addım n / 3» does not fit beside it whole;
+  3. below 320 px the switch goes whole to the second line when they still do not fit; the avatar comes back if there is room now. From 320 px the switch goes there only when «Addım n / 3» does not fit (large text), as now;
+  4. a word wider than the line splits inside;
+  5. from 320 px the name ends with «…» after the third line; below 320 px it has no limit.
+- Height of the header at 100 %, measured (AZ): one line of the name 68, as now; two 76; three 96. Below 320 px, with the switch on the second line: at 262 px 112 for «Audit Test», 132 for «Gülnarə Məhəmmədəliyeva» and 172 for a name of 60 characters; at 197 px 112, 152 and 192.
+- **«Gülnarə Məhəmmədəliyeva» at 100 %:** at 390, 393 and 430 px two lines and the avatar; at 360 and 375 px two lines without the avatar; at 320 px three lines, the surname splits («Məhəmmədəliy-eva» without a hyphen).
+- **The bar below 320 px** is the last block of the page, with its line above, its colours and paddings; no shadow, nothing over the form. The page ends with it.
+- Checked: windows 187 × 330 … 319 × 540, and 320–440 px at 100, 150 and 200 %, AZ, RU, EN, four names, 8 views, 2340 pictures in total: no sideways scroll, the switch and the back button whole, contrast at least 4.5:1 (measured). Safari was not run.
 
 ## Narrow screens and large text (TECH-142)
 
