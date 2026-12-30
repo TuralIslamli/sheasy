@@ -92,6 +92,8 @@ Criteria: [FB-19](../tasks/R1/FB-18-21-tural-remarks-30-12.md#fb-19), [TECH-186]
 
 ## Texts (AZ in UI; keys from UI-24/UI-31/release-1 §9 apply). New texts proposed here
 
+Texts when online booking is switched off (parts about it are not shown): `specs/tasks/R1/TECH-190-191-pass-findings-30-12.md`.
+
 | Key (proposed) | AZ | RU | EN |
 |---|---|---|---|
 | `days_off_empty_hint` | Məzuniyyət və ya qeyri-iş günü əlavə edin — həmin tarixlərdə online qeyd bağlı olacaq. | Добавьте отпуск или нерабочий день — в эти даты онлайн-запись будет закрыта. | Add a vacation or a non-working day — online booking will be closed on those dates. |

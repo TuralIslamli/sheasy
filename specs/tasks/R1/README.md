@@ -240,6 +240,7 @@ Not counted in the 32 tasks above and not on the critical path.
 | [FB-18…FB-21, TECH-186, TECH-188, TECH-189](FB-18-21-tural-remarks-30-12.md) | New appointment without a preset time, day swipe in the Calendar, the policy over the booking page, consent without a checkbox, large text in Safari, equal form fields | Ivan, Yuri (app), Fidan (web) | see the file | — | — |
 | [FB-17](FB-17-income-period.md) | Income for a period: card «Gəlir · bu ay» on Home and the screen «Gəlir» (D-381) | Ivan | M | view spec by Aleksandra | — |
 | [TECH-187](TECH-187-text-scale-limit.md) | One text size limit of 200 % for the whole app and the places that break at 200 % | Ivan | S | together with FB-18, FB-19 | — |
+| [TECH-190, TECH-191](TECH-190-191-pass-findings-30-12.md) | Texts about online booking are silent while the master has it switched off; a failed save with «Yenidən cəhd et» stays for 10 s | Ivan | S, XS | TECH-190 together with FB-18 | — |
 
 ## Order and critical path
 
