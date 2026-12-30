@@ -60,7 +60,7 @@ Paid features will be switched on per business through **entitlements** (`busine
 | Work schedule (D-43) | Weekly working hours per weekday; 0–3 breaks per working day; special hours on one date — own working period and 0–3 breaks that replace the weekly hours of that date, shorter or longer (FB-10, D-136, D-152); days off by date (single date or date range, e.g. vacation); list of existing appointments that fall outside the schedule (never auto-cancelled) |
 | Calendar | Master creates, edits, cancels appointments, changes status (scheduled / completed / cancelled / no_show); week and month view (existing UI); days off marked; «Zəng et» and «Mesaj» (WhatsApp with a reminder text) on cards and in the detail (D-57, D-60) |
 | Architecture (D-59) | Business workspace + memberships (owner only), entitlements table (empty), domain events — schema and service layer only; the API stays one-master |
-| Public booking | Web page `{WEB_DOMAIN}/<slug>`: master name, services, free slots, form (name + phone, no OTP), consent, auto-confirmation, confirmation screen with the master's phone and, if set, the master's address with a map link (FB-11) |
+| Public booking | Web page `{WEB_DOMAIN}/<slug>`: master name, services, free slots, form (name + phone, no OTP), one consent line with a link to the Privacy Policy under the button and no checkbox (D-382, FB-21), auto-confirmation, confirmation screen with the master's phone and, if set, the master's address with a map link (FB-11) |
 | Clients | Auto-created from appointments (dedup by phone); list with search; detail with history; edit name / phone / notes |
 | Push | FCM push to all master devices on a new online booking; Android lock screen shows content only after unlock (D-48) |
 
@@ -215,7 +215,7 @@ As a client, I want to book a master through their link without an app or accoun
 
 - [ ] Opening `https://sheasy.az/<slug>` shows the master's name, sectors, and active services shown online (`publicVisible`, D-107) with duration and price («45 dəq · 30 ₼»).
 - [ ] After choosing a service, I see dates for the next 30 days; dates without free slots (incl. the master's days off, fully booked days, non-working weekdays) are disabled without a reason; for a chosen date I see free start times; times inside the master's breaks are never offered.
-- [ ] I enter name and phone (`+994`), tick consent (which says that data goes to the master and is stored by Sheasy on servers in the EU), and tap «Qeydiyyatı təsdiqlə».
+- [ ] I enter name and phone (`+994`) and tap «Qeydiyyatı təsdiqlə». There is no checkbox: under the button one line says that by confirming the booking I agree to the Privacy Policy, with a link to it; tapping the button is the consent (D-382, FB-21).
 - [ ] Given the slot is still free, then I see the confirmation: «Qeydiyyatınız təsdiqləndi», master name, service, date, time, price, and the master's phone with the hint «Ləğv etmək və ya vaxtı dəyişmək üçün ustaya zəng edin».
 - [ ] There is no cancel or reschedule button or link anywhere for the client (D-44).
 - [ ] Given someone took the slot in the meantime, then I see «Bu vaxt artıq tutulub. Başqa vaxt seçin» and the slot list refreshes.
@@ -579,7 +579,7 @@ Request fields: `serviceId`, `startsAt`, `clientName`, `clientPhone`, `consentAc
 
 1. `clientName`: required (missing or `null` → `400 VALIDATION_ERROR {field: clientName, code: required}`); the client-name rule §6.11 rule 9b (NFC, any visible characters, 2–60: at least 2 visible characters, at most 60 code points), then the public-booking rule §6.11 rule 9c (`://`, `www.`, `@` or a phone number of 7 or more digits → `code: format`).
 2. `clientPhone`: §6.1 rule 3 (mobile prefixes).
-3. `consentAccepted` must be `true` (`400 CONSENT_REQUIRED`); backend stores consent time, `privacyPolicyVersion` (config `PRIVACY_POLICY_VERSION`) and the page `locale` (which language version of the text was shown). One version id covers the AZ, RU and EN texts of the policy. Consent text states: data goes to the master, the operator is Sheasy, data is stored on servers in the EU, with a link to the Privacy Policy (§9 `web_consent`; final wording by the lawyer, Q-56).
+3. `consentAccepted` must be `true` (`400 CONSENT_REQUIRED`); backend stores consent time, `privacyPolicyVersion` (config `PRIVACY_POLICY_VERSION`) and the page `locale` (which language version of the text was shown). One version id covers the AZ, RU and EN texts of the policy. The page has no checkbox (D-382, FB-21): under the button stands one line `web_consent` (§9) with a link to the Privacy Policy, and tapping «Qeydiyyatı təsdiqlə» is the consent. Every request of the page, a retry too, carries `consentAccepted: true` and the `locale` in which the line was shown at the tap. That data goes to the master, that the operator is Sheasy and that data is stored on servers in the EU is stated in the Privacy Policy itself (its final text: Q-56).
 4. Honeypot `website` non-empty → `422 BOOKING_REJECTED`, nothing created, event counted in metrics.
 5. Idempotency: same `Idempotency-Key` + same body within 24 h → same `201` response, no second appointment, no captcha re-check; same key + different body → `409 IDEMPOTENCY_CONFLICT`.
 6. Limits (D-48):
@@ -915,7 +915,7 @@ Key notes: `err_phone_not_allowed` is only for a **client** phone (`PHONE_NOT_AL
 | `web_captcha_failed` | Yoxlama alınmadı. Yenidən cəhd edin | Проверка не пройдена. Попробуйте снова | Verification failed. Try again |
 | `web_baku_time` | Bakı vaxtı ilə | По бакинскому времени | Baku time |
 | `web_not_found` | Səhifə tapılmadı | Страница не найдена | Page not found |
-| `web_consent` | Adımın və telefon nömrəmin qeydiyyat üçün ustaya ötürülməsinə və Sheasy tərəfindən Avropa İttifaqındakı serverlərdə saxlanmasına razıyam ([Məxfilik siyasəti]) | Я согласен(на) на передачу моего имени и телефона мастеру для записи и их хранение Sheasy на серверах в Европейском союзе ([Политика конфиденциальности]) | I agree that my name and phone number are shared with the master for this booking and stored by Sheasy on servers in the European Union ([Privacy Policy]) |
+| `web_consent` (key in the page: `form.consent_line`; FB-21) | Qeydiyyatı təsdiqləməklə [Məxfilik siyasəti] ilə razılaşırsınız | Подтверждая запись, вы соглашаетесь с [Политикой конфиденциальности] | By confirming the booking, you agree to the [Privacy Policy] |
 | `push_booking_title` | Yeni online qeyd | Новая онлайн-запись | New online booking |
 | `push_booking_body` | {clientName} · {serviceName} · {date}, {time} | {clientName} · {serviceName} · {date}, {time} | {clientName} · {serviceName} · {date}, {time} |
 
@@ -1006,3 +1006,4 @@ None: Q-57…Q-59 were closed by D-49; Q-57 was changed by D-136 (§10.1).
 | 2026-12-23 | DOC-04, synchronisation with decisions D-136…D-184 (Sergei): special hours on one date in scope (§3.1, §3.2, §6.9, §6.12; D-136, D-152; Q-57 closed); onboarding common break 13:00–14:00 (US-M-02, §6.9.1 rule 6; D-147); master address (§3.1, §6.5 rule 9; D-137, D-138, D-162, D-166); price of a completed appointment (§6.10 rule 7; D-146); client-name rule 9b after TECH-64 B-1…B-3 (U+200D between emoji, three tag flags, blank symbols) and 9c note (D-154, D-178); public page without cache (§5.2, §6.6 rules 10–11, §7 E12, §8 rule 2; TECH-62, TECH-65); API version 0.9.0 |
 | 2026-12-23 | Batch 5 (TECH-69, Sergei): §6.20 rule 8 — the app shows the hint `email_change_maybe_done` after an uncertain result of step 3, and the empty sign-in field, no server change (TECH-68, D-187, D-190, D-193); §9 key `email_change_maybe_done` (EN «email», as built). |
 | 2026-12-23 | CLIENT-02 (Sergei): §6.11 rule 10 — a master deletes a client, appointments and amounts stay (D-211, D-219); API version 0.9.2 (`DELETE /v1/clients/{clientId}`, `CLIENT_HAS_APPOINTMENTS`, nullable `client`) |
+| 2026-12-30 | FB-21 (Sergei): consent on the booking page is one line under the button with a link to the Privacy Policy, no checkbox; the tap on «Qeydiyyatı təsdiqlə» is the consent (D-382). §3.1, US-C-01, §6.13 rule 3, §9 `web_consent`. Server unchanged. |

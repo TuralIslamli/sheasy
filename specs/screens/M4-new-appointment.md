@@ -66,7 +66,7 @@ Chips of active services, then «Başqa xidmət», always last. Order as in the 
 FB-18, D-382; criteria: [FB-18](../tasks/R1/FB-18-21-tural-remarks-30-12.md#fb-18).
 - **New appointment:** no time is chosen. The field has its usual border and caption; in place of the value `appt_time_empty` in `text.secondary`, the colour of the hints in the other empty fields. The height is the same as with a time.
 - **A tap** opens the wheel under the row. The value it opens on is chosen at once: the wheel has no empty position, and a chosen time cannot be emptied again.
-- **The wheel opens on:** the chosen time; without one, on today (Baku) the next 5 minutes from the moment of the tap (14:02 → 14:05, 14:05 → 14:05, after 23:55 → 23:55), on any other day 10:00, the start of the standard working day. ⚠️ Assumption (needs confirmation): 10:00.
+- **The wheel opens on:** the chosen time; without one, on today (Baku) the next 5 minutes from the moment of the tap (14:02 → 14:05, 14:05 → 14:05, after 23:55 → 23:55), on any other day 10:00, the start of the standard working day (PO decision, 30.12.2026).
 - A change of the date keeps a chosen time and does not choose one.
 - **«Saxla» without a time** sends nothing: `err_appt_time` stands under the date and time row, in the look of `err_appt_date_range`, without an error border. One line at a time: the date error first. It disappears when the wheel is opened.
 - A chosen time alone is not an unsaved change.
