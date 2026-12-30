@@ -231,6 +231,16 @@ Not counted in the 32 tasks above and not on the critical path. Goes into the ac
 | [TECH-175](TECH-175-app-fixes-batch14.md) | Eleven small app fixes after the third flow audit: hours on a date beyond the 30-day booking window, a full link in the link field, limits and address hints of the email change, the real wait at the daily limit on sign-in and account deletion, the date when the link can be changed again, an error after the appointment card is closed, a lost answer to a status change, «Bağlanmamış qeydlər» at a new day and its title, the «Online» badge with large text | Yuri (1–5, 10, 11; review Ivan), Ivan (6–9) | M | — | yes (3, 4, 8, 11) |
 | [TECH-181](TECH-181-limit-screens-one-wait.md) | Screens that show a code limit with a countdown (sign-in, email change, account deletion): the first line names only the reason, the wait is named once, by the countdown line (D-355) | Ivan | S | TECH-175 | — |
 
+## Added on 2026-12-30 (Tural's remarks of 30.12)
+
+Not counted in the 32 tasks above and not on the critical path.
+
+| ID | Task | Owner | Size | Depends on | Leyla |
+|---|---|---|---|---|---|
+| [FB-18…FB-21, TECH-186, TECH-188, TECH-189](FB-18-21-tural-remarks-30-12.md) | New appointment without a preset time, day swipe in the Calendar, the policy over the booking page, consent without a checkbox, large text in Safari, equal form fields | Ivan, Yuri (app), Fidan (web) | see the file | — | — |
+| [FB-17](FB-17-income-period.md) | Income for a period: card «Gəlir · bu ay» on Home and the screen «Gəlir» (D-381) | Ivan | M | view spec by Aleksandra | — |
+| [TECH-187](TECH-187-text-scale-limit.md) | One text size limit of 200 % for the whole app and the places that break at 200 % | Ivan | S | together with FB-18, FB-19 | — |
+
 ## Order and critical path
 
 ```mermaid

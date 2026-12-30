@@ -43,7 +43,8 @@ Technical anti-abuse limits (sign-in codes, public booking L1–L7, rate limits)
 | Public booking link + online booking (auto-confirmed) | Yes (D-29) | — |
 | Clients list (auto from appointments) | Yes, unlimited | — |
 | Push to master about a new online booking | Yes (D-32) | — |
-| Voice (STT), automated client reminders (WhatsApp Business, D-61 pending), SMS to client, analytics, expenses, campaigns, salon seats, payments | No | deferred (D-25, D-30, D-61, `vision.md`) — not specified in R1 |
+| Income for a day, a week, a month and chosen dates: sum and number of completed appointments (D-381) | Yes | — |
+| Voice (STT), automated client reminders (WhatsApp Business, D-61 pending), SMS to client, analytics (chart, top services, average price), expenses, campaigns, salon seats, payments | No | deferred (D-25, D-30, D-61, `vision.md`) — not specified in R1 |
 
 Paid features will be switched on per business through **entitlements** (`business_entitlements`, §6.18), not through checks of a tier in code. The table exists in R1 and is empty; `businesses.subscription_tier = 'free'` is stored for information only. No endpoint in R1 reads either for gating.
 
@@ -62,11 +63,12 @@ Paid features will be switched on per business through **entitlements** (`busine
 | Architecture (D-59) | Business workspace + memberships (owner only), entitlements table (empty), domain events — schema and service layer only; the API stays one-master |
 | Public booking | Web page `{WEB_DOMAIN}/<slug>`: master name, services, free slots, form (name + phone, no OTP), one consent line with a link to the Privacy Policy under the button and no checkbox (D-382, FB-21), auto-confirmation, confirmation screen with the master's phone and, if set, the master's address with a map link (FB-11) |
 | Clients | Auto-created from appointments (dedup by phone); list with search; detail with history; edit name / phone / notes |
+| Income | Sum and number of completed appointments for a day, a week, a month or chosen dates (up to 366 days): card «Gəlir · bu ay» on Home and the screen «Gəlir» (D-381, §6.10a) |
 | Push | FCM push to all master devices on a new online booking; Android lock screen shows content only after unlock (D-48) |
 
 ### 3.2 Out of scope (R1)
 
-- Analytics, expenses, finance screen (release 2, D-30). Home weekly income card and bell are hidden in R1 (D-41).
+- Analytics (chart, top services, average price, comparison of periods), expenses and profit, the finance screen, export of amounts (release 2, D-30, D-36). What R1 has about income is only the «Income» row of §3.1 (D-381, FB-17). The Home weekly income card and the bell of the original design stay hidden in R1 (D-41); the R1 card «Gəlir · bu ay» is a different one.
 - Pro / paid add-ons, paywall, subscriptions, payments, acquiring (D-25, D-45).
 - Voice / STT, SHEASY long-press voice widget behaviour beyond the existing Free stub.
 - SMS, email or push to clients; automated client reminders of any kind, incl. WhatsApp Business Platform (D-32, D-61 pending). The master sends WhatsApp messages himself (D-57, D-60).
@@ -208,6 +210,16 @@ As a master, I want to call a client or open WhatsApp with a ready reminder in o
 
 - [ ] Settings → Profile has «Telefon nömrəniz» (`+994 XX XXX-XX-XX`), editable, not verified.
 - [ ] Given the phone is empty, then the «Online qeyd» checklist shows «Telefon nömrənizi yazın» and the booking page does not accept bookings (the client must be able to call me, D-44).
+
+### US-M-13 See my income for a period (D-381)
+
+As a master, I want to see how much I earned for a day, a week, a month and for dates I choose, so that I do not count by hand.
+
+- [ ] Under the «Bu gün» tiles Home has a card «Gəlir · bu ay» with the income of the current month; a tap opens the screen «Gəlir» on «Ay». A tap on the tile «Məbləğ» opens it on «Gün» (today).
+- [ ] The screen has «Gün», «Həftə», «Ay» and «Tarix», arrows to earlier periods, the sum, the number of appointments and the line «Yalnız «Tamamlandı» qeydlər sayılır».
+- [ ] «Tarix» lets me choose two dates, both included, up to 366 days; future days cannot be chosen.
+- [ ] Given I complete an appointment, return it, mark it «Gəlmədi» or correct its price, then the tile, the card and the screen show the new sum without a manual refresh.
+- [ ] Given there is no network, then I see the last loaded sum with «Məlumatlar köhnə ola bilər», or an error with «Yenidən cəhd et», never «0 ₼» instead of an error.
 
 ### US-C-01 Book online (D-31, D-33, D-44)
 
@@ -503,6 +515,16 @@ A special day is always a working day: its own working period and 0–3 breaks, 
 11. List range: `from`/`to` local dates (`YYYY-MM-DD`), `to − from ≤ 62 days`; default sort `startsAt` asc. At most 5000 appointments per response (all statuses, after the `status` filter; TECH-44, Leyla F-1): more in the range → `400 VALIDATION_ERROR` with `{field: to, code: range_too_large}`, the client narrows the range or the filter.
 12. Appointments are never hard-deleted in R1 (except with account deletion). There is no client-side cancel (D-44).
 13. Technical cap against abuse (TECH-44, Leyla PROFILE-05 F-1; technical, not a tariff limit, D-45): at most **2000** `scheduled` appointments with `startsAt > now` per master. Checked after the per-business lock. Manual create with a future `startsAt`, or an edit that moves a past appointment into the future, when the master already has 2000 → `422 APPOINTMENT_LIMIT` without `details`; past appointments and edits of future ones are not limited. An online booking at the cap → `429 BOOKING_LIMIT_REACHED` (§6.13, limit type `future`, only logged).
+
+### 6.10a Income for a period (D-381, FB-17)
+
+1. Income of a period = the sum of `priceAmount` of appointments with status `completed` whose `startsAt` falls on a day of the period (`Asia/Baku`, both ends included), and their number. `scheduled`, `no_show` and `cancelled` do not count (D-142). An appointment with price 0 counts in the number.
+2. Periods: a day; a week from Monday to Sunday; a calendar month; own dates, 1–366 days. The current period is the last one. The earliest date is 01.01.2025.
+3. The app counts by itself with `GET /v1/appointments` and one shared function for the tile «Məbləğ», the card «Gəlir · bu ay», the screen «Gəlir» and the day total in the Calendar. There is no server sum in R1. Periods longer than 63 days are loaded in parts of at most 63 days; the sum is shown only when every part has answered.
+4. Deleting a client does not change income (§6.11 rule 10). A completed appointment cannot be moved, cancelled or deleted (rules 2, 7 and 12 of §6.10).
+5. Not in R1: expenses and profit, chart, top services, average price, export, a new tab in the bottom bar.
+
+Full rules, texts and criteria: `specs/tasks/R1/FB-17-income-period.md`.
 
 ### 6.11 Clients
 
@@ -955,6 +977,7 @@ Email texts (backend resources, by `users.locale` or the request `locale`; plain
 | — | D-57, D-60 | §6.17, US-M-11 |
 | — | D-58 | §11 |
 | — | D-59 | §6.18, §6.19, `data-models.md` |
+| Q-98 | D-381 | Income for a period is in R1 in a simple form: §3.1, US-M-13, §6.10a |
 | Q-68 (a–h) | Security review `docs/security/R1-auth-passwordless-review.md` (Leyla), all findings F-01…F-14 accepted by Nigar 2026-11-29 | (a) TTL 600 s kept; (b) limits kept, now configuration + metric + runtime cap override (§6.2 rules 7, 13); (c) no Google nonce, use it if the SDK supports it; (d) fail-soft kept + alert (§6.3 rule 4); (e) automatic linking only for trusted addresses, else `409 EMAIL_SIGN_IN_REQUIRED` (§6.3 rule 5.2); (f) no server-to-server notifications in R1 (planned R1.1); (g) **changed**: email change confirmed by the current and the new address, other sessions revoked (§6.20); (h) deletion by code or by Apple re-authentication, support runbook (§6.15 rules 1a, 8; §8.2). Also: atomic code check (§6.2 rule 8), superseded refresh pairs (§6.4 rule 4), log out on all devices (§6.4 rule 8), Keychain accessibility (§6.4 rule 7), Apple token AAD + key version (§6.3 rule 4) |
 | Q-64 | Tural, 2026-11-29 (security ✅ Leyla) | No password: sign-in only by email code, Google, Apple (§6.2) |
 | Q-65 | Tural, 2026-11-29 | No company / sole proprietorship → **personal** Google Play developer account → mandatory closed test ≥ 12 testers × 14 consecutive days before production access, as a separate release stage (§11 rule 4) |
@@ -1007,3 +1030,4 @@ None: Q-57…Q-59 were closed by D-49; Q-57 was changed by D-136 (§10.1).
 | 2026-12-23 | Batch 5 (TECH-69, Sergei): §6.20 rule 8 — the app shows the hint `email_change_maybe_done` after an uncertain result of step 3, and the empty sign-in field, no server change (TECH-68, D-187, D-190, D-193); §9 key `email_change_maybe_done` (EN «email», as built). |
 | 2026-12-23 | CLIENT-02 (Sergei): §6.11 rule 10 — a master deletes a client, appointments and amounts stay (D-211, D-219); API version 0.9.2 (`DELETE /v1/clients/{clientId}`, `CLIENT_HAS_APPOINTMENTS`, nullable `client`) |
 | 2026-12-30 | FB-21 (Sergei): consent on the booking page is one line under the button with a link to the Privacy Policy, no checkbox; the tap on «Qeydiyyatı təsdiqlə» is the consent (D-382). §3.1, US-C-01, §6.13 rule 3, §9 `web_consent`. Server unchanged. |
+| 2026-12-30 | FB-17 (Sergei): simple income for a period is in R1 (D-381) — §2, §3.1, §3.2, US-M-13, §6.10a, §10.1. The chart, top services, expenses and the finance screen stay in release 2. API and data model unchanged. |
