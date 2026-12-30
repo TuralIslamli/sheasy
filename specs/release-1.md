@@ -62,7 +62,7 @@ Paid features will be switched on per business through **entitlements** (`busine
 | Calendar | Master creates, edits, cancels appointments, changes status (scheduled / completed / cancelled / no_show); week and month view (existing UI); days off marked; «Zəng et» and «Mesaj» (WhatsApp with a reminder text) on cards and in the detail (D-57, D-60) |
 | Architecture (D-59) | Business workspace + memberships (owner only), entitlements table (empty), domain events — schema and service layer only; the API stays one-master |
 | Public booking | Web page `{WEB_DOMAIN}/<slug>`: master name, services, free slots, form (name + phone, no OTP), one consent line with a link to the Privacy Policy under the button and no checkbox (D-382, FB-21), auto-confirmation, confirmation screen with the master's phone and, if set, the master's address with a map link (FB-11) |
-| Clients | Auto-created from appointments (dedup by phone); list with search; detail with history; edit name / phone / notes |
+| Clients | Auto-created from appointments (dedup by phone); list with search; detail with history; edit name / phone / notes; delete a client, whose appointments and amounts stay (D-219, §6.11 rule 10) |
 | Income | Sum and number of completed appointments for a day, a week, a month or chosen dates (up to 366 days): card «Gəlir · bu ay» on Home and the screen «Gəlir» (D-381, §6.10a) |
 | Push | FCM push to all master devices on a new online booking; Android lock screen shows content only after unlock (D-48) |
 
@@ -76,7 +76,7 @@ Paid features will be switched on per business through **entitlements** (`busine
 - Special hours on several dates at once, repeating special days, «copy to other dates», working past midnight (FB-10 Out of Scope). Special hours on one date are in scope since D-136 (§6.9).
 - Automatic cancellation or moving of appointments when the schedule changes (D-43: conflicts are shown, the master decides).
 - Showing the reason for unavailable dates on the public page (vacation, day off) — dates are simply disabled.
-- Manual client creation without an appointment; client deletion; client merge.
+- Manual client creation without an appointment; client merge.
 - Profile photo / avatar upload (initials only).
 - Passwords of any kind; SMS codes; phone verification; unlinking Google / Apple; merging two accounts; Apple server-to-server notifications (D-56).
 - Re-acceptance of updated Terms / Privacy Policy by existing masters (versions are stored; the re-accept flow comes with the first change of the documents).
@@ -171,6 +171,7 @@ As a new master, I want a short optional setup, so that the app and my booking p
 - [ ] The Clients list shows name, phone, number of completed visits, last visit date; sorted by last activity, newest first.
 - [ ] Search by any part of the name (case-insensitive) or by digits of the phone returns matching clients.
 - [ ] Client detail shows all appointments of the client (newest first) and notes; I can edit name, phone, notes; «Zəng et» opens the phone dialer.
+- [ ] I can delete a client in the client detail after a confirmation: the name, phone and notes are erased for good, the appointments and my income stay with «Silinmiş müştəri». Given the client has a future appointment, then nothing is deleted and I see why (D-219, §6.11 rule 10).
 - [ ] There is no limit on the number of clients (D-45).
 
 ### US-M-08 Share my booking link
@@ -1031,3 +1032,4 @@ None: Q-57…Q-59 were closed by D-49; Q-57 was changed by D-136 (§10.1).
 | 2026-12-23 | CLIENT-02 (Sergei): §6.11 rule 10 — a master deletes a client, appointments and amounts stay (D-211, D-219); API version 0.9.2 (`DELETE /v1/clients/{clientId}`, `CLIENT_HAS_APPOINTMENTS`, nullable `client`) |
 | 2026-12-30 | FB-21 (Sergei): consent on the booking page is one line under the button with a link to the Privacy Policy, no checkbox; the tap on «Qeydiyyatı təsdiqlə» is the consent (D-382). §3.1, US-C-01, §6.13 rule 3, §9 `web_consent`. Server unchanged. |
 | 2026-12-30 | FB-17 (Sergei): simple income for a period is in R1 (D-381) — §2, §3.1, §3.2, US-M-13, §6.10a, §10.1. The chart, top services, expenses and the finance screen stay in release 2. API and data model unchanged. |
+| 2026-12-30 | Client deletion is in R1 (D-219): removed from §3.2, named in §3.1 and US-M-07 (Sergei). §6.11 rule 10 unchanged. |
