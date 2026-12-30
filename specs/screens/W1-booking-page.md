@@ -1,12 +1,13 @@
 # W1 — Public booking page `sheasy.az/<slug>`
 
 Status: implemented (UI-10, FB-08, TECH-39, FB-15); the master address (FB-11) and the TECH-58 / TECH-64 tails (W-1…W-4, W-7…W-9, CAND3-1) are in the acceptance build, not accepted by Tural yet · Authors: Aleksandra (design), Fidan (update 22.12.2026)
-Tasks: UI-10, FB-08, TECH-39, FB-15, FB-11, TECH-58, TECH-62, TECH-64, TECH-69 · Decisions: D-31, D-33, D-34, D-43, D-44, D-47, D-48, D-53, D-107, D-108, D-118, D-125, D-137, D-138, D-139, D-140, D-141, D-154, D-155, D-162, D-170, D-171, D-172, D-176, D-177, D-178, D-182, D-191
+Tasks: UI-10, FB-08, TECH-39, FB-15, FB-11, TECH-58, TECH-62, TECH-64, TECH-69 · Decisions: D-31, D-33, D-34, D-43, D-44, D-47, D-48, D-53, D-107, D-108, D-118, D-125, D-137, D-138, D-139, D-140, D-141, D-154, D-155, D-162, D-170, D-171, D-172, D-176, D-177, D-178, D-182, D-191, D-316, D-320, D-382, D-383
 Updated 22.12.2026 by Aleksandra: the master address on step 1 and on the confirmation (FB-11). See «Master address».
 Updated 23.12.2026 by Sergei (batch 5, TECH-69 W-1…W-3, Aleksandra's notes, PO decision D-191): header gaps 4 px below 360 px and the step caption on one line; 8 px under the title row of step 2; the master phone on the confirmation as `+994 XX XXX-XX-XX`, never wrapped, `tel:` compact.
 Updated 22.12.2026 by Sergei: the client name is required and may contain any visible characters; server-error mapping on submit (Tural's decisions 22.12.2026, FB-15, web PR #199); on this page a name with a link, `@` or a phone number is rejected (D-140). See «Form validation and server errors (step 3)».
 Updated 23.12.2026 by Sergei (DOC-04): the form is kept on Back / Forward and on a language switch (D-177); `BOOKING_REJECTED` has its own text (D-176); the CTA hint names the first missing thing (D-176); a gone master on step 2 (W-8); narrow-screen wrapping (D-182); the 404 tab title (CAND3-1); `data-nosnippet` on the address (D-171).
 Updated 25.12.2026 by Sergei (TECH-142, **not implemented yet**; every such rule is marked «TECH-142»): consent tap, controls that are off while sending, 404 pages, no-break spaces, refused paste of a number, narrow screens and large text.
+Updated 30.12.2026 by Sergei (FB-20, FB-21, TECH-188, TECH-189, **not in the build `56c3944`**): the policy opens over the page; a consent line instead of the checkbox; the header, the master name and the action bar in a narrow window (Safari «aA»); the two fields look the same. Rules and criteria: [FB-18-21-tural-remarks-30-12.md](../tasks/R1/FB-18-21-tural-remarks-30-12.md). The look of the sheet, the two-line header and the consent line: by Aleksandra's variant, to be added here.
 **Visual source:** prototype `docs/design/prototypes/booking-page-fb08/index.html` (screen «После», accepted by Tural for FB-08; screen «Адрес мастера» = `?screen=address` for FB-11). Older prototypes `docs/design/prototypes/booking-page/variant-a.html` / `variant-b.html` are history only. Not in Figma.
 **Code:** `apps/web/src/components/booking/*`, `apps/web/src/components/LocaleSwitch.tsx`, `apps/web/src/lib/format.ts`.
 This file is the screen spec that UI-10 calls `specs/web-pages/master-public-page.md`.
@@ -17,10 +18,10 @@ Three short steps (D-53, variant B) plus a confirmation screen:
 
 1. **Xidmət seçin** — tap a service card → step 2.
 2. **Vaxt seçin** — tap a day, tap a time. The time is only **highlighted**; the client moves on with the sticky button **«Davam et»** (D-108, no auto-advance). A mis-tap costs nothing: the client taps another time.
-3. **Məlumatlarınız** — name, phone, consent → «Qeydiyyatı təsdiqlə».
+3. **Məlumatlarınız** — name, phone → «Qeydiyyatı təsdiqlə»; the tap is the consent (D-382).
 4. **Confirmation.**
 
-Happy path: service 1 + day 0–1 + time 1 + «Davam et» 1 + name + phone + consent 1 + submit 1 = 7 taps (the first day with free time is selected automatically).
+Happy path: service 1 + day 0–1 + time 1 + «Davam et» 1 + name + phone + submit 1 = 6 taps (the first day with free time is selected automatically).
 
 ### Step in the URL and Back
 
@@ -32,9 +33,9 @@ Happy path: service 1 + day 0–1 + time 1 + «Davam et» 1 + name + phone + con
 
 ### Language switch keeps progress (TECH-39, D-177)
 
-- AZ / RU / EN in the header switches the language on any step, except while the form is being sent: then the three buttons are disabled (opacity 50 %), so the answer is not lost (TECH-136). «Dəyiş», the consent (with its policy link) and the back arrow of the header are disabled in the same way (TECH-142). The switch keeps the client where they were: same step, same service, same day and highlighted time, and on step 3 the typed name, phone and consent.
+- AZ / RU / EN in the header switches the language on any step, except while the form is being sent: then the three buttons are disabled (opacity 50 %), so the answer is not lost (TECH-136). «Dəyiş», the policy link and the back arrow of the header are disabled in the same way (TECH-142). The switch keeps the client where they were: same step, same service, same day and highlighted time, and on step 3 the typed name and phone.
 - How: the switch keeps the query string (`/az/<slug>?step=2` → `/ru/<slug>?step=2`) and replaces the current history entry. The selection (service id, slot `startsAt` + `localTime` and its date, the chosen day `day`) is kept in `sessionStorage` under `sheasy:booking:<slug>` and restored before paint after the page remounts in the new language. A reload of the same tab restores it too.
-- Personal data (D-177, D-118): name, phone and consent are kept **only in the page memory** (a map per master slug, `drafts` in `BookingFlow.tsx`), never in `sessionStorage`, `localStorage`, a cookie or the URL. They survive browser Back / Forward between steps and a language switch, because neither reloads the document (checked in Chromium, TECH-64 W-4). After a reload of the tab and after a successful booking (`201`) the form is empty. The honeypot `website` and the captcha token are not kept.
+- Personal data (D-177, D-118): name and phone are kept **only in the page memory** (a map per master slug, `drafts` in `BookingFlow.tsx`), never in `sessionStorage`, `localStorage`, a cookie or the URL. They survive browser Back / Forward between steps and a language switch, because neither reloads the document (checked in Chromium, TECH-64 W-4). After a reload of the tab and after a successful booking (`201`) the form is empty. The honeypot `website` and the captcha token are not kept.
 - The stored day and the date of the stored time are accepted only when each is a real date from today to today + 30 days (Asia/Baku). Any other value is dropped as if it had not been saved: no day → the first day with free time, no date of the time → no time; the service is kept. The stored time is also dropped when `startsAt` or `localTime` is not a string. Damaged day with a valid stored time → the day of that time (TECH-136). A stored time that is not in the loaded free times of its day (passed or taken) is dropped once the day loads; the service is kept and «Davam et» stays disabled until a new time is picked. A stored service that the master has removed is ignored (step 1). The entry is removed after a successful booking. If `sessionStorage` is unavailable (some private modes) the page works as before, only without keeping the selection across a language switch.
 - History: each entry keeps the language it was shown in. Back after a switch shows the previous step in the language that step was last seen in. Accepted for release 1 (D-172): after a language switch and a refusal («time taken», «service unavailable») the first browser Back shows the same step in the previous language; «Back» and «Dəyiş» always in the chosen language — after release 1.
 
@@ -43,7 +44,7 @@ Happy path: service 1 + day 0–1 + time 1 + «Davam et» 1 + name + phone + con
 Frame 390 × 844, mobile-first; desktop: same column, max width 480, centred. Light theme by default, dark via `prefers-color-scheme: dark`, no toggle. Colours, type and spacing only from `packages/design-tokens`.
 
 - **Step 1 header** (min 56): wordmark «Sheasy» (`text.accent`) + language switch. Master block: initials avatar 64 (`bg.accentSubtle`), `displayName` (24 bold), sectors joined «·» (secondary); under it the address, if the master opened it to everyone (see «Master address»). No photo, reviews or embedded map (D-34). 3-segment progress bar (segment 1 filled).
-- **Steps 2–3 header**: sticky, compact (min 56): back arrow (44 × 44), initials avatar 36, master name, «Addım n / 3», language switch; 3-segment progress bar below (segments ≤ n filled, decorative, `aria-hidden`). Gaps between the header items: 4 px on screens narrower than 360 px, 8 px from 360 px (D-191). The name truncates with «…» on one line; the step caption «Addım n / 3» / «Шаг n / 3» / «Step n / 3» under it stays on one line and whole at 320 and 360 px, in light and dark (TECH-69 W-1). The 44 × 44 buttons never shrink.
+- **Steps 2–3 header**: sticky, compact (min 56): back arrow (44 × 44), initials avatar 36, master name, «Addım n / 3», language switch; 3-segment progress bar below (segments ≤ n filled, decorative, `aria-hidden`). Gaps between the header items: 4 px on screens narrower than 360 px, 8 px from 360 px (D-191). The name wraps, a word longer than the line breaks: up to three lines in a window from 320 px, then «…» (⚠️ Assumption, needs confirmation: three lines); without a limit below 320 px, where the header is not sticky (TECH-188). The step caption «Addım n / 3» / «Шаг n / 3» / «Step n / 3» under it stays on one line and whole at 320 and 360 px, in light and dark (TECH-69 W-1). The 44 × 44 buttons never shrink.
 - **Language switch**: three buttons AZ / RU / EN, each 44 × 44, selected = `accent.fill`; the choice is also saved in the `NEXT_LOCALE` cookie.
 - **Step 1 «Xidmət seçin»**: one card per service from `PublicMaster.services` (active and shown online, D-107), min 76 high: name, «45 dəq», price on the right, chevron. Whole card = button.
 - **Step 2 «Vaxt seçin»**:
@@ -53,19 +54,43 @@ Frame 390 × 844, mobile-first; desktop: same column, max width 480, centred. Li
   - Day title «22 dekabr, çərşənbə axşamı».
   - **Times grouped** Səhər (before 12:00) / Gündüz (12:00–16:59) / Axşam (17:00 and later), Baku time. Each group: icon + name + «n vaxt», then one horizontal row of chips with snap and an edge fade. Chip 48 high, min 84 wide. Empty groups are hidden. Selected time = `accent.fill` + halo ring.
   - **Sticky action bar** above the browser chrome: summary «27 dekabr, bazar · 11:00» + price, then the 56 px button «Davam et». Without a selected time the button is disabled and the hint «Yuxarıdan uyğun vaxtı seçin» is shown under it.
-- **Step 3 «Məlumatlarınız»**: summary chip (`surfaceRaised`): «service · price», «date · time · duration», «Dəyiş» → step 2. Fields «Adınız» (`autocomplete=name`) and «Telefon nömrəsi» with fixed «+994» prefix, mask `XX XXX-XX-XX`, `inputmode=tel`; editing — see «Phone field». Consent checkbox (not pre-ticked, D-48) with inline link «Məxfilik siyasəti», which opens in a new tab (`target="_blank" rel="noopener noreferrer"`), so the filled form stays (TECH-136). Turnstile 300 × 65 only when `captchaRequired=true`. Honeypot `website` off-screen. Sticky action bar: summary «date · time» + price, 56 px button «Qeydiyyatı təsdiqlə»; while the form is not valid the button is disabled and the hint under it names the first missing thing in field order (D-176, see «CTA hint»).
+- **Step 3 «Məlumatlarınız»**: summary chip (`surfaceRaised`): «service · price», «date · time · duration», «Dəyiş» → step 2. Fields «Adınız» (`autocomplete=name`) and «Telefon nömrəsi» with fixed «+994» prefix, mask `XX XXX-XX-XX`, `inputmode=tel`; editing — see «Phone field». No consent checkbox: the consent line in the action bar (see «Consent», D-382). Turnstile 300 × 65 only when `captchaRequired=true`. Honeypot `website` off-screen. Sticky action bar: summary «date · time» + price, 56 px button «Qeydiyyatı təsdiqlə»; while the form is not valid the button is disabled and the hint under it names the first missing thing in field order (D-176, see «CTA hint»); the last line of the bar is always the consent line. Both fields look the same (TECH-189): the focus ring goes around the whole field, with «+994» inside it for the phone; while sending both whole fields are at 50 % opacity.
 - **Confirmation**: success circle 72 (`status.successSubtle` / `status.success`, D-26), «Qeydiyyatınız təsdiqləndi», «Sizi gözləyirik, {name}!». Details card: Usta, Xidmət, Tarix, Vaxt, Qiymət, «Nömrəniz» — the client's own number as it was sent to the master, `+994 XX XXX-XX-XX`, on one line (with large text it may wrap after `+994`, TECH-142), so a mistake is visible (TECH-136). It is taken from the sent request and kept only in the page memory (D-118). Card «Ünvan», if the master has an address (see «Master address»). Card «Ustanın nömrəsi»: the label on its own line, under it the phone + «Zəng et» (`tel:` link styled as a button) + hint `call_to_change`. A phone `+994` + 9 digits is shown as in the app, `+994 XX XXX-XX-XX` (`+994501234567` → «+994 50 123-45-67»); a phone of another form is shown as received; the `tel:` link keeps the compact number, `+` and digits only (`tel:+994501234567`) (D-191, TECH-69 W-2). Narrow screens (D-182, same rule as the title row of step 2): the button label never wraps, the phone wraps only after `+994` and only with large text (TECH-142); the button moves under the phone only when they do not fit side by side, and stays inside the 16 px card padding. With the grouped phone this happens up to 320 px in EN, 350 px in AZ and 375 px in RU; accepted from screenshots (D-191). No cancel or reschedule control (D-44).
-- **Footer** (step 1 and confirmation): «Online qeyd: Sheasy» + «Məxfilik siyasəti» (44 high).
+- **Footer** (step 1, confirmation, «not accepting bookings», 404, legal pages): «Online qeyd: Sheasy» + «Məxfilik siyasəti» (44 high); the link opens the policy over the page (see «Privacy policy over the page»).
 - **Pressed state**: everything tappable scales to .97 with a raised background; the CTA uses `accent.fillPressed`.
+
+## Consent (FB-21, D-382)
+
+- The line `form.consent_line` stands under the CTA of step 3 in every state of the form, after the hint. Its link «Məxfilik siyasəti» opens the policy over the page, never sends the form and is off while the form is sent.
+- The tap on the CTA is the consent. Every submit sends `consentAccepted: true` and `locale`, the language in which the line is shown; the server stores the time, the policy version and that language, as before.
+- For a screen reader the line is the description of the CTA and also plain text with a link.
+
+## Privacy policy over the page (FB-20)
+
+- The link in the form and in the footer of every page, except the policy page itself, opens the policy over the current page: title, version date, full text in the page language, the same as on `/<locale>/legal/privacy`. No navigation, no new tab, no request.
+- A visible button `policy.close`, at least 44 × 44, stays on the screen while the text scrolls. Escape, browser and Android Back and the iOS swipe close the sheet too and leave the client on the same step.
+- After closing everything is as before: step, service, day, time, name, phone, messages, confirmation, scroll position. Closing never leaves the booking page, also after a reload or browser Forward. The name and the phone are never put into storage, the address or the history entry.
+- The page under it does not scroll and cannot be tapped or read; the focus goes into the dialog and back to the link.
+- `/<locale>/legal/{privacy|terms}` stay for direct links, without a return button (⚠️ Assumption, needs confirmation). The link keeps that address, so «open in a new tab» works, and a browser without dialogs behaves as before FB-20.
+- Look: by Aleksandra's variant.
+
+## Narrow window: page zoom in Safari (TECH-188)
+
+The button «aA» in Safari on iPhone most likely zooms the page, so the window becomes narrower (inferred from the code and the findings of 30.12.2026; to be measured before the change). Supported: iPhones 375–440 wide at 100–200 %, that is a window from 187 px.
+
+- Every page header with the wordmark: when the wordmark and the language switch do not fit with 8 px between them, the switch goes whole to a second line, on the right, 4 px below. The three buttons stay 44 × 44 in one row.
+- No page scrolls sideways; below 320 px a long word may break anywhere.
+- **Below 320 px** the action bar and the header of steps 2–3 are not sticky: they stand in the flow of the page, the bar last and whole. From 320 px they are sticky and the bar covers at most 40 % of the window.
+- The message after a failed submit (TECH-160) is brought into the visible part of the window whether the header and the bar are sticky or not.
 
 ## Narrow screens and large text (TECH-142)
 
 Width 320–440 px, text at 100 % and 200 %, AZ / RU / EN, every screen of the page:
 
 1. The page never scrolls sideways; only the day ribbon and the rows of times scroll inside themselves.
-2. No text is cut, covered or outside the screen, its button, tile or card. «…» is allowed only for the master name in the compact header and the service name in the chip of steps 2–3; the price, duration, date and time are always whole.
+2. No text is cut, covered or outside the screen, its button, tile or card. «…» is allowed only for the service name in the chip of steps 2–3 and after the third line of the master name in the compact header (TECH-188); the price, duration, date and time are always whole.
 3. What does not fit side by side moves to the next line and the block grows. This also holds for the title «Vaxt seçin» and the month range, which stay on one line only while they fit (D-182).
-4. A long word in the master name or a service name breaks inside; the page's own words do not, except three that move to a new line whole and split with a hyphen only when wider than the line: «Qeydiyya-tınız», «подтверж-дена» (title of the confirmation), «конфиденци-альности» (consent).
+4. A long word in the master name or a service name breaks inside; the page's own words do not, except three that move to a new line whole and split with a hyphen only when wider than the line: «Qeydiyya-tınız», «подтверж-дена» (title of the confirmation), «конфиденци-альности» (consent line).
 5. The summary above the CTA wraps, so the time is always visible; the price goes under it, on the right, when there is no room beside. The bar is the last block of the page and sticks to the bottom. It covers at most 40 % of the window: a taller bar shows its top (the summary), the rest appears at the end of the page.
 6. At 100 % the look does not change, except for the cases where the text was cut: the date summary and the price in the chip, a long word in the master name; and for line breaks: a duration is never split, «·» stays at the end of a line; and for the day number, which is now at one height in all tiles.
 7. **Day tiles**: at least 60 × 76, then they grow with their content (2 px at the sides, 6 px above and below); all 31 are equal, the widest label sets the size. The number stands at the same height in every tile, with a dot or with «Bağlı», at 100 % too. The label is always one line, «Bağlı» / «Закрыто» / «Closed» stays a whole word. At 200 %: AZ 79, RU 97, EN 112 wide, 127 high; at 320 px at least two whole tiles and the edge of the next one are visible.
@@ -100,13 +125,13 @@ Source of the look: `prototype: docs/design/prototypes/booking-large-text/index.
 | unavailable on slots | `404 MASTER_NOT_FOUND` or `409 BOOKING_UNAVAILABLE` from `GET …/slots`: the day ribbon and times are hidden, only the banner `errors.unavailable` stays, no retry; «Davam et» disabled without a hint; no new slot requests (W-8) |
 | tz | Pill `baku_time` |
 | slot taken | Toast `slot_taken` (top, 5 s), back to step 2, the same day selected, times reloaded, no time selected; if the day has no free time left — «day empty» |
-| form invalid | CTA «Qeydiyyatı təsdiqlə» disabled + hint until the name (trimmed, 2–60 Unicode code points, any visible characters), the phone and the consent are valid. An inline error appears when the client leaves a field (or after a tap on the CTA): `err_name_required` (empty name), `err_name`, `err_phone`, `err_consent`; field and checkbox border `status.error`. Details: «Form validation and server errors (step 3)» |
+| form invalid | CTA «Qeydiyyatı təsdiqlə» disabled + hint until the name (trimmed, 2–60 Unicode code points, any visible characters) and the phone are valid. An inline error appears when the client leaves a field (or after a tap on the CTA): `err_name_required` (empty name), `err_name`, `err_phone`; field border `status.error`. Details: «Form validation and server errors (step 3)» |
 | field error (server) | `400 VALIDATION_ERROR` naming `clientName` / `clientPhone`, or `400 PHONE_NOT_ALLOWED`: error under that field, values kept, CTA disabled until the field is edited |
 | check fields | `400 VALIDATION_ERROR` naming no form field: banner `errors.check_fields`, values kept |
 | unavailable on submit | `409 BOOKING_UNAVAILABLE` or `404 MASTER_NOT_FOUND` on submit: banner `errors.unavailable`, CTA disabled, no retry |
 | rejected | `422 BOOKING_REJECTED` on submit: banner `errors.rejected` (D-176), no retry button, CTA disabled, values kept; the reason is never named. Back to step 2 and forward again, or a reload, clears the banner |
 | phone paste refused (TECH-142) | `form.err_phone_not_az` under the phone field, the number unchanged; the CTA depends only on the number in the field |
-| submitting | CTA spinner; inputs, the language switch, «Dəyiş», the consent and the back arrow disabled (the last three: TECH-142) |
+| submitting | CTA spinner; inputs, the language switch, «Dəyiş», the policy link and the back arrow disabled |
 | captcha / captcha failed | Turnstile; banner `captcha_failed`, form values kept |
 | limit | Banner `limit_generic` (one text for every limit, D-48) |
 | network | Banner `error_generic`, CTA label «Yenidən cəhd et» (same Idempotency-Key) |
@@ -166,17 +191,14 @@ Source: Tural's decisions 22.12.2026 (client name required; client names may con
 |---|---|---|
 | «Adınız» (required: `required`, `aria-required="true"`) | after trim, 2–60 Unicode code points (an emoji = 1 code point, `Array.from(name.trim()).length`); any visible characters: letters, digits, brackets, emoji | empty → `err_name_required`; otherwise → `err_name` |
 | «Telefon nömrəsi» (required) | 9 digits after `+994`, mobile prefix (UI-10) | `err_phone` |
-| Consent checkbox | ticked | `err_consent` |
 
-1. The CTA «Qeydiyyatı təsdiqlə» is active only when all three are valid (and no server field error is pending, rule 4).
+1. The CTA «Qeydiyyatı təsdiqlə» is active only when both are valid (and no server field error is pending, rule 4).
 2. An error appears under a field when the client leaves it (blur) or after a tap on the CTA; not while the client types in a field for the first time. Errors are announced to screen readers (`role="alert"`, as built in PR #199).
 3. Values are never cleared by an error.
 
-**Consent tap (TECH-142).** An error that appears on blur moves the consent down. One tap on the consent still toggles it exactly once, wherever it lands; a tap on «Məxfilik siyasəti» opens the policy and never toggles the consent.
-
 **CTA hint (D-176).** Under the disabled CTA the hint names the first thing that is missing, in field order; only existing texts are used:
 1. The name is empty → `form.err_name_required`; the name is not valid → `form.err_name`.
-2. Else: no phone and no consent → `form.hint_phone_consent`; only the phone → `form.hint_phone`; only the consent → `form.hint_consent`.
+2. Else the phone is missing or not valid → `form.hint_phone`.
 3. Else (the form is valid locally, a server field error keeps the CTA disabled) → the text of that error: the name first (`err_name_format` or `err_name`), then the phone (`err_phone`).
 4. While submitting and with the banners `limit`, `unavailable`, `rejected`, `maybe_booked` there is no hint.
 
@@ -191,7 +213,7 @@ The page does not block these names locally: the CTA stays active and the server
 | Answer | What the client sees | `Idempotency-Key` |
 |---|---|---|
 | `409 BOOKING_UNAVAILABLE` (the master switched booking off or is not ready), `404 MASTER_NOT_FOUND` (the master deleted the account while the page was open, W-8) | Banner `errors.unavailable`; CTA disabled; no retry button | not used again |
-| `422 BOOKING_REJECTED` | Banner `errors.rejected` (D-176); CTA disabled; no retry button; the text never names the reason. Back to step 2 and forward again: no banner, the CTA is active, the hidden honeypot field is empty, name, phone and consent kept | new key |
+| `422 BOOKING_REJECTED` | Banner `errors.rejected` (D-176); CTA disabled; no retry button; the text never names the reason. Back to step 2 and forward again: no banner, the CTA is active, the hidden honeypot field is empty, name and phone kept | new key |
 | `400 VALIDATION_ERROR`, `details.fields[].field` contains `clientName` and/or `clientPhone` | Error under that field: `clientName` → `err_name_format` or `err_name` (rule 6), `clientPhone` → `err_phone`; values kept | new key for the next attempt |
 | `400 VALIDATION_ERROR` without `clientName` / `clientPhone` in `details.fields` | Banner `errors.check_fields`; values kept | new key |
 | `400 PHONE_NOT_ALLOWED` | Error under the phone field `err_phone` | new key |
@@ -235,17 +257,14 @@ All texts of the page. `sector` names: the same as in the app (`specs/screens/M1
 | `form.name` | Adınız | Ваше имя | Your name |
 | `form.phone` | Telefon nömrəsi | Номер телефона | Phone number |
 | `form.phone_placeholder` | 50 123-45-67 | 50 123-45-67 | 50 123-45-67 |
-| `form.consent` | Adımın və telefon nömrəmin qeydiyyat üçün ustaya ötürülməsinə və Sheasy tərəfindən Avropa İttifaqındakı serverlərdə saxlanmasına razıyam | Я согласен(на) на передачу моего имени и телефона мастеру для записи и их хранение Sheasy на серверах в Европейском союзе | I agree that my name and phone number are shared with the master for this booking and stored by Sheasy on servers in the European Union |
-| `form.consent_link` | Məxfilik siyasəti | Политика конфиденциальности | Privacy Policy |
+| `form.consent_line` (new, FB-21; `<link>` = the policy link; AZ to be proofread) | Qeydiyyatı təsdiqləməklə `<link>`Məxfilik siyasəti`</link>` ilə razılaşırsınız | Подтверждая запись, вы соглашаетесь с `<link>`Политикой конфиденциальности`</link>` | By confirming the booking, you agree to the `<link>`Privacy Policy`</link>` |
+| `policy.close` (new, FB-20) | Bağla | Закрыть | Close |
 | `form.cta` | Qeydiyyatı təsdiqlə | Подтвердить запись | Confirm booking |
 | `form.retry` | Yenidən cəhd et | Повторить | Try again |
 | `form.err_name` | Adınızı düzgün daxil edin | Введите имя корректно | Enter a valid name |
 | `form.err_phone` | Mobil nömrəni düzgün daxil edin | Введите корректный мобильный номер | Enter a valid mobile number |
 | `form.err_phone_not_az` (TECH-142) | Azərbaycan nömrəsi lazımdır: +994 və 9 rəqəm | Нужен номер Азербайджана: +994 и 9 цифр | Azerbaijani number needed: +994 and 9 digits |
-| `form.err_consent` | Davam etmək üçün razılığı təsdiqləyin | Подтвердите согласие, чтобы продолжить | Confirm consent to continue |
-| `form.hint_phone_consent` | Telefon nömrəsini yazın və razılığı qeyd edin | Введите номер телефона и отметьте согласие | Enter your phone number and tick the consent |
 | `form.hint_phone` | Telefon nömrəsini yazın | Введите номер телефона | Enter your phone number |
-| `form.hint_consent` | Razılığı qeyd edin | Отметьте согласие | Tick the consent |
 | `form.err_name_required` (FB-15) | Adınızı yazın | Введите имя | Enter your name |
 | `form.err_name_format` (FB-15) | Adda link, @ işarəsi və ya telefon nömrəsi olmamalıdır | В имени не должно быть ссылки, знака @ или номера телефона | The name can't contain a link, @ or a phone number |
 | `errors.limit_generic` | İndi online yazılmaq alınmadı. Ustaya özünüz bildiyiniz yolla yazın | Сейчас записаться онлайн не получилось. Свяжитесь с мастером привычным способом | Online booking didn't work this time. Contact the master the way you usually do |

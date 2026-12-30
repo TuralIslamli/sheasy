@@ -1,7 +1,7 @@
 # M-schedule — «İş qrafiki» (weekly hours, breaks, days off, conflicts)
 
-Status: variant B chosen (D-50); FB-04 update — draft, awaiting Nigar's approval · Author: Aleksandra · 29.11.2026, updated 18.12.2026 (FB-04), week re-read, stale notice and sheet frame 24.12.2026 (Sergei, TECH-133, TECH-134; read in the code and tests of `42ab8b2`, not run)
-Tasks: UI-24 (weekly hours + breaks), UI-31 (days off, conflicts sheet, calendar marks), FB-04 (common break, apply to other days — `specs/tasks/FB-04-common-break-and-copy-hours.md`), TECH-133 (week re-read), TECH-134 (sheet height) · Decisions: D-43, D-49, D-19, D-26, D-50, D-156
+Status: variant B chosen (D-50); FB-04 update — draft, awaiting Nigar's approval · Author: Aleksandra · 29.11.2026, updated 18.12.2026 (FB-04), week re-read, stale notice and sheet frame 24.12.2026 (Sergei, TECH-133, TECH-134; read in the code and tests of `42ab8b2`, not run), day header and day swipe of «Təqvim» 30.12.2026 (Sergei, FB-19, TECH-186; not in the build `56c3944`)
+Tasks: UI-24 (weekly hours + breaks), UI-31 (days off, conflicts sheet, calendar marks), FB-04 (common break, apply to other days — `specs/tasks/FB-04-common-break-and-copy-hours.md`), TECH-133 (week re-read), TECH-134 (sheet height), FB-19 (day swipe), TECH-186 (day header) · Decisions: D-43, D-49, D-19, D-26, D-50, D-156, D-207, D-382, D-383
 **Source: prototype `docs/design/prototypes/schedule/variant-b.html` (chosen; screens «İş qrafiki», «Редактор дня», «Общий перерыв (FB-04)»). `variant-a.html` is kept for history only and has no FB-04 parts.** Not in Figma (node ID: `<TO_FILL_FROM_FIGMA_MCP>`, n/a).
 API: `GET/PUT /v1/me/working-hours`, `GET/POST /v1/me/days-off`, `PATCH/DELETE /v1/me/days-off/{id}`, `GET /v1/me/schedule-conflicts`.
 
@@ -73,7 +73,22 @@ Title `conflicts_title`, body `conflicts_body` (ICU plural RU/EN). Item (`Confli
 
 ## Calendar marks — `DayOffCalendarMarker` (UI-25 widgets)
 
-Week strip and month grid: day-off cells get a hatched pill (`border.strong` 2 px stripes, 135°) and `text.secondary` numbers; selected day keeps the `accent.fill` circle. Day header: pill «İstirahət» (`warning`, icon) next to the date; an info banner «İstirahət günü — online qeyd bağlıdır…» when the day still has appointments. Month view: legend «İstirahət günləri». Observation: a text label «İstirahət» does not fit a week cell (≈ 45 px at 390 pt), so the label is in the day header, not in the cell. This is a deviation from the wording of UI-31; Nigar to confirm.
+Week strip and month grid: day-off cells get a hatched pill (`border.strong` 2 px stripes, 135°) and `text.secondary` numbers; selected day keeps the `accent.fill` circle. Day header: pill «İstirahət» (`warning`, icon) after the title («Bu gün» or the weekday), on the next line when it does not fit; an info banner «İstirahət günü — online qeyd bağlıdır…» when the day still has appointments. Month view: legend «İstirahət günləri». Observation: a text label «İstirahət» does not fit a week cell (≈ 45 px at 390 pt), so the label is in the day header, not in the cell. This is a deviation from the wording of UI-31; Nigar to confirm.
+
+## «Təqvim»: day header and day swipe (FB-19, TECH-186)
+
+Criteria: [FB-19](../tasks/R1/FB-18-21-tural-remarks-30-12.md#fb-19), [TECH-186](../tasks/R1/FB-18-21-tural-remarks-30-12.md#tech-186).
+
+**Day header.** Today: «Bu gün» with the dot. Any other day: the full weekday with a capital letter from `weekday_full_names` («Çərşənbə axşamı»). Under it on every day «date · N qeyd · sum» («16 fevral · 0 qeyd · 0 ₼»); on the tab «Gözlənilir» without the sum (D-143). The date is written once. Everything wraps, nothing is cut at 320 pt and text up to 200 %.
+
+**Swipe.**
+- Area: everything under the calendar card down to the bottom bar, full width, in every state (data, empty, day off, loading, error, stale data), the empty space included. A swipe on the week strip or the month grid does nothing.
+- Left = next day, right = previous day, one gesture = one day. The day changes when the finger is lifted, if the gesture was horizontal, went at least 48 px sideways and at least twice as far sideways as up or down.
+- The result is the same as a tap on that day: the week strip shows the new week, the month view the new month, the data follow the same rules (loaded, saved on the phone, error), «+» opens the form on that day. The status filter and the week / month view stay.
+- Motion: the old day leaves in the direction of the gesture, the new one comes from the other side, 260 ms; the calendar card does not move. Quick swipes do not wait for it. With reduced motion the new day appears at once. A tap on a day has no motion.
+- If the day header was above the visible part, it stands at the top edge after the change; otherwise the scroll position stays.
+- Vertical scrolling, pull to refresh and taps work as without the swipe; a counted swipe taps nothing.
+- Screen reader: the day header, or the error text when the day did not load, has the actions `a11y_next_day` and `a11y_prev_day`; the new date is announced once, as in the day cell. The days of the shown week are also buttons in the strip.
 
 ## Texts (AZ in UI; keys from UI-24/UI-31/release-1 §9 apply). New texts proposed here
 
@@ -101,6 +116,8 @@ Week strip and month grid: day-off cells get a hatched pill (`border.strong` 2 p
 | `days_off_selected` | Seçilmiş tarixlər · Seçilmiş gün · {n} gün | Выбранные даты · Выбранный день · {n} дн. | Selected dates · Selected day · {n} days |
 | `days_off_start_locked` | Başlanğıc tarixi keçib — yalnız bitmə tarixini dəyişmək olar | Начало уже прошло — можно изменить только дату окончания | The start date has passed — only the end date can change |
 | `days_off_delete_body` (TECH-105) | {date} üçün adi iş qrafiki qayıdacaq: iş günlərində müştərilər online qeyd edə biləcək. | {date}: вернётся обычный график, в рабочие дни клиенты смогут записаться онлайн. | {date}: your usual schedule applies again, and clients can book online on working days. |
+| `a11y_next_day` (new, FB-19) | Növbəti gün | Следующий день | Next day |
+| `a11y_prev_day` (new, FB-19) | Əvvəlki gün | Предыдущий день | Previous day |
 | `calendar_day_off_info` | İstirahət günü — online qeyd bağlıdır. Bu tarixdə {count} qeyd qalıb, ləğv edilməyib. | Выходной — онлайн-запись закрыта. На этот день осталось {count} записей, они не отменены. | Day off — online booking is closed. {count} appointment(s) remain on this day; they are not cancelled. |
 
 ## Accessibility (checked in headless Chromium, `_lib/check.py`)
