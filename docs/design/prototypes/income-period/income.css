@@ -1,0 +1,105 @@
+/* FB-17. Colours and sizes via tokens; raw numbers are layout only. */
+body { display: block; padding: 24px 16px 48px; }
+body.solo { padding: 0; }
+.page { max-width: 1320px; margin: 0 auto; }
+.page > h1 { font-size: 24px; line-height: 32px; }
+.page p, .page li { font-size: 14px; line-height: 21px; }
+.page > p { max-width: 760px; margin: 8px 0; color: #374151; }
+.bar { position: sticky; top: 0; z-index: 90; display: flex; flex-wrap: wrap; gap: 8px 16px; padding: 10px 0; background: #E5E7EB; }
+.opt { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: 13px; }
+.opt b { font-weight: 600; margin-right: 4px; }
+.opt button, .jump button { min-height: 44px; padding: 0 12px; border-radius: 10px; background: #FFFFFF; border: 1px solid #D1D5DB; font-size: 13px; }
+.opt button[aria-pressed="true"], .jump button[aria-pressed="true"] { background: #111827; color: #FFFFFF; border-color: #111827; }
+.variants { display: flex; flex-wrap: wrap; gap: 32px 40px; justify-content: center; margin-top: 16px; }
+.variant { width: 375px; max-width: 100%; }
+.variant.wide { width: 430px; }
+.variant > h2 { font-size: 18px; line-height: 26px; }
+.variant .rec { display: inline-block; font-size: 12px; font-weight: 600; background: #111827; color: #FFFFFF; border-radius: 6px; padding: 2px 8px; margin-left: 6px; vertical-align: 2px; }
+.variant .lead { min-height: 63px; color: #374151; margin: 4px 0 8px; }
+.jump { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; min-height: 94px; align-content: flex-start; }
+.variant > h3 { font-size: 14px; margin: 14px 0 4px; }
+.variant > ul, .variant > ol { padding-left: 20px; }
+.copytable { width: 100%; border-collapse: collapse; background: #FFFFFF; margin-top: 8px; font-size: 13px; line-height: 18px; }
+.copytable th, .copytable td { text-align: left; padding: 8px; border-bottom: 1px solid #E5E7EB; vertical-align: top; }
+
+.phone { width: 375px; height: 812px; max-width: 100%; border-radius: 40px; }
+.phone[data-w="320"] { width: 320px; height: 693px; margin: 0 auto; }
+.phone[data-w="430"] { width: 430px; height: 932px; }
+.phone .statusbar { padding: 0 28px 8px; }
+.phone.full, .phone.full .sheet { height: auto; min-height: 0; max-height: none; }
+
+/* approximation of «Linza» (FB-16): its tokens are not on main yet; background only, not part of the task */
+.fab { background: radial-gradient(circle 35px at 50% 35%, #2B6CEB, #1A56DB 50%, #0B2C7C); box-shadow: 0 8px 16px #00000066; }
+
+.sec { padding: 0 var(--space-1); margin: var(--space-6) 0 var(--space-3); }
+.tiles2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.tiles2 .card { display: block; width: 100%; min-width: 0; text-align: left; position: relative; }
+.tiles2 .plate, .inc .plate { border-radius: var(--radius-full); }
+.tiles2 .chev { position: absolute; right: 12px; top: 26px; }
+.amt { display: block; white-space: nowrap; }
+.nowrap { white-space: nowrap; }
+.inc { display: flex; align-items: center; gap: var(--space-3); width: 100%; margin-top: var(--space-3); text-align: left; }
+.appt { border-left: 4px solid var(--border-focus); margin-bottom: var(--space-3); }
+.appt .top { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); justify-content: space-between; }
+
+/* rows of variant A: the amount goes under the label when the text is large */
+.prow { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px var(--space-3); padding: var(--space-3) 0; min-height: 60px;
+  border-bottom: var(--size-borderWidth) solid var(--border-default); }
+.prow .r { margin-left: auto; text-align: right; }
+.pick { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 60px; padding: var(--space-3) 0; text-align: left; color: var(--text-accent); }
+.pick svg { width: 20px; height: 20px; }
+
+.fromto { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin-bottom: var(--space-2); }
+.fromto > div { background: var(--bg-surfaceRaised); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); min-width: 0; border: 1.5px solid transparent; }
+.fromto > .cur { border-color: var(--border-focus); }
+[data-theme="light"] .fromto .muted { color: var(--text-primary); }
+.monthbar { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
+.mgrid button.d { width: 100%; text-align: center; }
+.mgrid .wd { height: auto; min-height: 24px; }
+.phone .mgrid .wd, .phone .wk .wd { font-size: min(calc(12px * var(--ts)), 20px); line-height: 1.3; }
+.line { min-height: 20px; margin-top: var(--space-2); }
+.result { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 2px var(--space-3); min-height: 52px; }
+.result .r { margin-left: auto; text-align: right; max-width: 100%; }
+.sheet .sh-foot { padding-bottom: 30px; }
+
+/* variant B */
+.wk { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); text-align: center; row-gap: 4px; }
+.wk .wd { color: var(--text-secondary); }
+.wk .we, .mgrid .we { color: var(--status-error); }
+.wk button { min-width: 0; min-height: 44px; display: grid; place-items: center; }
+.wk button span, .mgrid.cal .d span { width: 40px; max-width: 100%; height: 40px; border-radius: 50%; display: grid; place-items: center; }
+.wk button[aria-pressed="true"] span, .mgrid.cal .d[aria-pressed="true"] span { background: var(--accent-fill); color: var(--text-onAccent); }
+.toggle { width: 100%; min-height: 44px; text-align: center; color: var(--text-secondary); display: flex; gap: 6px; align-items: center; justify-content: center; }
+.toggle svg { width: 14px; height: 14px; }
+.totals { padding: 0 var(--space-4) var(--space-3); margin-top: var(--space-3); }
+.totals .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 var(--space-3); }
+.totals .cells { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.phone.big .totals .cells, .phone.big .tiles2 { grid-template-columns: 1fr; }
+.totals .cells > div { min-width: 0; }
+.lnk { min-width: 44px; justify-content: center; min-height: 44px; display: inline-flex; align-items: center; gap: 4px; color: var(--text-accent); }
+.lnk svg { width: 16px; height: 16px; }
+
+/* variant C */
+.seg { margin-top: var(--space-2); }
+.seg button { min-width: 0; white-space: nowrap; }
+.stepper { display: flex; align-items: center; justify-content: space-between; min-height: 56px; }
+.stepper .mid { flex: 1; text-align: center; min-width: 0; }
+.bigsum { margin-top: var(--space-3); }
+.rangebtn { min-height: 44px; margin: 6px auto; display: flex; align-items: center; gap: 8px; color: var(--text-accent); text-align: center; }
+.rangebtn svg { width: 18px; height: 18px; }
+.rule { display: flex; gap: var(--space-2); align-items: flex-start; margin-top: var(--space-4); color: var(--text-secondary); }
+.rule svg { width: 16px; height: 16px; margin-top: 1px; }
+
+.mgrid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+/* 320 wide: the grid of the sheet goes to 6 from the edges, so that a day stays 44 wide */
+.phone[data-w="320"] .sheet .mgrid { margin: 0 -14px; }
+.phone.big .fromto { grid-template-columns: 1fr; }
+.phone.big .fromto > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; }
+@media (max-width: 480px) { body { padding: 16px 8px 40px; } .bar { position: static; } .variant .lead, .jump { min-height: 0; } .copytable { overflow-wrap: anywhere; } }
+.mgrid .d, .wk button { grid-template-columns: minmax(0, 1fr); justify-items: center; }
+/* day numbers stop at the circle, as FittedBox does in the app */
+.phone .mgrid .d .t-labelLg, .phone .wk button .t-labelLg { font-size: min(calc(14px * var(--ts)), 22px); line-height: 1.2; }
+.phone.big .empty { padding-left: 0; padding-right: 0; }
+.phone.big .appt .row { flex-wrap: wrap; }
+.phone.big .appt .grow { flex-basis: 100%; }
+.phone[lang="en"] .mgrid .wd, .phone[lang="en"] .wk .wd { font-size: min(calc(12px * var(--ts)), 15px); }
