@@ -1,0 +1,96 @@
+/* Own CSS with the values of the classes in apps/web/src/components/booking/* (Tailwind is not on this branch).
+   --k = text growth (Android); the zoom of Safari is a narrower window. NEW marks what this prototype decides. */
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { background: var(--bg-screen); }
+body { color: var(--text-primary); font: calc(16px * var(--k, 1))/1.5 Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+input { font: inherit; }
+:focus-visible, .ring { outline: 2px solid var(--border-focus); outline-offset: 2px; }
+svg { flex: none; }
+main { max-width: 480px; min-height: 100dvh; margin: 0 auto; padding: 0 20px; display: flex; flex-direction: column; }
+main.flow { padding: 32px 20px 40px; }
+.xs { font-size: calc(12px * var(--k, 1)); line-height: calc(16px * var(--k, 1)); }
+.s13 { font-size: calc(13px * var(--k, 1)); line-height: 1.5; }
+.sm { font-size: calc(14px * var(--k, 1)); line-height: calc(20px * var(--k, 1)); }
+.sec { color: var(--text-secondary); } .b6 { font-weight: 600; } .b7 { font-weight: 700; }
+.nw { white-space: nowrap; }
+h1, h2, .lw { overflow-wrap: break-word; }
+h1 { font-size: calc(24px * var(--k, 1)); line-height: calc(32px * var(--k, 1)); } h2 { font-size: calc(18px * var(--k, 1)); line-height: calc(28px * var(--k, 1)); }
+.lw { display: inline-block; max-width: 100%; text-decoration: inherit; }
+/* the switch */
+.sw { display: flex; width: max-content; margin-left: auto; border-radius: 12px; background: var(--bg-surfaceRaised); }
+.sw button { min-width: 44px; min-height: 44px; border-radius: 12px; text-align: center; font-size: calc(12px * var(--k, 1)); font-weight: 600; }
+.sw [aria-pressed="true"] { background: var(--accent-fill); color: var(--text-onAccent); }
+/* NEW 1. header with the wordmark: the switch goes whole to a second line */
+.top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-height: 56px; }
+.word { font: 800 20px/28px "Bricolage Grotesque", Inter, sans-serif; color: var(--text-accent); }
+/* NEW 2. compact header of steps 2-3 */
+.hd { --g: 4px; margin: 0 -20px; padding: 0 12px 8px; background: var(--bg-screen); }
+.hd .row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--g); min-height: 56px; }
+.back { width: 44px; height: 44px; display: grid; place-items: center; border-radius: 999px; }
+/* the avatar has 0-40 px (44 from 360); without room it wraps to a second, clipped line */
+.av { display: flex; flex: 999999 1 0; max-width: 40px; height: 36px; flex-wrap: wrap; overflow: hidden; }
+.av::before { content: ""; width: 0; height: 36px; }
+.av i { width: 40px; height: 36px; flex: none; }
+.av b { width: 36px; height: 36px; display: grid; place-items: center; border-radius: 999px; background: var(--bg-accentSubtle); color: var(--text-accent); font: 600 13px/1 Inter, sans-serif; }
+.nm { flex: 999 0 auto; margin-left: calc(-1 * var(--g)); display: flex; flex-direction: column; padding: 4px 0; }
+/* its longest word asks for the room: first the avatar yields, below 320 also the switch */
+.nm bdi { display: block; width: min-content; min-width: 100%; max-width: calc(100vw - 72px); overflow-wrap: break-word; }
+.hd .sww { flex: 1 0 132px; container-type: inline-size; }
+@container (min-width: 140px) { .hd .sw { margin-bottom: 8px; } } /* only on its own line */
+.bars { display: flex; gap: 4px; padding: 0 8px; } .bars i { flex: 1; height: 4px; border-radius: 9px; background: var(--border-default); } .bars .on { background: var(--accent-fill); }
+/* NEW 3. the bar: in the flow below 320, sticky from 320 */
+.bar { margin: auto -20px 0; padding: 12px 20px max(12px, env(safe-area-inset-bottom)); background: var(--bg-screen); border-top: 1px solid var(--border-default); }
+@media (min-width: 320px) {
+  .hd { position: sticky; top: 0; z-index: 30; }
+  .nm bdi { max-width: calc(min(100vw, 480px) - 200px - 2 * var(--g)); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+  .bar { position: sticky; bottom: 0; top: 60dvh; z-index: 40; }
+}
+@media (min-width: 360px) { .hd { --g: 8px; } .av { max-width: 44px; } .av i { width: 44px; } }
+.sum { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; margin-bottom: 8px; font-weight: 500; }
+.sum span:first-child { flex: 1 1 min-content; } .sum b { margin-left: auto; font-weight: 600; white-space: nowrap; }
+.cta { width: 100%; min-height: 56px; padding: 0 24px; border-radius: 16px; font-weight: 600; background: var(--accent-fill); color: var(--text-onAccent); display: flex; align-items: center; justify-content: center; gap: 8px; }
+.cta[disabled] { background: var(--bg-surfaceRaised); color: var(--text-tertiary); }
+.hint { margin-top: 8px; display: flex; align-items: center; justify-content: center; gap: 6px; color: var(--text-secondary); }
+/* NEW 4. consent line: 14 above, so that the 44 high zone of the link ends at the button */
+.consent { margin-top: 14px; text-align: center; text-wrap: balance; color: var(--text-secondary); font-size: calc(12px * var(--k, 1)); line-height: calc(18px * var(--k, 1)); overflow-wrap: break-word; }
+.consent a, .foot a { color: var(--text-accent); text-decoration: underline; text-underline-offset: 2px; }
+.consent a { position: relative; display: inline-block; max-width: 100%; }
+.consent a::after { content: ""; position: absolute; inset: -14px 0 -12px; }
+.consent a[aria-disabled] { opacity: .5; }
+/* form */
+.chip { margin-top: 8px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px; border-radius: 16px; background: var(--bg-surfaceRaised); padding: 8px 8px 8px 16px; }
+.chip > span { flex: 1 1 min-content; min-width: 55%; } .chip button { margin-left: auto; min-height: 44px; padding: 0 12px; color: var(--text-accent); }
+.lab { display: block; margin: 16px 0 8px; text-transform: uppercase; letter-spacing: .025em; color: var(--text-secondary); }
+/* NEW 5. one look of both fields: border, ring and fading are on the whole field */
+.fld { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-height: 56px; padding: 0 16px; border-radius: 16px; border: 1px solid var(--border-strong); background: var(--bg-surfaceRaised); cursor: text; }
+.fld input { flex: 1 1 calc(118px * var(--k, 1)); min-width: 0; min-height: 54px; border: 0; background: none; color: var(--text-primary); outline: none; opacity: 1; -webkit-text-fill-color: currentColor; }
+.fld:has(input:focus) { outline: 2px solid var(--border-focus); outline-offset: 2px; }
+.fld.bad { border-color: var(--status-error); }
+.fld .cc { padding-right: 8px; border-right: 1px solid var(--border-strong); }
+.err { margin-top: 6px; color: var(--status-error); }
+.sending .fld, .sending .chip button, .sending .back, .sending .sw button { opacity: .5; }
+.spin { width: 20px; height: 20px; border-radius: 50%; border: 2px solid; border-right-color: transparent; }
+.gap { height: 24px; flex: none; }
+.card { margin-top: 10px; padding: 16px; border: 1px solid var(--border-default); border-radius: 20px; background: var(--bg-surface); display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; }
+.slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, calc(84px * var(--k, 1))), 1fr)); gap: 8px; margin-top: 12px; } .slots button { min-height: 48px; border: 1.5px solid var(--border-strong); border-radius: 12px; font-weight: 600; } .slots [aria-pressed="true"] { background: var(--accent-fill); border-color: var(--accent-fill); color: var(--text-onAccent); }
+.foot { margin-top: 32px; text-align: center; color: var(--text-secondary); } .foot a { min-height: 44px; display: inline-flex; align-items: center; }
+/* NEW 6. the policy over the page */
+dialog { position: fixed; inset: auto 0 0; width: 100%; max-width: none; height: calc(100dvh - 24px); max-height: none; margin: 0; border: 0; border-radius: 24px 24px 0 0; background: var(--bg-surface); color: var(--text-primary); overflow: hidden; }
+dialog[open] { display: flex; flex-direction: column; animation: up .2s ease-out; }
+dialog::backdrop { background: var(--bg-overlay); }
+@keyframes up { from { transform: translateY(24px); opacity: 0; } }
+.ph { flex: none; display: flex; flex-wrap: wrap-reverse; align-items: center; gap: 4px 12px; padding: 12px 12px 12px 20px; border-bottom: 1px solid var(--border-default); }
+.ph h2 { flex: 1 1 min-content; font-weight: 700; }
+.close { margin-left: auto; min-height: 44px; padding: 0 16px 0 12px; display: inline-flex; align-items: center; gap: 6px; border-radius: 12px; background: var(--bg-surfaceRaised); font-size: calc(14px * var(--k, 1)); font-weight: 600; white-space: nowrap; }
+.pt { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 16px 20px max(24px, env(safe-area-inset-bottom)); font-size: calc(14px * var(--k, 1)); line-height: 1.625; overflow-wrap: break-word; }
+.pt h3 { margin-top: 24px; font-size: calc(16px * var(--k, 1)); line-height: 1.5; font-weight: 600; } .pt p { margin-top: 8px; } .pt li { margin: 6px 0 0 20px; }
+@media (max-width: 319px) { dialog { height: 100dvh; border-radius: 0; } .ph { padding: 4px 8px 4px 16px; } .ph h2 { font-size: 16px; line-height: 24px; } .pt { padding-left: 16px; padding-right: 16px; } * { overflow-wrap: anywhere; } .ph h2, .consent, .nm bdi, h1, h2 { overflow-wrap: break-word; } }
+@media (min-width: 640px) { dialog { inset: 0; margin: auto; width: 560px; height: fit-content; max-height: min(720px, calc(100dvh - 96px)); border-radius: 24px; border: 1px solid var(--border-default); } }
+@media (prefers-reduced-motion: reduce) { dialog[open] { animation: none; } }
+/* demo page */
+.demo { max-width: 1200px; margin: 0 auto; padding: 16px; background: #E5E7EB; color: #111827; font: 14px/21px Inter, sans-serif; }
+body.d { background: #E5E7EB; } .demo h1 { font-size: 22px; line-height: 30px; } .demo p { margin: 8px 0; max-width: 760px; }
+.demo .o { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0; align-items: center; } .demo .o b { min-width: 72px; }
+.demo .o button { min-height: 44px; padding: 0 12px; border: 1px solid #D1D5DB; border-radius: 10px; background: #FFF; } .demo .o [aria-pressed="true"] { background: #111827; color: #FFF; }
+.demo iframe { display: block; border: 0; margin: 16px auto; background: #FFF; box-shadow: 0 0 0 8px #111827; border-radius: 4px; max-width: 100%; }
