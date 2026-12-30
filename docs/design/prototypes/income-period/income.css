@@ -35,10 +35,11 @@ body.solo { padding: 0; }
 .tiles2 { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
 .tiles2 .card { display: block; width: 100%; min-width: 0; text-align: left; position: relative; }
 .tiles2 .plate, .inc .plate { border-radius: var(--radius-full); }
-.tiles2 .chev { position: absolute; right: 12px; top: 26px; }
+.tiles2 .chev { position: absolute; right: 16px; top: 26px; }
+.chev { color: var(--text-secondary); width: 20px; height: 20px; flex: none; }
 .amt { display: block; white-space: nowrap; }
 .nowrap { white-space: nowrap; }
-.inc { display: flex; align-items: center; gap: var(--space-3); width: 100%; margin-top: var(--space-3); text-align: left; }
+.inc { display: flex; align-items: center; gap: var(--space-3); width: 100%; margin-top: var(--space-3); padding: 12px 16px; text-align: left; }
 .appt { border-left: 4px solid var(--border-focus); margin-bottom: var(--space-3); }
 .appt .top { display: flex; flex-wrap: wrap; gap: 0 var(--space-3); justify-content: space-between; }
 
@@ -49,8 +50,9 @@ body.solo { padding: 0; }
 .pick { display: flex; align-items: center; gap: var(--space-3); width: 100%; min-height: 60px; padding: var(--space-3) 0; text-align: left; color: var(--text-accent); }
 .pick svg { width: 20px; height: 20px; }
 
-.fromto { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin-bottom: var(--space-2); }
-.fromto > div { background: var(--bg-surfaceRaised); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); min-width: 0; border: 1.5px solid transparent; }
+/* side by side while both dates fit in one line */
+.fromto { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-bottom: var(--space-2); }
+.fromto > div { background: var(--bg-surfaceRaised); border-radius: var(--radius-md); padding: var(--space-2) var(--space-3); flex: 1 1 calc(50% - 4px); min-width: max-content; max-width: 100%; border: 1.5px solid transparent; }
 .fromto > .cur { border-color: var(--border-focus); }
 [data-theme="light"] .fromto .muted { color: var(--text-primary); }
 .monthbar { display: flex; align-items: center; justify-content: space-between; min-height: 44px; }
@@ -74,7 +76,7 @@ body.solo { padding: 0; }
 .totals { padding: 0 var(--space-4) var(--space-3); margin-top: var(--space-3); }
 .totals .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0 var(--space-3); }
 .totals .cells { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
-.phone.big .totals .cells, .phone.big .tiles2 { grid-template-columns: 1fr; }
+.phone.big .totals .cells { grid-template-columns: 1fr; }
 .totals .cells > div { min-width: 0; }
 .lnk { min-width: 44px; justify-content: center; min-height: 44px; display: inline-flex; align-items: center; gap: 4px; color: var(--text-accent); }
 .lnk svg { width: 16px; height: 16px; }
@@ -91,10 +93,7 @@ body.solo { padding: 0; }
 .rule svg { width: 16px; height: 16px; margin-top: 1px; }
 
 .mgrid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
-/* 320 wide: the grid of the sheet goes to 6 from the edges, so that a day stays 44 wide */
-.phone[data-w="320"] .sheet .mgrid { margin: 0 -14px; }
-.phone.big .fromto { grid-template-columns: 1fr; }
-.phone.big .fromto > div { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; }
+.phone.big .fromto > div { flex-basis: 100%; min-width: 0; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; }
 @media (max-width: 480px) { body { padding: 16px 8px 40px; } .bar { position: static; } .variant .lead, .jump { min-height: 0; } .copytable { overflow-wrap: anywhere; } }
 .mgrid .d, .wk button { grid-template-columns: minmax(0, 1fr); justify-items: center; }
 /* day numbers stop at the circle, as FittedBox does in the app */
@@ -103,3 +102,27 @@ body.solo { padding: 0; }
 .phone.big .appt .row { flex-wrap: wrap; }
 .phone.big .appt .grow { flex-basis: 100%; }
 .phone[lang="en"] .mgrid .wd, .phone[lang="en"] .wk .wd { font-size: min(calc(12px * var(--ts)), 15px); }
+
+/* StaleNotice of the app */
+.stale { display: grid; grid-template-columns: 16px 1fr auto; align-items: center; column-gap: var(--space-2); padding-left: var(--space-4); min-height: 48px; background: var(--bg-surfaceRaised); border-radius: var(--radius-md); }
+.stale svg { width: 16px; height: 16px; color: var(--text-secondary); }
+.stale .lnk { padding: 0 var(--space-3); }
+.phone.big .stale { grid-template-columns: 16px 1fr; padding-top: var(--space-2); }
+.phone.big .stale .lnk { grid-column: 2; justify-self: start; padding: 0 var(--space-4) 0 0; }
+.scroll > .stale { margin-top: var(--space-4); }
+.phone .appbar { height: auto; }
+/* order of Home, existing blocks */
+.nb, .share, .unc { margin-top: var(--space-6); }
+.nb { display: flex; align-items: center; gap: var(--space-3); padding: 12px 12px 12px 16px; margin-top: var(--space-4); }
+.nb b, .nb .grow span, .unc b, .unc .grow span { display: block; }
+.plate.sm { width: 36px; height: 36px; }
+.share { background: var(--bg-accentSubtle); }
+.share .row > svg { width: 20px; height: 20px; color: var(--text-accent); }
+.unc > .row { padding: 12px 16px; }
+.unc > .row + .row { border-top: 1px solid var(--border-default); }
+.unc .row + .row { flex-wrap: wrap; }
+.unc .row + .row .grow { flex: 1 1 calc(125px * var(--ts)); }
+.phone[style*="1.3"] .totals .cells { grid-template-columns: 1fr; }
+.phone.big .share .row { flex-wrap: wrap; }
+.sheet .grab { display: none; } /* the sheets of the app have none */
+.tiles2 .muted { white-space: nowrap; }
