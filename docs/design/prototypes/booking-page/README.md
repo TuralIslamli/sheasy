@@ -16,3 +16,13 @@ Covered: master not found (404), not accepting bookings, no slots for a day, no 
 Mock: master «Aynur Məmmədova», slug `aynur-nails`, phone +994 50 000-00-07, today = Sun 29.11.2026 (Sundays disabled).
 
 Build: `python3 -I docs/design/prototypes/booking-page/build.py`. Screenshots: `screenshots/` (`*_page.png` dark, `*_page_light.png` default, plus `time`, `form`, `confirmed`, `horizon`, `notfound`).
+
+## Правки 30.12.2026: `fixes-30-12/`
+
+FB-20 (политика поверх страницы), FB-21 (строка согласия), TECH-188 (узкое окно), TECH-189 (вид полей). Один вариант вида, автор Aleksandra, 30.12.2026; ждёт PO. Спецификация — `specs/screens/W1-booking-page.md`; при расхождении верна она.
+
+Откройте `fixes-30-12/index.html`, сеть не нужна: сверху экран, окно (197, 262, 320, 375, 393, 430, компьютер), размер текста, язык, тема, имя мастера. Страница в рамке живая.
+
+- `page.css` повторяет значения классов из `apps/web/src/components/booking/*` на `56c3944`; `NEW` в комментарии — то, что решает этот прототип. `policy.js` — снимок текста политики без пометок черновика (FB-21, правила 10 и 11).
+- `python3 -I docs/design/prototypes/booking-page/fixes-30-12/build.py` собирает `index.html`; `NODE_PATH=$(npm root -g) node docs/design/prototypes/booking-page/fixes-30-12/shots.js` проверяет 2340 видов и снимает `screenshots/fixes-30-12/`.
+- Упрощено: лента дней, карточка мастера, карточки услуг. Запись истории («назад» браузера) в прототипе не сделана.
