@@ -1,6 +1,6 @@
 # M4 — New / edit appointment (SHEASY tap)
 
-Status: draft for approval (Nigar) · Author: Aleksandra, Sergei · 29.11.2026, date sheet and overlap dialog 23.12.2026 (TECH-77), service and client blocks 23.12.2026 (D-218), phone rule and deleted client 23.12.2026 (D-220), country code typed again, replacing paste and search hint 25.12.2026 (D-297) · Tasks: UI-26, CLIENT-02, TECH-56, TECH-75, TECH-77, TECH-89, TECH-140, TECH-143, AUD-08 · Decisions: D-30, D-43, D-175, D-189, D-197, D-208, D-218, D-219, D-220, D-297
+Status: draft for approval (Nigar) · Author: Aleksandra, Sergei · 29.11.2026, date sheet and overlap dialog 23.12.2026 (TECH-77), service and client blocks 23.12.2026 (D-218), phone rule and deleted client 23.12.2026 (D-220), country code typed again, replacing paste and search hint 25.12.2026 (D-297), empty time 30.12.2026 (D-382, FB-18, not in the build `56c3944`) · Tasks: UI-26, FB-18, CLIENT-02, TECH-56, TECH-75, TECH-77, TECH-89, TECH-140, TECH-143, AUD-08 · Decisions: D-30, D-43, D-175, D-189, D-197, D-208, D-218, D-219, D-220, D-297, D-382
 **Source: prototype `docs/design/prototypes/mobile-r1/index.html?screen=form`,** except these parts, where this file wins: the client and service blocks (D-218; Aleksandra's document and renders are in the shared project folder, `/mnt/project-files/design/batch8/`), the date sheet and the overlap dialog (D-208). Not in Figma. UI-26 mentions `prototypes/appointment-form/`; it lives in `mobile-r1/`.
 
 Bottom sheet over the Calendar: title «Yeni qeyd» / «Qeydi redaktə et», close ✕, footer «Saxla». It is as high as its content; the highest is screen height − max(56, top inset of the screen + 44), that is 64 free above at an inset of 20 and 103 at 59 (TECH-134; read in the code of `42ab8b2`). The rest scrolls between the title and the footer, also with the keyboard. No grab bar, no drag to close; ✕, the scrim above the sheet and Back ask `unsaved_confirm` when there are changes. Free and Pro are the same (D-45). Builds without AUD-08, TECH-75 and TECH-89 still show the older look; the tasks say which rule comes with which.
@@ -8,7 +8,7 @@ Bottom sheet over the Calendar: title «Yeni qeyd» / «Qeydi redaktə et», clo
 Fields, top → bottom:
 1. **Müştəri** — section «Client block».
 2. **Xidmət** — section «Service block».
-3. **Tarix / Vaxt** (two columns): selects. «Tarix» → own sheet with a month grid (section «Date sheet»), never the system date window; «Vaxt» → time wheel with a 5-min step (manual appointments, release-1 §6.10 rule 4).
+3. **Tarix / Vaxt** (two columns): selects. «Tarix» → own sheet with a month grid (section «Date sheet»), never the system date window; «Vaxt» → time wheel with a 5-min step (manual appointments, release-1 §6.10 rule 4), empty in a new appointment (section «Time»).
 4. **Müddət / Qiymət**: duration select (15–480, step 5) and money field with «₼» suffix, decimal keyboard. An empty price is an error; 0 ₼ is typed (D-175).
 5. **Qeyd** — textarea, counter «n/500».
 
@@ -61,12 +61,24 @@ Chips of active services, then «Başqa xidmət», always last. Order as in the 
 - Picking a service fills duration and price; both stay editable.
 - No services: only «Başqa xidmət». Loading: spinner 20 before it. Failed: error line (`err_network`, `err_rate_limited_wait`, otherwise `services_load_failed`; TECH-153) and `retry` above it; «Başqa xidmət» still works (TECH-89).
 
+## Time
+
+FB-18, D-382; criteria: [FB-18](../tasks/R1/FB-18-21-tural-remarks-30-12.md#fb-18).
+- **New appointment:** no time is chosen. The field has its usual border and caption; in place of the value `appt_time_empty` in `text.secondary`, the colour of the hints in the other empty fields. The height is the same as with a time.
+- **A tap** opens the wheel under the row. The value it opens on is chosen at once: the wheel has no empty position, and a chosen time cannot be emptied again.
+- **The wheel opens on:** the chosen time; without one, on today (Baku) the next 5 minutes from the moment of the tap (14:02 → 14:05, 14:05 → 14:05, after 23:55 → 23:55), on any other day 10:00, the start of the standard working day (PO decision, 30.12.2026).
+- A change of the date keeps a chosen time and does not choose one.
+- **«Saxla» without a time** sends nothing: `err_appt_time` stands under the date and time row, in the look of `err_appt_date_range`, without an error border. One line at a time: the date error first. It disappears when the wheel is opened.
+- A chosen time alone is not an unsaved change.
+- **Edit:** the time of the appointment is in the field.
+- Screen reader: a button, «Vaxt, Seçin» or «Vaxt 14:05».
+
 ## Form states
 
-Empty («Saxla» disabled; a tap on it shows `err_appt_client`, `err_appt_service` and `err_price_required` and scrolls to the client, the keyboard stays closed — TECH-107) · client search · client search with more matches than shown · search failed · new client · new client opened by «Saxla» · phone taken · phone refused · client deleted meanwhile · edit without a client · filled · custom service · services loading / failed · validation · date sheet · overlap dialog · edit (prefilled) · saving.
+Empty («Saxla» disabled; a tap on it shows `err_appt_client`, `err_appt_service`, `err_appt_time` and `err_price_required` and scrolls to the client, the keyboard stays closed — TECH-107) · client search · client search with more matches than shown · search failed · new client · new client opened by «Saxla» · phone taken · phone refused · client deleted meanwhile · edit without a client · filled · custom service · services loading / failed · validation · date sheet · overlap dialog · edit (prefilled) · saving.
 
 - **Unsaved input.** Text in the client field counts: «Saxla» is active and closing asks «Dəyişikliklər saxlanılmasın?».
-- **Validation.** All errors show at once; the form scrolls to the first one (client, service, price). The keyboard does not open by itself.
+- **Validation.** All errors show at once; the form scrolls to the first one (client, service, date and time, price). The keyboard does not open by itself.
 - **Saving** and the overlap dialog are one locked state (D-189): from «Saxla» until the master answers the dialog there is a spinner on «Saxla», fields are read-only, ✕, system Back and a tap outside do nothing. After «Yenə də saxla» it stays locked until the server answers; after «Geri» it is unlocked with the input kept. If the conflicting appointment does not load, the dialog shows the time only («10:00 – 10:45»), without the client (D-197).
 - **Edit** (TECH-56): the client can be replaced by an existing or a new one, exactly as at create.
 - **Accessibility.** Errors and the check line are live regions, announced once. When the card opens by itself, screen-reader focus goes to the name; after `appt_use_client`, to the client row, and the button reads «Bu müştərini seç: {name}».
@@ -128,6 +140,9 @@ The common question dialog: title `appt_overlap_confirm` (`titleSm`, centred), b
 | `appt_date` (in the app) | Tarix | Дата | Date |
 | `cal_weekday_short` (in the app) | Be, Ça, Çə, Ca, Cü, Şə, Ba | Пн, Вт, Ср, Чт, Пт, Сб, Вс | Mon, Tue, Wed, Thu, Fri, Sat, Sun |
 | `a11y_prev_month` / `a11y_next_month` (in the app) | Əvvəlki ay / Növbəti ay | Предыдущий месяц / Следующий месяц | Previous month / Next month |
+| `appt_time` (in the app) | Vaxt | Время | Time |
+| `appt_time_empty` (new, FB-18) | Seçin | Выберите | Choose |
+| `err_appt_time` (new, FB-18) | Vaxtı seçin | Выберите время | Choose a time |
 | `appt_overlap_confirm` (in the app) | Bu vaxtda artıq qeyd var. Yenə də saxlansın? | На это время уже есть запись. Всё равно сохранить? | There is already an appointment at this time. Save anyway? |
 | `appt_save_anyway` (in the app) | Yenə də saxla | Всё равно сохранить | Save anyway |
 | `appt_client` (in the app) | Müştəri | Клиент | Client |
