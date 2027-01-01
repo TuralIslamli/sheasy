@@ -159,6 +159,7 @@ body { font-family: var(--font-ui); background: #E5E7EB; color: #111827; min-hei
   padding: 0 var(--space-4); border-radius: var(--radius-full); background: var(--bg-surfaceRaised); color: var(--text-primary);
   border: var(--size-borderWidth) solid var(--border-strong); white-space: nowrap; }
 .chip.on { background: var(--accent-fill); color: var(--text-onAccent); border-color: var(--accent-fill); }
+.chip.err { background: var(--status-errorSubtle); color: var(--status-error); border-color: var(--status-error); }
 .chip:disabled, .chip.off { color: var(--text-tertiary); border-color: var(--border-default); background: transparent; text-decoration: line-through; cursor: default; }
 .chip svg { width: var(--size-icon-sm); height: var(--size-icon-sm); }
 .seg { display: flex; background: var(--bg-surfaceRaised); border-radius: var(--radius-md); min-height: var(--size-segmentedHeight); }

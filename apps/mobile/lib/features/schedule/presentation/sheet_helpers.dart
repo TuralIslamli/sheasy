@@ -182,3 +182,69 @@ class _TimeWheelPickerState extends State<TimeWheelPicker> {
     );
   }
 }
+
+/// Weekday chip (FB-04): pill, min 44 x 44; [error] = break does not fit.
+class DayChip extends StatelessWidget {
+  const DayChip({
+    super.key,
+    required this.label,
+    required this.semanticLabel,
+    required this.selected,
+    required this.onTap,
+    this.error = false,
+  });
+
+  final String label;
+  final String semanticLabel;
+  final bool selected;
+  final bool error;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.tokens;
+    final bg = error
+        ? t.statusErrorSubtle
+        : selected
+            ? t.accentFill
+            : t.bgSurfaceRaised;
+    final fg = error
+        ? t.statusError
+        : selected
+            ? t.textOnAccent
+            : t.textPrimary;
+    final border = error
+        ? t.statusError
+        : selected
+            ? t.accentFill
+            : t.borderStrong;
+    return Semantics(
+      button: true,
+      toggled: selected,
+      label: error ? '$semanticLabel, ${AppLocalizations.of(context).wh_chip_not_fit}' : semanticLabel,
+      excludeSemantics: true,
+      onTap: onTap,
+      child: Material(
+        color: bg,
+        shape: StadiumBorder(side: BorderSide(color: border)),
+        child: InkWell(
+          customBorder: const StadiumBorder(),
+          onTap: onTap,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+                minWidth: AppSize.touchTargetMin,
+                minHeight: AppSize.touchTargetMin),
+            child: Center(
+              widthFactor: 1,
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: AppSpace.s3),
+                child: Text(label,
+                    style: AppTextStyles.labelLg().copyWith(color: fg)),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

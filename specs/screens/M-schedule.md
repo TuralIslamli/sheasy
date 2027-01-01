@@ -1,8 +1,8 @@
 # M-schedule — «İş qrafiki» (weekly hours, breaks, days off, conflicts)
 
-Status: draft, awaiting choice of variant (Nigar → Tural) · Author: Aleksandra · 29.11.2026
-Tasks: UI-24 (weekly hours + breaks), UI-31 (days off, conflicts sheet, calendar marks) · Decisions: D-43, D-49, D-19, D-26
-**Source: prototype `docs/design/prototypes/schedule/variant-b.html` (recommended), alternative `variant-a.html`.** Not in Figma (node ID: `<TO_FILL_FROM_FIGMA_MCP>`, n/a).
+Status: variant B chosen (D-50); FB-04 update — draft, awaiting Nigar's approval · Author: Aleksandra · 29.11.2026, updated 18.12.2026 (FB-04)
+Tasks: UI-24 (weekly hours + breaks), UI-31 (days off, conflicts sheet, calendar marks), FB-04 (common break, apply to other days — `specs/tasks/FB-04-common-break-and-copy-hours.md`) · Decisions: D-43, D-49, D-19, D-26, D-50
+**Source: prototype `docs/design/prototypes/schedule/variant-b.html` (chosen; screens «İş qrafiki», «Редактор дня», «Общий перерыв (FB-04)»). `variant-a.html` is kept for history only and has no FB-04 parts.** Not in Figma (node ID: `<TO_FILL_FROM_FIGMA_MCP>`, n/a).
 API: `GET/PUT /v1/me/working-hours`, `GET/POST /v1/me/days-off`, `PATCH/DELETE /v1/me/days-off/{id}`, `GET /v1/me/schedule-conflicts`.
 
 ## Variants
@@ -23,17 +23,35 @@ No bottom nav (sub-screen). App bar: back + «İş qrafiki» (`titleLg`).
 
 1. **Conflicts banner** (only if `GET /schedule-conflicts` default range → `total > 0`): button, `status.warningSubtle` bg + `status.warning` 1 px border, alert icon, `conflicts_banner`, chevron. Tap → conflicts sheet (default range). Min height 44.
 2. **«Həftəlik iş saatları»** (`labelLg`): card with 7 rows Mon–Sun (`li`, min 56). Value right: `labelLg`, non-working = «İstirahət» in `text.secondary`.
-3. Info line `wh_no_effect` (`caption`, `text.secondary`, info icon 16).
-4. **«İstirahət günləri»**: card list sorted by start; row = plate (calendar-off icon; plane icon when label is «Məzuniyyət» — decoration only, optional) + «20 dekabr – 5 yanvar» (`labelLg`) + label (`caption`) + pill «Davam edir» (`status.warning*`) for ongoing. Tap → editor. Button «+ İstirahət günü əlavə et» (`btn secondary`, full width).
+3. **«Ümumi fasilə» row (FB-04)** — its own card (`card flush`, `mt3` = 12) directly under the week card, so it does not read as an 8th day. `li` row, min 56: `plate` with coffee icon (same plate as break rows in the day sheet), title «Ümumi fasilə» (`labelLg`), sub-line (`caption`, `text.secondary`): «13:00 – 14:00 · 5 gün» (`wh_common_break_days`) / «Təyin edilməyib» (`wh_common_break_none`); chevron. Tap → `CommonBreakSheet`. 0 working days → row disabled (50 % opacity, not tappable, no ripple), sub-line «Əvvəlcə iş günlərini seçin» (`wh_common_break_no_days`). The value is derived from the week (FB-04 rule 2), never stored. Loading → hidden (skeleton covers the week only); load error → hidden with the week.
+   Why under the week, not above: the week stays the first thing on the screen (it is the source of truth; the row is a shortcut), the row is still on the first screen at 390 × 844 (bottom edge ≈ 720 px with the conflicts banner), and the sub-line «· 5 gün» reads right after the master sees the 5 day rows with «Fasilə 13:00 – 14:00». Sub-line (not right-aligned value) because «13:00 – 14:00 · 6 дней» does not fit next to the title at 360 dp.
+4. Info line `wh_no_effect` (`caption`, `text.secondary`, info icon 16).
+5. **«İstirahət günləri»**: card list sorted by start; row = plate (calendar-off icon; plane icon when label is «Məzuniyyət» — decoration only, optional) + «20 dekabr – 5 yanvar» (`labelLg`) + label (`caption`) + pill «Davam edir» (`status.warning*`) for ongoing. Tap → editor. Button «+ İstirahət günü əlavə et» (`btn secondary`, full width).
 
-States: data / no conflicts (no banner) / days off empty («Hələ istirahət günü yoxdur» + new hint, see texts) / loading (skeleton rows) / error (`error_generic` + «Yenidən cəhd et», the days-off section hidden) / saved (toast «Yadda saxlanıldı», 112 px from bottom). Light / dark.
+States: data / no conflicts (no banner) / common break not set («Təyin edilməyib») / 0 working days (row disabled) / days off empty («Hələ istirahət günü yoxdur» + new hint, see texts) / loading (skeleton rows) / error (`error_generic` + «Yenidən cəhd et», the days-off section hidden) / saved (toast «Yadda saxlanıldı», 112 px from bottom). Light / dark.
 
 ## Day editor sheet (B) — `DayEditorSheet`
 
 Bottom sheet, radius `2xl`, title = weekday. Contents: switch «İş günü» (sub «İstirahət — online qeyd bağlıdır» when off; hours/breaks kept in state, hint text below); `İş saatları` pair Başlama / Bitmə (`input select`, value `titleSm`); tap opens the inline **wheel** (hours 00–23, minutes 00/15/30/45; 44 px rows, scroll-snap; in Flutter `CupertinoPicker` ×2 or `ListWheelScrollView`). «Fasilələr · n/3» list: coffee plate, «13:00 – 14:00», delete (44). «+ Fasilə əlavə et» opens an inline pair «Yeni fasilə» with its wheel; hidden at 3 breaks with caption «Gündə ən çox 3 fasilə». Footer «Saxla» (`btn` 56) → `PUT` 7 days → toast → conflicts check.
 Validation inline (Saxla disabled): `err_hours_order` under the pair; `wh_break_outside` / `wh_break_overlap` on the break row (plate turns `status.errorSubtle`). Server `WORKING_HOURS_INVALID` mapped the same way. Closing with changes → `unsaved_confirm` dialog («Saxlama» danger / «Geri»).
 
+**«Digər günlərə də tətbiq et» block (FB-04)** — only when the day is working (switch on; when switched off the block is hidden and its selection cleared). Placed after «Fasilələr», separated by a 1 px `border.default` divider, 16 above and below. Label `wh_copy_to_days` (`labelSm`, same style as «İş saatları» / «Fasilələr»), hint `wh_copy_hint` (`caption`, `text.secondary`), then one row of 6 day chips (the other 6 weekdays Mon→Sun, day offs included) — `chip` 44 × 44, `labelLg`, gap 6, multi-select, none selected on open; selected = `accent.fill` / `text.onAccent`. «Saxla» copies hours **and** breaks of this day to the selected days (a selected day off becomes working) in the same single `PUT`. No extra validation: valid day = valid copy. Selected chips count as a change for `unsaved_confirm`. Semantics: each chip — button, `aria-pressed`, label = full weekday name.
+
 Variant A equivalent: sheets «İş saatları» (pair + wheel, «Hazır») and «Fasilə əlavə et»; screen «Saxla» sticky bottom (disabled until dirty or while invalid).
+
+## Common break sheet — `CommonBreakSheet` (FB-04)
+
+Bottom sheet (`2xl`, same frame as `DayEditorSheet`: `SheetGrabBar`, `SheetHeader` «Ümumi fasilə» + close, `SheetFooter`). Behaviour is binding from FB-04 rules 1–20; this section is the visual.
+
+1. Hint `wh_common_break_hint` (`bodySm`, `text.secondary`).
+2. Pair «Fasilə» Başlama / Bitmə (same `timePair` + inline `TimeWheelPicker`, 15 min, 00:00–23:45). Defaults: the current common break, or 13:00–14:00 when none. `start ≥ end` → `err_hours_order` under the pair (end field border `status.error`), «Saxla» disabled.
+3. Label `wh_days_label` «Günlər» + one row of chips: **only working days**, Mon→Sun, 44 × 44, gap 6, in a `Wrap` (spacing 6, run spacing 6). 7 chips = 344 px: fits one line at 390 (358 content), wraps to 2 lines at 360 dp (328) — acceptable, only when all 7 days are working. The copy block (6 chips = 294 px) always fits one line. Selected by default: days that have the common break, or all working days when none. All off → «Saxla» disabled, no text.
+4. **Not-fit error**: failing chips use `chip.err` = `status.errorSubtle` bg, `status.error` text and 1 px border (stays «selected» in semantics, label + «, sığmır»); under the chips `errmsg` (alert icon 16, `labelSm`, `status.error`, `role=alert` / live region) `wh_common_break_not_fit` with short names Mon→Sun, e.g. «Bu günlərə sığmır: Cü, Şə. Günü seçimdən çıxarın və ya vaxtı dəyişin.» «Saxla» disabled. Colour is not the only cue: the text names the days. The error is recalculated live on every chip / time change.
+5. «Fasiləni sil» (`btn ghost danger`, trash icon, left-aligned, 44 high) — only when a common break exists; removes it from the selected days and saves at once, no dialog.
+6. Request error: `errmsg` `error_generic` at the end of the content, values kept, «Saxla» enabled.
+7. Footer «Saxla» (`btn` 56, `busy` spinner while saving). Success → sheet closes → toast «Yadda saxlanıldı» → conflicts check (as the day sheet).
+
+Prototype states: edit (13:00–14:00 · 5 gün, Cü has its own breaks, Şə without → not selected), new (week without breaks → 13:00–14:00, 6 days), picker, not-fit (16:00–17:00 → Cü overlap with 16:30–16:45, Şə ends 16:00), order error, no days selected, saving, network error. Light / dark.
 
 ## Day-off editor — `DayOffEditorSheet` (full-height sheet)
 
@@ -58,6 +76,16 @@ Week strip and month grid: day-off cells get a hatched pill (`border.strong` 2 p
 | `wh_breaks_count` | Fasilələr · {n}/3 | Перерывы · {n}/3 | Breaks · {n}/3 |
 | `wh_breaks_max` | Gündə ən çox 3 fasilə | Не больше 3 перерывов в день | Up to 3 breaks a day |
 | `wh_start` / `wh_end` | Başlama / Bitmə | Начало / Конец | Start / End |
+| `wh_common_break` | Ümumi fasilə | Общий перерыв | Common break |
+| `wh_common_break_none` | Təyin edilməyib | Не задан | Not set |
+| `wh_common_break_days` | {start} – {end} · {n} gün | {start} – {end} · {n} день/дня/дней (ICU) | {start} – {end} · {n} day(s) (ICU) |
+| `wh_common_break_no_days` | Əvvəlcə iş günlərini seçin | Сначала выберите рабочие дни | Choose working days first |
+| `wh_common_break_hint` | Seçilmiş iş günlərinə əlavə olunur. Sonra hər günü ayrıca dəyişə bilərsiniz. | Добавится в выбранные рабочие дни. Потом каждый день можно изменить отдельно. | Added to the selected working days. You can change each day separately later. |
+| `wh_days_label` | Günlər | Дни | Days |
+| `wh_common_break_not_fit` | Bu günlərə sığmır: {days}. Günü seçimdən çıxarın və ya vaxtı dəyişin. | Не помещается в эти дни: {days}. Снимите день или измените время. | Doesn't fit these days: {days}. Deselect the day or change the time. |
+| `wh_common_break_remove` | Fasiləni sil | Удалить перерыв | Remove break |
+| `wh_copy_to_days` | Digər günlərə də tətbiq et | Применить и к другим дням | Apply to other days too |
+| `wh_copy_hint` | Seçilmiş günlərin saatları və fasilələri bu günlə eyni olacaq | Часы и перерывы выбранных дней станут такими же | The selected days get the same hours and breaks |
 | `days_off_selected` | Seçilmiş tarixlər · Seçilmiş gün · {n} gün | Выбранные даты · Выбранный день · {n} дн. | Selected dates · Selected day · {n} days |
 | `days_off_start_locked` | Başlanğıc tarixi keçib — yalnız bitmə tarixini dəyişmək olar | Начало уже прошло — можно изменить только дату окончания | The start date has passed — only the end date can change |
 | `days_off_delete_body` | {date} yenidən iş günü olacaq və müştərilər bu tarixə online qeyd edə biləcək. | {date} снова станет рабочим днём, и клиенты смогут записаться онлайн. | {date} becomes a working day again and clients can book it online. |
@@ -65,9 +93,10 @@ Week strip and month grid: day-off cells get a hatched pill (`border.strong` 2 p
 
 ## Accessibility (checked in headless Chromium, `_lib/check.py`)
 
-Touch targets ≥ 44 everywhere (rows 56, segmented 44, wheel rows 44, delete buttons 44). Text contrast AA in dark and light (0 failures). Light theme: small secondary text on `surfaceRaised` uses `text.primary` (tokens.md rule 6). Wheel: in Flutter, give each column a semantics label («Saat», «Dəqiqə») and value. Date cells: label «20 dekabr, istirahət günü». Reduced motion: no animation on skeleton.
+Touch targets ≥ 44 everywhere (rows 56, segmented 44, wheel rows 44, delete buttons 44, day chips 44 × 44). Text contrast AA in dark and light (0 failures). Light theme: small secondary text on `surfaceRaised` uses `text.primary` (tokens.md rule 6). Wheel: in Flutter, give each column a semantics label («Saat», «Dəqiqə») and value. Date cells: label «20 dekabr, istirahət günü». Reduced motion: no animation on skeleton.
 
 ## Open points for Nigar
 
-1. Variant A or B (my recommendation: B; UI-24 needs the small change in the table above).
-2. 💡 «Digər günlərə də tətbiq et» (copy a day's hours to other days) in the day sheet. It is out of scope in UI-24 and is not drawn. Low cost. It saves 5–6 edits at first setup.
+1. ~~Variant A or B~~ — closed: B (D-50).
+2. ~~💡 «Digər günlərə də tətbiq et»~~ — closed by FB-04: drawn in the day sheet (screen «Редактор дня», state «Применить к Ça–Cü») and specified above.
+3. FB-04 placement of «Ümumi fasilə» (Q-FB04-3) — decided: own card under the week card (see «Screen», item 3). Nigar to approve together with the prototype.

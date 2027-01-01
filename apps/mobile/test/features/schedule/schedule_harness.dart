@@ -74,6 +74,14 @@ class ScheduleApi {
   Map<String, Object?> Function()? conflictsFn;
   final List<Map<String, Object?>> appointments;
 
+  /// Week served by `GET /v1/me/working-hours` (default: Mon–Sat 10–19 with
+  /// break 13–14, Sun off).
+  List<Object>? weekDays;
+
+  /// Answer of `PUT /v1/me/working-hours`; [putGate] holds it until completed.
+  int putStatus = 200;
+  Completer<void>? putGate;
+
   int daysOffStatus = 200;
   int conflictsStatus = 200;
 
@@ -87,8 +95,10 @@ class ScheduleApi {
     final segs = o.uri.pathSegments;
     switch ('${o.method} ${o.uri.path}') {
       case 'GET /v1/me/working-hours':
-        return (200, _week());
+        return (200, weekDays == null ? _week() : {'days': weekDays!});
       case 'PUT /v1/me/working-hours':
+        if (putGate != null) await putGate!.future;
+        if (putStatus != 200) return (putStatus, err('WORKING_HOURS_INVALID'));
         return (200, o.data as Object);
       case 'GET /v1/me/schedule-conflicts':
         if (conflictsStatus != 200) return (conflictsStatus, err('INTERNAL'));
@@ -193,3 +203,23 @@ Finder gridDay(int day) => find.descendant(
 
 bool saveEnabled(WidgetTester t) =>
     t.widget<FilledButton>(find.widgetWithText(FilledButton, 'Saxla')).onPressed != null;
+
+/// One day of `GET /v1/me/working-hours`.
+Map<String, Object?> whDay(int wd,
+        {bool on = true,
+        String start = '10:00',
+        String end = '19:00',
+        List<(String, String)> breaks = const []}) =>
+    on
+        ? {
+            'weekday': wd,
+            'isWorking': true,
+            'start': start,
+            'end': end,
+            'breaks': [for (final b in breaks) {'start': b.$1, 'end': b.$2}],
+          }
+        : {'weekday': wd, 'isWorking': false, 'start': null, 'end': null, 'breaks': <Object>[]};
+
+/// Fixture `W` of FB-04: Mon–Sat 10:00–19:00 without breaks, Sun off.
+List<Object> weekW({Map<int, Map<String, Object?>> override = const {}}) =>
+    [for (var wd = 1; wd <= 7; wd++) override[wd] ?? whDay(wd, on: wd <= 6)];

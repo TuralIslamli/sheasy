@@ -1,5 +1,6 @@
 /* «İş qrafiki» prototype — UI-24 (weekly hours + breaks) and UI-31 (days off, conflicts, calendar marks).
-   VARIANT "A" = inline day rows (as written in UI-24); "B" = compact day rows + day editor sheet (recommended). Mock data only. */
+   VARIANT "A" = inline day rows (as written in UI-24); "B" = compact day rows + day editor sheet (chosen, D-50).
+   FB-04 (B only): row «Ümumi fasilə» + CommonBreakSheet, block «Digər günlərə də tətbiq et» in the day sheet. Mock data only. */
 (function () {
   "use strict";
   const { ic, appbar, field, sw, sheet, dialog, toast, sk, wheel, errorBlock, WDF, WD, MGEN, esc } = Proto;
@@ -26,6 +27,37 @@
     { d: "21 dekabr, bazar ertəsi", t: "11:00 – 12:00", c: "Leyla Məmmədova", s: "Gel-lak örtük", r: "day_off", ph: true },
   ];
   const brText = (b) => `${b[0]} – ${b[1]}`;
+  const chev = () => ic("right").replace("<svg", '<svg class="chev"');
+  const copyWeek = (w) => w.map((d) => ({ ...d, br: d.br.slice() }));
+  const NO_BREAKS = WEEK.map((d) => ({ ...d, br: [] }));
+  const ALL_OFF = WEEK.map((d) => ({ ...d, on: false, br: [] }));
+
+  // ---------- FB-04 rules 2 and 8 (same logic as the spec, so mock states are consistent) ----------
+  const min = (t) => +t.slice(0, 2) * 60 + +t.slice(3);
+  function commonBreak(week) {
+    const work = week.filter((d) => d.on);
+    const groups = {};
+    work.forEach((d) => new Set(d.br.map(brText)).forEach((k) => { groups[k] = (groups[k] || 0) + 1; }));
+    const best = Object.entries(groups).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0];
+    if (!best || (best[1] < 2 && best[1] !== work.length)) return null;
+    return { b: best[0].split(" – "), n: best[1] };
+  }
+  function notFitting(week, old, next, days) {
+    return days.filter((i) => {
+      const d = week[i], others = d.br.filter((b) => !(old && brText(b) === brText(old)));
+      const [s, e] = next.map(min);
+      return !(min(d.s) < s && e < min(d.e)) || others.length >= 3 || others.some((b) => s < min(b[1]) && min(b[0]) < e);
+    });
+  }
+
+  function commonRow(week) {
+    const working = week.filter((d) => d.on).length, c = commonBreak(week);
+    const sub = !working ? "Əvvəlcə iş günlərini seçin" : c ? `${brText(c.b)} · ${c.n} gün` : "Təyin edilməyib";
+    return `<div class="card flush mt3"><button class="li" ${working ? `data-go="common:${c ? "edit" : "new"}"` : 'disabled style="opacity:.5"'} aria-label="Ümumi fasilə: ${sub}${working ? ". Redaktə et" : ""}">
+      <span class="plate">${ic("coffee")}</span>
+      <span class="grow"><span class="t-labelLg" style="display:block">Ümumi fasilə</span><span class="t-caption muted">${sub}</span></span>${chev()}</button></div>`;
+  }
+  const dayChip = (i, on, bad) => `<button class="chip t-labelLg${on ? " on" : ""}${bad ? " err" : ""}" style="padding:0;width:44px" aria-pressed="${on}" aria-label="${WDF[i]}${bad ? ", sığmır" : ""}">${WD[i]}</button>`;
 
   // ---------- pieces ----------
   const banner = (n) => `<button class="banner mt2" data-go="conflicts:three" aria-label="${n} qeyd qrafikdən kənardadır. Siyahını aç">${ic("alert")}
@@ -65,10 +97,10 @@
       <button class="btn secondary block mt3" data-go="dayoff:range">${ic("plus")} İstirahət günü əlavə et</button></div>`;
   }
 
-  function scheduleScreen(st) {
+  function scheduleScreen(st, base) {
     const loading = st === "loading", error = st === "error";
     const conflicts = ["data", "dirty", "unsaved"].includes(st) ? 3 : 0;
-    const week = WEEK.map((d) => ({ ...d, br: d.br.slice() }));
+    const week = copyWeek(Array.isArray(base) ? base : (st === "nobreak" ? NO_BREAKS : st === "nodays" ? ALL_OFF : WEEK));
     let errInfo = null;
     if (st === "validation") { week[0].br = [["13:00", "14:00"], ["18:30", "19:30"]]; errInfo = { k: 1, msg: "Fasilə iş saatlarının içində olmalıdır" }; }
     if (st === "dirty" || st === "unsaved") week[5].e = "17:00";
@@ -78,7 +110,7 @@
       : `<div class="card">${[0, 1, 2, 3, 4, 5, 6].map(() => sk(20, "100%", "margin:14px 0")).join("")}</div>`;
     else if (error) weekly = errorBlock();
     else weekly = A ? week.map((d, i) => dayRowA(i, d, i === 0 ? { err: errInfo } : {})).join("")
-      : `<div class="card flush">${week.map((d, i) => dayRowB(i, d)).join("")}</div>`;
+      : `<div class="card flush">${week.map((d, i) => dayRowB(i, d)).join("")}</div>${commonRow(week)}`;
     const list = st === "empty" ? [] : DAYS_OFF;
     return `${Proto.statusbar()}<div class="scroll no-nav" style="${A ? "padding-bottom:140px" : ""}">
       ${appbar("İş qrafiki")}
@@ -112,6 +144,8 @@
     if (st === "outside") d.br.push(["18:30", "19:30"]);
     if (st === "overlap") d.br.push(["13:30", "14:30"]);
     if (st === "order") { d.s = "19:00"; d.e = "10:00"; }
+    if (st === "copy") { d.s = "09:00"; d.e = "18:00"; }
+    const copyTo = st === "copy" ? [1, 2, 3, 4] : [];
     const off = st === "off";
     const brErr = (k) => (st === "outside" && k === 1 ? "Fasilə iş saatlarının içində olmalıdır" : st === "overlap" && k === 1 ? "Fasilələr üst-üstə düşür" : "");
     const invalid = ["outside", "overlap", "order"].includes(st);
@@ -126,7 +160,11 @@
         ${st === "addbreak" ? `<div class="mt3">${timePair("Yeni fasilə", "15:00", "15:15", "s")}</div>` : ""}
         ${d.br.length < 3 && st !== "addbreak" ? `<button class="btn ghost" style="padding-left:0" data-go="addbreak">${ic("plus")} Fasilə əlavə et</button>` : ""}
         ${d.br.length >= 3 ? `<p class="t-caption muted mt2">Gündə ən çox 3 fasilə</p>` : ""}
-      </div>`}`;
+      </div>
+      ${A ? "" : `<div class="mt5" style="border-top:1px solid var(--border-default);padding-top:16px">
+        <span class="label t-labelSm">Digər günlərə də tətbiq et</span>
+        <p class="t-caption muted" style="margin-bottom:8px">Seçilmiş günlərin saatları və fasilələri bu günlə eyni olacaq</p>
+        <div class="row" style="gap:6px">${[1, 2, 3, 4, 5, 6].map((i) => dayChip(i, copyTo.includes(i))).join("")}</div></div>`}`}`;
     const foot = `<button class="btn block${st === "saving" ? " loading" : ""}" ${invalid ? "disabled" : ""} data-go="schedule:saved">Saxla</button>`;
     return scheduleScreen("data") + sheet("Bazar ertəsi", body, foot);
   }
@@ -137,6 +175,30 @@
       : timePair("Fasilə", st === "err" ? "18:30" : "15:00", st === "err" ? "19:30" : "15:15", "s", st === "err" ? "Fasilə iş saatlarının içində olmalıdır" : "");
     return scheduleScreen("data") + sheet(isHours ? "İş saatları" : "Fasilə əlavə et", body,
       `<button class="btn block" ${st === "err" ? "disabled" : ""} data-go="schedule:dirty">Hazır</button>`);
+  }
+
+  // ---------- FB-04: common break sheet (B) ----------
+  function commonSheet(st) {
+    const base = copyWeek(st === "new" ? NO_BREAKS : WEEK);
+    const c = commonBreak(base), work = [0, 1, 2, 3, 4, 5, 6].filter((i) => base[i].on);
+    let val = c ? c.b.slice() : ["13:00", "14:00"];
+    let sel = c ? work.filter((i) => base[i].br.some((b) => brText(b) === brText(c.b))) : work.slice();
+    if (st === "notfit") { val = ["16:00", "17:00"]; sel = work.slice(); }
+    if (st === "order") val = ["14:00", "13:00"];
+    if (st === "nodays") sel = [];
+    const orderErr = min(val[0]) >= min(val[1]);
+    const bad = orderErr ? [] : notFitting(base, c && c.b, val, sel);
+    const disabled = orderErr || bad.length || !sel.length;
+    const body = `<p class="t-bodySm muted">Seçilmiş iş günlərinə əlavə olunur. Sonra hər günü ayrıca dəyişə bilərsiniz.</p>
+      <div class="mt4">${timePair("Fasilə", val[0], val[1], st === "picker" ? "s" : "", orderErr ? "Başlama vaxtı bitmə vaxtından əvvəl olmalıdır" : "")}</div>
+      <div class="mt5"><span class="label t-labelSm">Günlər</span>
+        <div class="row" style="gap:6px">${work.map((i) => dayChip(i, sel.includes(i), bad.includes(i))).join("")}</div>
+        ${bad.length ? `<div class="errmsg t-labelSm" role="alert">${ic("alert")}<span>Bu günlərə sığmır: ${bad.map((i) => WD[i]).join(", ")}. Günü seçimdən çıxarın və ya vaxtı dəyişin.</span></div>` : ""}
+      </div>
+      ${c ? `<button class="btn ghost danger mt3" style="padding-left:0" data-go="schedule:saved">${ic("trash")} Fasiləni sil</button>` : ""}
+      ${st === "error" ? `<div class="errmsg t-labelSm" role="alert">${ic("alert")}<span>Xəta baş verdi. Yenidən cəhd edin</span></div>` : ""}`;
+    const foot = `<button class="btn block${st === "saving" ? " loading" : ""}" ${disabled ? "disabled" : ""} data-go="schedule:saved">Saxla</button>`;
+    return scheduleScreen("nobanner", base) + sheet("Ümumi fasilə", body, foot);
   }
 
   // ---------- day-off editor ----------
@@ -278,6 +340,22 @@
     ["Fasilələr üst-üstə düşür", "Перерывы пересекаются", "Breaks overlap"],
     ["Hazır (variant A)", "Готово", "Done"],
   ];
+  const C_COMMON = [
+    ["Ümumi fasilə", "Общий перерыв", "Common break"],
+    ["Təyin edilməyib", "Не задан", "Not set"],
+    ["{start} – {end} · {n} gün", "{start} – {end} · {n} день/дня/дней", "{start} – {end} · {n} day(s)"],
+    ["Əvvəlcə iş günlərini seçin", "Сначала выберите рабочие дни", "Choose working days first"],
+    ["Seçilmiş iş günlərinə əlavə olunur. Sonra hər günü ayrıca dəyişə bilərsiniz.", "Добавится в выбранные рабочие дни. Потом каждый день можно изменить отдельно.", "Added to the selected working days. You can change each day separately later."],
+    ["Günlər", "Дни", "Days"],
+    ["Bu günlərə sığmır: {days}. Günü seçimdən çıxarın və ya vaxtı dəyişin.", "Не помещается в эти дни: {days}. Снимите день или измените время.", "Doesn't fit these days: {days}. Deselect the day or change the time."],
+    ["Fasiləni sil", "Удалить перерыв", "Remove break"],
+    ["Saxla · Yadda saxlanıldı", "Сохранить · Сохранено", "Save · Saved"],
+    ["Xəta baş verdi. Yenidən cəhd edin", "Произошла ошибка. Попробуйте снова", "Something went wrong. Try again"],
+  ];
+  const C_COPY = [
+    ["Digər günlərə də tətbiq et", "Применить и к другим дням", "Apply to other days too"],
+    ["Seçilmiş günlərin saatları və fasilələri bu günlə eyni olacaq", "Часы и перерывы выбранных дней станут такими же", "The selected days get the same hours and breaks"],
+  ];
   const C_OFF = [
     ["İstirahət günü əlavə et · İstirahət günü", "Добавить выходной · Выходной", "Add a day off · Day off"],
     ["Gün · Tarix aralığı", "День · Диапазон дат", "Day · Date range"],
@@ -307,15 +385,21 @@
   const schedStates = A
     ? [["data", "Данные + баннер конфликтов"], ["nobanner", "Без конфликтов"], ["empty", "Нет выходных (empty)"], ["loading", "Загрузка"], ["error", "Ошибка загрузки"],
        ["dirty", "Есть изменения (Saxla активна)"], ["validation", "Ошибка: перерыв вне часов"], ["saving", "Сохранение"], ["saved", "Сохранено (тост)"], ["unsaved", "Уход без сохранения"]]
-    : [["data", "Данные + баннер конфликтов"], ["nobanner", "Без конфликтов"], ["empty", "Нет выходных (empty)"], ["loading", "Загрузка"], ["error", "Ошибка загрузки"], ["saved", "Сохранено (тост)"]];
+    : [["data", "Данные + баннер конфликтов"], ["nobanner", "Без конфликтов"], ["nobreak", "Общий перерыв не задан (FB-04)"], ["nodays", "Нет рабочих дней: строка выключена (FB-04)"],
+       ["empty", "Нет выходных (empty)"], ["loading", "Загрузка"], ["error", "Ошибка загрузки"], ["saved", "Сохранено (тост)"]];
 
   const screens = [
     { id: "schedule", name: "İş qrafiki", task: "UI-24/31", states: schedStates, render: scheduleScreen, copy: C_SCHED,
       note: A ? "Вариант A: дни раскрыты в списке (как в тексте UI-24). Одна кнопка «Saxla» внизу отправляет все 7 дней. Тап по часам — лист с колесом 15 мин."
-        : "Вариант B (рекомендую): неделя — компактный список, вся неделя и «İstirahət günləri» видны на первом экране. Тап по дню — лист редактора дня; «Saxla» в листе сразу отправляет PUT со всеми 7 днями, конфликты показываются сразу после изменения." },
+        : "Вариант B (рекомендую): неделя — компактный список, вся неделя и «İstirahət günləri» видны на первом экране. Тап по дню — лист редактора дня; «Saxla» в листе сразу отправляет PUT со всеми 7 днями, конфликты показываются сразу после изменения. FB-04: под неделей — строка «Ümumi fasilə» (значение выводится из недели; без рабочих дней строка неактивна)." },
     A ? { id: "editor", name: "Лист: часы / перерыв", task: "UI-24", states: [["hours", "Часы дня (колесо)"], ["add", "Новый перерыв"], ["err", "Перерыв вне часов"]], render: breakSheetA, copy: C_DAY }
       : { id: "day", name: "Редактор дня", task: "UI-24", states: [["default", "По умолчанию"], ["picker", "Колесо времени"], ["addbreak", "Добавление перерыва"], ["three", "3 перерыва (кнопка скрыта)"],
-          ["outside", "Ошибка: вне часов"], ["overlap", "Ошибка: пересечение"], ["order", "Ошибка: начало ≥ конца"], ["off", "День выключен"], ["saving", "Сохранение"]], render: daySheet, copy: C_DAY },
+          ["copy", "Применить к Ça–Cü (FB-04)"], ["outside", "Ошибка: вне часов"], ["overlap", "Ошибка: пересечение"], ["order", "Ошибка: начало ≥ конца"], ["off", "День выключен (блок копирования скрыт)"], ["saving", "Сохранение"]],
+          render: daySheet, copy: C_DAY.concat(C_COPY),
+          note: "FB-04: блок «Digər günlərə də tətbiq et» — чипы 6 других дней (включая выходной), по умолчанию ничего не выбрано. «Saxla» копирует часы и перерывы этого дня в выбранные дни одним PUT. Если день выключен — блок скрыт." },
+    A ? null : { id: "common", name: "Общий перерыв (FB-04)", task: "FB-04", states: [["edit", "Есть общий 13:00–14:00 · 5 дней"], ["new", "Не задан: 13:00–14:00, все рабочие дни"], ["picker", "Колесо времени"],
+        ["notfit", "Ошибка: не помещается в Cü, Şə"], ["order", "Ошибка: начало ≥ конца"], ["nodays", "Ни один день не выбран"], ["saving", "Сохранение"], ["error", "Ошибка сети"]], render: commonSheet, copy: C_COMMON,
+      note: "Строка «Ümumi fasilə» — отдельной карточкой сразу под неделей. Лист: время (колесо 15 мин) + чипы только рабочих дней. «Saxla» добавляет/заменяет перерыв в выбранных днях одним PUT; «Fasiləni sil» — без подтверждения. Не помещается → чипы в ошибке + список дней, «Saxla» неактивна, частичного сохранения нет." },
     { id: "dayoff", name: "Выходной / отпуск", task: "UI-31", states: [["range", "Новый: диапазон"], ["day", "Новый: один день"], ["edit", "Редакт.: идёт сейчас"], ["editfuture", "Редакт.: будущий"],
         ["overlap", "Ошибка: пересечение (сервер)"], ["toolong", "Ошибка: > 1 года"], ["delete", "Подтверждение удаления"], ["saving", "Сохранение"]], render: dayOffSheet, copy: C_OFF,
       note: "Лист на весь экран: календарь месяца с выбором диапазона (тап — начало, тап — конец). В «идёт сейчас» начало заблокировано. После «Saxla» — проверка конфликтов (переход на лист конфликтов)." },
@@ -323,7 +407,7 @@
       note: "Только информирует: отмена/перенос — в деталях записи (тап по строке, UI-25). «Zəng et» — только если у клиента есть телефон. Нет кнопки «скрыть» (D-49)." },
     { id: "calendar", name: "Календарь: отметки выходных", task: "UI-31", states: [["week", "Неделя"], ["month", "Месяц"]], render: calendar, copy: C_CAL,
       note: "Ячейки выходных — штриховка + вторичный цвет; у выбранного дня — пилюля «İstirahət». Подпись «İstirahət» в ячейке недели не помещается (≈45 px), поэтому она — в заголовке дня. Запись на выходной остаётся видна (D-43)." },
-  ];
+  ].filter(Boolean);
 
   Proto.start({
     title: `«İş qrafiki» · вариант ${VARIANT}`,
