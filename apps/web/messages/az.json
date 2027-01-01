@@ -67,5 +67,11 @@
     "barber": "Barber",
     "tattoo": "Tatu",
     "other": "Digər"
+  },
+  "legal": {
+    "terms": "İstifadə şərtləri",
+    "privacy": "Məxfilik siyasəti",
+    "draft": "Layihə",
+    "version": "Versiya: {date}"
   }
 }
