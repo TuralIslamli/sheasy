@@ -60,6 +60,23 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
 
   bool get _valid => _day.valid;
 
+  bool get _dirty {
+    final a = _day, b = widget.initial;
+    if (a.isWorking != b.isWorking ||
+        a.start != b.start ||
+        a.end != b.end ||
+        a.breaks.length != b.breaks.length) {
+      return true;
+    }
+    for (var i = 0; i < a.breaks.length; i++) {
+      if (a.breaks[i].start != b.breaks[i].start ||
+          a.breaks[i].end != b.breaks[i].end) {
+        return true;
+      }
+    }
+    return false;
+  }
+
   Future<bool> _confirmDiscard() async {
     final l = AppLocalizations.of(context);
     final result = await showDialog<bool>(
@@ -151,116 +168,126 @@ class _DayEditorSheetState extends State<DayEditorSheet> {
     final fullNames = l.weekday_full_names.split(',');
     final title = fullNames[widget.weekdayIndex];
 
+    final dirty = _dirty;
     return PopScope(
-      canPop: false,
+      canPop: !dirty,
       onPopInvokedWithResult: (didPop, _) async {
         if (didPop) return;
         final discard = await _confirmDiscard();
         if (discard && context.mounted) Navigator.of(context).pop();
       },
-      child: Padding(
-        padding:
-            EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            SheetGrabBar(t: t),
-            SheetHeader(title: title, t: t),
-            Flexible(
-              child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(AppSpace.screenX,
-                    AppSpace.s2, AppSpace.screenX, AppSpace.s5),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _SwitchRow(
-                      label: l.wh_working_day,
-                      subtitle:
-                          _day.isWorking ? null : l.wh_off_sub,
-                      value: _day.isWorking,
-                      onChanged: (v) => setState(
-                          () => _day = _day.copyWith(isWorking: v)),
-                      t: t,
-                    ),
-                    if (!_day.isWorking) ...[
-                      const SizedBox(height: AppSpace.s3),
-                      Text(l.wh_off_kept,
-                          style: AppTextStyles.bodySm()
-                              .copyWith(color: t.textSecondary)),
-                    ],
-                    if (_day.isWorking) ...[
-                      const SizedBox(height: AppSpace.s5),
-                      _TimePairSection(
-                        label: l.wh_hours_label,
-                        startCaption: l.wh_start,
-                        endCaption: l.wh_end,
-                        start: _day.start,
-                        end: _day.end,
-                        openPicker: _open,
-                        hasError: !_day.hoursOrderValid,
-                        errorText: _day.hoursOrderValid
-                            ? null
-                            : l.err_hours_order,
-                        onToggleStart: () => setState(() => _open =
-                            _open == _Picker.start ? null : _Picker.start),
-                        onToggleEnd: () => setState(() =>
-                            _open =
-                                _open == _Picker.end ? null : _Picker.end),
+      // BottomSheet's drag-to-close calls Navigator.pop and bypasses PopScope:
+      // while dirty, claim the vertical drag here and route it to the guard.
+      child: GestureDetector(
+        onVerticalDragEnd: dirty
+            ? (d) {
+                if ((d.primaryVelocity ?? 0) > 0) Navigator.of(context).maybePop();
+              }
+            : null,
+        child: Padding(
+          padding:
+              EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              SheetGrabBar(t: t),
+              SheetHeader(title: title, t: t),
+              Flexible(
+                child: SingleChildScrollView(
+                  padding: const EdgeInsets.fromLTRB(AppSpace.screenX,
+                      AppSpace.s2, AppSpace.screenX, AppSpace.s5),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      _SwitchRow(
+                        label: l.wh_working_day,
+                        subtitle:
+                            _day.isWorking ? null : l.wh_off_sub,
+                        value: _day.isWorking,
+                        onChanged: (v) => setState(
+                            () => _day = _day.copyWith(isWorking: v)),
                         t: t,
                       ),
-                      if (_open != null) ...[
-                        const SizedBox(height: AppSpace.s2),
-                        TimeWheelPicker(
-                          key: ValueKey(_open),
-                          minutes: _open == _Picker.start
-                              ? _day.start.value
-                              : _day.end.value,
-                          onChanged: (m) => setState(() {
-                            if (_open == _Picker.start) {
-                              _day.start = TimeOfDayMinutes(m);
-                            } else {
-                              _day.end = TimeOfDayMinutes(m);
-                            }
-                            _open = null;
-                          }),
-                        ),
-                      ],
-                      const SizedBox(height: AppSpace.s5),
-                      _BreaksSection(
-                        day: _day,
-                        onAdd: _addBreak,
-                        onEdit: _editBreak,
-                        onDelete: _deleteBreak,
-                        t: t,
-                        l: l,
-                      ),
-                      if (_serverError != null) ...[
+                      if (!_day.isWorking) ...[
                         const SizedBox(height: AppSpace.s3),
-                        Row(children: [
-                          Icon(LucideIcons.circleAlert,
-                              size: AppSize.iconSm,
-                              color: t.statusError),
-                          const SizedBox(width: AppSpace.s1_5),
-                          Expanded(
-                            child: Text(_serverError!,
-                                style: AppTextStyles.labelSm()
-                                    .copyWith(color: t.statusError)),
+                        Text(l.wh_off_kept,
+                            style: AppTextStyles.bodySm()
+                                .copyWith(color: t.textSecondary)),
+                      ],
+                      if (_day.isWorking) ...[
+                        const SizedBox(height: AppSpace.s5),
+                        _TimePairSection(
+                          label: l.wh_hours_label,
+                          startCaption: l.wh_start,
+                          endCaption: l.wh_end,
+                          start: _day.start,
+                          end: _day.end,
+                          openPicker: _open,
+                          hasError: !_day.hoursOrderValid,
+                          errorText: _day.hoursOrderValid
+                              ? null
+                              : l.err_hours_order,
+                          onToggleStart: () => setState(() => _open =
+                              _open == _Picker.start ? null : _Picker.start),
+                          onToggleEnd: () => setState(() =>
+                              _open =
+                                  _open == _Picker.end ? null : _Picker.end),
+                          t: t,
+                        ),
+                        if (_open != null) ...[
+                          const SizedBox(height: AppSpace.s2),
+                          TimeWheelPicker(
+                            key: ValueKey(_open),
+                            minutes: _open == _Picker.start
+                                ? _day.start.value
+                                : _day.end.value,
+                            onChanged: (m) => setState(() {
+                              if (_open == _Picker.start) {
+                                _day.start = TimeOfDayMinutes(m);
+                              } else {
+                                _day.end = TimeOfDayMinutes(m);
+                              }
+                              _open = null;
+                            }),
                           ),
-                        ]),
+                        ],
+                        const SizedBox(height: AppSpace.s5),
+                        _BreaksSection(
+                          day: _day,
+                          onAdd: _addBreak,
+                          onEdit: _editBreak,
+                          onDelete: _deleteBreak,
+                          t: t,
+                          l: l,
+                        ),
+                        if (_serverError != null) ...[
+                          const SizedBox(height: AppSpace.s3),
+                          Row(children: [
+                            Icon(LucideIcons.circleAlert,
+                                size: AppSize.iconSm,
+                                color: t.statusError),
+                            const SizedBox(width: AppSpace.s1_5),
+                            Expanded(
+                              child: Text(_serverError!,
+                                  style: AppTextStyles.labelSm()
+                                      .copyWith(color: t.statusError)),
+                            ),
+                          ]),
+                        ],
                       ],
                     ],
-                  ],
+                  ),
                 ),
               ),
-            ),
-            SheetFooter(
-              label: l.save,
-              enabled: _valid,
-              busy: _busy,
-              onTap: _save,
-              t: t,
-            ),
-          ],
+              SheetFooter(
+                label: l.save,
+                enabled: _valid,
+                busy: _busy,
+                onTap: _save,
+                t: t,
+              ),
+            ],
+          ),
         ),
       ),
     );
