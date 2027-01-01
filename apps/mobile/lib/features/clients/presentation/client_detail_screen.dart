@@ -239,15 +239,20 @@ class _HistoryRow extends ConsumerWidget {
     final messenger = ScaffoldMessenger.of(context);
     final a = appointment;
     final range = DateRange(a.day, a.day);
+    // The range is autoDispose: hold it from the load until the sheet closes
+    // (unmounting this row closes the hold too).
+    final hold = ref.listenManual(appointmentsProvider(range), (_, __) {});
     try {
       await ref.read(appointmentsProvider(range).future);
     } catch (e) {
+      hold.close();
       messenger.showSnackBar(SnackBar(
           content: Text(e is ApiError ? apiErrorText(l, e.messageKey) : l.error_generic)));
       return;
     }
     if (!context.mounted) return;
     await showAppointmentDetail(context, appointment: a, range: range);
+    hold.close();
     // A status change there moves the visits and total spent.
     ref.invalidate(clientHistoryProvider(clientId));
     ref.invalidate(clientProvider(clientId));

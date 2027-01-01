@@ -19,3 +19,16 @@ String bakuToUtcIso(DateTime day, int minutes) {
       day.day, minutes ~/ 60, minutes % 60);
   return DateFormat("yyyy-MM-dd'T'HH:mm:ss'Z'").format(local.toUtc());
 }
+
+/// Today in Asia/Baku as a plain calendar day (00:00).
+DateTime bakuToday([DateTime? clock]) {
+  final now = toBaku(clock ?? DateTime.now());
+  return DateTime(now.year, now.month, now.day);
+}
+
+/// Time left until the next Baku midnight (Baku has no DST).
+Duration untilBakuMidnight([DateTime? clock]) {
+  final now = toBaku(clock ?? DateTime.now());
+  final next = tz.TZDateTime(now.location, now.year, now.month, now.day + 1);
+  return next.difference(now);
+}

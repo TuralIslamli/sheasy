@@ -52,5 +52,6 @@ class SheasyFab extends ConsumerWidget {
 }
 
 /// SHEASY tap → manual appointment form (UI-26). Long press stays the Free
-/// stub (unchanged).
-void openAddAppointmentSheet(BuildContext context) => showAppointmentForm(context);
+/// stub (unchanged). [day] preselects the date (Calendar «+ Qeyd»).
+void openAddAppointmentSheet(BuildContext context, {DateTime? day}) =>
+    showAppointmentForm(context, day: day);
