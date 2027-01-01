@@ -22,7 +22,7 @@ class OnboardingFlow extends ConsumerStatefulWidget {
 class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
   int _step = 0;
   late String? _displayName =
-      ref.read(meProvider).valueOrNull?.profile.displayName;
+      ref.read(currentMeProvider)?.profile.displayName;
 
   void _go(int step) => setState(() => _step = step);
 
@@ -31,7 +31,7 @@ class _OnboardingFlowState extends ConsumerState<OnboardingFlow> {
 
   @override
   Widget build(BuildContext context) {
-    final profile = ref.read(meProvider).valueOrNull?.profile;
+    final profile = ref.read(currentMeProvider)?.profile;
     return PopScope(
       canPop: _step == 0,
       onPopInvokedWithResult: (didPop, _) {

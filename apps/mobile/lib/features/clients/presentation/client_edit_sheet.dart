@@ -8,6 +8,8 @@ import 'package:sheasy/core/theme/text_styles.dart';
 import 'package:sheasy/core/theme/tokens.dart';
 import 'package:sheasy/core/widgets/labeled_text_field.dart';
 import 'package:sheasy/core/widgets/primary_button.dart';
+import 'package:sheasy/core/widgets/unsaved_dialog.dart';
+import 'package:sheasy/features/clients/domain/client_format.dart';
 import 'package:sheasy/features/clients/domain/clients_providers.dart';
 import 'package:sheasy/features/onboarding/domain/profile_format.dart';
 import 'package:sheasy/l10n/app_localizations.dart';
@@ -18,6 +20,8 @@ Future<void> showClientEditSheet(BuildContext context, api.Client client) =>
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: context.tokens.bgSurface,
+      // A drag closes a sheet past PopScope; ✕, the barrier and Back ask first.
+      enableDrag: false,
       shape: const RoundedRectangleBorder(
           borderRadius: BorderRadius.vertical(top: Radius.circular(24))),
       builder: (_) => ClientEditSheet(client: client),
@@ -42,6 +46,7 @@ class _ClientEditSheetState extends ConsumerState<ClientEditSheet> {
   bool _busy = false;
   bool _phoneTaken = false;
   ApiError? _failure;
+  Map<String, String> _fieldErrors = const {};
 
   @override
   void dispose() {
@@ -53,21 +58,26 @@ class _ClientEditSheetState extends ConsumerState<ClientEditSheet> {
 
   String get _nameText => _name.text.trim();
   String get _digits => phoneDigits(_phone.text);
-  bool get _nameValid => _nameText.length >= 2 && _nameText.length <= 60;
+  bool get _nameValid => isClientNameValid(_nameText);
   bool get _canSave =>
       _nameValid &&
       (_digits.isEmpty || _digits.length == 9) &&
       !_phoneTaken;
 
-  Future<void> _save() async {
+  Map<String, Object?> get _changes {
     final c = widget.client;
     final phone = _digits.isEmpty ? null : '+994$_digits';
     final notes = _notes.text.trim().isEmpty ? null : _notes.text.trim();
-    final changes = <String, Object?>{
+    return {
       if (_nameText != c.name) 'name': _nameText,
       if (phone != c.phoneNumber) 'phoneNumber': phone,
       if (notes != (c.notes?.isEmpty ?? true ? null : c.notes)) 'notes': notes,
     };
+  }
+
+  Future<void> _save() async {
+    final c = widget.client;
+    final changes = _changes;
     if (changes.isEmpty) {
       Navigator.of(context).pop();
       return;
@@ -85,10 +95,14 @@ class _ClientEditSheetState extends ConsumerState<ClientEditSheet> {
       if (!mounted) return;
       setState(() {
         _busy = false;
+        _fieldErrors = e.fieldErrors;
         if (e.code == 'CLIENT_PHONE_EXISTS') {
           _phoneTaken = true;
         } else {
-          _failure = e;
+          // Errors the fields show need no line under the form.
+          final atFields = _fieldErrors.isNotEmpty &&
+              _fieldErrors.keys.every({'name', 'phoneNumber'}.contains);
+          _failure = atFields ? null : e;
         }
       });
     }
@@ -98,20 +112,19 @@ class _ClientEditSheetState extends ConsumerState<ClientEditSheet> {
   Widget build(BuildContext context) {
     final l = AppLocalizations.of(context);
     final t = context.tokens;
-    return Padding(
+    return PopScope(
+      canPop: _changes.isEmpty,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (await confirmUnsaved(context) && context.mounted) Navigator.of(context).pop();
+      },
+      child: Padding(
       padding: EdgeInsets.only(bottom: MediaQuery.of(context).viewInsets.bottom),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 36,
-            height: 5,
-            margin: const EdgeInsets.only(top: AppSpace.s2),
-            decoration: BoxDecoration(
-                color: t.borderStrong, borderRadius: BorderRadius.circular(999)),
-          ),
           Padding(
-            padding: const EdgeInsets.only(left: AppSpace.s5, right: AppSpace.s3),
+            padding: const EdgeInsets.only(left: AppSpace.s5, right: AppSpace.s3, top: AppSpace.s2),
             child: SizedBox(
               height: 52,
               child: Row(children: [
@@ -122,7 +135,7 @@ class _ClientEditSheetState extends ConsumerState<ClientEditSheet> {
                 IconButton(
                   tooltip: l.close,
                   icon: Icon(LucideIcons.x, color: t.textPrimary),
-                  onPressed: _busy ? null : () => Navigator.of(context).pop(),
+                  onPressed: _busy ? null : () => Navigator.of(context).maybePop(),
                 ),
               ]),
             ),
@@ -136,10 +149,14 @@ class _ClientEditSheetState extends ConsumerState<ClientEditSheet> {
                   label: l.client_name,
                   controller: _name,
                   readOnly: _busy,
-                  error: _nameValid ? null : l.err_name_invalid,
+                  error: !_nameValid
+                      ? l.err_client_name
+                      : _fieldErrors['name'] == null
+                          ? null
+                          : clientNameError(l, _fieldErrors['name']!),
                   textCapitalization: TextCapitalization.words,
                   inputFormatters: [LengthLimitingTextInputFormatter(60)],
-                  onChanged: (_) => setState(() {}),
+                  onChanged: (_) => setState(() => _fieldErrors = const {}),
                 ),
                 const SizedBox(height: AppSpace.s4),
                 LabeledTextField(
@@ -148,7 +165,11 @@ class _ClientEditSheetState extends ConsumerState<ClientEditSheet> {
                   readOnly: _busy,
                   hint: '50 123-45-67',
                   help: l.client_phone_help,
-                  error: _phoneTaken ? l.err_client_phone_exists : null,
+                  error: _phoneTaken
+                      ? l.err_client_phone_exists
+                      : _fieldErrors.containsKey('phoneNumber')
+                          ? l.err_phone_invalid
+                          : null,
                   keyboardType: TextInputType.phone,
                   inputFormatters: [AzPhoneInputFormatter()],
                   prefix: Padding(
@@ -156,7 +177,10 @@ class _ClientEditSheetState extends ConsumerState<ClientEditSheet> {
                     child: Text('+994',
                         style: AppTextStyles.bodyMd().copyWith(color: t.textPrimary)),
                   ),
-                  onChanged: (_) => setState(() => _phoneTaken = false),
+                  onChanged: (_) => setState(() {
+                    _phoneTaken = false;
+                    _fieldErrors = const {};
+                  }),
                 ),
                 const SizedBox(height: AppSpace.s4),
                 LabeledTextField(
@@ -201,6 +225,6 @@ class _ClientEditSheetState extends ConsumerState<ClientEditSheet> {
           ),
         ],
       ),
-    );
+    ));
   }
 }

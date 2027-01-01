@@ -14,6 +14,7 @@ import 'package:sheasy/features/clients/presentation/client_detail_screen.dart';
 import 'package:sheasy/features/clients/presentation/clients_screen.dart';
 
 import '../../core/api/fake_backend.dart';
+import '../../core/widgets/unsaved_close.dart';
 import '../auth/auth_harness.dart';
 import '../calendar/appointments_harness.dart' show appt;
 
@@ -50,12 +51,16 @@ Map<String, Object?> client(String id, String name,
 
 /// In-memory `/v1/clients*`; [takenPhone] answers `409 CLIENT_PHONE_EXISTS`.
 class ClientsApi {
-  ClientsApi(this.clients, {this.history = const [], this.takenPhone, this.fail = false});
+  ClientsApi(this.clients,
+      {this.history = const [], this.takenPhone, this.fail = false, this.patchReply});
 
   final List<Map<String, Object?>> clients;
   final List<Map<String, Object?>> history;
   final String? takenPhone;
   bool fail;
+
+  /// Answer for every PATCH instead of the in-memory update.
+  final (int, Object)? patchReply;
 
   late final fake = FakeBackend((o) async {
     final segs = o.uri.pathSegments; // v1, clients, {id}, appointments
@@ -89,6 +94,7 @@ class ClientsApi {
       }
       if (o.method == 'GET') return (200, c);
       if (o.method == 'PATCH') {
+        if (patchReply != null) return patchReply!;
         final b = Map<String, Object?>.from(o.data as Map);
         if (b['phoneNumber'] == takenPhone && takenPhone != null) {
           return (409, err('CLIENT_PHONE_EXISTS'));
@@ -301,16 +307,57 @@ void main() {
     await tester.enterText(find.byType(TextField).at(0), 'L');
     await settle(tester, 2);
     expect(saveEnabled(tester), isFalse);
-    expect(find.text('Ad 2–60 hərfdən ibarət olmalıdır'), findsOneWidget);
+    expect(find.text('Ad 2–60 simvoldan ibarət olmalıdır'), findsOneWidget);
     await tester.enterText(find.byType(TextField).at(0), 'Leyla M.');
     await tester.enterText(find.byType(TextField).at(1), '');
     await settle(tester, 2);
-    expect(find.text('Ad 2–60 hərfdən ibarət olmalıdır'), findsNothing);
+    expect(find.text('Ad 2–60 simvoldan ibarət olmalıdır'), findsNothing);
     await tapText(tester, 'Saxla');
     expect(api.bodies('PATCH'), [
       {'name': 'Leyla M.', 'phoneNumber': null}
     ]);
     expect(find.text('Müştərini redaktə et'), findsNothing);
+    await drain(tester);
+  });
+
+  testWidgets('client name: digits, brackets and emoji are allowed (Tural, 22.12)',
+      (tester) async {
+    final api = ClientsApi([leyla]);
+    await pumpDetail(tester, api);
+    await tester.tap(find.byTooltip('Redaktə et'));
+    await settle(tester, 6);
+    await tester.enterText(find.byType(TextField).at(0), 'Leyla (salon) 2 🌸');
+    await settle(tester, 2);
+    expect(find.text('Ad 2–60 simvoldan ibarət olmalıdır'), findsNothing);
+    await tapText(tester, 'Saxla');
+    expect(api.bodies('PATCH'), [
+      {'name': 'Leyla (salon) 2 🌸'}
+    ]);
+    await drain(tester);
+  });
+
+  testWidgets('VALIDATION_ERROR on name → the text under the name, no generic error',
+      (tester) async {
+    final api = ClientsApi([leyla],
+        patchReply: (
+          400,
+          {
+            ...err('VALIDATION_ERROR'),
+            'details': {
+              'fields': [
+                {'field': 'name', 'code': 'format'}
+              ]
+            }
+          }
+        ));
+    await pumpDetail(tester, api);
+    await tester.tap(find.byTooltip('Redaktə et'));
+    await settle(tester, 6);
+    await tester.enterText(find.byType(TextField).at(0), 'Leyla\u200b M.');
+    await settle(tester, 2);
+    await tapText(tester, 'Saxla');
+    expect(find.text('Adda görünməyən simvol var. Silib yenidən yazın'), findsOneWidget);
+    expect(find.text('Xəta baş verdi. Yenidən cəhd edin'), findsNothing);
     await drain(tester);
   });
 
@@ -341,5 +388,62 @@ void main() {
     expect(find.descendant(of: find.byKey(const ValueKey('nav_tab_clients')),
         matching: find.text('Müştərilər')), findsOneWidget);
     await drain(tester);
+  });
+
+  group('criterion 5: «Müştərini redaktə et» asks before losing changes', () {
+    Future<void> openEditor(WidgetTester tester) async {
+      await tester.tap(find.byTooltip('Redaktə et'));
+      await settle(tester, 6);
+      expect(find.text('Müştərini redaktə et'), findsOneWidget);
+    }
+
+    for (final (how, close) in sheetCloseWays) {
+      testWidgets('changed + $how → the dialog; «Geri» keeps the input, '
+          '«Saxlama» closes', (tester) async {
+        final api = ClientsApi([leyla]);
+        await pumpDetail(tester, api);
+        await openEditor(tester);
+        await tester.enterText(find.byType(TextField).at(0), 'Leyla M.');
+        await settle(tester, 2);
+        await close(tester);
+        await settle(tester, 6);
+        expect(find.text('Dəyişikliklər saxlanılmasın?'), findsOneWidget);
+        await tapText(tester, 'Geri');
+        expect(find.text('Leyla M.'), findsOneWidget);
+
+        await close(tester);
+        await settle(tester, 6);
+        await tapText(tester, 'Saxlama');
+        expect(find.text('Müştərini redaktə et'), findsNothing);
+        expect(api.bodies('PATCH'), isEmpty);
+        await drain(tester);
+      });
+    }
+
+    testWidgets('changed + a swipe down → stays open with the input',
+        (tester) async {
+      await pumpDetail(tester, ClientsApi([leyla]));
+      await openEditor(tester);
+      await tester.enterText(find.byType(TextField).at(0), 'Leyla M.');
+      await settle(tester, 2);
+      await swipeDown(tester, find.text('Müştərini redaktə et'));
+      await settle(tester, 6);
+      expect(find.text('Leyla M.'), findsOneWidget);
+      await drain(tester);
+    });
+
+    testWidgets('unchanged: ✕, a tap outside and Back close at once',
+        (tester) async {
+      await pumpDetail(tester, ClientsApi([leyla]));
+      for (final (how, close) in sheetCloseWays) {
+        await openEditor(tester);
+        await close(tester);
+        await settle(tester, 6);
+        expect(find.text('Dəyişikliklər saxlanılmasın?'), findsNothing,
+            reason: how);
+        expect(find.text('Müştərini redaktə et'), findsNothing, reason: how);
+      }
+      await drain(tester);
+    });
   });
 }

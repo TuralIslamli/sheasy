@@ -93,10 +93,7 @@ class _NameStepState extends ConsumerState<NameStep> {
       widget.onDone(me);
     } on ApiError catch (e) {
       if (!mounted) return;
-      final fields = {
-        for (final f in (e.details?['fields'] as List?) ?? const [])
-          if (f is Map) f['field']: f['code']
-      };
+      final fields = e.fieldErrors;
       setState(() {
         _saving = false;
         if (e.code == 'VALIDATION_ERROR' && fields.isNotEmpty) {
@@ -248,7 +245,7 @@ class _Field extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label.toUpperCase(),
+        Text(upperFor(context, label),
             style: AppTextStyles.labelSm().copyWith(color: t.textSecondary)),
         const SizedBox(height: AppSpace.s2),
         child,

@@ -57,8 +57,29 @@ final apiClientProvider = Provider<Dio>((ref) => buildApiDio(
       onOffline: (v) => ref.read(offlineProvider.notifier).state = v,
     ));
 
+/// Bumped by every sign-in: what [meProvider] held before belongs to the
+/// account that was signed in then.
+final accountEpochProvider = StateProvider<int>((ref) => 0);
+
 final meProvider = FutureProvider<MeResponse>((ref) async {
+  ref.watch(accountEpochProvider); // a new account reloads, `.when` shows loading
   final res =
       await ref.watch(apiClientProvider).get<Map<String, dynamic>>('/v1/me');
   return MeResponse.fromJson(res.data!);
+});
+
+/// `/v1/me` of the account signed in now, or null until it has loaded. Screens
+/// read this, not `meProvider.valueOrNull`: Riverpod keeps the previous value
+/// while reloading and after an error, which after a sign-in can be the
+/// previous account's (Leyla, PR #202). Within one account it keeps the last
+/// loaded value while `/v1/me` reloads or fails.
+final currentMeProvider = Provider.autoDispose<MeResponse?>((ref) {
+  ref.watch(accountEpochProvider); // every sign-in starts empty
+  MeResponse? loaded(AsyncValue<MeResponse> me) =>
+      me is AsyncData<MeResponse> && !me.isLoading ? me.value : null;
+  ref.listen(meProvider, (_, next) {
+    final me = loaded(next);
+    if (me != null) ref.state = me;
+  });
+  return loaded(ref.read(meProvider));
 });

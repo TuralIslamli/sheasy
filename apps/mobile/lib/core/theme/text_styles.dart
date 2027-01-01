@@ -266,3 +266,11 @@ class AppTextStyles {
         fontFeatures: const [FontFeature.tabularFigures()],
       );
 }
+
+/// Upper case for labels. Dart's toUpperCase is not locale-aware: in
+/// Azerbaijani the dotted «i» must become «İ», not «I».
+String upperFor(BuildContext context, String text) =>
+    (Localizations.localeOf(context).languageCode == 'az'
+            ? text.replaceAll('i', 'İ')
+            : text)
+        .toUpperCase();

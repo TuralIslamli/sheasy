@@ -1,5 +1,6 @@
 import 'package:sheasy/core/api/api_models.dart' as api;
 import 'package:sheasy/core/time/baku_time.dart';
+import 'package:sheasy/features/clients/domain/client_format.dart';
 
 enum AppointmentStatus {
   scheduled,
@@ -111,11 +112,7 @@ class Appointment {
 
   /// Up to two uppercase initials for the avatar fallback.
   String get initials {
-    final words = clientName.trim().split(RegExp(r'\s+'));
-    final buffer = StringBuffer();
-    for (final word in words.take(2)) {
-      if (word.isNotEmpty) buffer.write(word[0].toUpperCase());
-    }
-    return buffer.isEmpty ? '?' : buffer.toString();
+    final s = initialsOf(clientName);
+    return s.isEmpty ? '?' : s;
   }
 }

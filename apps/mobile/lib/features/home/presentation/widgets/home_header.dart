@@ -14,7 +14,7 @@ class HomeHeader extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final name = ref.watch(meProvider).valueOrNull?.profile.displayName ?? '';
+    final name = ref.watch(currentMeProvider)?.profile.displayName ?? '';
     final isDark = ref.watch(isDarkModeProvider);
 
     return Padding(
@@ -22,7 +22,10 @@ class HomeHeader extends ConsumerWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          _Avatar(initials: name.isEmpty ? '' : name[0].toUpperCase()),
+          _Avatar(
+              initials: name.isEmpty
+                  ? ''
+                  : String.fromCharCode(name.runes.first).toUpperCase()),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
