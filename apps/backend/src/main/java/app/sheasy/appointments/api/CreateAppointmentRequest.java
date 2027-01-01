@@ -97,7 +97,7 @@ public class CreateAppointmentRequest extends AppointmentRequest {
         private String name;
         private String phoneNumber;
 
-        @Schema(minLength = 2, maxLength = 60, description = "Trimmed, inner whitespace collapsed; letters, spaces, - ' . (as the master's displayName).")
+        @Schema(minLength = 2, maxLength = 60, description = "Trimmed, inner whitespace collapsed; any visible characters (letters, digits, brackets, punctuation, emoji), 2–60 code points (Tural 22.12).")
         public String getName() {
             return name;
         }
@@ -121,7 +121,7 @@ public class CreateAppointmentRequest extends AppointmentRequest {
                 return null;
             }
             String normalized = PersonName.normalize(name);
-            String violation = PersonName.violation(normalized);
+            String violation = PersonName.clientViolation(normalized);
             if (violation != null) {
                 errors.add("client.name", violation);
                 return null;

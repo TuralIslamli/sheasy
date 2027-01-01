@@ -1202,6 +1202,10 @@ paths:
       tags: [Appointments]
       summary: Edit a scheduled appointment
       operationId: updateAppointment
+      description: |
+        Only a scheduled appointment can be edited. Exception (Tural 22.12, AUD-02): a completed appointment accepts a body with
+        `priceAmount` only (`allowOverlap` is ignored) to correct the price actually paid; client totals follow it. Any other
+        property on a completed appointment, and any edit of a no_show or cancelled one → 409 APPOINTMENT_NOT_EDITABLE.
       requestBody:
         required: true
         content:
@@ -1226,7 +1230,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ErrorResponse"
         "409":
-          description: APPOINTMENT_NOT_EDITABLE | APPOINTMENT_OVERLAP
+          description: APPOINTMENT_NOT_EDITABLE (not scheduled; on a completed one, anything but `priceAmount`) | APPOINTMENT_OVERLAP
           content:
             application/json:
               schema:
@@ -1247,6 +1251,8 @@ paths:
       description: |
         Allowed: scheduled→completed|no_show (only if startsAt ≤ now), scheduled→cancelled, completed↔no_show, completed|no_show→scheduled.
         cancelled is terminal. Setting the current status again returns 200 without changes.
+        `priceAmount` (only with `status: completed`, Tural 22.12, AUD-02) sets the final price in the same request, also when the
+        appointment is already completed (then only the price changes).
       requestBody:
         required: true
         content:
@@ -2421,7 +2427,7 @@ components:
           type: string
           minLength: 2
           maxLength: 60
-          description: "Person-name rule (release-1 §6.11 rule 9, D-123): NFC first, whitespace collapsed and trimmed, apostrophes U+2018/U+2019/U+02BC → '; an invisible character (Unicode Cf, e.g. U+200B–U+200D, U+2060, U+FEFF, and the Hangul fillers U+115F, U+1160, U+3164, U+FFA0) → 400 VALIDATION_ERROR {code: format}; 2–60 code points (too_short / too_long); letters, spaces, - ' . with a letter first (pattern)."
+          description: "Client-name rule (Tural 22.12, AUD-02; a client name is the master's own note): whitespace collapsed and trimmed, apostrophes U+2018/U+2019/U+02BC → '; any visible characters are allowed (letters, digits, brackets, punctuation, emoji), e.g. «Aysel 2», «Leyla (salon)», «Nərmin 🌸»; 400 VALIDATION_ERROR {code: format} for an invisible character (Unicode Cf, e.g. U+200B, U+200C, U+2060, U+FEFF, and the Hangul fillers U+115F, U+1160, U+3164, U+FFA0; U+200D only between emoji parts, e.g. 👩‍👧), five combining marks in a row, a lone surrogate, or a non-empty name without any visible character (only combining marks, variation selectors or U+2800); at least 2 visible characters (letters, digits, punctuation, symbols and emoji; U+2800 does not count), else too_short (also an empty or whitespace-only name); at most 60 code points of any kind, else too_long. Control characters → 400 VALIDATION_ERROR (all request strings, TECH-10)."
         phoneNumber:
           allOf:
             - $ref: "#/components/schemas/PhoneNumber"
@@ -2498,6 +2504,10 @@ components:
       properties:
         status:
           $ref: "#/components/schemas/AppointmentStatus"
+        priceAmount:
+          allOf:
+            - $ref: "#/components/schemas/Money"
+          description: "Optional, only with status completed: the price actually paid (replaces priceAmount). With another status → 400 VALIDATION_ERROR {field: priceAmount, code: format}."
     AppointmentPage:
       type: object
       required: [items, page, size, totalItems]
@@ -2562,7 +2572,7 @@ components:
           type: string
           minLength: 2
           maxLength: 60
-          description: "Person-name rule (release-1 §6.11 rule 9, D-123): NFC first, whitespace collapsed and trimmed, apostrophes U+2018/U+2019/U+02BC → '; an invisible character (Unicode Cf, e.g. U+200B–U+200D, U+2060, U+FEFF, and the Hangul fillers U+115F, U+1160, U+3164, U+FFA0) → 400 VALIDATION_ERROR {code: format}; 2–60 code points (too_short / too_long); letters, spaces, - ' . with a letter first (pattern)."
+          description: "Client-name rule (Tural 22.12, AUD-02; a client name is the master's own note): whitespace collapsed and trimmed, apostrophes U+2018/U+2019/U+02BC → '; any visible characters are allowed (letters, digits, brackets, punctuation, emoji), e.g. «Aysel 2», «Leyla (salon)», «Nərmin 🌸»; 400 VALIDATION_ERROR {code: format} for an invisible character (Unicode Cf, e.g. U+200B, U+200C, U+2060, U+FEFF, and the Hangul fillers U+115F, U+1160, U+3164, U+FFA0; U+200D only between emoji parts, e.g. 👩‍👧), five combining marks in a row, a lone surrogate, or a non-empty name without any visible character (only combining marks, variation selectors or U+2800); at least 2 visible characters (letters, digits, punctuation, symbols and emoji; U+2800 does not count), else too_short (also an empty or whitespace-only name); at most 60 code points of any kind, else too_long. Control characters → 400 VALIDATION_ERROR (all request strings, TECH-10)."
         phoneNumber:
           allOf:
             - $ref: "#/components/schemas/PhoneNumber"
@@ -2719,7 +2729,7 @@ components:
           type: string
           minLength: 2
           maxLength: 60
-          description: "Person-name rule (release-1 §6.11 rule 9, D-123): NFC first, whitespace collapsed and trimmed, apostrophes U+2018/U+2019/U+02BC → '; an invisible character (Unicode Cf, e.g. U+200B–U+200D, U+2060, U+FEFF, and the Hangul fillers U+115F, U+1160, U+3164, U+FFA0) → 400 VALIDATION_ERROR {code: format}; 2–60 code points (too_short / too_long); letters, spaces, - ' . with a letter first (pattern)."
+          description: "Client-name rule (Tural 22.12, AUD-02; a client name is the master's own note): whitespace collapsed and trimmed, apostrophes U+2018/U+2019/U+02BC → '; any visible characters are allowed (letters, digits, brackets, punctuation, emoji), e.g. «Aysel 2», «Leyla (salon)», «Nərmin 🌸»; 400 VALIDATION_ERROR {code: format} for an invisible character (Unicode Cf, e.g. U+200B, U+200C, U+2060, U+FEFF, and the Hangul fillers U+115F, U+1160, U+3164, U+FFA0; U+200D only between emoji parts, e.g. 👩‍👧), five combining marks in a row, a lone surrogate, or a non-empty name without any visible character (only combining marks, variation selectors or U+2800); at least 2 visible characters (letters, digits, punctuation, symbols and emoji; U+2800 does not count), else too_short (also an empty or whitespace-only name); at most 60 code points of any kind, else too_long. Control characters → 400 VALIDATION_ERROR (all request strings, TECH-10). Public booking only (PO 22.12: the name reaches the master's push and the WhatsApp reminder): a name containing `://`, `www.` (any case), `@` or a phone number (7 or more decimal digits with only spaces or dashes between them, e.g. `Leyla 050 123 45 67`; D-140), also in full-width forms (checked after NFKC), → 400 VALIDATION_ERROR {code: format}. Known limit: a number split by dots, brackets or letters is not caught (`Leyla 050.123.45.67` is accepted)."
         clientPhone:
           $ref: "#/components/schemas/PhoneNumber"
         consentAccepted:

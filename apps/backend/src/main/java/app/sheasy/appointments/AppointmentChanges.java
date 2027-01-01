@@ -12,6 +12,12 @@ public record AppointmentChanges(UUID clientId, boolean setService, UUID service
                                  Integer durationMinutes, BigDecimal priceAmount, Instant startsAt, boolean setNotes,
                                  String notes, boolean allowOverlap) {
 
+    /** Only {@code priceAmount} was sent ({@code allowOverlap} aside): the one edit a completed appointment accepts (AUD-02). */
+    public boolean onlyPrice() {
+        return priceAmount != null && clientId == null && !setService && serviceName == null && durationMinutes == null
+                && startsAt == null && !setNotes;
+    }
+
     /** Notes are PII (SECURITY.md): never printed. */
     @Override
     public String toString() {
