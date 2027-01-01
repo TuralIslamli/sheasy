@@ -11,6 +11,25 @@ describe('normalizeNationalDigits', () => {
     expect(normalizeNationalDigits('50 123-45-67')).toBe('501234567');
     expect(normalizeNationalDigits('5012345678999')).toBe('501234567');
   });
+
+  // AUD-01: "+994500000001" used to become "+994994500000".
+  it.each([
+    '+994500000001',
+    '+994 50 000 00 01',
+    '994500000001',
+    '0500000001',
+    '500000001',
+    '(050) 000-00-01',
+    '+994 (50) 000-00-01',
+  ])('drops a country code or trunk zero: %s', (input) => {
+    expect(normalizeNationalDigits(input)).toBe('500000001');
+    expect(toE164(input)).toBe('+994500000001');
+  });
+
+  it('keeps a 9-digit number that starts with 99 or 0', () => {
+    expect(normalizeNationalDigits('994123456')).toBe('994123456');
+    expect(normalizeNationalDigits('050000000')).toBe('050000000');
+  });
 });
 
 describe('maskNational', () => {

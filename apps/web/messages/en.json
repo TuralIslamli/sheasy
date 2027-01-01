@@ -31,6 +31,8 @@
     "cta": "Confirm booking",
     "retry": "Try again",
     "err_name": "Enter a valid name",
+    "err_name_required": "Enter your name",
+    "err_name_format": "The name can't contain a link, @ or a phone number",
     "err_phone": "Enter a valid mobile number",
     "err_consent": "Confirm consent to continue"
   },
@@ -38,7 +40,8 @@
     "limit_generic": "Booking limit reached. Call the master to book",
     "captcha_failed": "Verification failed. Try again",
     "error_generic": "Something went wrong. Try again",
-    "unavailable": "The master is not accepting online bookings right now"
+    "unavailable": "The master is not accepting online bookings right now",
+    "check_fields": "Check your details and send again"
   },
   "confirmation": {
     "confirmed": "Your booking is confirmed",
