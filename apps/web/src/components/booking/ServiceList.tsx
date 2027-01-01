@@ -1,7 +1,7 @@
 'use client';
 
 import { useLocale, useTranslations } from 'next-intl';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Clock } from 'lucide-react';
 import type { PublicService } from '@/lib/types';
 import { formatDuration, formatMoney } from '@/lib/format';
 import type { Locale } from '@/i18n/config';
@@ -17,32 +17,36 @@ export function ServiceList({
   const locale = useLocale() as Locale;
 
   return (
-    <section className="mt-6">
+    <section className="mt-4">
       <div className="mb-3 flex items-center justify-between">
         <h2 className="text-lg font-bold">{t('choose_service')}</h2>
         <span className="text-xs text-secondary">{t('counter', { step: 1 })}</span>
       </div>
-      <ul className="flex flex-col gap-3">
+      <ul className="flex flex-col gap-2.5">
         {services.map((service) => (
           <li key={service.id}>
             <button
               type="button"
               onClick={() => onSelect(service)}
-              className="flex min-h-[64px] w-full items-center gap-3 rounded-lg border border-border-default bg-surface p-4 text-left shadow-card"
+              className="press group flex min-h-[76px] w-full items-center gap-3 rounded-xl border border-border-default bg-surface p-4 text-left shadow-card active:border-border-strong active:bg-surface-raised"
             >
               <span className="flex min-w-0 flex-1 flex-col">
-                <span className="truncate text-[15px] font-bold">
-                  {service.name}
-                </span>
-                <span className="text-[13px] text-secondary">
-                  {formatDuration(service.durationMinutes, locale)} ·{' '}
-                  {formatMoney(service.priceAmount)}
+                <span className="text-[15px] font-semibold">{service.name}</span>
+                {/* primary while pressed: secondary on surfaceRaised fails AA in light theme */}
+                <span className="flex items-center gap-1 text-[13px] text-secondary group-active:text-primary">
+                  <Clock aria-hidden="true" className="h-3 w-3" />
+                  {formatDuration(service.durationMinutes, locale)}
                 </span>
               </span>
-              <ChevronRight
+              <span className="shrink-0 text-[15px] font-semibold">
+                {formatMoney(service.priceAmount)}
+              </span>
+              <span
                 aria-hidden="true"
-                className="h-5 w-5 shrink-0 text-secondary"
-              />
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-accent-subtle text-accent"
+              >
+                <ChevronRight className="h-[18px] w-[18px]" />
+              </span>
             </button>
           </li>
         ))}

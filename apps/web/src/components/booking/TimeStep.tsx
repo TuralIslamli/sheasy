@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { Globe } from 'lucide-react';
+import { ChevronRight, Globe, Moon, Sun } from 'lucide-react';
 import type { PublicService, PublicSlot, PublicSlotsDay } from '@/lib/types';
 import { fetchSlots } from '@/lib/api-client';
 import {
@@ -14,7 +14,15 @@ import {
   dayOfMonth,
 } from '@/lib/format';
 import type { Locale } from '@/i18n/config';
-import { addDays, daysBetween, deviceNotInBaku, todayInBaku } from './dates';
+import {
+  addDays,
+  daysBetween,
+  deviceNotInBaku,
+  partOfDay,
+  PARTS_OF_DAY,
+  todayInBaku,
+} from './dates';
+import { ActionBar, ctaClass } from './ActionBar';
 
 const HORIZON_DAYS = 30;
 const WINDOW = 7;
@@ -24,7 +32,11 @@ interface Props {
   service: PublicService;
   /** Signals the parent to go back to step 1. */
   onChangeService: () => void;
+  /** Currently highlighted slot (FB-08: a tap highlights, «Davam et» advances). */
+  selectedSlot: PublicSlot | null;
+  selectedSlotDate: string | null;
   onSelectSlot: (slot: PublicSlot, date: string) => void;
+  onContinue: () => void;
   /** Bump this to force a slots refetch (e.g. after SLOT_UNAVAILABLE). */
   refreshToken?: number;
 }
@@ -33,7 +45,10 @@ export function TimeStep({
   slug,
   service,
   onChangeService,
+  selectedSlot,
+  selectedSlotDate,
   onSelectSlot,
+  onContinue,
   refreshToken = 0,
 }: Props) {
   const t = useTranslations();
@@ -130,10 +145,11 @@ export function TimeStep({
   return (
     <div>
       {/* selected service summary with Change */}
-      <div className="mt-2 flex min-h-[56px] items-center gap-3 rounded-lg border border-border-default bg-surface p-4 shadow-card">
+      <div className="mt-2 flex items-center gap-3 rounded-lg bg-surface-raised py-2 pl-4 pr-2">
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-[15px] font-bold">{service.name}</span>
-          <span className="text-[13px] text-secondary">
+          <span className="truncate text-[15px] font-semibold">{service.name}</span>
+          {/* text-primary: secondary on surfaceRaised fails AA in light theme */}
+          <span className="text-[13px] text-primary">
             {formatDuration(service.durationMinutes, locale)} ·{' '}
             {formatMoney(service.priceAmount)}
           </span>
@@ -141,13 +157,13 @@ export function TimeStep({
         <button
           type="button"
           onClick={onChangeService}
-          className="inline-flex min-h-touch items-center px-3 text-accent"
+          className="press inline-flex min-h-touch items-center rounded-md px-3 text-sm font-semibold text-accent"
         >
           {t('steps.change')}
         </button>
       </div>
 
-      <div className="mt-5 flex items-center justify-between">
+      <div className="mt-3 flex min-h-touch items-center justify-between gap-2">
         <h2 className="text-lg font-bold">{t('steps.choose_time')}</h2>
         <span className="flex items-center gap-2">
           {showTz && (
@@ -156,9 +172,11 @@ export function TimeStep({
               {t('common.baku_time')}
             </span>
           )}
-          <span className="text-xs text-secondary">
-            {t('steps.counter', { step: 2 })}
-          </span>
+          {!emptyHorizon && (
+            <span className="text-sm font-medium text-secondary">
+              {formatMonthRange(today, horizonEnd, locale)}
+            </span>
+          )}
         </span>
       </div>
 
@@ -171,7 +189,7 @@ export function TimeStep({
           <button
             type="button"
             onClick={() => loadWindow(today)}
-            className="inline-flex min-h-touch items-center rounded-md px-4 text-accent"
+            className="press inline-flex min-h-touch items-center rounded-md px-4 text-accent"
           >
             {t('form.retry')}
           </button>
@@ -180,15 +198,10 @@ export function TimeStep({
 
       {!emptyHorizon && (
         <>
-          <div className="mt-3 flex items-center justify-between">
-            <span className="text-sm font-semibold">
-              {formatMonthRange(today, horizonEnd, locale)}
-            </span>
-          </div>
           <div
             role="listbox"
             aria-label={t('steps.choose_time')}
-            className="-mx-5 mt-2 flex gap-1.5 overflow-x-auto px-5"
+            className="-mx-5 flex snap-x gap-2 overflow-x-auto scroll-px-5 px-5 pb-2 pt-1 [scrollbar-width:none]"
           >
             {allDates.map((date, i) => {
               const loaded = slotsByDate[date] !== undefined;
@@ -206,42 +219,57 @@ export function TimeStep({
                   aria-label={`${formatLongDate(date, locale)}${
                     disabled ? `, ${t('time.no_slots_day')}` : ''
                   }`}
-                  className={`flex h-16 w-12 shrink-0 flex-col items-center justify-center rounded-md border ${
+                  className={`press flex h-[76px] w-[60px] shrink-0 snap-start flex-col items-center justify-center gap-0.5 rounded-lg border-[1.5px] ${
                     selected
-                      ? 'border-accent-fill bg-accent-fill text-on-accent'
+                      ? 'border-accent-fill bg-accent-fill text-on-accent shadow-card'
                       : disabled
-                        ? 'border-border-default bg-transparent text-tertiary'
-                        : 'border-border-default bg-surface text-primary'
+                        ? 'border-dashed border-border-default bg-transparent text-tertiary'
+                        : 'border-border-strong bg-surface text-primary active:bg-surface-raised'
                   }`}
                 >
                   <span className="text-[11px]">
                     {i === 0
                       ? t('time.today_short')
-                      : formatWeekday(date, locale)}
+                      : i === 1
+                        ? t('time.tomorrow')
+                        : formatWeekday(date, locale)}
                   </span>
-                  <span
-                    className={`text-[15px] font-bold ${disabled ? 'line-through' : ''}`}
-                  >
+                  <span className="text-[17px] font-bold leading-tight">
                     {dayOfMonth(date)}
                   </span>
+                  {disabled ? (
+                    <span className="text-[11px] text-secondary">
+                      {t('time.closed')}
+                    </span>
+                  ) : (
+                    <span
+                      aria-hidden="true"
+                      className={`mt-0.5 h-1.5 w-1.5 rounded-full ${
+                        !hasSlots
+                          ? 'bg-transparent'
+                          : selected
+                            ? 'bg-on-accent'
+                            : 'bg-success'
+                      }`}
+                    />
+                  )}
                 </button>
               );
             })}
           </div>
 
           {selectedDate && (
-            <h3 className="mt-5 text-sm font-semibold">
+            <h3 className="mt-2 text-sm font-medium text-secondary">
               {formatLongDate(selectedDate, locale)}
             </h3>
           )}
 
-          <SlotGrid
+          <SlotGroups
             loading={loading && daySlots === undefined}
             slots={daySlots}
             selectedDate={selectedDate}
-            onPick={(slot) =>
-              selectedDate && onSelectSlot(slot, selectedDate)
-            }
+            selectedSlot={selectedSlot}
+            onPick={(slot) => selectedDate && onSelectSlot(slot, selectedDate)}
           />
         </>
       )}
@@ -254,37 +282,70 @@ export function TimeStep({
           <button
             type="button"
             onClick={onChangeService}
-            className="mt-3 inline-flex min-h-touch items-center rounded-md bg-surface-raised px-4 text-sm font-semibold"
+            className="press mt-3 inline-flex min-h-touch items-center rounded-md bg-surface-raised px-4 text-sm font-semibold"
           >
             {t('time.choose_other_service')}
           </button>
         </div>
       )}
+
+      {!emptyHorizon && (
+        <ActionBar
+          summary={
+            selectedSlot && selectedSlotDate
+              ? `${formatLongDate(selectedSlotDate, locale)} · ${selectedSlot.localTime}`
+              : undefined
+          }
+          price={formatMoney(service.priceAmount)}
+          hint={selectedSlot ? undefined : t('steps.hint_pick_time')}
+        >
+          <button
+            type="button"
+            disabled={!selectedSlot}
+            onClick={onContinue}
+            className={ctaClass(!selectedSlot)}
+          >
+            {t('steps.continue')}
+            {selectedSlot && <ChevronRight className="h-5 w-5" aria-hidden="true" />}
+          </button>
+        </ActionBar>
+      )}
     </div>
   );
 }
 
-function SlotGrid({
+const GROUP_ICON = { morning: Sun, afternoon: Sun, evening: Moon } as const;
+
+function SlotGroups({
   loading,
   slots,
   selectedDate,
+  selectedSlot,
   onPick,
 }: {
   loading: boolean;
   slots: PublicSlot[] | undefined;
   selectedDate: string | null;
+  selectedSlot: PublicSlot | null;
   onPick: (slot: PublicSlot) => void;
 }) {
   const t = useTranslations('time');
 
   if (loading) {
     return (
-      <div className="mt-3 grid grid-cols-4 gap-2" aria-hidden="true">
-        {Array.from({ length: 12 }).map((_, i) => (
-          <div
-            key={i}
-            className="h-11 animate-pulse rounded-full bg-surface-raised"
-          />
+      <div aria-hidden="true">
+        {PARTS_OF_DAY.map((part) => (
+          <div key={part} className="mt-4">
+            <div className="mb-2 h-4 w-20 animate-pulse rounded-sm bg-surface-raised" />
+            <div className="flex gap-2 overflow-hidden">
+              {[0, 1, 2, 3].map((i) => (
+                <div
+                  key={i}
+                  className="h-12 w-[84px] shrink-0 animate-pulse rounded-md bg-surface-raised"
+                />
+              ))}
+            </div>
+          </div>
         ))}
       </div>
     );
@@ -301,23 +362,53 @@ function SlotGrid({
   }
 
   return (
-    <div
-      role="listbox"
-      aria-label={t('no_slots_day')}
-      className="mt-3 grid grid-cols-4 gap-2"
-    >
-      {slots.map((slot) => (
-        <button
-          key={slot.startsAt}
-          type="button"
-          role="option"
-          aria-selected={false}
-          onClick={() => onPick(slot)}
-          className="inline-flex min-h-touch items-center justify-center rounded-full border border-border-strong bg-surface-raised text-sm font-semibold"
-        >
-          {slot.localTime}
-        </button>
-      ))}
-    </div>
+    <>
+      {PARTS_OF_DAY.map((part) => {
+        const group = slots.filter((s) => partOfDay(s.localTime) === part);
+        if (group.length === 0) return null;
+        const Icon = GROUP_ICON[part];
+        return (
+          <section key={part} className="mt-4">
+            <h4 className="mb-2 flex items-center gap-2 text-sm font-medium text-secondary">
+              <Icon className="h-4 w-4" aria-hidden="true" />
+              {t(part)}
+              <span className="text-xs">· {t('slots_count', { count: group.length })}</span>
+            </h4>
+            <div className="relative -mx-5">
+              <div
+                role="listbox"
+                aria-label={t(part)}
+                className="flex snap-x gap-2 overflow-x-auto scroll-px-5 px-5 py-1 [scrollbar-width:none]"
+              >
+                {group.map((slot) => {
+                  const selected = slot.startsAt === selectedSlot?.startsAt;
+                  return (
+                    <button
+                      key={slot.startsAt}
+                      type="button"
+                      role="option"
+                      aria-selected={selected}
+                      onClick={() => onPick(slot)}
+                      className={`press h-12 min-w-[84px] shrink-0 snap-start rounded-md border-[1.5px] px-3 text-[15px] font-semibold tabular-nums ${
+                        selected
+                          ? 'border-accent-fill bg-accent-fill text-on-accent ring-[3px] ring-accent-subtle'
+                          : 'border-border-strong bg-surface active:bg-surface-raised'
+                      }`}
+                    >
+                      {slot.localTime}
+                    </button>
+                  );
+                })}
+              </div>
+              {/* edge fade hints that the row scrolls */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 right-0 w-7 bg-gradient-to-r from-transparent to-screen"
+              />
+            </div>
+          </section>
+        );
+      })}
+    </>
   );
 }

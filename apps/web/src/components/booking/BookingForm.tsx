@@ -13,6 +13,7 @@ import {
   type BookingFormValues,
 } from '@/lib/validation';
 import { TurnstileWidget } from './TurnstileWidget';
+import { ActionBar, ctaClass } from './ActionBar';
 
 export type SubmitBanner = 'limit' | 'captcha_failed' | 'network' | null;
 
@@ -70,22 +71,28 @@ export function BookingForm({
 
   const ctaLabel = banner === 'network' ? t('form.retry') : t('form.cta');
 
+  // Disabled CTA says what is missing (FB-08).
+  const hint =
+    submitting || banner === 'limit' || formValid
+      ? undefined
+      : errors.phone && errors.consent
+        ? t('form.hint_phone_consent')
+        : errors.phone
+          ? t('form.hint_phone')
+          : errors.consent
+            ? t('form.hint_consent')
+            : t('form.err_name');
+
   return (
     <div>
-      <div className="mt-2 flex items-center justify-between">
-        <h2 className="text-lg font-bold">{t('steps.step_details')}</h2>
-        <span className="text-xs text-secondary">
-          {t('steps.counter', { step: 3 })}
-        </span>
-      </div>
-
       {/* summary */}
-      <div className="mt-3 flex items-center gap-3 rounded-lg border border-border-default bg-surface-raised p-4">
+      <div className="mt-2 flex items-center gap-3 rounded-lg bg-surface-raised py-2 pl-4 pr-2">
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className="truncate text-[15px] font-bold">
+          <span className="truncate text-[15px] font-semibold">
             {service.name} · {formatMoney(service.priceAmount)}
           </span>
-          <span className="text-[13px] text-secondary">
+          {/* text-primary: secondary on surfaceRaised is 4.39:1 in light theme (below AA) */}
+          <span className="text-[13px] text-primary">
             {formatLongDate(date, locale)} · {slot.localTime} ·{' '}
             {formatDuration(service.durationMinutes, locale)}
           </span>
@@ -93,14 +100,16 @@ export function BookingForm({
         <button
           type="button"
           onClick={onChangeTime}
-          className="inline-flex min-h-touch items-center px-3 text-accent"
+          className="press inline-flex min-h-touch items-center rounded-md px-3 text-sm font-semibold text-accent"
         >
           {t('steps.change')}
         </button>
       </div>
 
+      <h2 className="mt-5 text-lg font-bold">{t('steps.step_details')}</h2>
+
       <form
-        className="mt-5"
+        className="mt-3"
         onSubmit={(e) => {
           e.preventDefault();
           handleSubmit();
@@ -205,7 +214,11 @@ export function BookingForm({
           role="checkbox"
           aria-checked={consent}
           onClick={() => setConsent((v) => !v)}
-          className="mt-3 flex w-full items-start gap-3 py-2 text-left"
+          className={`press mt-4 flex w-full items-start gap-3 rounded-lg border p-3 text-left ${
+            consent
+              ? 'border-border-focus bg-accent-subtle'
+              : 'border-border-default'
+          }`}
         >
           <span
             className={`mt-px grid h-6 w-6 shrink-0 place-items-center rounded-sm border-2 ${
@@ -257,17 +270,16 @@ export function BookingForm({
           <Banner icon="wifi" text={t('errors.error_generic')} />
         )}
 
-        {/* sticky CTA */}
-        <div className="sticky bottom-0 -mx-5 mt-6 border-t border-border-default bg-screen px-5 pb-6 pt-3">
+        <ActionBar
+          summary={`${formatLongDate(date, locale)} · ${slot.localTime}`}
+          price={formatMoney(service.priceAmount)}
+          hint={hint}
+        >
           <button
             type="submit"
             disabled={ctaDisabled}
             aria-busy={submitting}
-            className={`flex min-h-14 w-full items-center justify-center rounded-lg px-6 font-semibold ${
-              ctaDisabled
-                ? 'bg-surface-raised text-tertiary'
-                : 'bg-accent-fill text-on-accent'
-            }`}
+            className={ctaClass(ctaDisabled && !submitting)}
           >
             {submitting ? (
               <span
@@ -278,7 +290,7 @@ export function BookingForm({
               ctaLabel
             )}
           </button>
-        </div>
+        </ActionBar>
       </form>
     </div>
   );
