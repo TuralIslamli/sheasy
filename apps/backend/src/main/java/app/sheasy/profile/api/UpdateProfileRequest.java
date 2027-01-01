@@ -8,7 +8,6 @@ import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
-import java.text.Normalizer;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
@@ -152,7 +151,7 @@ public class UpdateProfileRequest {
         if (displayName == null) {
             return null;
         }
-        String name = PersonName.normalize(Normalizer.normalize(displayName, Normalizer.Form.NFC));
+        String name = PersonName.normalize(displayName);
         if (name.isEmpty()) {
             return null;
         }
